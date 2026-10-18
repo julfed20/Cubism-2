@@ -42,7 +42,7 @@ const PORTAL_COOLDOWN_DURATION: float = 15.0
 var match_time_left: float = 180.0
 var match_elapsed: float = 0.0
 var match_finished: bool = false
-var match_status: String = "Матч начинается"
+var match_status: String = "Match starting"
 var _progress_saved: bool = false
 var zone_center: Vector2 = Vector2.ZERO
 var zone_radius: float = 1200.0
@@ -177,7 +177,7 @@ func _configure_match_rules() -> void:
 	match_time_left = 150.0 if NetworkManager.game_mode == MODE_CLASSIC else 210.0
 	zone_start_radius = 1200.0
 	zone_radius = zone_start_radius
-	match_status = "Классический бой" if NetworkManager.game_mode == MODE_CLASSIC else "Королевская битва"
+	match_status = "Classic battle" if NetworkManager.game_mode == MODE_CLASSIC else "Battle Royale"
 	if has_node("MatchOverlay"):
 		$MatchOverlay.configure(zone_center, zone_radius, is_battle_royale_mode())
 
@@ -245,12 +245,12 @@ func _tick_match_rules(delta: float) -> void:
 		if has_node("MatchOverlay"):
 			$MatchOverlay.configure(zone_center, zone_radius, true)
 	if is_battle_royale_mode() and _remaining_enemies() == 0:
-		_finish_match(true, "Все соперники выбиты")
+		_finish_match(true, "Defeat all opponents")
 	var local_player: GamePlayer = _find_player(NetworkManager.get_local_player_id())
 	if local_player == null and NetworkManager.is_single:
 		local_player = _find_player(1)
 	if match_time_left <= 0.0:
-		_finish_match(true, "Время матча вышло")
+		_finish_match(true, "Match time is up")
 	_state_sync_timer += delta
 	if _state_sync_timer >= 0.2:
 		_state_sync_timer = 0.0
@@ -274,7 +274,7 @@ func _finish_match(won: bool, reason: String) -> void:
 		GameState.record_match(won)
 	for pair: PortalPair in _portal_pairs.values():
 		pair._set_open(false)
-	match_status = ("ПОБЕДА — " if won else "ПОРАЖЕНИЕ — ") + reason
+	match_status = ("VICTORY — " if won else "DEFEAT — ") + reason
 
 
 func get_match_time_text() -> String:
@@ -283,13 +283,17 @@ func get_match_time_text() -> String:
 
 
 func get_match_status_text() -> String:
-	return match_status
+	if match_status.begins_with("VICTORY — "):
+		return tr("VICTORY — ") + tr(match_status.trim_prefix("VICTORY — "))
+	if match_status.begins_with("DEFEAT — "):
+		return tr("DEFEAT — ") + tr(match_status.trim_prefix("DEFEAT — "))
+	return tr(match_status)
 
 
 func get_zone_text() -> String:
 	if not is_battle_royale_mode():
 		return ""
-	return "ЗОНА %dm" % roundi(zone_radius)
+	return tr("Zone %dm") % roundi(zone_radius)
 
 
 func get_portal_hud_state() -> Dictionary:
@@ -823,7 +827,7 @@ func _on_player_died(player_id: int) -> void:
 	if player == null:
 		return
 	if is_battle_royale_mode() and player_id == NetworkManager.get_local_player_id():
-		_finish_match(false, "Ты выбыл из арены")
+		_finish_match(false, "You were eliminated")
 	if not NetworkManager.is_single:
 		on_player_died.rpc(player_id)
 
@@ -831,7 +835,7 @@ func _on_player_died(player_id: int) -> void:
 @rpc("authority", "call_local", "reliable")
 func on_player_died(player_id: int) -> void:
 	if is_battle_royale_mode() and player_id == NetworkManager.get_local_player_id():
-		_finish_match(false, "Ты выбыл из арены")
+		_finish_match(false, "You were eliminated")
 	var player: GamePlayer = _find_player(player_id)
 	if player != null:
 		player.visible = false
@@ -1014,7 +1018,7 @@ func place_inventory_item(player: GamePlayer, item_id: String, slot_index: int, 
 	var item_data: Dictionary = ItemDB.get_item(item_id)
 	var placed_scene_path: String = str(item_data.get("placed_scene", ""))
 	if placed_scene_path.is_empty() or not ResourceLoader.exists(placed_scene_path):
-		push_warning("У устанавливаемого предмета '%s' нет доступной сцены" % item_id)
+		push_warning("No scene available for placeable item '%s'" % item_id)
 		return
 	var placed_scene: PackedScene = load(placed_scene_path) as PackedScene
 	if placed_scene == null or not placed_scene.can_instantiate():

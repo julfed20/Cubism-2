@@ -24,6 +24,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 MapManager="*res://scripts/map_manager.gd"
 GameState="*res://autoloads/GameState.gd"
 SettingsManager="*res://autoloads/SettingsManager.gd"
+LanguageManager="*res://autoloads/LanguageManager.gd"
 UISoundManager="*res://autoloads/UISoundManager.gd"
 NetworkManager="*res://autoloads/NetworkManager.gd"
 ItemDB="*res://scripts/item_database.gd"
@@ -41,7 +42,7 @@ window/stretch/aspect="expand"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/github_phone/plugin.cfg", "res://addons/netfox.internals/plugin.cfg", "res://addons/netfox.noray/plugin.cfg")
+enabled=PackedStringArray("res://addons/netfox.internals/plugin.cfg", "res://addons/netfox.noray/plugin.cfg")
 
 [input]
 

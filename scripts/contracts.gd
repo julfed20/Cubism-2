@@ -4,8 +4,8 @@ const INK := Color(0.025, 0.045, 0.1)
 const GOLD := Color(1.0, 0.78, 0.12)
 const ACCENTS: Array[Color] = [Color(0.1, 0.64, 1.0), Color(1.0, 0.4, 0.22), Color(0.67, 0.34, 1.0)]
 const DESCRIPTIONS: Dictionary = {
-	"play_matches": "Завершай матчи в любом режиме.",
-	"win_matches": "Побеждай в матчах.",
+	"play_matches": "Complete matches in any mode.",
+	"win_matches": "Win matches to earn rewards.",
 }
 
 @onready var cards: HBoxContainer = %Cards
@@ -25,13 +25,12 @@ func _ready() -> void:
 	local_theme.set_constant("outline_size", "Label", 4)
 	theme = local_theme
 	_style_button($Margin/Content/Header/Back, Color(0.2, 0.73, 1.0))
-	var contracts: Array[Dictionary] = GameState.get_contracts()
-	for index: int in range(contracts.size()):
-		_create_card(contracts[index], index)
+	_build_cards()
 	GameState.contracts_changed.connect(_refresh)
 	_refresh()
 	_update_reset()
 	UISoundManager.bind_buttons(self)
+	LanguageManager.language_changed.connect(_on_language_changed)
 	UISoundManager.play_ui_sound("menu_open.wav")
 	$Margin.modulate.a = 0.0
 	create_tween().tween_property($Margin, "modulate:a", 1.0, 0.3)
@@ -63,6 +62,17 @@ func _label(value: String, font_size: int, color: Color = Color.WHITE) -> Label:
 	return label
 
 
+func _build_cards() -> void:
+	for child: Node in cards.get_children():
+		cards.remove_child(child)
+		child.queue_free()
+	_rows.clear()
+	var contracts: Array[Dictionary] = GameState.get_contracts()
+	for index: int in range(contracts.size()):
+		_create_card(contracts[index], index)
+	_refresh()
+
+
 func _create_card(contract: Dictionary, index: int) -> void:
 	var id: String = str(contract["id"])
 	var accent: Color = ACCENTS[index % ACCENTS.size()]
@@ -75,9 +85,9 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
 	panel.add_child(content)
-	content.add_child(_label("КОНТРАКТ %02d" % (index + 1), 19, accent.lightened(0.5)))
-	content.add_child(_label(str(contract["title"]).to_upper(), 28))
-	var description := _label(str(DESCRIPTIONS.get(id, "Завершай задания в матчах.")), 20)
+	content.add_child(_label(tr("CONTRACT %02d") % (index + 1), 19, accent.lightened(0.5)))
+	content.add_child(_label(tr(str(contract["title"])).to_upper(), 28))
+	var description := _label(tr(str(DESCRIPTIONS.get(id, "Complete match contracts to earn coins."))), 20)
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	content.add_child(description)
@@ -97,7 +107,7 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	fill.content_margin_bottom = 0.0
 	progress.add_theme_stylebox_override("fill", fill)
 	content.add_child(progress)
-	content.add_child(_label("+%d МОНЕТ" % int(contract["reward"]), 28, GOLD))
+	content.add_child(_label(tr("+%d COINS") % int(contract["reward"]), 28, GOLD))
 	var claim := Button.new()
 	claim.custom_minimum_size.y = 64
 	claim.add_theme_font_size_override("font_size", 23)
@@ -149,16 +159,16 @@ func _refresh() -> void:
 		progress.value = current
 		progress_text.text = "%d / %d" % [current, target]
 		claim.disabled = claimed or current < target
-		claim.text = "ПОЛУЧЕНО" if claimed else ("ЗАБРАТЬ" if current >= target else "В ПРОЦЕССЕ")
-	coins_label.text = "МОНЕТЫ: %d" % GameState.coins
+		claim.text = tr("CLAIMED") if claimed else (tr("CLAIM") if current >= target else tr("IN PROGRESS"))
+	coins_label.text = tr("COINS: %d") % GameState.coins
 
 
 func _claim(contract_id: String) -> void:
 	var coins_before: int = GameState.coins
 	if GameState.claim_contract_reward(contract_id):
-		_show_feedback("+%d монет! Награда получена." % (GameState.coins - coins_before))
+		_show_feedback(tr("+%d coins! Reward claimed.") % (GameState.coins - coins_before))
 	else:
-		_show_feedback("Не удалось получить награду. Попробуй ещё раз.")
+		_show_feedback(tr("Could not claim the reward. Try again."))
 	_refresh()
 
 
@@ -177,7 +187,12 @@ func _update_reset() -> void:
 	var remaining: int = maxi(0, GameState.contracts_last_reset_date + GameState.CONTRACT_PERIOD_SECONDS - int(Time.get_unix_time_from_system()))
 	var hours: int = int(remaining / 3600.0)
 	var minutes: int = int((remaining % 3600) / 60.0)
-	reset_label.text = "Новые контракты через %02d:%02d:%02d • Прогресс сохраняется" % [hours, minutes, remaining % 60]
+	reset_label.text = tr("New contracts in %02d:%02d:%02d • Progress is saved") % [hours, minutes, remaining % 60]
+
+
+func _on_language_changed(_language_code: String) -> void:
+	_build_cards()
+	_update_reset()
 
 
 func _on_back_pressed() -> void:

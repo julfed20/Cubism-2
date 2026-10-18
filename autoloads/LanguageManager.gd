@@ -1,0 +1,165 @@
+extends Node
+
+signal language_changed(language_code: String)
+
+const SETTINGS_PATH: String = "user://settings.cfg"
+const GEOLOCATION_URL: String = "https://ipapi.co/json/"
+const LANGUAGE_CODES: Array[String] = ["en", "ru", "sah"]
+
+var current_language: String = "en"
+var _manual_choice: bool = false
+var _system_language: String = "en"
+var _http_request: HTTPRequest
+
+const TRANSLATIONS: Dictionary = {
+	"ru": {
+		"Play": "Играть", "Find Match": "Найти игру", "Create Room": "Создать комнату", "Settings": "Настройки", "Contracts": "Контракты",
+		"Music Volume": "Громкость музыки", "Sound Effects Volume": "Громкость эффектов", "Footstep Volume": "Громкость шагов", "Controls": "Управление", "Language": "Язык",
+		"Nickname:": "Никнейм:", "Enter nickname": "Введите никнейм", "Room name": "Название комнаты", "Room": "Комната", "Room ID": "ID комнаты", "Exit": "Выход", "Coins: 0": "Монеты: 0", "Respawn in: 5": "Возрождение через: 5", "SPARK ROUTE: CHARGING": "ИСКРОВОЙ МАРШРУТ: ЗАРЯДКА", "Paired portals in 12 s": "Парные порталы через 12 с", "Seeker Contracts": "Контракты искателя", "Play matches, complete contracts, and earn coins!": "Играй в матчах, выполняй контракты и зарабатывай монеты!", "Classic\nTeam battle and respawns": "Классика\nКомандный бой и возрождение", "Battle Royale\nLast survivor": "Королевская битва\nПоследний выживший", "← Back to modes": "← Назад к режимам", "Match starting": "Матч начинается",
+		"Auto (device)": "Авто (по устройству)", "PC": "Компьютер", "Mobile": "Мобильное",
+		"Choose a mode": "Выберите режим", "Choose a map": "Выберите карту", "Classic": "Классический", "Battle Royale": "Королевская битва", "Classic battle": "Классический бой", "Last survivor": "Последний выживший", "Team battle and respawns": "Командный бой и возрождение",
+		"Island": "Остров", "City": "Город", "Back to modes": "← Назад к режимам", "Create": "Создать", "Mode": "Режим", "Map": "Карта", "Lobby": "Лобби", "Waiting for players": "Ожидание игроков", "Back": "Назад", "Start Game": "Начать игру", "Waiting for connection": "Ожидание подключения", " (Host)": " (хост)", " (You)": " (вы)", "Room ID: %s": "ID комнаты: %s",
+		"Spark Route: CHARGING": "ИСКРОВОЙ МАРШРУТ: ЗАРЯДКА", "Paired portals in %d s": "Парные порталы через %d с", "Spark Route: OPEN": "ИСКРОВОЙ МАРШРУТ: ОТКРЫТ", "Enter the glow — %d s": "Войдите в сияние — %d с",
+		"FPS: --  •  frame: -- ms\nCPU: -- ms  •  physics: -- ms\nNavigation: -- ms  •  agents: --\nRendering: -- draw calls  •  nodes: --\nRTT: --  •  network: --  •  peers: --\nPlayers: --  •  zombies: --  •  items: --": "FPS: --  •  кадр: -- мс\nCPU: -- мс  •  физика: -- мс\nНавигация: -- мс  •  агенты: --\nОтрисовка: -- draw calls  •  узлы: --\nRTT: --  •  сеть: --  •  peers: --\nИгроки: --  •  зомби: --  •  предметы: --",
+		"FPS: %d  •  frame: %.1f ms\nCPU: %.1f ms  •  physics: %.1f ms\nNavigation: %.1f ms  •  agents: %d\nRendering: %d draw calls  •  nodes: %d\nRTT: %s  •  network: %s  •  peers: %d\nPlayers: %d  •  zombies: %d  •  items: %d": "FPS: %d  •  кадр: %.1f мс\nCPU: %.1f мс  •  физика: %.1f мс\nНавигация: %.1f мс  •  агенты: %d\nОтрисовка: %d draw calls  •  узлы: %d\nRTT: %s  •  сеть: %s  •  peers: %d\nИгроки: %d  •  зомби: %d  •  предметы: %d",
+		"Match": "МАТЧ", "Action for selected item": "Действие с выбранным предметом", "MELEE": "УДАР", "USE": "ИСПОЛЬЗОВАТЬ", "Choose an item": "Выберите предмет", "Weapon: none": "Оружие: нет", "Magazine: — / Reserve: —": "Магазин: — / Запас: —", "Coins: %d": "Монеты: %d", "Magazine: %d / Reserve: %d": "Магазин: %d / Запас: %d",
+		"Reload weapon": "Перезарядить оружие", "Single player": "Одиночная", "Host": "Хост", "Client": "Клиент", "%d ms": "%d мс", "Zone %dm": "ЗОНА %dm", "You died": "Вы погибли", "Respawn in: %s": "Возрождение через: %s",
+		"Not available": "НЕДОСТУПНО", "FIRE": "ОГОНЬ", "RELOAD": "ПЕРЕЗАРЯДКА", "NO WEAPON": "НЕТ ОРУЖИЯ", "COLLECT COINS": "СОБРАТЬ МОНЕТЫ", "HEAL": "ЛЕЧИТЬ", "THROW": "БРОСИТЬ", "PLACE": "ПОСТАВИТЬ", "NO ACTION": "НЕТ ДЕЙСТВИЯ",
+		"Connecting to matchmaker…": "Подключение к матчмейкеру…", "Mode: %s": "Режим: %s", "Classic mode": "Классический", "Battle Royale mode": "Королевская битва", "Searching for players…": "Поиск игроков…", "Waiting for host: %s": "Ожидание хоста: %s", "Error: %s": "Ошибка: %s", "Creating room…": "Создание комнаты…", "Searching for opponents…": "Поиск соперников…",
+		"Tar Bomb": "Смоляная бомба", "A sticky resin bomb that slows players and zombies.": "Бросает липкую смолу, замедляющую игроков и зомби.", "Echo Beacon": "Эхо-маяк", "Reveals hidden opponents with a short pulse.": "Выпускает короткий импульс и на время выдаёт спрятавшихся в кустах противников.", "Noise Lure": "Шумовая приманка", "A one-use lure that attracts zombies to a target point.": "Одноразовая приманка, которая привлекает зомби громким шумом в указанную точку.", "Sentry Tower": "Сторожевая вышка", "Places a turret that automatically shoots nearby zombies.": "Устанавливает турель: она автоматически стреляет по ближайшим зомби.",
+		"Play matches": "Сыграть матчи", "Win matches": "Победить в матчах", "Complete matches in any mode.": "Завершай матчи в любом режиме.", "Win matches to earn rewards.": "Побеждай в матчах.", "CONTRACT %02d": "КОНТРАКТ %02d", "Complete match contracts to earn coins.": "Завершай задания в матчах.", "+%d COINS": "+%d МОНЕТ", "CLAIMED": "ПОЛУЧЕНО", "CLAIM": "ЗАБРАТЬ", "IN PROGRESS": "В ПРОЦЕССЕ", "COINS: %d": "МОНЕТЫ: %d", "+%d coins! Reward claimed.": "+%d монет! Награда получена.", "Could not claim the reward. Try again.": "Не удалось получить награду. Попробуй ещё раз.", "New contracts in %02d:%02d:%02d • Progress is saved": "Новые контракты через %02d:%02d:%02d • Прогресс сохраняется",
+		"%s ×%d • %d s slow • -%d%% speed": "%s ×%d • %dс замедления • -%d%% скорости", "%s ×%d • %d s of noise • attracts zombies (%d)": "%s ×%d • %dс шума • зовёт зомби (%d)",
+		"Defeat all opponents": "Все соперники выбиты", "Match time is up": "Время матча вышло", "VICTORY — ": "ПОБЕДА — ", "DEFEAT — ": "ПОРАЖЕНИЕ — ", "You were eliminated": "Ты выбыл из арены",
+		"Matchmaker unavailable (code %d)": "Матчмейкер недоступен, код: %d", "No rooms": "Нет комнат", "Match found, but the server did not send a Noray OID": "Матч найден, но сервер не прислал Noray OID", "The host closed the room": "Комната закрыта хостом", "Matchmaker error": "Ошибка матчмейкера", "No NAT or relay address received": "Не получен NAT или relay адрес", "ENet could not connect to the host": "ENet не смог подключиться к хосту",
+	},
+	"sah": {
+		"Play": "Оонньоо", "Find Match": "Оонньуу бул", "Create Room": "Бөлөх төрүттээ", "Settings": "Туруоруу", "Contracts": "Кэпсэтии",
+		"Music Volume": "Ырыа тыаһын таҥаһыыта", "Sound Effects Volume": "Тыаһынан эффект таҥаһыыта", "Footstep Volume": "Атах тыаһын таҥаһыыта", "Controls": "Салалталар", "Language": "Тыл",
+		"Nickname:": "Аат:", "Enter nickname": "Аатыҥ киллэр", "Room name": "Бөлөх аата", "Room": "Бөлөх", "Room ID": "Бөлөх ID", "Exit": "Тахсыы", "Coins: 0": "Монета: 0", "Respawn in: 5": "Төрүттэн эргиллии: 5", "SPARK ROUTE: CHARGING": "СЫЛЛЫК СУОЛ: ТОГУРУЙАР", "Paired portals in 12 s": "Хос портал 12 с кэннэ", "Seeker Contracts": "Көрдөөччү кэпсэтии", "Play matches, complete contracts, and earn coins!": "Матчтарга оонньоо, кэпсэтиини толор уонна монета хомуй!", "Classic\nTeam battle and respawns": "Классика\nХамаанда охсуһуута уонна төрүттэн эргиллии", "Battle Royale\nLast survivor": "Кыайыы күрэҕэ\nБүтэһик тириинигэр хаалыы", "← Back to modes": "← Режимнэргэ төнүн", "Match starting": "Матч саҕаланар",
+		"Auto (device)": "Автомат (туттууругар көрөн)", "PC": "Компьютер", "Mobile": "Телефон",
+		"Choose a mode": "Режим тал", "Choose a map": "Карта тал", "Classic": "Классика", "Battle Royale": "Кыайыы күрэҕэ", "Classic battle": "Классическай охсуһуу", "Last survivor": "Бүтэһик тириинигэр хаалыы", "Team battle and respawns": "Хамаанда охсуһуута уонна төрүттэн эргиллии",
+		"Island": "Арал", "City": "Куорат", "Back to modes": "← Режимнэргэ төнүн", "Create": "Оҥор", "Mode": "Режим", "Map": "Карта", "Lobby": "Лобби", "Waiting for players": "Оонньооччулары күүтэбит", "Back": "Төнүн", "Start Game": "Оонньууну саҕалаа", "Waiting for connection": "Холбонуу күүтэбит", " (Host)": " (хост)", " (You)": " (эн)", "Room ID: %s": "Бөлөх ID: %s",
+		"Spark Route: CHARGING": "СЫЛЛЫК СУОЛ: ТОГУРУЙАР", "Paired portals in %d s": "Хос портал %d с кэннэ", "Spark Route: OPEN": "СЫЛЛЫК СУОЛ: АҺЫК", "Enter the glow — %d s": "Сырдыкка киир — %d с",
+		"FPS: %d  •  frame: %.1f ms\nCPU: %.1f ms  •  physics: %.1f ms\nNavigation: %.1f ms  •  agents: %d\nRendering: %d draw calls  •  nodes: %d\nRTT: %s  •  network: %s  •  peers: %d\nPlayers: %d  •  zombies: %d  •  items: %d": "FPS: %d  •  кадр: %.1f мс\nCPU: %.1f мс  •  физика: %.1f мс\nНавигация: %.1f мс  •  агенттар: %d\nОтрисовка: %d draw calls  •  узеллар: %d\nRTT: %s  •  ситимэ: %s  •  peers: %d\nОонньооччулар: %d  •  зомби: %d  •  предметтар: %d",
+		"Match": "Оонньуу", "Action for selected item": "Талбыт предметы гынан дьайыы", "MELEE": "ТҮРТҮҮ", "USE": "ТУҺАН", "Choose an item": "Предмет тал", "Weapon: none": "Оһуох: суох", "Magazine: — / Reserve: —": "Магазин: — / Запас: —", "Coins: %d": "Монета: %d", "Magazine: %d / Reserve: %d": "Магазин: %d / Запас: %d",
+		"Reload weapon": "Оһуогу суоллааһын", "Single player": "Биир киһи", "Host": "Хост", "Client": "Клиент", "%d ms": "%d мс", "Zone %dm": "ЗОНА %dм", "You died": "Эн өллүҥ", "Respawn in: %s": "Төрүттэн эргиллии: %s",
+		"Not available": "ТУҺАНАРГA СУОХ", "FIRE": "ОТТОО", "RELOAD": "СУОЛЛААҺЫН", "NO WEAPON": "ОҺУОХ СУОХ", "COLLECT COINS": "МОНЕТА ХОМУЙ", "HEAL": "ЭМТЭН", "THROW": "ЫТ", "PLACE": "ТУРГУТ", "NO ACTION": "ДЬАЙЫЫ СУОХ",
+		"Connecting to matchmaker…": "Матчмейкергэ холбонобут…", "Mode: %s": "Режим: %s", "Classic mode": "Классика", "Battle Royale mode": "Кыайыы күрэҕэ", "Searching for players…": "Оонньооччулары көрөбүт…", "Waiting for host: %s": "Хосту күүтэбит: %s", "Error: %s": "Алҕас: %s", "Creating room…": "Бөлөх төрүттээһин…", "Searching for opponents…": "Күрэхтэһээччилэри көрүү…",
+		"Tar Bomb": "Смола бомба", "A sticky resin bomb that slows players and zombies.": "Оонньооччуну уонна зомбилары намтатан хаалыма сыһыары смола бомба.", "Echo Beacon": "Эхо-маяк", "Reveals hidden opponents with a short pulse.": "Күрэхтэһээччилэри кыра импульсынан көрдөрөр.", "Noise Lure": "Тыаһа тардыы", "A one-use lure that attracts zombies to a target point.": "Зомбилары талбыт сиргэ ыҥырар биирдэ туһанар предмет.", "Sentry Tower": "Кэтээн көрөр турель", "Places a turret that automatically shoots nearby zombies.": "Чугастык баар зомбилары бэйэтэ аттыыр турель туруорар.",
+		"Play matches": "Матчтарга оонньоо", "Win matches": "Матчтары кыай", "Complete matches in any mode.": "Бары режимнэргэ матчтары бүтэр.", "Win matches to earn rewards.": "Болҕомто буларга матчтары кыай.", "CONTRACT %02d": "КЭПСЭТИИ %02d", "Complete match contracts to earn coins.": "Кэпсэтиини толорон монета хомуй.", "+%d COINS": "+%d МОНЕТА", "CLAIMED": "ЫЛЫННА", "CLAIM": "ЫЛ", "IN PROGRESS": "СИТЭРИИ БАРА ТУРАР", "COINS: %d": "МОНЕТА: %d", "+%d coins! Reward claimed.": "+%d монета! Бириэмэ ылылынна.", "Could not claim the reward. Try again.": "Бириэмэни ылар сатаммата. Хатылаа.", "New contracts in %02d:%02d:%02d • Progress is saved": "Саҥа кэпсэтии %02d:%02d:%02d кэннэ • Ситиһии хаһан да суох буолбат",
+		"Defeat all opponents": "Бары күрэхтэһээччилэри кыай", "Match time is up": "Оонньуу кэмэ бүттэ", "VICTORY — ": "КЫАЙЫЫ — ", "DEFEAT — ": "КЫТТАҺЫЫ — ", "You were eliminated": "Эн аренаттан тахсан хааллыҥ",
+		"Matchmaker unavailable (code %d)": "Матчмейкер холбонор сатаммата, код: %d", "No rooms": "Бөлөхтөр суохтар", "Match found, but the server did not send a Noray OID": "Матч булулунна, сервер Noray OID ыыппата", "The host closed the room": "Хост бөлөхү сабыста", "Matchmaker error": "Матчмейкер алҕаһа", "No NAT or relay address received": "NAT эбэтэр relay адрес ылыллыбата", "ENet could not connect to the host": "ENet хостка холбонор сатаммата",
+	}
+}
+
+
+func _ready() -> void:
+	_register_translations()
+	get_tree().scene_changed.connect(_on_scene_changed)
+	call_deferred("_apply_scene_translation_mode")
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) == OK and bool(config.get_value("language", "manual", false)):
+		_manual_choice = true
+		_set_language(str(config.get_value("language", "code", "en")), false)
+		return
+	_system_language = _detect_system_language()
+	_set_language(_system_language, false)
+	if _system_language != "sah":
+		_start_region_detection()
+
+
+func _on_scene_changed(_scene: Node) -> void:
+	_apply_scene_translation_mode()
+
+
+func _apply_scene_translation_mode() -> void:
+	var scene_root: Node = get_tree().current_scene
+	if scene_root != null:
+		scene_root.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_ALWAYS
+
+
+func set_language(language_code: String) -> void:
+	if not LANGUAGE_CODES.has(language_code):
+		return
+	_manual_choice = true
+	_set_language(language_code, true)
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value("language", "manual", true)
+	config.set_value("language", "code", language_code)
+	var error: int = config.save(SETTINGS_PATH)
+	if error != OK:
+		push_warning("Could not save language setting: %d" % error)
+
+
+func translate_message(source_text: String) -> String:
+	const unavailable_prefix: String = "Matchmaker unavailable (code "
+	if source_text.begins_with(unavailable_prefix) and source_text.ends_with(")"):
+		var code: int = source_text.trim_prefix(unavailable_prefix).trim_suffix(")").to_int()
+		return tr("Matchmaker unavailable (code %d)") % code
+	if source_text == "Нет комнат":
+		return tr("No rooms")
+	return tr(source_text)
+
+
+func _set_language(language_code: String, notify: bool) -> void:
+	var normalized: String = language_code if LANGUAGE_CODES.has(language_code) else "en"
+	if current_language == normalized and TranslationServer.get_locale().begins_with(normalized):
+		return
+	current_language = normalized
+	TranslationServer.set_locale(normalized)
+	if notify:
+		language_changed.emit(current_language)
+
+
+func _detect_system_language() -> String:
+	var locale_language: String = OS.get_locale_language().to_lower()
+	if locale_language.begins_with("sah") or locale_language.begins_with("sak"):
+		return "sah"
+	if locale_language.begins_with("ru"):
+		return "ru"
+	return "en"
+
+
+func _register_translations() -> void:
+	for language_code: String in ["ru", "sah"]:
+		var translation := Translation.new()
+		translation.locale = language_code
+		var entries: Dictionary = TRANSLATIONS[language_code]
+		for source_text: Variant in entries:
+			translation.add_message(str(source_text), str(entries[source_text]))
+		TranslationServer.add_translation(translation)
+
+
+func _start_region_detection() -> void:
+	_http_request = HTTPRequest.new()
+	_http_request.timeout = 4.0
+	_http_request.request_completed.connect(_on_region_detection_completed)
+	add_child(_http_request)
+	var error: int = _http_request.request(GEOLOCATION_URL)
+	if error != OK:
+		_http_request.queue_free()
+		_http_request = null
+
+
+func _on_region_detection_completed(
+	_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray
+) -> void:
+	if _manual_choice or response_code < 200 or response_code >= 300:
+		return
+	var response: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not response is Dictionary:
+		return
+	var region: String = str(response.get("region", "")).to_lower()
+	var region_code: String = str(response.get("region_code", "")).to_lower()
+	var city: String = str(response.get("city", "")).to_lower()
+	var country_code: String = str(response.get("country_code", response.get("country", ""))).to_upper()
+	var is_sakha: bool = (
+		region.contains("sakha") or region.contains("yakut") or region.contains("саха")
+		or region.contains("якут") or (country_code == "RU" and region_code in ["sa", "14"])
+		or city.contains("yakut") or city.contains("якут")
+	)
+	if is_sakha:
+		_set_language("sah", true)
+	elif _system_language == "en" and country_code == "RU":
+		_set_language("ru", true)

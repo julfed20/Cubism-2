@@ -8,7 +8,10 @@ const WEAPON_IDS: Array[String] = ["pistol", "smg", "shotgun", "rifle"]
 const MELEE_WEAPON_IDS: Array[String] = []
 const SNAPSHOT_INTERVAL: float = 0.033
 const MELEE_RANGE: float = 4.0 * 50.0
-const MELEE_COLLISION_MASK: int = 7 # World + Player + Zombie.
+const MELEE_HALF_ANGLE: float = deg_to_rad(60.0)
+const MELEE_SWEEP_HALF_ANGLE: float = deg_to_rad(65.0)
+const MELEE_SWEEP_DURATION: float = 0.20
+const WORLD_COLLISION_MASK: int = 1
 var movement_revision: int = 0
 
 @export var speed: float = 4.0 * 50.0 # 4 тайла/с при размере тайла 50 px.
@@ -39,11 +42,11 @@ var network_position_q: Vector2i = Vector2i.ZERO
 var trajectory_pos: Vector2 = Vector2.ZERO
 var trajectory_vel: Vector2 = Vector2.ZERO
 var has_trajectory: bool = false
-var _aim_screen_position: Vector2 = Vector2.ZERO
-var _has_aim_screen_position: bool = false
+var _mobile_aim_direction: Vector2 = Vector2.RIGHT
 
 var _fire_timer: float = 0.0
 var _melee_timer: float = 0.0
+var _melee_swing_tween: Tween
 var _step_timer: float = 0.0
 var _movement_send_timer: float = 0.0
 var _pulse_expiry_timer: float = 0.0
@@ -145,7 +148,7 @@ func _physics_process(delta: float) -> void:
 func _get_move_direction() -> Vector2:
 	var direction: Vector2 = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	var joystick := get_tree().get_first_node_in_group("virtual_joystick") as ScreenJoystick
-	if joystick != null and joystick.value.length_squared() > 0.0001:
+	if SettingsManager.mobile_controls_enabled() and joystick != null and joystick.value.length_squared() > 0.0001:
 		direction = joystick.value
 	if direction.length_squared() > 1.0:
 		direction = direction.normalized()
@@ -315,7 +318,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_next_weapon(-1)
 		elif mouse_event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_select_next_weapon(1)
-		elif mouse_event.button_index == MOUSE_BUTTON_RIGHT and not OS.has_feature("mobile"):
+		elif mouse_event.button_index == MOUSE_BUTTON_RIGHT and not SettingsManager.mobile_controls_enabled():
 			if get_viewport().gui_get_hovered_control() == null:
 				use_item(inventory.selected_slot)
 
@@ -357,7 +360,7 @@ func _update_weapon_sprite() -> void:
 		weapon_sprite.texture = load(sprite_path) as Texture2D
 		weapon_sprite.visible = weapon_sprite.texture != null
 	else:
-		push_warning("Спрайт оружия не найден: %s" % sprite_path)
+		push_warning("Weapon sprite not found: %s" % sprite_path)
 		weapon_sprite.texture = null
 		weapon_sprite.visible = false
 
@@ -473,7 +476,7 @@ func use_item(slot_index: int, action_direction: Vector2 = Vector2.ZERO) -> void
 		elif game != null and game.has_method("throw_inventory_item"):
 			game.call("throw_inventory_item", self, item_id, slot_index, aim_direction)
 		else:
-			push_warning("Для метательного предмета '%s' не задан обработчик" % item_id)
+			push_warning("No handler configured for throwable item '%s'" % item_id)
 	elif use_action == "place":
 		if item_id == "pulse_beacon":
 			_use_pulse_beacon(slot_index)
@@ -482,13 +485,13 @@ func use_item(slot_index: int, action_direction: Vector2 = Vector2.ZERO) -> void
 			if game != null and game.has_method("place_inventory_item"):
 				game.call("place_inventory_item", self, item_id, slot_index, aim_direction)
 			else:
-				push_warning("Для предмета '%s' не задан обработчик установки" % item_id)
+				push_warning("No placement handler configured for item '%s'" % item_id)
 	else:
 		var game: Node = get_tree().current_scene
 		if game != null and game.has_method("use_inventory_item"):
 			game.call("use_inventory_item", self, item_id, slot_index, aim_direction)
 		else:
-			push_warning("Для предмета '%s' не задано действие использования" % item_id)
+			push_warning("No use action configured for item '%s'" % item_id)
 
 
 func collect_item(item_id: String, amount: int = 1) -> bool:
@@ -502,17 +505,17 @@ func collect_item(item_id: String, amount: int = 1) -> bool:
 
 func get_selected_action_info() -> Dictionary:
 	if _dead or hp <= 0.0:
-		return {"action": "none", "icon": "use", "label": "НЕДОСТУПНО", "enabled": false}
+		return {"action": "none", "icon": "use", "label": tr("Not available"), "enabled": false}
 	var item: Dictionary = inventory.get_selected()
 	if item.is_empty():
-		return {"action": "melee", "icon": "melee", "label": "УДАР", "enabled": _melee_timer <= 0.0}
+		return {"action": "melee", "icon": "melee", "label": tr("MELEE"), "enabled": _melee_timer <= 0.0}
 	var item_id: String = str(item.get("id", ""))
 	var data: Dictionary = ItemDB.get_item(item_id)
 	if _is_weapon_id(item_id):
 		var loaded: int = int(magazine.get(item_id, 0))
 		if loaded > 0:
-			return {"action": "shoot", "icon": "shoot", "label": "ОГОНЬ", "enabled": _fire_timer <= 0.0}
-		return {"action": "melee", "icon": "melee", "label": "УДАР", "enabled": _melee_timer <= 0.0}
+			return {"action": "shoot", "icon": "shoot", "label": tr("FIRE"), "enabled": _fire_timer <= 0.0}
+		return {"action": "melee", "icon": "melee", "label": tr("MELEE"), "enabled": _melee_timer <= 0.0}
 	if str(data.get("type", "")) == "ammo":
 		var ammo_for: String = str(data.get("ammo_for", ""))
 		var ammo_weapon: Dictionary = ItemDB.get_item(ammo_for)
@@ -520,20 +523,20 @@ func get_selected_action_info() -> Dictionary:
 		var loaded_for_ammo: int = int(magazine.get(ammo_for, 0))
 		var can_reload: bool = has_matching_weapon and not ammo_weapon.is_empty()
 		var has_room: bool = can_reload and loaded_for_ammo < int(ammo_weapon.get("magazine_size", 0))
-		return {"action": "reload", "icon": "reload", "label": "ПЕРЕЗАРЯДКА" if can_reload else "НЕТ ОРУЖИЯ", "enabled": has_room and int(item.get("amount", 0)) > 0}
+		return {"action": "reload", "icon": "reload", "label": tr("RELOAD") if can_reload else tr("NO WEAPON"), "enabled": has_room and int(item.get("amount", 0)) > 0}
 	if str(data.get("type", "")) == "currency":
-		return {"action": "use", "icon": "generic", "label": "СОБРАТЬ МОНЕТЫ", "enabled": int(item.get("amount", 0)) > 0}
+		return {"action": "use", "icon": "generic", "label": tr("COLLECT COINS"), "enabled": int(item.get("amount", 0)) > 0}
 	if item_id == "medkit" or str(data.get("use_action", "")) == "heal" or str(data.get("type", "")) == "healing":
 		var needs_heal: bool = float(health.get("current_health")) < float(health.get("max_health"))
-		return {"action": "use", "icon": "heal", "label": "ЛЕЧИТЬ", "enabled": needs_heal and int(item.get("amount", 0)) > 0}
+		return {"action": "use", "icon": "heal", "label": tr("HEAL"), "enabled": needs_heal and int(item.get("amount", 0)) > 0}
 	if item_id in ["tar_bomb", "noise_lure"] or str(data.get("use_action", "")) == "throw" or str(data.get("type", "")) == "throwable":
-		return {"action": "use", "icon": "throw", "label": "БРОСИТЬ", "enabled": int(item.get("amount", 0)) > 0}
+		return {"action": "use", "icon": "throw", "label": tr("THROW"), "enabled": int(item.get("amount", 0)) > 0}
 	if item_id == "pulse_beacon" or str(data.get("use_action", "")) == "place" or str(data.get("type", "")) == "placeable":
-		return {"action": "use", "icon": "place", "label": "ПОСТАВИТЬ", "enabled": int(item.get("amount", 0)) > 0}
+		return {"action": "use", "icon": "place", "label": tr("PLACE"), "enabled": int(item.get("amount", 0)) > 0}
 	if str(data.get("type", "")) == "ammo":
-		return {"action": "none", "icon": "use", "label": "НЕТ ДЕЙСТВИЯ", "enabled": false}
+		return {"action": "none", "icon": "use", "label": tr("NO ACTION"), "enabled": false}
 	var action_icon: String = str(data.get("action_icon", "use"))
-	return {"action": "use", "icon": action_icon, "label": "ИСПОЛЬЗОВАТЬ", "enabled": int(item.get("amount", 0)) > 0}
+	return {"action": "use", "icon": action_icon, "label": tr("USE"), "enabled": int(item.get("amount", 0)) > 0}
 
 
 func perform_selected_action() -> void:
@@ -552,7 +555,7 @@ func perform_selected_action() -> void:
 
 
 func _mouse_shoot_input_allowed() -> bool:
-	if OS.has_feature("mobile"):
+	if SettingsManager.mobile_controls_enabled():
 		return false
 	var joystick := get_tree().get_first_node_in_group("virtual_joystick") as ScreenJoystick
 	if joystick != null and joystick.visible and joystick.is_input_active():
@@ -621,24 +624,19 @@ func _get_aim_direction() -> Vector2:
 
 
 func _get_aim_world_position() -> Vector2:
-	if _has_aim_screen_position:
-		return get_viewport().get_canvas_transform().affine_inverse() * _aim_screen_position
-	var joystick := get_tree().get_first_node_in_group("virtual_joystick") as ScreenJoystick
-	if joystick != null and joystick.is_input_active():
-		# On touch devices the fallback mouse position is the joystick finger.
-		# Keep the current aim and remember it, so releasing the joystick cannot
-		# move the aim to the last joystick touch position either.
-		var current_aim_direction := Vector2.RIGHT.rotated(weapon_pivot.rotation)
-		var current_aim_position := global_position + current_aim_direction
-		_aim_screen_position = get_viewport().get_canvas_transform() * current_aim_position
-		_has_aim_screen_position = true
-		return current_aim_position
+	# Touch devices can move the emulated mouse along with the left joystick.
+	# Never use that cursor for aiming in mobile-control mode; aim is changed
+	# only by a separate touch accepted in the right-hand aiming area.
+	if SettingsManager.mobile_controls_enabled():
+		return global_position + _mobile_aim_direction
 	return get_global_mouse_position()
 
 
 func _on_aim_position_changed(screen_position: Vector2) -> void:
-	_aim_screen_position = screen_position
-	_has_aim_screen_position = true
+	var world_position: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_position
+	var direction: Vector2 = world_position - global_position
+	if direction.length_squared() > 0.001:
+		_mobile_aim_direction = direction.normalized()
 
 
 func _current_loaded_ammo() -> int:
@@ -657,11 +655,15 @@ func melee_attack() -> void:
 	var knockback_force: float = 400.0
 	_melee_timer = 0.45
 	var target: Node2D = get_melee_raycast_target(direction)
-	var impact_position: Vector2 = target.global_position if target != null else global_position + direction * 68.0
-	play_melee_effect(direction, impact_position)
+	var effect_position: Vector2 = global_position + direction * 55.0
+	play_melee_effect(direction, effect_position)
 	if NetworkManager.is_client:
 		NetworkManager.send_action({"type": "melee_attack", "dir": [direction.x, direction.y]})
 		return
+	if NetworkManager.is_host:
+		var game: Node = get_tree().current_scene
+		if game != null and game.has_method("sync_melee_swing"):
+			game.rpc("sync_melee_swing", get_multiplayer_authority(), direction, effect_position)
 	if target == null:
 		return
 	if target is GamePlayer:
@@ -670,31 +672,43 @@ func melee_attack() -> void:
 		target.call("take_damage", damage, my_position, knockback_force)
 
 
-func play_melee_effect(direction: Vector2, impact_position: Vector2 = Vector2.ZERO) -> void:
+func play_melee_effect(direction: Vector2, _impact_position: Vector2 = Vector2.ZERO) -> void:
 	if direction.length_squared() <= 0.001:
 		return
 	var normalized_direction: Vector2 = direction.normalized()
 	var local_angle: float = normalized_direction.angle() - global_rotation
-	melee_pivot.rotation = local_angle
-	melee_pivot.position = to_local(impact_position) if impact_position != Vector2.ZERO else normalized_direction * 68.0
-	melee_sprite.position = Vector2.ZERO
-	melee_sprite.scale = Vector2(0.42, 0.42)
+	if _melee_swing_tween != null and _melee_swing_tween.is_running():
+		_melee_swing_tween.kill()
+	# Keep the pivot at the character's center and sweep the sprite through the
+	# facing arc. This makes it read as a melee swing instead of a projectile.
+	melee_pivot.position = Vector2.ZERO
+	melee_pivot.rotation = local_angle - MELEE_SWEEP_HALF_ANGLE
+	melee_sprite.position = Vector2(44.0, -10.0)
+	melee_sprite.scale = Vector2(0.18, 0.18)
+	melee_sprite.rotation = 0.0
 	melee_sprite.modulate = Color.WHITE
 	melee_sprite.visible = true
 	melee_sprite.play("slash")
-	var swing_tween: Tween = create_tween()
-	swing_tween.tween_property(melee_pivot, "rotation", local_angle + 0.22, 0.18)
+	_melee_swing_tween = create_tween()
+	_melee_swing_tween.set_trans(Tween.TRANS_QUAD)
+	_melee_swing_tween.set_ease(Tween.EASE_OUT)
+	_melee_swing_tween.tween_property(
+		melee_pivot,
+		"rotation",
+		local_angle + MELEE_SWEEP_HALF_ANGLE,
+		MELEE_SWEEP_DURATION
+	)
 
 
 func _setup_melee_animation() -> void:
 	var slash_sheet: Texture2D = load("res://sprites/effects/melee_slash_sheet.png") as Texture2D
 	if slash_sheet == null or slash_sheet.get_width() % 6 != 0:
-		push_warning("Не удалось загрузить шестикадровый спрайт удара")
+		push_warning("Could not load the six-frame melee sprite")
 		return
 	var frames: SpriteFrames = SpriteFrames.new()
 	frames.remove_animation("default")
 	frames.add_animation("slash")
-	frames.set_animation_speed("slash", 20.0)
+	frames.set_animation_speed("slash", 28.0)
 	frames.set_animation_loop("slash", false)
 	var frame_width: int = slash_sheet.get_width() / 6
 	for frame_index: int in range(6):
@@ -710,33 +724,51 @@ func _setup_melee_animation() -> void:
 func _on_melee_animation_finished() -> void:
 	melee_sprite.visible = false
 	melee_pivot.position = Vector2.ZERO
+	melee_pivot.rotation = 0.0
+	melee_sprite.position = Vector2.ZERO
 
 
 func get_melee_raycast_target(direction: Vector2) -> Node2D:
 	if direction.length_squared() <= 0.001:
 		return null
 	var normalized_direction: Vector2 = direction.normalized()
-	var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
-		global_position,
-		global_position + normalized_direction * MELEE_RANGE,
-		MELEE_COLLISION_MASK,
-		[get_rid()]
-	)
-	query.collide_with_bodies = true
-	query.collide_with_areas = false
-	var hit: Dictionary = get_world_2d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return null
-	var target: Node2D = hit.get("collider") as Node2D
-	if target == null or not target.has_method("take_damage"):
-		return null
-	if target.is_in_group("player") and (target as GamePlayer)._dead:
-		return null
-	if target.is_in_group("enemy") and target is GameZombie and (target as GameZombie).dead:
-		return null
-	if not target.is_in_group("player") and not target.is_in_group("enemy"):
-		return null
-	return target
+	var best_target: Node2D = null
+	var best_distance: float = MELEE_RANGE + 1.0
+	var targets: Array[Node] = []
+	targets.append_array(get_tree().get_nodes_in_group("enemy"))
+	targets.append_array(get_tree().get_nodes_in_group("player"))
+	for candidate: Node in targets:
+		if candidate == self or not candidate is Node2D or not candidate.has_method("take_damage"):
+			continue
+		var target: Node2D = candidate as Node2D
+		if target is GamePlayer:
+			var target_player: GamePlayer = target as GamePlayer
+			if target_player._dead or target_player.hp <= 0.0:
+				continue
+		elif target is GameZombie:
+			var target_zombie: GameZombie = target as GameZombie
+			if target_zombie.dead or target_zombie.hp <= 0.0:
+				continue
+		var offset: Vector2 = target.global_position - global_position
+		var distance: float = offset.length()
+		if distance <= 0.001 or distance > MELEE_RANGE + 20.0:
+			continue
+		if normalized_direction.dot(offset / distance) < cos(MELEE_HALF_ANGLE):
+			continue
+
+		# Use a broad frontal hit cone, but keep walls opaque so the wider hit
+		# detection cannot punch through map geometry.
+		var wall_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
+			global_position, target.global_position, WORLD_COLLISION_MASK, [get_rid()]
+		)
+		wall_query.collide_with_bodies = true
+		wall_query.collide_with_areas = false
+		if not get_world_2d().direct_space_state.intersect_ray(wall_query).is_empty():
+			continue
+		if distance < best_distance:
+			best_distance = distance
+			best_target = target
+	return best_target
 
 
 func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> bool:

@@ -15,11 +15,11 @@ func launch(item_id: String, start_position: Vector2, target_position: Vector2) 
 	var item_data: Dictionary = ItemDB.get_item(item_id)
 	var sprite_path: String = str(item_data.get("sprite", ""))
 	if sprite_path.is_empty() or not ResourceLoader.exists(sprite_path):
-		push_warning("Не найден спрайт брошенного предмета: %s" % item_id)
+		push_warning("Thrown item sprite not found: %s" % item_id)
 		return false
 	var texture: Texture2D = load(sprite_path) as Texture2D
 	if texture == null:
-		push_warning("Не удалось загрузить спрайт брошенного предмета: %s" % sprite_path)
+		push_warning("Could not load thrown item sprite: %s" % sprite_path)
 		return false
 	item_sprite.texture = texture
 	item_sprite.visible = true

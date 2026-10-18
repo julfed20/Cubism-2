@@ -4,6 +4,8 @@ extends Control
 @onready var music_volume: HSlider = $Center/Form/MusicVolume
 @onready var sfx_volume: HSlider = $Center/Form/SFXVolume
 @onready var footsteps_volume: HSlider = $Center/Form/FootstepsVolume
+@onready var control_mode: OptionButton = $Center/Form/ControlMode
+@onready var language_option: OptionButton = $Center/Form/LanguageOption
 
 
 func _ready() -> void:
@@ -11,6 +13,10 @@ func _ready() -> void:
 	music_volume.value = SettingsManager.music_volume
 	sfx_volume.value = SettingsManager.sfx_volume
 	footsteps_volume.value = SettingsManager.footsteps_volume
+	_populate_control_modes()
+	_populate_language_options()
+	if not LanguageManager.language_changed.is_connected(_on_language_changed):
+		LanguageManager.language_changed.connect(_on_language_changed)
 	UISoundManager.bind_buttons(self)
 	UISoundManager.play_ui_sound("menu_open.wav")
 
@@ -29,6 +35,53 @@ func _on_sfx_volume_value_changed(value: float) -> void:
 
 func _on_footsteps_volume_value_changed(value: float) -> void:
 	SettingsManager.set_footsteps_volume(value)
+
+
+func _on_control_mode_item_selected(index: int) -> void:
+	var modes: Array[String] = ["auto", "pc", "mobile"]
+	if index >= 0 and index < modes.size():
+		SettingsManager.set_control_mode(modes[index])
+
+
+func _populate_language_options() -> void:
+	language_option.clear()
+	var languages: Array[Dictionary] = [
+		{"code": "en", "label": "English", "flag": "res://sprites/flags/flag_en.svg"},
+		{"code": "ru", "label": "Русский", "flag": "res://sprites/flags/flag_ru.svg"},
+		{"code": "sah", "label": "Саха тыла", "flag": "res://sprites/flags/flag_sah.svg"},
+	]
+	for index: int in range(languages.size()):
+		var entry: Dictionary = languages[index]
+		var icon: Texture2D = load(str(entry["flag"])) as Texture2D
+		language_option.add_icon_item(icon, str(entry["label"]), index)
+		if str(entry["code"]) == LanguageManager.current_language:
+			language_option.select(index)
+	language_option.add_theme_constant_override("icon_max_width", 36)
+
+
+func _populate_control_modes() -> void:
+	control_mode.clear()
+	control_mode.add_item(tr("Auto (device)"))
+	control_mode.add_item(tr("PC"))
+	control_mode.add_item(tr("Mobile"))
+	match SettingsManager.control_mode:
+		"pc":
+			control_mode.select(1)
+		"mobile":
+			control_mode.select(2)
+		_:
+			control_mode.select(0)
+
+
+func _on_language_option_item_selected(index: int) -> void:
+	var languages: Array[String] = ["en", "ru", "sah"]
+	if index >= 0 and index < languages.size():
+		LanguageManager.set_language(languages[index])
+
+
+func _on_language_changed(_language_code: String) -> void:
+	_populate_language_options()
+	_populate_control_modes()
 
 
 func _on_back_pressed() -> void:

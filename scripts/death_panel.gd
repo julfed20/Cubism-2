@@ -14,7 +14,7 @@ func show_death(seconds: float = 5.0) -> void:
 	_timer = _respawn_time
 	_active = true
 	visible = true
-	countdown_label.text = "Возрождение через: " + str(int(_timer))
+	countdown_label.text = tr("Respawn in: %s") % str(int(_timer))
 
 
 func _process(delta: float) -> void:
@@ -26,4 +26,4 @@ func _process(delta: float) -> void:
 		visible = false
 		respawn_requested.emit()
 	else:
-		countdown_label.text = "Возрождение через: " + str(int(ceil(_timer)))
+		countdown_label.text = tr("Respawn in: %s") % str(int(ceil(_timer)))

@@ -35,7 +35,7 @@ offset_top = 24.0
 offset_bottom = 82.0
 grow_horizontal = 2
 theme_override_font_sizes/font_size = 40
-text = "ВЫБЕРИ РЕЖИМ"
+text = "Choose a mode"
 horizontal_alignment = 1
 
 [node name="Center" type="CenterContainer" parent="."]
@@ -76,7 +76,7 @@ grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 30
-text = "КЛАССИЧЕСКИЙ"
+text = "Classic"
 horizontal_alignment = 1
 
 [node name="BattleRoyale" type="TextureButton" parent="Center/ModeScreen/Cards"]
@@ -96,7 +96,7 @@ grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 30
-text = "КОРОЛЕВСКАЯ БИТВА"
+text = "Battle Royale"
 horizontal_alignment = 1
 
 [node name="MapScreen" type="VBoxContainer" parent="Center"]
@@ -108,7 +108,7 @@ theme_override_constants/separation = 20
 [node name="BackToModes" type="Button" parent="Center/MapScreen"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "← Назад к режимам"
+text = "← Back to modes"
 
 [node name="Cards" type="HBoxContainer" parent="Center/MapScreen"]
 layout_mode = 2
@@ -132,7 +132,7 @@ grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 30
-text = "ISLAND"
+text = "Island"
 horizontal_alignment = 1
 
 [node name="City" type="TextureButton" parent="Center/MapScreen/Cards"]
@@ -152,7 +152,7 @@ grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 30
-text = "CITY"
+text = "City"
 horizontal_alignment = 1
 
 [node name="MapOption" type="OptionButton" parent="Center/MapScreen"]
@@ -162,7 +162,7 @@ layout_mode = 2
 [node name="Play" type="Button" parent="Center/MapScreen"]
 custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
-text = "ИГРАТЬ"
+text = "Play"
 
 [node name="Back" type="Button" parent="."]
 offset_left = 24.0

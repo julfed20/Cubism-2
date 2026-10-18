@@ -4,8 +4,8 @@ signal contracts_changed
 
 const CONTRACT_PERIOD_SECONDS: int = 24 * 60 * 60
 const CONTRACT_DEFINITIONS: Array[Dictionary] = [
-	{"id": "play_matches", "title": "Сыграть матчи", "target": 5, "reward": 100},
-	{"id": "win_matches", "title": "Победить в матчах", "target": 3, "reward": 150},
+	{"id": "play_matches", "title": "Play matches", "target": 5, "reward": 100},
+	{"id": "win_matches", "title": "Win matches", "target": 3, "reward": 150},
 ]
 
 var nickname: String = ""

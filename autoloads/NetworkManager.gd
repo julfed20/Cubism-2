@@ -95,9 +95,9 @@ func connect_to_matchmaker() -> void:
 	var error: int = _mm_socket.connect_to_url(matchmaker_url)
 	if error != OK:
 		_mm_socket = null
-		_fail("Матчмейкер недоступен, код: %d" % error)
+		_fail("Matchmaker unavailable (code %d)" % error)
 		return
-	print("[Matchmaker] Подключение к ", matchmaker_url)
+	print("[Matchmaker] Connecting to ", matchmaker_url)
 
 
 func _process(delta: float) -> void:
@@ -108,7 +108,7 @@ func _process(delta: float) -> void:
 	if state == WebSocketPeer.STATE_OPEN:
 		if not _mm_connected:
 			_mm_connected = true
-			print("[Matchmaker] Подключено")
+			print("[Matchmaker] Connected")
 			# Если ждали действие — выполняем
 			if _pending_action == "create":
 				_send_create_room()
@@ -126,7 +126,7 @@ func _process(delta: float) -> void:
 	elif state == WebSocketPeer.STATE_CLOSED:
 		var close_code: int = _mm_socket.get_close_code()
 		var close_reason: String = _mm_socket.get_close_reason()
-		print("[Matchmaker] Соединение закрыто. Код: %d, причина: %s" % [close_code, close_reason])
+		print("[Matchmaker] Connection closed. Code: %d, reason: %s" % [close_code, close_reason])
 		_mm_socket = null
 		_mm_connected = false
 		if _pending_action != "" and not _reconnect_attempted:
@@ -262,13 +262,13 @@ func _handle_mm_message(message: Dictionary) -> void:
 	match t:
 		"room_created":
 			my_match_id = str(message.get("match_id", ""))
-			print("[Matchmaker] Комната создана: ", my_match_id, " OID=", room_id)
+			print("[Matchmaker] Room created: ", my_match_id, " OID=", room_id)
 			room_created.emit(my_match_id)
 			_emit_match_found()
 		"no_room":
 			if _match_emitted:
 				return
-			_fail(str(message.get("message", "Нет комнат")))
+			_fail(str(message.get("message", "No rooms")))
 		"match_ready":
 			_pending_action = ""
 			_match_emitted = true
@@ -276,24 +276,30 @@ func _handle_mm_message(message: Dictionary) -> void:
 			apply_game_config(str(message.get("mode", _queue_mode)), str(message.get("map", _queue_map)), false)
 			var host_oid: String = str(message.get("noray_oid", ""))
 			if host_oid.is_empty():
-				_fail("Матч найден, но сервер не прислал Noray OID")
+				_fail("Match found, but the server did not send a Noray OID")
 				return
 			set_mode(Mode.CLIENT)
+			# Enter the lobby before creating the ENet client. Otherwise a fast
+			# host can send the start-game RPC while this handler is still about
+			# to switch from JoinRoom to Lobby, which would send the client back.
+			var current_scene: Node = get_tree().current_scene
+			if current_scene == null or current_scene.scene_file_path != "res://scenes/Lobby.tscn":
+				var lobby_error: int = get_tree().change_scene_to_file("res://scenes/Lobby.tscn")
+				if lobby_error != OK:
+					_fail("Could not enter Lobby.tscn: %d" % lobby_error)
+					return
+				await get_tree().process_frame
 			await _join_room_via_noray(host_oid)
-			if _enet_peer != null:
-				var current_scene: Node = get_tree().current_scene
-				if current_scene == null or current_scene.scene_file_path != "res://scenes/Lobby.tscn":
-					get_tree().change_scene_to_file("res://scenes/Lobby.tscn")
 		"start_match":
 			pass  # хост сам запустит
 		"pong":
 			pass
 		"room_closed":
-			_fail("Комната закрыта хостом")
+			_fail("The host closed the room")
 		"error":
-			_fail(str(message.get("message", "Ошибка матчмейкера")))
+			_fail(str(message.get("message", "Matchmaker error")))
 		_:
-			print("[Matchmaker] Неизвестное сообщение: ", t)
+			print("[Matchmaker] Unknown message: ", t)
 
 
 # ============ NORAY HOST ============
@@ -314,6 +320,22 @@ func _host_room_via_noray() -> void:
 		_fail("ENet create_server failed: %d" % error)
 		return
 	multiplayer.multiplayer_peer = _enet_peer
+	# ENet may still be CONNECTING for a frame after create_server(). Noray
+	# clients can arrive as soon as we publish the room, so wait until the UDP
+	# server socket is actually ready to answer PacketHandshake packets.
+	var server_start_timeout: float = 3.0
+	while _enet_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING and server_start_timeout > 0.0:
+		await get_tree().process_frame
+		server_start_timeout -= get_process_delta_time()
+	if _enet_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		var server_status: int = _enet_peer.get_connection_status()
+		print("[Noray] ENet server did not become ready. Status: ", server_status)
+		multiplayer.multiplayer_peer = null
+		_enet_peer.close()
+		_enet_peer = null
+		_noray_busy = false
+		_fail("ENet server did not become ready (status %d)" % server_status)
+		return
 	set_mode(Mode.HOST)
 	my_id = 1
 	room_host_id = 1
@@ -321,7 +343,7 @@ func _host_room_via_noray() -> void:
 	room_players = {1: {"id": 1, "nickname": nickname}}
 	lobby_updated.emit(room_players)
 	_noray_busy = false
-	print("[Noray] Хост готов. OID: ", room_id, ", UDP-порт: ", Noray.local_port)
+	print("[Noray] Host ready. OID: ", room_id, ", UDP port: ", Noray.local_port, ", ENet status: ", _enet_peer.get_connection_status())
 
 
 # ============ NORAY CLIENT ============
@@ -340,20 +362,36 @@ func _join_room_via_noray(host_oid: String) -> void:
 	error = Noray.connect_nat(host_oid)
 	if error == OK:
 		await _wait_for_endpoint(3.5)
-	if _endpoint_address.is_empty():
+	var nat_handshake_error: int = ERR_TIMEOUT
+	if not _endpoint_address.is_empty():
+		nat_handshake_error = await _perform_client_handshake(_endpoint_address, _endpoint_port)
+		print("[Noray] NAT handshake result: ", nat_handshake_error, " via ", _endpoint_address, ":", _endpoint_port)
+	else:
+		print("[Noray] No NAT endpoint received; trying relay")
+
+	# A NAT endpoint can be returned even when the routers/firewalls do not pass
+	# the punch-through packets. Retry through Noray's UDP relay in that case.
+	if _endpoint_address.is_empty() or (nat_handshake_error != OK and nat_handshake_error != ERR_BUSY):
+		var nat_address: String = _endpoint_address
+		var nat_port: int = _endpoint_port
+		_endpoint_address = ""
+		_endpoint_port = 0
 		error = Noray.connect_relay(host_oid)
-		if error == OK:
-			await _wait_for_endpoint(8.0)
-	if _endpoint_address.is_empty():
-		_noray_busy = false
-		_fail("Не получен NAT или relay адрес")
-		return
-	error = await _perform_client_handshake(_endpoint_address, _endpoint_port)
-	print("[Noray] Client handshake result: ", error, " via ", _endpoint_address, ":", _endpoint_port)
-	if error != OK and error != ERR_BUSY:
-		_noray_busy = false
-		_fail("PacketHandshake failed: %d" % error)
-		return
+		if error != OK:
+			_noray_busy = false
+			_fail("Noray relay request failed: %d" % error)
+			return
+		await _wait_for_endpoint(8.0)
+		if _endpoint_address.is_empty():
+			_noray_busy = false
+			_fail("No relay endpoint received after NAT failed (%s:%d, error %d)" % [nat_address, nat_port, nat_handshake_error])
+			return
+		error = await _perform_client_handshake(_endpoint_address, _endpoint_port)
+		print("[Noray] Relay handshake result: ", error, " via ", _endpoint_address, ":", _endpoint_port)
+		if error != OK and error != ERR_BUSY:
+			_noray_busy = false
+			_fail("NAT and relay PacketHandshake failed: %d" % error)
+			return
 	_enet_peer = ENetMultiplayerPeer.new()
 	error = _enet_peer.create_client(_endpoint_address, _endpoint_port, 0, 0, 0, Noray.local_port)
 	if error != OK:
@@ -429,7 +467,7 @@ func _on_noray_pid(_pid: String) -> void:
 func _on_noray_endpoint(address: String, port: int) -> void:
 	print("[Noray] on_noray_endpoint: ", address, ":", port, " is_host=", is_host, " has_peer=", _enet_peer != null)
 	if is_host and _enet_peer != null:
-		print("[Noray] Хост отвечает handshake")
+		print("[Noray] Host is answering the handshake")
 		await _answer_host_handshake(address, port)
 	else:
 		_endpoint_address = address
@@ -438,7 +476,7 @@ func _on_noray_endpoint(address: String, port: int) -> void:
 
 func _answer_host_handshake(address: String, port: int) -> void:
 	if _enet_peer == null:
-		print("[Noray] _enet_peer null, не могу ответить")
+		print("[Noray] _enet_peer is null; cannot answer")
 		return
 	print("[Noray] Host handshake start: ", address, ":", port)
 	var result: Variant = await PacketHandshake.over_enet_peer(_enet_peer, address, port, 4.0, 0.1)
@@ -456,7 +494,7 @@ func _on_enet_connected() -> void:
 
 
 func _on_enet_connection_failed() -> void:
-	_fail("ENet не смог подключиться к хосту")
+	_fail("ENet could not connect to the host")
 
 
 func _on_enet_server_disconnected() -> void:
@@ -476,12 +514,13 @@ func _on_peer_connected(peer_id: int) -> void:
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	var peer_data: Dictionary = room_players.get(peer_id, {}) as Dictionary
-	print("[ENet] Отключился: %s (#%d)" % [str(peer_data.get("nickname", "Player")), peer_id])
+	print("[ENet] Disconnected: %s (#%d)" % [str(peer_data.get("nickname", "Player")), peer_id])
 	room_players.erase(peer_id)
 	if is_host:
 		_sync_roster.rpc(room_players)
+	else:
+		lobby_updated.emit(room_players.duplicate(true))
 	player_disconnected.emit(peer_id)
-	lobby_updated.emit(room_players)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -489,8 +528,11 @@ func register_player(player_name: String) -> void:
 	if not is_host:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
-	room_players[sender_id] = {"id": sender_id, "nickname": player_name}
-	print("[ENet] Подключился: %s (#%d)" % [player_name, sender_id])
+	var clean_name: String = player_name.strip_edges()
+	if clean_name.is_empty():
+		clean_name = "Player%d" % sender_id
+	room_players[sender_id] = {"id": sender_id, "nickname": clean_name}
+	print("[ENet] Registered nickname: %s (#%d)" % [clean_name, sender_id])
 	_sync_roster.rpc(room_players)
 	if game_started:
 		_start_game.rpc_id(sender_id, map_name, game_mode)
@@ -514,16 +556,22 @@ func _sync_roster(players: Dictionary) -> void:
 
 func start_game() -> void:
 	if is_host:
+		print("[Network] Host starting game: map=", map_name, " mode=", game_mode, " peers=", multiplayer.get_peers())
 		_start_game.rpc(map_name, game_mode)
+	else:
+		print("[Network] Ignored start_game request because this peer is not host")
 
 
 @rpc("authority", "call_local", "reliable")
 func _start_game(p_map_name: String, p_game_mode: String) -> void:
 	apply_game_config(p_game_mode, p_map_name, true)
+	print("[Network] _start_game received on peer ", multiplayer.get_unique_id(), ": map=", map_name, " mode=", game_mode)
 	game_started_received.emit(map_name, game_mode)
 	var current_scene: Node = get_tree().current_scene
 	if current_scene == null or current_scene.scene_file_path != "res://scenes/Game.tscn":
-		get_tree().change_scene_to_file("res://scenes/Game.tscn")
+		var change_error: int = get_tree().change_scene_to_file("res://scenes/Game.tscn")
+		if change_error != OK:
+			push_error("[Network] Could not enter Game.tscn on peer %d, error %d" % [multiplayer.get_unique_id(), change_error])
 
 
 func _emit_match_found() -> void:
@@ -644,7 +692,7 @@ func _normalize_mode(value: String) -> String:
 
 
 func _fail(message: String) -> void:
-	if _match_emitted and message == "Нет комнат":
+	if _match_emitted and message == "No rooms":
 		return
 	push_error("[NetworkManager] " + message)
 	network_error.emit(message)

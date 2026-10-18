@@ -32,7 +32,7 @@ offset_top = 35.0
 offset_right = 1366.0
 offset_bottom = 92.0
 theme_override_font_sizes/font_size = 42
-text = "Лобби"
+text = "Lobby"
 horizontal_alignment = 1
 
 [node name="Status" type="Label" parent="."]
@@ -41,7 +41,7 @@ offset_left = 24.0
 offset_top = 112.0
 offset_right = 500.0
 offset_bottom = 142.0
-text = "Ожидание игроков"
+text = "Waiting for players"
 
 [node name="RoomId" type="Label" parent="."]
 layout_mode = 0
@@ -89,12 +89,12 @@ theme_override_constants/separation = 24
 [node name="BackButton" type="Button" parent="Bottom"]
 custom_minimum_size = Vector2(140, 54)
 layout_mode = 2
-text = "Назад"
+text = "Back"
 
 [node name="StartButton" type="Button" parent="Bottom"]
 custom_minimum_size = Vector2(140, 54)
 layout_mode = 2
-text = "Начать игру"
+text = "Start Game"
 
 [node name="LobbyMusic" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("3_music")

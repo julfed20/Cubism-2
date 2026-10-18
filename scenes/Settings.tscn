@@ -45,12 +45,12 @@ text = "Nickname:"
 [node name="NicknameInput" type="LineEdit" parent="Center/Form"]
 custom_minimum_size = Vector2(0, 70)
 layout_mode = 2
-placeholder_text = "Text"
+placeholder_text = "Enter nickname"
 max_length = 18
 
 [node name="MusicLabel" type="Label" parent="Center/Form"]
 layout_mode = 2
-text = "Громкость музыки"
+text = "Music Volume"
 
 [node name="MusicVolume" type="HSlider" parent="Center/Form"]
 layout_mode = 2
@@ -60,7 +60,7 @@ value = 0.7
 
 [node name="SFXLabel" type="Label" parent="Center/Form"]
 layout_mode = 2
-text = "Громкость эффектов"
+text = "Sound Effects Volume"
 
 [node name="SFXVolume" type="HSlider" parent="Center/Form"]
 layout_mode = 2
@@ -70,13 +70,29 @@ value = 0.8
 
 [node name="FootstepsLabel" type="Label" parent="Center/Form"]
 layout_mode = 2
-text = "Громкость шагов"
+text = "Footstep Volume"
 
 [node name="FootstepsVolume" type="HSlider" parent="Center/Form"]
 layout_mode = 2
 max_value = 1.0
 step = 0.01
 value = 0.65
+
+[node name="ControlModeLabel" type="Label" parent="Center/Form"]
+layout_mode = 2
+text = "Controls"
+
+[node name="ControlMode" type="OptionButton" parent="Center/Form"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+
+[node name="LanguageLabel" type="Label" parent="Center/Form"]
+layout_mode = 2
+text = "Language"
+
+[node name="LanguageOption" type="OptionButton" parent="Center/Form"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
 
 [node name="Back" type="Button" parent="."]
 layout_mode = 0
@@ -90,5 +106,7 @@ text = "<-"
 [connection signal="value_changed" from="Center/Form/MusicVolume" to="." method="_on_music_volume_value_changed"]
 [connection signal="value_changed" from="Center/Form/SFXVolume" to="." method="_on_sfx_volume_value_changed"]
 [connection signal="value_changed" from="Center/Form/FootstepsVolume" to="." method="_on_footsteps_volume_value_changed"]
+[connection signal="item_selected" from="Center/Form/ControlMode" to="." method="_on_control_mode_item_selected"]
+[connection signal="item_selected" from="Center/Form/LanguageOption" to="." method="_on_language_option_item_selected"]
 
 [connection signal="pressed" from="Back" to="." method="_on_back_pressed"]

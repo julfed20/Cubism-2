@@ -3,7 +3,6 @@ extends Control
 func _ready() -> void:
 	UISoundManager.bind_buttons(self)
 	UISoundManager.play_ui_sound("menu_open.wav")
-	$Profile.text = "%s  •  %d ПОБЕД" % [GameState.nickname, GameState.wins]
 
 
 func _on_compaign_pressed() -> void:

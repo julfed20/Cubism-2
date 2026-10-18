@@ -1,11 +1,14 @@
 extends Node
 
+signal control_mode_changed(mode: String)
+
 const SETTINGS_PATH: String = "user://settings.cfg"
 
 var nickname: String = "Player"
 var music_volume: float = 0.7
 var sfx_volume: float = 0.8
 var footsteps_volume: float = 0.65
+var control_mode: String = "auto"
 
 
 func _ready() -> void:
@@ -42,6 +45,25 @@ func set_footsteps_volume(value: float) -> void:
 	_save_settings()
 
 
+func set_control_mode(value: String) -> void:
+	var normalized_mode: String = _normalize_control_mode(value)
+	if control_mode == normalized_mode:
+		return
+	control_mode = normalized_mode
+	_save_settings()
+	control_mode_changed.emit(control_mode)
+
+
+func mobile_controls_enabled() -> bool:
+	match control_mode:
+		"mobile":
+			return true
+		"pc":
+			return false
+		_:
+			return OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"]
+
+
 func apply_audio_settings() -> void:
 	_set_bus_volume("Music", music_volume)
 	_set_bus_volume("SFX", sfx_volume)
@@ -57,6 +79,7 @@ func _load_settings() -> void:
 	music_volume = float(config.get_value("audio", "music", music_volume))
 	sfx_volume = float(config.get_value("audio", "sfx", sfx_volume))
 	footsteps_volume = float(config.get_value("audio", "footsteps", footsteps_volume))
+	control_mode = _normalize_control_mode(str(config.get_value("controls", "mode", control_mode)))
 	GameState.set_nickname(nickname)
 
 
@@ -68,6 +91,7 @@ func _save_settings() -> void:
 	config.set_value("audio", "music", music_volume)
 	config.set_value("audio", "sfx", sfx_volume)
 	config.set_value("audio", "footsteps", footsteps_volume)
+	config.set_value("controls", "mode", control_mode)
 	var error: int = config.save(SETTINGS_PATH)
 	if error != OK:
 		push_warning("Cannot save settings.cfg: %d" % error)
@@ -86,3 +110,13 @@ func _set_bus_volume(bus_name: String, value: float) -> void:
 		return
 	AudioServer.set_bus_mute(index, value <= 0.001)
 	AudioServer.set_bus_volume_db(index, linear_to_db(maxf(value, 0.001)))
+
+
+func _normalize_control_mode(value: String) -> String:
+	match value.strip_edges().to_lower():
+		"mobile":
+			return "mobile"
+		"pc", "desktop":
+			return "pc"
+		_:
+			return "auto"

@@ -18,6 +18,7 @@ func _ready() -> void:
 	NetworkManager.waiting_for_host.connect(_on_waiting_for_host)
 	NetworkManager.match_found.connect(_on_match_found)
 	NetworkManager.network_error.connect(_on_network_error)
+	LanguageManager.language_changed.connect(_on_language_changed)
 	map_option.clear()
 	map_option.add_item("Island")
 	map_option.add_item("City")
@@ -45,28 +46,28 @@ func _on_battle_royale_pressed() -> void:
 
 func _on_play_pressed() -> void:
 	var selected_map: String = map_option.get_item_text(map_option.selected)
-	print("[JoinRoom] Нажата кнопка Играть. mode=", selected_mode, " map=", selected_map)
+	print("[JoinRoom] Play pressed. mode=", selected_mode, " map=", selected_map)
 	if selected_mode.is_empty():
 		return
 	if searching:
 		return
 	searching = true
-	status_label.text = "Подключение к матчмейкеру…"
+	status_label.text = tr("Connecting to matchmaker…")
 	NetworkManager.find_match(selected_mode, selected_map)
 
 
 func _show_modes() -> void:
 	mode_screen.visible = true
 	map_screen.visible = false
-	title_label.text = "ВЫБЕРИ РЕЖИМ"
+	title_label.text = tr("Choose a mode").to_upper()
 	status_label.text = ""
 
 
 func _show_maps() -> void:
 	mode_screen.visible = false
 	map_screen.visible = true
-	title_label.text = "ВЫБЕРИ КАРТУ"
-	status_label.text = "Режим: %s" % ("Классический" if selected_mode == "classic" else "Королевская битва")
+	title_label.text = tr("Choose a map").to_upper()
+	status_label.text = tr("Mode: %s") % tr("Classic mode" if selected_mode == "classic" else "Battle Royale mode")
 
 
 func _on_back_to_modes_pressed() -> void:
@@ -80,11 +81,11 @@ func _on_back_pressed() -> void:
 
 
 func _on_queued() -> void:
-	status_label.text = "Поиск игроков…"
+	status_label.text = tr("Searching for players…")
 
 
 func _on_waiting_for_host(host_nickname: String) -> void:
-	status_label.text = "Ожидание хоста: %s" % host_nickname
+	status_label.text = tr("Waiting for host: %s") % host_nickname
 
 
 func _on_match_found() -> void:
@@ -93,5 +94,14 @@ func _on_match_found() -> void:
 
 
 func _on_network_error(message: String) -> void:
-	status_label.text = "Ошибка: %s" % message
+	status_label.text = tr("Error: %s") % LanguageManager.translate_message(message)
 	searching = false
+
+
+func _on_language_changed(_language_code: String) -> void:
+	if map_screen.visible:
+		_show_maps()
+	else:
+		_show_modes()
+	if searching:
+		status_label.text = tr("Searching for players…")

@@ -43,27 +43,27 @@ theme_override_constants/separation = 32
 [node name="Compaign" type="Button" parent="Center/Buttons" unique_id=2071421566]
 custom_minimum_size = Vector2(350, 100)
 layout_mode = 2
-text = "ИГРАТЬ"
+text = "Play"
 script = ExtResource("4_glow")
 
 [node name="JoinRoom" type="Button" parent="Center/Buttons" unique_id=520919266]
 custom_minimum_size = Vector2(350, 100)
 layout_mode = 2
-text = "НАЙТИ ИГРУ"
+text = "Find Match"
 script = ExtResource("4_glow")
 pulse_delay = 0.18
 
 [node name="CreateRoom" type="Button" parent="Center/Buttons" unique_id=305991647]
 custom_minimum_size = Vector2(350, 100)
 layout_mode = 2
-text = "СОЗДАТЬ КОМНАТУ"
+text = "Create Room"
 script = ExtResource("4_glow")
 pulse_delay = 0.36
 
 [node name="Settings" type="Button" parent="Center/Buttons" unique_id=1671240684]
 custom_minimum_size = Vector2(350, 100)
 layout_mode = 2
-text = "НАСТРОЙКИ"
+text = "Settings"
 script = ExtResource("4_glow")
 pulse_delay = 0.54
 
@@ -77,7 +77,7 @@ offset_top = -54.0
 offset_right = 320.0
 offset_bottom = -16.0
 grow_vertical = 0
-text = "Cubism D 1.0.20"
+text = "Cubism Two 1.0.20"
 
 [node name="Contracts" type="Button" parent="." unique_id=873161326]
 custom_minimum_size = Vector2(350, 82)
@@ -93,7 +93,7 @@ offset_right = -44.0
 offset_bottom = 41.0
 grow_horizontal = 0
 grow_vertical = 2
-text = "КОНТРАКТЫ"
+text = "Contracts"
 script = ExtResource("4_glow")
 pulse_delay = 0.9
 

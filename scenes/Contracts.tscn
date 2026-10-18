@@ -46,13 +46,13 @@ theme_override_constants/separation = 20
 [node name="Back" type="Button" parent="Margin/Content/Header"]
 custom_minimum_size = Vector2(150, 60)
 layout_mode = 2
-text = "НАЗАД"
+text = "Back"
 
 [node name="Title" type="Label" parent="Margin/Content/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 32
-text = "КОНТРАКТЫ ИСКАТЕЛЯ"
+text = "Seeker Contracts"
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 2
@@ -62,14 +62,14 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(190, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.84, 0.2, 1)
-text = "МОНЕТЫ: 0"
+text = "Coins: 0"
 horizontal_alignment = 2
 vertical_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Margin/Content"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 21
-text = "Играй в матчах, выполняй контракты и забирай монеты!"
+text = "Play matches, complete contracts, and earn coins!"
 horizontal_alignment = 1
 autowrap_mode = 2
 

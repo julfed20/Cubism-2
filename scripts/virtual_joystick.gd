@@ -17,20 +17,31 @@ signal aim_position_changed(screen_position: Vector2)
 var value: Vector2 = Vector2.ZERO
 var _touch_index: int = -1
 var _aim_touch_index: int = -1
+var _mouse_active: bool = false
 var _base_position: Vector2
 
 
 func _ready() -> void:
 	add_to_group("virtual_joystick")
-	var mobile_platform: bool = OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"]
-	visible = mobile_platform
-	if not mobile_platform:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		return
-	# Pass touches outside the movement zone to the player's touch-aim handler.
-	mouse_filter = Control.MOUSE_FILTER_PASS
+	set_controls_enabled(SettingsManager.mobile_controls_enabled())
+	if not SettingsManager.control_mode_changed.is_connected(_on_control_mode_changed):
+		SettingsManager.control_mode_changed.connect(_on_control_mode_changed)
 	_base_position = _zone_rect().get_center()
 	queue_redraw()
+
+
+func set_controls_enabled(enabled: bool) -> void:
+	visible = enabled
+	mouse_filter = Control.MOUSE_FILTER_PASS if enabled else Control.MOUSE_FILTER_IGNORE
+	if not enabled:
+		_touch_index = -1
+		_aim_touch_index = -1
+		_mouse_active = false
+		_reset_value()
+
+
+func _on_control_mode_changed(_mode: String) -> void:
+	set_controls_enabled(SettingsManager.mobile_controls_enabled())
 
 
 func _draw() -> void:
@@ -47,7 +58,7 @@ func _draw() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not (OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"]):
+	if not SettingsManager.mobile_controls_enabled():
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
@@ -72,10 +83,34 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 		elif drag.index == _aim_touch_index and _is_aim_position_allowed(drag.position):
 			_emit_aim_position(drag.position)
+	elif event is InputEventMouseButton:
+		# Phones may synthesize mouse events for the same finger already driving
+		# the joystick. Do not reinterpret those events as a separate aim pointer.
+		if _touch_index != -1:
+			return
+		var mouse_button := event as InputEventMouseButton
+		if mouse_button.button_index != MOUSE_BUTTON_LEFT:
+			return
+		var screen_position: Vector2 = get_viewport().get_mouse_position()
+		if mouse_button.pressed and not _mouse_active and _touch_index == -1 and is_position_in_zone(screen_position):
+			_mouse_active = true
+			_begin_at_position(_to_local_position(screen_position))
+			accept_event()
+		elif not mouse_button.pressed and _mouse_active:
+			_mouse_active = false
+			_reset_value()
+			accept_event()
+	elif event is InputEventMouseMotion:
+		if _touch_index != -1:
+			return
+		var screen_position: Vector2 = get_viewport().get_mouse_position()
+		if _mouse_active:
+			_set_value_from_position(_to_local_position(screen_position))
+			accept_event()
 
 
 func is_input_active() -> bool:
-	return _touch_index != -1
+	return _touch_index != -1 or _mouse_active
 
 
 func is_position_in_zone(p_position: Vector2) -> bool:

@@ -45,7 +45,7 @@ theme_override_colors/font_color = Color(0.66, 0.55, 1, 1)
 theme_override_colors/font_outline_color = Color(0.08, 0.03, 0.16, 1)
 theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 13
-text = "ИСКРОВОЙ МАРШРУТ: ЗАРЯДКА"
+text = "SPARK ROUTE: CHARGING"
 
 [node name="PortalHint" type="Label" parent="HUDRoot/PortalPanel"]
 offset_left = 12.0
@@ -55,7 +55,7 @@ offset_bottom = 46.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.84, 0.8, 0.97, 1)
 theme_override_font_sizes/font_size = 11
-text = "Парные порталы через 12 с"
+text = "Paired portals in 12 s"
 
 [node name="DebugPanel" type="Panel" parent="HUDRoot"]
 visible = false
@@ -75,7 +75,7 @@ theme_override_colors/font_color = Color(0.78, 0.93, 1, 1)
 theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.06, 1)
 theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 13
-text = "FPS: --  •  кадр: -- мс\nCPU: -- мс  •  физика: -- мс\nНавигация: -- мс  •  агентов: --\nОтрисовка: -- draw calls  •  узлов: --\nRTT: --  •  сеть: --  •  peers: --\nИгроки: --  •  зомби: --  •  предметы: --"
+text = "FPS: --  •  frame: -- ms\nCPU: -- ms  •  physics: -- ms\nNavigation: -- ms  •  agents: --\nRendering: -- draw calls  •  nodes: --\nRTT: --  •  network: --  •  peers: --\nPlayers: --  •  zombies: --  •  items: --"
 
 [node name="MatchPanel" type="Panel" parent="HUDRoot"]
 offset_left = 493.0
@@ -89,7 +89,7 @@ offset_top = 6.0
 offset_right = 250.0
 offset_bottom = 27.0
 theme_override_font_sizes/font_size = 14
-text = "МАТЧ"
+text = "Match"
 
 [node name="MatchTime" type="Label" parent="HUDRoot/MatchPanel"]
 offset_left = 250.0
@@ -137,7 +137,7 @@ grow_horizontal = 0
 grow_vertical = 0
 custom_minimum_size = Vector2(104, 104)
 text = ""
-tooltip_text = "Действие с выбранным предметом"
+tooltip_text = "Action for selected item"
 
 [node name="ActionLabel" type="Label" parent="HUDRoot"]
 anchors_preset = 15
@@ -156,7 +156,7 @@ theme_override_colors/font_color = Color(1, 0.91, 0.61, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.08, 1)
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 12
-text = "УДАР"
+text = "MELEE"
 horizontal_alignment = 2
 vertical_alignment = 1
 
@@ -172,7 +172,7 @@ offset_right = 130.0
 offset_bottom = -90.0
 grow_horizontal = 2
 grow_vertical = 0
-text = "Выберите предмет"
+text = "Choose an item"
 horizontal_alignment = 1
 
 [node name="HealthBackground" type="Panel" parent="HUDRoot"]
@@ -194,7 +194,7 @@ offset_top = 20.0
 offset_right = -170.0
 offset_bottom = 46.0
 grow_horizontal = 0
-text = "Оружие: нет"
+text = "Weapon: none"
 horizontal_alignment = 2
 
 [node name="AmmoLabel" type="Label" parent="HUDRoot"]
@@ -206,7 +206,7 @@ offset_top = 47.0
 offset_right = -170.0
 offset_bottom = 72.0
 grow_horizontal = 0
-text = "Магазин: — / Запас: —"
+text = "Magazine: — / Reserve: —"
 horizontal_alignment = 2
 
 [node name="CoinsLabel" type="Label" parent="HUDRoot"]
@@ -218,7 +218,7 @@ offset_top = 73.0
 offset_right = -170.0
 offset_bottom = 96.0
 grow_horizontal = 0
-text = "Монеты: 0"
+text = "Coins: 0"
 horizontal_alignment = 2
 
 [node name="ExitButton" type="Button" parent="HUDRoot"]

@@ -39,12 +39,12 @@ var _action_icons: Dictionary = {}
 
 
 func _ready() -> void:
-	var mobile_controls_enabled: bool = OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"]
-	virtual_joystick.visible = mobile_controls_enabled
-	virtual_joystick.mouse_filter = Control.MOUSE_FILTER_PASS if mobile_controls_enabled else Control.MOUSE_FILTER_IGNORE
-	reload_button.visible = mobile_controls_enabled
-	action_button.visible = mobile_controls_enabled
-	action_label.visible = mobile_controls_enabled
+	_apply_control_mode()
+	if not SettingsManager.control_mode_changed.is_connected(_on_control_mode_changed):
+		SettingsManager.control_mode_changed.connect(_on_control_mode_changed)
+	if not get_viewport().size_changed.is_connected(_layout_match_panel):
+		get_viewport().size_changed.connect(_layout_match_panel)
+	_layout_match_panel()
 	_normal_style = _make_panel_style(Color(0.08, 0.09, 0.11, 0.88), Color(0.45, 0.48, 0.52, 1.0), 1)
 	_selected_style = _make_panel_style(Color(0.16, 0.17, 0.19, 0.96), Color(1.0, 0.78, 0.22, 1.0), 3)
 	_health_bg_style = _make_panel_style(Color(0.18, 0.18, 0.18, 1.0), Color(0.08, 0.08, 0.08, 1.0), 1)
@@ -57,7 +57,7 @@ func _ready() -> void:
 	_style_round_button(reload_button, Color("263d4f"), Color("4f91b8"), Color("31566e"), Color("70c4ec"), 47)
 	_style_round_button(action_button, Color("564419"), Color("efbe42"), Color("765d22"), Color("ffe184"), 56)
 	reload_button.icon = _get_action_icon("reload")
-	reload_button.tooltip_text = "Перезарядить оружие"
+	reload_button.tooltip_text = tr("Reload weapon")
 	reload_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	action_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	reload_button.add_theme_constant_override("icon_max_width", 50)
@@ -84,6 +84,84 @@ func _ready() -> void:
 			panel.gui_input.connect(_on_slot_gui_input.bind(slot_index))
 
 
+func _apply_control_mode() -> void:
+	var mobile_controls_enabled: bool = SettingsManager.mobile_controls_enabled()
+	virtual_joystick.visible = mobile_controls_enabled
+	virtual_joystick.mouse_filter = Control.MOUSE_FILTER_PASS if mobile_controls_enabled else Control.MOUSE_FILTER_IGNORE
+	reload_button.visible = mobile_controls_enabled
+	action_button.visible = mobile_controls_enabled
+	action_label.visible = mobile_controls_enabled
+	if virtual_joystick.has_method("set_controls_enabled"):
+		virtual_joystick.call("set_controls_enabled", mobile_controls_enabled)
+
+
+func _on_control_mode_changed(_mode: String) -> void:
+	_apply_control_mode()
+	_layout_match_panel()
+
+
+func _layout_match_panel() -> void:
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	if viewport_size.x <= 0.0:
+		return
+	var compact_layout: bool = SettingsManager.mobile_controls_enabled() or viewport_size.x < 700.0
+	var panel_width: float = maxf(1.0, minf(380.0, viewport_size.x - 24.0))
+	var panel_top: float = 12.0
+	var panel_height: float = 86.0 if compact_layout else 58.0
+
+	match_panel.anchor_left = 0.5
+	match_panel.anchor_right = 0.5
+	match_panel.anchor_top = 0.0
+	match_panel.anchor_bottom = 0.0
+	match_panel.offset_left = -panel_width * 0.5
+	match_panel.offset_top = panel_top
+	match_panel.offset_right = panel_width * 0.5
+	match_panel.offset_bottom = panel_top + panel_height
+	match_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+
+	if compact_layout:
+		# Stack title and timer on phones so long localized mode names never
+		# collide with the clock or clip against the panel edge.
+		match_mode_label.offset_left = 10.0
+		match_mode_label.offset_top = 4.0
+		match_mode_label.offset_right = panel_width - 10.0
+		match_mode_label.offset_bottom = 27.0
+		match_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		match_mode_label.add_theme_font_size_override("font_size", 12)
+		match_time_label.offset_left = 10.0
+		match_time_label.offset_top = 28.0
+		match_time_label.offset_right = panel_width - 10.0
+		match_time_label.offset_bottom = 55.0
+		match_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		match_time_label.add_theme_font_size_override("font_size", 20)
+		match_zone_label.offset_left = 10.0
+		match_zone_label.offset_top = 58.0
+		match_zone_label.offset_right = panel_width - 10.0
+		match_zone_label.offset_bottom = 80.0
+		match_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		match_zone_label.add_theme_font_size_override("font_size", 11)
+	else:
+		match_mode_label.offset_left = 12.0
+		match_mode_label.offset_top = 6.0
+		match_mode_label.offset_right = panel_width - 126.0
+		match_mode_label.offset_bottom = 27.0
+		match_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		match_mode_label.add_theme_font_size_override("font_size", 14)
+		match_time_label.offset_left = panel_width - 126.0
+		match_time_label.offset_top = 5.0
+		match_time_label.offset_right = panel_width - 12.0
+		match_time_label.offset_bottom = 32.0
+		match_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		match_time_label.add_theme_font_size_override("font_size", 22)
+		match_zone_label.offset_left = 12.0
+		match_zone_label.offset_top = 31.0
+		match_zone_label.offset_right = panel_width - 12.0
+		match_zone_label.offset_bottom = 52.0
+		match_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		match_zone_label.add_theme_font_size_override("font_size", 12)
+	match_mode_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
+
 func _process(_delta: float) -> void:
 	var game: Node = get_tree().current_scene
 	if debug_panel.visible:
@@ -97,23 +175,24 @@ func _process(_delta: float) -> void:
 		match_mode_label.text = str(game.call("get_match_status_text"))
 		match_zone_label.text = str(game.call("get_zone_text"))
 		match_zone_label.visible = not match_zone_label.text.is_empty()
-		match_panel.modulate = Color(1.0, 0.55, 0.45) if match_mode_label.text.begins_with("ПОРАЖЕНИЕ") else Color.WHITE
+		var source_status: String = str(game.get("match_status"))
+		match_panel.modulate = Color(1.0, 0.55, 0.45) if source_status.begins_with("DEFEAT — ") else Color.WHITE
 	if not is_instance_valid(player):
 		return
 	_bind_player_if_needed()
-	coins_label.text = "Монеты: %d" % player.coins
+	coins_label.text = tr("Coins: %d") % player.coins
 	var weapon: Dictionary = player.current_weapon
 	if weapon.is_empty():
-		weapon_label.text = "Оружие: нет"
-		ammo_label.text = "Магазин: — / Запас: —"
+		weapon_label.text = tr("Weapon: none")
+		ammo_label.text = tr("Magazine: — / Reserve: —")
 		reload_button.disabled = true
 		_update_action_button()
 		return
 	var weapon_id: String = str(weapon.get("id", ""))
-	weapon_label.text = str(weapon.get("name", weapon_id))
+	weapon_label.text = tr(str(weapon.get("name", weapon_id)))
 	var loaded: int = int(player.magazine.get(weapon_id, 0))
 	var reserve: int = int(player.ammo_reserve.get(weapon_id, 0))
-	ammo_label.text = "Магазин: %d / Запас: %d" % [loaded, reserve]
+	ammo_label.text = tr("Magazine: %d / Reserve: %d") % [loaded, reserve]
 	reload_button.disabled = loaded >= int(weapon.get("magazine_size", 0)) or reserve <= 0
 	_update_action_button()
 
@@ -121,7 +200,7 @@ func _process(_delta: float) -> void:
 func _load_action_icons() -> void:
 	var sheet: Texture2D = load("res://sprites/ui/mobile_controls_icons.png") as Texture2D
 	if sheet == null:
-		push_warning("Не найдены иконки мобильных кнопок")
+		push_warning("Mobile control icons were not found")
 		return
 	var cell_width: float = float(sheet.get_width()) / 4.0
 	var cell_height: float = float(sheet.get_height()) / 2.0
@@ -169,8 +248,8 @@ func _update_action_button() -> void:
 	var icon_name: String = str(info.get("icon", "generic"))
 	action_button.icon = _get_action_icon(icon_name)
 	action_button.disabled = not bool(info.get("enabled", false))
-	action_button.tooltip_text = str(info.get("label", "Использовать"))
-	action_label.text = str(info.get("label", "ИСПОЛЬЗОВАТЬ"))
+	action_button.tooltip_text = str(info.get("label", tr("USE")))
+	action_label.text = str(info.get("label", tr("USE")))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -186,19 +265,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _update_debug_info() -> void:
 	var network_manager: Node = get_node_or_null("/root/NetworkManager")
-	var network_label: String = "Одиночная"
+	var network_label: String = tr("Single player")
 	var rtt_label: String = "—"
 	var peer_count: int = 0
 	if network_manager != null:
 		if bool(network_manager.get("is_host")):
-			network_label = "Хост"
+			network_label = tr("Host")
 		elif bool(network_manager.get("is_client")):
-			network_label = "Клиент"
+			network_label = tr("Client")
 		var peers: PackedInt32Array = multiplayer.get_peers()
 		peer_count = peers.size()
 		var rtt_ms: int = int(network_manager.call("get_debug_ping_ms"))
 		if rtt_ms >= 0:
-			rtt_label = "%d мс" % rtt_ms
+			rtt_label = tr("%d ms") % rtt_ms
 	var player_count: int = get_tree().get_nodes_in_group("player").size()
 	var enemy_count: int = get_tree().get_nodes_in_group("enemy").size()
 	var pickup_count: int = get_tree().get_nodes_in_group("pickup").size()
@@ -208,7 +287,7 @@ func _update_debug_info() -> void:
 	var navigation_agents: int = roundi(Performance.get_monitor(Performance.NAVIGATION_2D_AGENT_COUNT))
 	var draw_calls: int = roundi(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	var node_count: int = roundi(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
-	debug_info.text = "FPS: %d  •  кадр: %.1f мс\nCPU: %.1f мс  •  физика: %.1f мс\nНавигация: %.1f мс  •  агентов: %d\nОтрисовка: %d draw calls  •  узлов: %d\nRTT: %s  •  сеть: %s  •  peers: %d\nИгроки: %d  •  зомби: %d  •  предметы: %d" % [
+	debug_info.text = tr("FPS: %d  •  frame: %.1f ms\nCPU: %.1f ms  •  physics: %.1f ms\nNavigation: %.1f ms  •  agents: %d\nRendering: %d draw calls  •  nodes: %d\nRTT: %s  •  network: %s  •  peers: %d\nPlayers: %d  •  zombies: %d  •  items: %d") % [
 		Engine.get_frames_per_second(), 1000.0 / maxf(float(Engine.get_frames_per_second()), 1.0),
 		process_ms, physics_ms, navigation_ms, navigation_agents, draw_calls, node_count,
 		rtt_label, network_label, peer_count, player_count, enemy_count, pickup_count
@@ -226,19 +305,19 @@ func _update_portal_hint(game: Node) -> void:
 	portal_panel.show()
 	var seconds: int = maxi(0, ceili(float(state.get("remaining", 0.0))))
 	if bool(state.get("open", false)):
-		portal_status.text = "⚡ ИСКРОВОЙ МАРШРУТ: ОТКРЫТ"
-		portal_hint.text = "Войдите в сияние — %d с" % seconds
+		portal_status.text = tr("Spark Route: OPEN")
+		portal_hint.text = tr("Enter the glow — %d s") % seconds
 		portal_status.add_theme_color_override("font_color", Color("fff08a"))
 		portal_hint.add_theme_color_override("font_color", Color("e8ddff"))
 	else:
-		portal_status.text = "ИСКРОВОЙ МАРШРУТ: ЗАРЯДКА"
-		portal_hint.text = "Парные порталы через %d с" % seconds
+		portal_status.text = tr("Spark Route: CHARGING")
+		portal_hint.text = tr("Paired portals in %d s") % seconds
 		portal_status.add_theme_color_override("font_color", Color("a98cff"))
 		portal_hint.add_theme_color_override("font_color", Color("d7ccf8"))
 
 func update_ammo(ammo: int, reserve: int) -> void:
 	if is_instance_valid(ammo_label):
-		ammo_label.text = "Магазин: %d / Запас: %d" % [ammo, reserve]
+		ammo_label.text = tr("Magazine: %d / Reserve: %d") % [ammo, reserve]
 
 
 func _bind_player_if_needed() -> void:
@@ -270,7 +349,7 @@ func _on_inventory_changed() -> void:
 			var sprite_path: String = str(data.get("sprite", ""))
 			if sprite_path.is_empty():
 				if not _warned_sprite_ids.has(item_id):
-					push_warning("У предмета '%s' не задан путь к спрайту" % str(data.get("name", item_id)))
+					push_warning("Item '%s' has no sprite path" % str(data.get("name", item_id)))
 					_warned_sprite_ids[item_id] = true
 				icon.texture = null
 				icon.visible = false
@@ -279,7 +358,7 @@ func _on_inventory_changed() -> void:
 				icon.visible = icon.texture != null
 			else:
 				if not _warned_sprite_ids.has(item_id):
-					push_warning("Спрайт предмета '%s' не найден: %s" % [str(data.get("name", item_id)), sprite_path])
+					push_warning("Sprite for item '%s' was not found: %s" % [str(data.get("name", item_id)), sprite_path])
 					_warned_sprite_ids[item_id] = true
 				icon.texture = null
 				icon.visible = false
@@ -310,19 +389,19 @@ func _update_selected_item_label() -> void:
 		return
 	var item: Dictionary = player.inventory.get_selected()
 	if item.is_empty():
-		selected_item_label.text = "Выберите предмет"
+		selected_item_label.text = tr("Choose an item")
 		return
 	var data: Dictionary = ItemDB.get_item(str(item.get("id", "")))
-	var item_name: String = str(data.get("name", item.get("id", "")))
+	var item_name: String = tr(str(data.get("name", item.get("id", ""))))
 	var amount: int = int(item.get("amount", 1))
 	if str(item.get("id", "")) == "tar_bomb":
 		var seconds: int = roundi(float(data.get("puddle_duration", 6.0)))
 		var slow_percent: int = roundi((1.0 - float(data.get("slow_multiplier", 0.55))) * 100.0)
-		selected_item_label.text = "%s  ×%d  • %dс замедления • -%d%% скорости" % [item_name, amount, seconds, slow_percent]
+		selected_item_label.text = tr("%s ×%d • %d s slow • -%d%% speed") % [item_name, amount, seconds, slow_percent]
 	elif str(item.get("id", "")) == "noise_lure":
 		var lure_seconds: int = roundi(float(data.get("duration", 7.0)))
 		var lure_radius: int = roundi(float(data.get("attraction_radius", 360.0)))
-		selected_item_label.text = "%s  ×%d  • %dс шума • зовёт зомби (%d)" % [item_name, amount, lure_seconds, lure_radius]
+		selected_item_label.text = tr("%s ×%d • %d s of noise • attracts zombies (%d)") % [item_name, amount, lure_seconds, lure_radius]
 	else:
 		selected_item_label.text = "%s  ×%d" % [item_name, amount] if amount > 1 else item_name
 

@@ -59,7 +59,7 @@ placeholder_text = "Room"
 
 [node name="ModeLabel" type="Label" parent="Center/Form"]
 layout_mode = 2
-text = "Режим"
+text = "Mode"
 
 [node name="ModeOption" type="OptionButton" parent="Center/Form"]
 custom_minimum_size = Vector2(0, 48)
@@ -67,7 +67,7 @@ layout_mode = 2
 
 [node name="MapLabel" type="Label" parent="Center/Form"]
 layout_mode = 2
-text = "Карта"
+text = "Map"
 
 [node name="MapOption" type="OptionButton" parent="Center/Form"]
 custom_minimum_size = Vector2(0, 48)
