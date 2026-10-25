@@ -12,6 +12,7 @@ const MELEE_HALF_ANGLE: float = deg_to_rad(60.0)
 const MELEE_SWEEP_HALF_ANGLE: float = deg_to_rad(65.0)
 const MELEE_SWEEP_DURATION: float = 0.20
 const WORLD_COLLISION_MASK: int = 1
+const CAMERA_SHAKE_DURATION: float = 0.12
 var movement_revision: int = 0
 
 @export var speed: float = 4.0 * 50.0 # 4 тайла/с при размере тайла 50 px.
@@ -22,6 +23,7 @@ var _resin_slows: Dictionary = {}
 
 @onready var health: Node = $Health
 @onready var inventory: Inventory = $Inventory
+@onready var camera: Camera2D = $Camera2D
 @onready var weapon_pivot: Node2D = $WeaponPivot
 @onready var weapon_sprite: Sprite2D = $WeaponPivot/WeaponSprite
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
@@ -45,6 +47,9 @@ var has_trajectory: bool = false
 var _mobile_aim_direction: Vector2 = Vector2.RIGHT
 
 var _fire_timer: float = 0.0
+var _camera_base_offset: Vector2 = Vector2.ZERO
+var _camera_shake_strength: float = 0.0
+var _camera_shake_remaining: float = 0.0
 var _melee_timer: float = 0.0
 var _melee_swing_tween: Tween
 var _step_timer: float = 0.0
@@ -66,7 +71,8 @@ var _pulse_detections: Dictionary = {}
 func _ready() -> void:
 	add_to_group("player")
 	is_local = NetworkManager.is_single or get_multiplayer_authority() == NetworkManager.get_local_player_id()
-	$Camera2D.enabled = is_local
+	camera.enabled = is_local
+	_camera_base_offset = camera.offset
 	melee_sprite.visible = false
 	_setup_melee_animation()
 	melee_sprite.animation_finished.connect(_on_melee_animation_finished)
@@ -156,6 +162,7 @@ func _get_move_direction() -> Vector2:
 
 
 func _process(delta: float) -> void:
+	_update_camera_shake(delta)
 	_pulse_expiry_timer -= delta
 	if _pulse_expiry_timer <= 0.0:
 		_pulse_expiry_timer = 0.2
@@ -379,6 +386,15 @@ func shoot() -> void:
 		return
 	magazine[weapon_id] = loaded - 1
 	_fire_timer = float(current_weapon.get("fire_rate", 0.25))
+	var shake_strength: float = 3.5
+	match weapon_id:
+		"smg":
+			shake_strength = 2.5
+		"shotgun":
+			shake_strength = 6.0
+		"rifle":
+			shake_strength = 4.5
+	_trigger_camera_shake(shake_strength)
 	var game: Node = get_tree().current_scene
 	if NetworkManager.is_single:
 		if game.has_method("spawn_local_bullet"):
@@ -389,6 +405,27 @@ func shoot() -> void:
 	else:
 		NetworkManager.send_shoot(direction)
 	UISoundManager.play_ui_sound("shoot_%s.wav" % weapon_id)
+
+
+func _trigger_camera_shake(strength: float) -> void:
+	if not is_local or strength <= 0.0:
+		return
+	_camera_shake_strength = maxf(_camera_shake_strength, strength)
+	_camera_shake_remaining = CAMERA_SHAKE_DURATION
+
+
+func _update_camera_shake(delta: float) -> void:
+	if not is_local:
+		return
+	if _camera_shake_remaining <= 0.0:
+		_camera_shake_strength = 0.0
+		if camera.offset != _camera_base_offset:
+			camera.offset = _camera_base_offset
+		return
+	_camera_shake_remaining = maxf(0.0, _camera_shake_remaining - delta)
+	var fade: float = _camera_shake_remaining / CAMERA_SHAKE_DURATION
+	var shake_offset: Vector2 = Vector2.from_angle(randf() * TAU) * randf_range(0.0, _camera_shake_strength * fade)
+	camera.offset = _camera_base_offset + shake_offset
 
 
 func get_muzzle_position(direction: Vector2) -> Vector2:
