@@ -122,6 +122,19 @@ func set_nickname(value: String) -> void:
 		nickname = "Player"
 	_save_progress()
 
+## Bank coins earned inside a match into the persistent balance.
+## Returns false (and rolls back) when the save fails, like contract claims.
+func add_coins(amount: int) -> bool:
+	if amount <= 0:
+		return true
+	coins += amount
+	if _save_progress() != OK:
+		coins -= amount
+		return false
+	contracts_changed.emit()
+	return true
+
+
 func record_match(won: bool) -> void:
 	refresh_contracts()
 	matches_played += 1

@@ -287,6 +287,11 @@ func _process_hurt(delta: float) -> void:
 func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	if dead:
 		return
+	# Authoritative death (host/single only; clients get die_network):
+	# the game drops the coin reward so it replicates via the spawner.
+	var game: Node = get_tree().current_scene
+	if game != null and game.has_method("drop_zombie_coins"):
+		game.call("drop_zombie_coins", global_position)
 	if NetworkManager.is_single:
 		_die()
 	else:

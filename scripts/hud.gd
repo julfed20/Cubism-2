@@ -53,6 +53,7 @@ var _pause_button: Button
 var _low_hp_vignette: TextureRect
 var _low_hp_label: Label
 var _health_ratio: float = 1.0
+var _last_coins: int = -1
 const LOW_HP_THRESHOLD: float = 0.3
 
 
@@ -223,6 +224,14 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(player.health):
 		update_low_hp(clampf(float(player.health.current_health) / maxf(float(player.health.max_health), 1.0), 0.0, 1.0))
 	coins_label.text = tr("Coins: %d") % player.coins
+	if player.coins > _last_coins and _last_coins >= 0:
+		# A coin landed: pulse the counter so the reward registers.
+		coins_label.pivot_offset = coins_label.size * 0.5
+		coins_label.scale = Vector2(1.35, 1.35)
+		var coin_tween: Tween = create_tween()
+		coin_tween.tween_property(coins_label, "scale", Vector2.ONE, 0.25) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_last_coins = player.coins
 	_update_dash_indicator()
 	var weapon: Dictionary = player.current_weapon
 	if weapon.is_empty():

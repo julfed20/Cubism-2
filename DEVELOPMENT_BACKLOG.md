@@ -76,6 +76,18 @@ Rules agreed with the owner (2026-12-22):
   PauseButton added to tap_fire_hud_guard list. Screenshot:
   hud-pause-lowhp.png (goal hidden_files).
 
+- Coin economy 2026-12-23 night (hourly sprint): zombies drop coins
+  (3 + wave + 0..2, split into up to 3 pickups around the body,
+  host/single authoritative, replicated via the pickup spawner);
+  coin pickups pop in, bob/pulse and magnet-fly to the nearest living
+  player within 175 px (host moves them, position replicates on
+  change), gold "+N" label + coin sound on collect, HUD counter pulses.
+  Match coins now bank into the persistent GameState balance at match
+  end on every peer (host/single via _finish_match, clients via
+  receive_match_state, once) — before, they vanished. Still no coin
+  sink/shop. tests/coin_economy_test.gd in run_all; 17 tests pass.
+  Screenshot: coin-drop-magnet.png (goal hidden_files).
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -92,8 +104,8 @@ Rules agreed with the owner (2026-12-22):
    (Pause button, safe Exit, joystick ghost, low-HP vignette done
    2026-12-23 night.)
 4. [Game Design] Threat and economy: zombie speed/aggro radius so kiting is
-   not trivial, melee range vs zombie attack range, coins drop from zombies
-   and can be spent, more loot points per map.
+   not trivial, melee range vs zombie attack range, coins can be spent (shop/sink),
+   more loot points per map.
 5. [Optimization] One sync channel instead of snapshot RPC + synchronizers;
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;
@@ -121,7 +133,7 @@ Rules agreed with the owner (2026-12-22):
 
 - Zone damage 40 DPS with fixed center (0,0): leaving the zone is near-fatal.
 - All BR players spawn at one point (offset <= 96 px).
-- Coins counter in HUD is always 0: nothing drops or spends coins.
+- Coins still have no sink: nothing to spend them on yet (drops + banking done).
 - Respawn has no invulnerability and reuses the same spawn point (landing
   shield exists now: reuse grant_landing_shield on respawn).
 - Client chest can hang if the host never opens it (`_open_requested`).

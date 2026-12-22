@@ -16,6 +16,17 @@ var velocity: Vector2 = Vector2.ZERO
 # нулевой скоростью освобождает мониторинг на первом физическом кадре.
 var flying: bool = true
 var throw_velocity: Vector2 = Vector2.ZERO
+# Coin juice: pop-in, bob/pulse, and a magnet that flies the coin to the
+# nearest living player so kills pay out without pixel-hunting pickups.
+const COIN_MAGNET_RADIUS: float = 175.0
+const COIN_MAGNET_MAX_SPEED: float = 560.0
+var _age: float = 0.0
+var _pop: float = 0.0
+var _magnet_speed: float = 0.0
+
+
+func _is_coin() -> bool:
+	return item_id == "coin"
 
 
 func _ready() -> void:
@@ -30,20 +41,66 @@ func _ready() -> void:
 	elif flying:
 		set_deferred("monitoring", false)
 		$CollisionShape2D.set_deferred("disabled", true)
+	if _is_coin():
+		z_index = 5
+		_pop = 0.0
+		var tween: Tween = create_tween()
+		tween.tween_property(self, "_pop", 1.0, 0.28) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		_pop = 1.0
+
+
+func _process(delta: float) -> void:
+	if _collected or not _is_coin():
+		return
+	_age += delta
+	var pulse: float = 1.0 + 0.10 * sin(_age * 6.0)
+	# 50 px coin art at full size dwarfs the hero; 0.55 reads as loot.
+	sprite.scale = Vector2.ONE * 0.55 * _pop * pulse
+	sprite.position.y = sin(_age * 4.0) * 3.0
 
 
 func _physics_process(delta: float) -> void:
-	if not flying:
+	if flying:
+		global_position += velocity * delta
+		velocity = velocity.move_toward(Vector2.ZERO, 1200.0 * delta)
+		throw_velocity = velocity
+		if velocity.length() < 10.0:
+			velocity = Vector2.ZERO
+			throw_velocity = Vector2.ZERO
+			flying = false
+			set_deferred("monitoring", true)
+			$CollisionShape2D.set_deferred("disabled", false)
 		return
-	global_position += velocity * delta
-	velocity = velocity.move_toward(Vector2.ZERO, 1200.0 * delta)
-	throw_velocity = velocity
-	if velocity.length() < 10.0:
-		velocity = Vector2.ZERO
-		throw_velocity = Vector2.ZERO
-		flying = false
-		set_deferred("monitoring", true)
-		$CollisionShape2D.set_deferred("disabled", false)
+	if _collected or not _is_coin() or NetworkManager.is_client:
+		# Clients only watch: the host moves the coin and its position
+		# replicates on change, so every peer sees the same flight.
+		return
+	var target: GamePlayer = _nearest_magnet_target()
+	if target == null:
+		_magnet_speed = 0.0
+		return
+	_magnet_speed = minf(_magnet_speed + 1600.0 * delta, COIN_MAGNET_MAX_SPEED)
+	global_position = global_position.move_toward(
+			target.global_position, _magnet_speed * delta)
+
+
+func _nearest_magnet_target() -> GamePlayer:
+	var nearest: GamePlayer = null
+	var nearest_distance: float = COIN_MAGNET_RADIUS
+	for node: Node in get_tree().get_nodes_in_group("player"):
+		if not node is GamePlayer:
+			continue
+		var candidate := node as GamePlayer
+		if not candidate.visible or candidate.is_hidden \
+				or candidate.is_airborne or candidate.hp <= 0.0:
+			continue
+		var distance: float = global_position.distance_to(candidate.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = candidate
+	return nearest
 
 
 func start_flight(initial_velocity: Vector2) -> void:
@@ -97,4 +154,28 @@ func play_collected() -> void:
 	$CollisionShape2D.set_deferred("disabled", true)
 	sprite.visible = false
 	UISoundManager.play_ui_sound("pickup.wav")
+	if _is_coin():
+		_spawn_coin_label()
 	queue_free()
+
+
+func _spawn_coin_label() -> void:
+	# Gold "+N" floats up where the coin was collected, on every peer.
+	var parent: Node = get_parent()
+	if parent == null:
+		return
+	var label := Label.new()
+	label.text = "+%d" % amount
+	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
+	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	label.add_theme_constant_override("outline_size", 8)
+	label.z_index = 10
+	parent.add_child(label)
+	label.global_position = global_position + Vector2(-16.0, -44.0)
+	var tween: Tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 42.0, 0.6) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.3).set_delay(0.3)
+	tween.chain().tween_callback(label.queue_free)

@@ -54,7 +54,7 @@ properties/2/spawn = true
 properties/2/replication_mode = 0
 properties/3/path = NodePath(".:position")
 properties/3/spawn = true
-properties/3/replication_mode = 0
+properties/3/replication_mode = 2
 
 [node name="Pickup" type="Area2D" unique_id=1843045578]
 collision_layer = 16

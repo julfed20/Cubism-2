@@ -52,6 +52,7 @@ var _known_alive_zombie_ids: Dictionary = {}
 var _match_had_multiple_players: bool = false
 const CLASSIC_ZOMBIE_GOAL: int = 15
 var _progress_saved: bool = false
+var _coins_banked: bool = false
 var zone_center: Vector2 = Vector2.ZERO
 var zone_radius: float = 1200.0
 var zone_start_radius: float = 1200.0
@@ -357,6 +358,55 @@ static func evaluate_match_end(is_br: bool, alive_players: int, total_players: i
 	return {"finished": false}
 
 
+## Coin reward for one zombie: grows with the wave so late waves pay
+## better. roll is 0..2. Pure, unit-tested in tests/coin_economy_test.gd.
+static func zombie_coin_reward(wave: int, roll: int) -> int:
+	return 3 + maxi(wave, 1) + clampi(roll, 0, 2)
+
+
+## Split a reward into coin pickups that magnet-fly to the player:
+## three chunky coins read better than one stack or a dozen specks.
+static func split_coin_reward(total: int) -> Array[int]:
+	var parts: Array[int] = []
+	if total <= 0:
+		return parts
+	var count: int = mini(3, total)
+	var base: int = total / count
+	var extra: int = total % count
+	for i: int in count:
+		parts.append(base + (1 if i < extra else 0))
+	return parts
+
+
+## Host/single: drop the zombie's coins around its body. Zero throw
+## velocity keeps them on the MultiplayerSpawner path, so clients see
+## the same coins and the magnet position replicates on change.
+func drop_zombie_coins(at: Vector2) -> void:
+	if NetworkManager.is_client:
+		return
+	var total: int = zombie_coin_reward(wave_number, randi_range(0, 2))
+	var parts: Array[int] = split_coin_reward(total)
+	for i: int in parts.size():
+		var angle: float = TAU * float(i) / float(maxi(parts.size(), 1)) \
+				+ randf_range(-0.4, 0.4)
+		spawn_pickup("coin", parts[i], at + Vector2.RIGHT.rotated(angle) * 30.0)
+
+
+## Bank the local player's match coins into the persistent balance once,
+## whichever peer this is: host/single via _finish_match, clients via
+## receive_match_state. Before this, match coins simply vanished.
+func _bank_match_coins() -> void:
+	if _coins_banked:
+		return
+	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
+	var local_player: GamePlayer = _find_player(local_id)
+	if local_player == null:
+		return
+	_coins_banked = true
+	if local_player.coins > 0:
+		GameState.add_coins(local_player.coins)
+
+
 static func wave_size(wave: int) -> int:
 	return mini(4 + wave * 2, 24)
 
@@ -473,6 +523,7 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 	if NetworkManager.is_single and not _progress_saved:
 		_progress_saved = true
 		GameState.record_match(local_won)
+	_bank_match_coins()
 	for pair: PortalPair in _portal_pairs.values():
 		pair._set_open(false)
 	if winner_id == 0:
@@ -528,6 +579,8 @@ func receive_match_state(time_left: float, radius: float, status: String, finish
 	match_winner_id = winner_id
 	wave_number = wave
 	zombies_defeated = defeated
+	if finished:
+		_bank_match_coins()
 	if finished and winner_id > 0:
 		# Status arrives from the host perspective; restate it for this client.
 		var reason: String = status
