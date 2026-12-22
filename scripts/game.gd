@@ -8,6 +8,7 @@ const NOISE_LURE_SCENE: PackedScene = preload("res://scenes/objects/NoiseLure.ts
 const RESIN_PATCH_SCENE: PackedScene = preload("res://scenes/objects/ResinPatch.tscn")
 const PULSE_BEACON_SCENE: PackedScene = preload("res://scenes/objects/PulseBeacon.tscn")
 const THROWN_ITEM_VISUAL_SCENE: PackedScene = preload("res://scenes/objects/ThrownItemVisual.tscn")
+const ZOMBIE_SCENE: PackedScene = preload("res://scenes/objects/Zombie.tscn")
 
 @export var map_scene: PackedScene = preload("res://scenes/maps/Island.tscn")
 
@@ -52,6 +53,16 @@ var _state_sync_timer: float = 0.0
 var _zone_damage_timer: float = 0.0
 var _adaptive_sync_timer: float = 0.0
 var _portal_pairs: Dictionary = {}
+# Zombie waves: map-placed zombies are wave 1; clearing a
+# wave starts the next, larger one after a short breather.
+const WAVE_INTERMISSION: float = 5.0
+const WAVE_SPAWN_INTERVAL: float = 0.8
+var wave_number: int = 1
+var _wave_anchors: Array[Vector2] = []
+var _wave_pending_spawns: int = 0
+var _wave_spawn_timer: float = 0.0
+var _wave_intermission_timer: float = -1.0
+var _next_wave_zombie_id: int = 1
 var _pending_portal_transfers: Dictionary = {}
 var _portal_effect_revisions: Dictionary = {}
 
@@ -188,6 +199,7 @@ func _ready() -> void:
 	_select_and_load_map()
 	_configure_match_rules()
 	_configure_portals()
+	_capture_wave_anchors()
 	call_deferred("_configure_existing_entity_synchronizers")
 	_setup_navigation.call_deferred()
 	if NetworkManager.is_single:
@@ -229,6 +241,7 @@ func _process(delta: float) -> void:
 
 func _tick_match_rules(delta: float) -> void:
 	match_elapsed += delta
+	_tick_waves(delta)
 	match_time_left = maxf(0.0, match_time_left - delta)
 	if is_battle_royale_mode():
 		var shrink_duration: float = 185.0
@@ -264,6 +277,110 @@ func _remaining_enemies() -> int:
 		if node is GameZombie and not (node as GameZombie).dead:
 			remaining += 1
 	return remaining
+
+static func wave_size(wave: int) -> int:
+	return mini(4 + wave * 2, 24)
+
+
+static func wave_zombie_hp(wave: int) -> float:
+	return 30.0 + float(maxi(wave - 1, 0)) * 8.0
+
+
+static func wave_zombie_speed(wave: int) -> float:
+	return 55.0 + minf(float(maxi(wave - 1, 0)) * 3.0, 30.0)
+
+
+func _capture_wave_anchors() -> void:
+	_wave_anchors.clear()
+	for node: Node in map_root.find_children("*", "", true, false):
+		if node is GameZombie:
+			_wave_anchors.append((node as GameZombie).global_position)
+	if _wave_anchors.is_empty():
+		# Map fill fallback: ring of spawn points around the player spawn
+		# so a map without placed zombies still gets waves.
+		var spawn: Node2D = get_tree().get_first_node_in_group("player_spawn") as Node2D
+		var center: Vector2 = spawn.global_position if spawn != null else Vector2.ZERO
+		for i: int in 8:
+			_wave_anchors.append(center + Vector2.RIGHT.rotated(TAU * float(i) / 8.0) * 600.0)
+		_wave_pending_spawns = wave_size(wave_number)
+
+
+func _tick_waves(delta: float) -> void:
+	# Runs on host/single only (called from _tick_match_rules).
+	# Battle Royale is capped at 3 waves so clearing the last one can
+	# still trigger the "defeat all opponents" victory; classic is endless
+	# until the match timer ends.
+	if _wave_anchors.is_empty():
+		return
+	if is_battle_royale_mode() and wave_number >= 3 and _wave_pending_spawns == 0 and _wave_intermission_timer < 0.0:
+		return
+	if _wave_pending_spawns > 0:
+		_wave_spawn_timer -= delta
+		if _wave_spawn_timer <= 0.0:
+			_wave_spawn_timer = WAVE_SPAWN_INTERVAL
+			_wave_pending_spawns -= 1
+			_spawn_wave_zombie()
+		return
+	if _wave_intermission_timer >= 0.0:
+		_wave_intermission_timer -= delta
+		if _wave_intermission_timer < 0.0:
+			wave_number += 1
+			_wave_pending_spawns = wave_size(wave_number)
+			_wave_spawn_timer = 0.0
+			match_status = "Wave %d!" % wave_number
+		return
+	if _remaining_enemies() == 0:
+		_wave_intermission_timer = WAVE_INTERMISSION
+		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
+
+
+func _wave_spawn_position() -> Vector2:
+	# Prefer the anchor farthest from any player so zombies do not pop in
+	# on top of someone; small ring offset keeps a wave from stacking.
+	var best: Vector2 = _wave_anchors[0]
+	var best_distance: float = -1.0
+	for anchor: Vector2 in _wave_anchors:
+		var nearest: float = INF
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if node is GamePlayer:
+				nearest = minf(nearest, anchor.distance_to((node as GamePlayer).global_position))
+		if nearest > best_distance:
+			best_distance = nearest
+			best = anchor
+	var angle: float = TAU * float(_next_wave_zombie_id % 8) / 8.0
+	return best + Vector2.RIGHT.rotated(angle) * 48.0
+
+
+func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float) -> GameZombie:
+	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
+	zombie.name = zombie_id
+	zombie.zombie_id = zombie_id
+	zombie.position = at
+	zombie.speed = speed
+	var health: Node = zombie.get_node_or_null("Health")
+	if health != null:
+		health.set("max_health", hp)
+	return zombie
+
+
+func _spawn_wave_zombie() -> void:
+	var zombie_id: String = "wave%d_%d" % [wave_number, _next_wave_zombie_id]
+	_next_wave_zombie_id += 1
+	var at: Vector2 = _wave_spawn_position()
+	var hp: float = wave_zombie_hp(wave_number)
+	var speed: float = wave_zombie_speed(wave_number)
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed), true)
+	if NetworkManager.is_host:
+		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
+		sync_wave_zombie.rpc(zombie_id, at, hp, speed)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float) -> void:
+	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
+		return
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed), true)
+
 
 func _finish_match(won: bool, reason: String) -> void:
 	if match_finished:
@@ -652,6 +769,9 @@ func client_game_ready() -> void:
 				"position": pickup.global_position,
 				"throw_velocity": Vector2.ZERO
 			})
+		elif node is GameZombie and not (node as GameZombie).dead and (node as GameZombie).zombie_id.begins_with("wave"):
+			var wave_zombie := node as GameZombie
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))
