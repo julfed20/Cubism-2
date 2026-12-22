@@ -36,9 +36,13 @@ var _bound_health: Node
 var _warned_sprite_ids: Dictionary = {}
 var _debug_update_timer: float = 0.0
 var _action_icons: Dictionary = {}
+var _pause_overlay: Control
+var _pause_open: bool = false
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_pause_overlay()
 	_apply_control_mode()
 	if not SettingsManager.control_mode_changed.is_connected(_on_control_mode_changed):
 		SettingsManager.control_mode_changed.connect(_on_control_mode_changed)
@@ -254,6 +258,10 @@ func _update_action_button() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		var key_event: InputEventKey = event as InputEventKey
 		if key_event.pressed and not key_event.echo and key_event.keycode == KEY_F3:
@@ -452,7 +460,66 @@ func _make_panel_style(background: Color, border: Color, border_width: int) -> S
 	return style
 
 
+func toggle_pause() -> void:
+	if _pause_open:
+		resume_game()
+	else:
+		_pause_open = true
+		_pause_overlay.visible = true
+		# Only freeze the world offline; in multiplayer the match must go on.
+		if NetworkManager.is_single:
+			get_tree().paused = true
+
+
+func resume_game() -> void:
+	_pause_open = false
+	if _pause_overlay != null:
+		_pause_overlay.visible = false
+	get_tree().paused = false
+
+
+func is_pause_open() -> bool:
+	return _pause_open
+
+
+func _build_pause_overlay() -> void:
+	_pause_overlay = Control.new()
+	_pause_overlay.name = "PauseOverlay"
+	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause_overlay.visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.03, 0.07, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.add_child(center)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 16)
+	center.add_child(box)
+	var title := Label.new()
+	title.text = tr("Paused")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 44)
+	box.add_child(title)
+	var resume_button := Button.new()
+	resume_button.text = tr("Resume")
+	resume_button.custom_minimum_size = Vector2(320, 72)
+	resume_button.add_theme_font_size_override("font_size", 28)
+	resume_button.pressed.connect(resume_game)
+	box.add_child(resume_button)
+	var exit_button := Button.new()
+	exit_button.text = tr("Exit to menu")
+	exit_button.custom_minimum_size = Vector2(320, 72)
+	exit_button.add_theme_font_size_override("font_size", 28)
+	exit_button.pressed.connect(_on_exit_button_pressed)
+	box.add_child(exit_button)
+	add_child(_pause_overlay)
+
+
 func _on_exit_button_pressed() -> void:
+	resume_game()
 	get_node("/root/NetworkManager").leave_game()
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 

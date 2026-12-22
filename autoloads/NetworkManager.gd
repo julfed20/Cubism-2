@@ -22,6 +22,7 @@ const NORAY_HOST: String = "tomfol.io"
 const NORAY_PORT: int = 8890
 const MAX_PLAYERS: int = 20
 const SNAPSHOT_BUFFER_MAX: int = 8
+const MATCHMAKER_CONNECT_TIMEOUT: float = 25.0
 
 var matchmaker_url: String = "wss://matchmaker-jpk1.onrender.com"
 var _mm_socket: WebSocketPeer = null
@@ -58,6 +59,7 @@ var _endpoint_address: String = ""
 var _endpoint_port: int = 0
 var _match_emitted: bool = false
 var _ping_timer: float = 20.0
+var _mm_connect_timer: float = 0.0
 var _snapshot_buffer: Array[Dictionary] = []
 var _last_snapshot: Dictionary = {}
 var _prev_snapshot: Dictionary = {}
@@ -91,6 +93,7 @@ func connect_to_matchmaker() -> void:
 			return
 	_mm_socket = WebSocketPeer.new()
 	_mm_connected = false
+	_mm_connect_timer = 0.0
 	_reconnect_attempted = false
 	var error: int = _mm_socket.connect_to_url(matchmaker_url)
 	if error != OK:
@@ -105,6 +108,16 @@ func _process(delta: float) -> void:
 		return
 	_mm_socket.poll()
 	var state: int = _mm_socket.get_ready_state()
+	if state == WebSocketPeer.STATE_CONNECTING:
+		_mm_connect_timer += delta
+		if _mm_connect_timer >= MATCHMAKER_CONNECT_TIMEOUT:
+			_mm_socket.close()
+			_mm_socket = null
+			_mm_connected = false
+			if _pending_action != "":
+				_pending_action = ""
+				_fail("Matchmaker connection timed out. Check your internet and try again.")
+			return
 	if state == WebSocketPeer.STATE_OPEN:
 		if not _mm_connected:
 			_mm_connected = true
@@ -132,6 +145,9 @@ func _process(delta: float) -> void:
 		if _pending_action != "" and not _reconnect_attempted:
 			_reconnect_attempted = true
 			connect_to_matchmaker()
+		elif _pending_action != "":
+			_pending_action = ""
+			_fail("Matchmaker unavailable. Check your internet and try again.")
 
 
 func _send_mm(message: Dictionary) -> void:
