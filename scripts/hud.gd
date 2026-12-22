@@ -45,17 +45,18 @@ func _ready() -> void:
 	if not get_viewport().size_changed.is_connected(_layout_match_panel):
 		get_viewport().size_changed.connect(_layout_match_panel)
 	_layout_match_panel()
-	_normal_style = _make_panel_style(Color(0.08, 0.09, 0.11, 0.88), Color(0.45, 0.48, 0.52, 1.0), 1)
-	_selected_style = _make_panel_style(Color(0.16, 0.17, 0.19, 0.96), Color(1.0, 0.78, 0.22, 1.0), 3)
-	_health_bg_style = _make_panel_style(Color(0.18, 0.18, 0.18, 1.0), Color(0.08, 0.08, 0.08, 1.0), 1)
-	_health_fill_style = _make_panel_style(Color(0.8, 0.2, 0.2, 1.0), Color(0.8, 0.2, 0.2, 1.0), 0)
+	_normal_style = _make_panel_style(Color(0.035, 0.13, 0.24, 0.88), Color(0.2, 0.55, 0.75, 1.0), 3)
+	_selected_style = _make_panel_style(Color(0.10, 0.28, 0.45, 0.97), Color(1.0, 0.78, 0.12, 1.0), 4)
+	_health_bg_style = _make_panel_style(Color(0.02, 0.07, 0.15, 0.92), Color(0.016, 0.043, 0.098, 1.0), 3)
+	_health_fill_style = _make_panel_style(Color(0.45, 0.85, 0.25, 1.0), Color(0.45, 0.85, 0.25, 1.0), 0)
+	_style_hud_labels()
 	health_background.add_theme_stylebox_override("panel", _health_bg_style)
 	health_fill.add_theme_stylebox_override("panel", _health_fill_style)
 	reload_button.pressed.connect(_on_reload_pressed)
 	action_button.pressed.connect(_on_action_pressed)
 	_load_action_icons()
-	_style_round_button(reload_button, Color("263d4f"), Color("4f91b8"), Color("31566e"), Color("70c4ec"), 47)
-	_style_round_button(action_button, Color("564419"), Color("efbe42"), Color("765d22"), Color("ffe184"), 56)
+	_style_round_button(reload_button, Color("0e7fb5"), Color("06283d"), Color("14a3d9"), Color("ffffff"), 47)
+	_style_round_button(action_button, Color("f29e0d"), Color("5c3802"), Color("ffb62e"), Color("ffffff"), 56)
 	reload_button.icon = _get_action_icon("reload")
 	reload_button.tooltip_text = tr("Reload weapon")
 	reload_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -224,9 +225,9 @@ func _get_action_icon(icon_name: String) -> Texture2D:
 
 
 func _style_round_button(button: Button, normal_color: Color, normal_border: Color, hover_color: Color, hover_border: Color, radius: int) -> void:
-	var normal: StyleBoxFlat = _make_panel_style(normal_color, normal_border, 4)
-	var hover: StyleBoxFlat = _make_panel_style(hover_color, hover_border, 4)
-	var pressed: StyleBoxFlat = _make_panel_style(normal_color.darkened(0.25), hover_border, 4)
+	var normal: StyleBoxFlat = _make_panel_style(normal_color, normal_border, 5)
+	var hover: StyleBoxFlat = _make_panel_style(hover_color, hover_border, 5)
+	var pressed: StyleBoxFlat = _make_panel_style(normal_color.darkened(0.25), hover_border, 5)
 	var disabled: StyleBoxFlat = _make_panel_style(Color("25282d"), Color("3c4249"), 3)
 	normal.set_corner_radius_all(radius)
 	hover.set_corner_radius_all(radius)
@@ -412,6 +413,31 @@ func _on_health_changed(value: float) -> void:
 	var maximum: float = maxf(float(player.health.max_health), 1.0)
 	var ratio: float = clampf(value / maximum, 0.0, 1.0)
 	health_fill.offset_right = 200.0 * ratio
+	if _health_fill_style != null:
+		var fill_color: Color = Color(0.45, 0.85, 0.25)
+		if ratio <= 0.25:
+			fill_color = Color(0.92, 0.25, 0.2)
+		elif ratio <= 0.5:
+			fill_color = Color(1.0, 0.72, 0.15)
+		_health_fill_style.bg_color = fill_color
+		_health_fill_style.border_color = fill_color
+
+
+func _style_hud_labels() -> void:
+	# White text with a navy outline stays readable over grass, city and
+	# explosions alike; coins get the amber accent used across the menus.
+	var ink := Color(0.016, 0.043, 0.098)
+	for label: Label in [weapon_label, ammo_label, selected_item_label, action_label]:
+		label.add_theme_color_override("font_color", Color.WHITE)
+		label.add_theme_color_override("font_outline_color", ink)
+		label.add_theme_constant_override("outline_size", 7)
+	weapon_label.add_theme_font_size_override("font_size", 26)
+	ammo_label.add_theme_font_size_override("font_size", 22)
+	selected_item_label.add_theme_font_size_override("font_size", 20)
+	coins_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
+	coins_label.add_theme_color_override("font_outline_color", ink)
+	coins_label.add_theme_constant_override("outline_size", 7)
+	coins_label.add_theme_font_size_override("font_size", 24)
 
 
 func _make_panel_style(background: Color, border: Color, border_width: int) -> StyleBoxFlat:
@@ -419,7 +445,10 @@ func _make_panel_style(background: Color, border: Color, border_width: int) -> S
 	style.bg_color = background
 	style.border_color = border
 	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(14)
+	style.shadow_color = Color(0, 0, 0, 0.45)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(0, 4)
 	return style
 
 
