@@ -1,6 +1,7 @@
 [gd_resource type="TileSet" format=3 uid="uid://cwmc3m48ueddx"]
 
 [ext_resource type="Texture2D" uid="uid://b3j7m0sffj56c" path="res://sprites/tileset.png" id="1_5vm5g"]
+[ext_resource type="Texture2D" uid="uid://b8otpv56wuhug" path="res://sprites/grass_tiles.png" id="2_grass"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_hr006"]
 texture = ExtResource("1_5vm5g")
@@ -502,7 +503,78 @@ texture_region_size = Vector2i(50, 50)
 24:18/0 = 0
 25:18/0 = 0
 
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_grass"]
+texture = ExtResource("2_grass")
+texture_region_size = Vector2i(50, 50)
+0:0/animation_columns = 4
+0:0/animation_speed = 2.5
+0:0/animation_frame_0/duration = 1.0
+0:0/animation_frame_1/duration = 1.0
+0:0/animation_frame_2/duration = 1.0
+0:0/animation_frame_3/duration = 1.0
+0:0/0 = 0
+0:0/0/custom_data_0 = "grass"
+0:1/animation_columns = 4
+0:1/animation_speed = 2.5
+0:1/animation_frame_0/duration = 1.0
+0:1/animation_frame_1/duration = 1.0
+0:1/animation_frame_2/duration = 1.0
+0:1/animation_frame_3/duration = 1.0
+0:1/0 = 0
+0:1/0/custom_data_0 = "grass"
+0:2/animation_columns = 4
+0:2/animation_speed = 2.5
+0:2/animation_frame_0/duration = 1.0
+0:2/animation_frame_1/duration = 1.0
+0:2/animation_frame_2/duration = 1.0
+0:2/animation_frame_3/duration = 1.0
+0:2/0 = 0
+0:2/0/custom_data_0 = "grass"
+0:3/animation_columns = 4
+0:3/animation_speed = 2.5
+0:3/animation_frame_0/duration = 1.0
+0:3/animation_frame_1/duration = 1.0
+0:3/animation_frame_2/duration = 1.0
+0:3/animation_frame_3/duration = 1.0
+0:3/0 = 0
+0:3/0/custom_data_0 = "grass"
+0:4/animation_columns = 4
+0:4/animation_speed = 2.5
+0:4/animation_frame_0/duration = 1.0
+0:4/animation_frame_1/duration = 1.0
+0:4/animation_frame_2/duration = 1.0
+0:4/animation_frame_3/duration = 1.0
+0:4/0 = 0
+0:4/0/custom_data_0 = "grass"
+0:5/animation_columns = 4
+0:5/animation_speed = 2.5
+0:5/animation_frame_0/duration = 1.0
+0:5/animation_frame_1/duration = 1.0
+0:5/animation_frame_2/duration = 1.0
+0:5/animation_frame_3/duration = 1.0
+0:5/0 = 0
+0:5/0/custom_data_0 = "grass"
+0:6/animation_columns = 4
+0:6/animation_speed = 2.5
+0:6/animation_frame_0/duration = 1.0
+0:6/animation_frame_1/duration = 1.0
+0:6/animation_frame_2/duration = 1.0
+0:6/animation_frame_3/duration = 1.0
+0:6/0 = 0
+0:6/0/custom_data_0 = "grass"
+0:7/animation_columns = 4
+0:7/animation_speed = 2.5
+0:7/animation_frame_0/duration = 1.0
+0:7/animation_frame_1/duration = 1.0
+0:7/animation_frame_2/duration = 1.0
+0:7/animation_frame_3/duration = 1.0
+0:7/0 = 0
+0:7/0/custom_data_0 = "grass"
+
 [resource]
 tile_size = Vector2i(50, 50)
 physics_layer_0/collision_layer = 1
+custom_data_layer_0/name = "surface"
+custom_data_layer_0/type = 4
 sources/0 = SubResource("TileSetAtlasSource_hr006")
+sources/1 = SubResource("TileSetAtlasSource_grass")
