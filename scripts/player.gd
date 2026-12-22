@@ -135,7 +135,9 @@ func _ready() -> void:
 		if starting_reserve > 0:
 			inventory.add_item("ammo_pistol", starting_reserve)
 		select_inventory_slot(inventory.selected_slot if inventory.selected_slot >= 0 else 0)
-	var death_panel: Node = get_tree().current_scene.get_node_or_null("UI/DeathPanel")
+	var scene_root: Node = get_tree().current_scene
+	var death_panel: Node = scene_root.get_node_or_null("UI/DeathPanel") \
+		if scene_root != null else null
 	if is_local and death_panel != null and death_panel.has_signal("respawn_requested"):
 		death_panel.respawn_requested.connect(_respawn)
 
@@ -1367,15 +1369,24 @@ func _on_died() -> void:
 			_respawn()
 
 
+const RESPAWN_SHIELD_SECONDS: float = 3.0
+
+
 func _respawn() -> void:
 	if not NetworkManager.is_single and not NetworkManager.is_host:
 		return
-	restore_respawn_state()
+	# The host picks the safest point around the spawn clearing and tells
+	# every peer, so clients do not restore a different position.
+	var respawn_position: Vector2 = Vector2.INF
+	var current_game: Node = get_tree().current_scene
+	if current_game != null and current_game.has_method("get_safe_respawn_position"):
+		respawn_position = current_game.call("get_safe_respawn_position", self)
+	restore_respawn_state(respawn_position)
 	if not NetworkManager.is_single:
-		on_player_respawned.rpc(get_multiplayer_authority())
+		on_player_respawned.rpc(get_multiplayer_authority(), respawn_position)
 
 
-func restore_respawn_state() -> void:
+func restore_respawn_state(respawn_position: Vector2 = Vector2.INF) -> void:
 	_dead = false
 	_dash_timer = 0.0
 	_dash_cooldown_timer = 0.0
@@ -1390,9 +1401,18 @@ func restore_respawn_state() -> void:
 	_invuln_timer = 0.0
 	_hurt_flash_timer = 0.0
 	modulate = Color.WHITE
-	var spawn: Node2D = get_tree().get_first_node_in_group("player_spawn") as Node2D
-	if spawn != null:
-		global_position = spawn.global_position
+	if respawn_position.is_finite():
+		global_position = respawn_position
+	else:
+		var spawn: Node2D = get_tree().get_first_node_in_group("player_spawn") as Node2D
+		if spawn != null:
+			global_position = spawn.global_position
+	# Brief shield (same pulsing tint as the BR landing shield) so a
+	# zombie or rival camping the spawn cannot kill you on the spot.
+	grant_landing_shield(RESPAWN_SHIELD_SECONDS)
+	if is_local:
+		UISoundManager.play_ui_sound("heal.wav")
+		_spawn_respawn_shield_label()
 	health.set("_dead", false)
 	max_hp = float(health.get("max_health"))
 	health.set("current_health", max_hp)
@@ -1401,8 +1421,27 @@ func restore_respawn_state() -> void:
 	_last_replicated_hp = hp
 
 
+func _spawn_respawn_shield_label() -> void:
+	var world: Node = get_parent()
+	if world == null:
+		return
+	var label := Label.new()
+	label.text = tr("Respawn shield!")
+	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_color_override("font_color", Color("#7df9ff"))
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	label.add_theme_constant_override("outline_size", 8)
+	label.position = global_position + Vector2(-95, -92)
+	world.add_child(label)
+	var tween: Tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 42.0, 1.4)
+	tween.tween_property(label, "modulate:a", 0.0, 1.4)
+	tween.chain().tween_callback(label.queue_free)
+
+
 @rpc("any_peer", "call_remote", "reliable")
-func on_player_respawned(player_id: int) -> void:
+func on_player_respawned(player_id: int, respawn_position: Vector2 = Vector2.INF) -> void:
 	var target: GamePlayer = null
 	for node: Node in get_tree().get_nodes_in_group("player"):
 		if node is GamePlayer and (node as GamePlayer).get_multiplayer_authority() == player_id:
@@ -1410,7 +1449,7 @@ func on_player_respawned(player_id: int) -> void:
 			break
 	if target == null:
 		return
-	target.restore_respawn_state()
+	target.restore_respawn_state(respawn_position)
 	if target.is_local:
 		var death_panel: Node = get_tree().current_scene.get_node_or_null("UI/DeathPanel")
 		if death_panel != null:

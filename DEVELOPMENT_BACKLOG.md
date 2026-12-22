@@ -88,6 +88,19 @@ Rules agreed with the owner (2026-12-22):
   sink/shop. tests/coin_economy_test.gd in run_all; 17 tests pass.
   Screenshot: coin-drop-magnet.png (goal hidden_files).
 
+- Fair zone + safe spawns/respawn 2026-12-23 night (hourly sprint):
+  BR zone centre/radii now derive from the loaded map's tile bounds
+  (Island ~1400->260, City ~778->260) instead of fixed (0,0)/1200;
+  zone damage ramps 2->10 HP/s with the shrink instead of a flat
+  lethal 40 HP/s, with a pulsing "Outside the zone! Run to the
+  circle!" HUD warning (ru/sah, mouse-ignore). Player spawns spread
+  out (classic ring around the clearing, BR ring inside the starting
+  zone) on validated land tiles away from threats instead of piling
+  within 96 px of one point. Respawn picks the safest clear point
+  around the spawn (host-chosen, synced to clients) and grants a 3 s
+  shield with label/sound. tests/zone_respawn_test.gd in run_all;
+  18 tests pass. Screenshot: zone-warning.png (goal hidden_files).
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -131,11 +144,7 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
-- Zone damage 40 DPS with fixed center (0,0): leaving the zone is near-fatal.
-- All BR players spawn at one point (offset <= 96 px).
 - Coins still have no sink: nothing to spend them on yet (drops + banking done).
-- Respawn has no invulnerability and reuses the same spawn point (landing
-  shield exists now: reuse grant_landing_shield on respawn).
 - Client chest can hang if the host never opens it (`_open_requested`).
 - Wave spawn points are not validated against walls/water/off-map.
 - `request_move` does not validate client speed/teleports.

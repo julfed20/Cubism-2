@@ -52,6 +52,7 @@ var _pause_exit_button: Button
 var _pause_button: Button
 var _low_hp_vignette: TextureRect
 var _low_hp_label: Label
+var _zone_warning_label: Label
 var _health_ratio: float = 1.0
 var _last_coins: int = -1
 const LOW_HP_THRESHOLD: float = 0.3
@@ -60,6 +61,7 @@ const LOW_HP_THRESHOLD: float = 0.3
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_low_hp_warning()
+	_build_zone_warning()
 	_build_pause_overlay()
 	_build_pause_button()
 	_apply_control_mode()
@@ -198,6 +200,10 @@ func _layout_match_panel() -> void:
 func _process(_delta: float) -> void:
 	_animate_low_hp_warning()
 	var game: Node = get_tree().current_scene
+	if game == null or not game.has_method("get_match_time_text"):
+		# HUD is a child of the Game scene; current_scene can lag in tests.
+		game = get_parent()
+	_update_zone_warning(game)
 	if debug_panel.visible:
 		_debug_update_timer -= _delta
 		if _debug_update_timer <= 0.0:
@@ -641,6 +647,43 @@ func _animate_low_hp_warning() -> void:
 		_low_hp_vignette.modulate.a = lerpf(0.4, 0.95, severity) * pulse
 	if _low_hp_label != null:
 		_low_hp_label.modulate.a = pulse
+
+
+## Outside-zone warning: zone damage used to arrive with no explanation.
+## Big pulsing label under the match panel; mouse filter IGNORE so
+## tap-to-fire is never blocked.
+func _build_zone_warning() -> void:
+	_zone_warning_label = Label.new()
+	_zone_warning_label.name = "ZoneWarningLabel"
+	_zone_warning_label.text = tr("Outside the zone! Run to the circle!")
+	_zone_warning_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_zone_warning_label.position = Vector2(-260, 104)
+	_zone_warning_label.size = Vector2(520, 44)
+	_zone_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_zone_warning_label.add_theme_font_size_override("font_size", 30)
+	_zone_warning_label.add_theme_color_override("font_color", Color(0.75, 0.98, 1.0))
+	_zone_warning_label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
+	_zone_warning_label.add_theme_constant_override("outline_size", 8)
+	_zone_warning_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zone_warning_label.visible = false
+	hud_root.add_child(_zone_warning_label)
+
+
+func _update_zone_warning(game: Node) -> void:
+	if _zone_warning_label == null:
+		return
+	var active: bool = false
+	if game != null and game.has_method("is_position_outside_zone") \
+			and is_instance_valid(player) and not player._dead and not player.is_airborne:
+		active = bool(game.call("is_position_outside_zone", player.global_position))
+	_zone_warning_label.visible = active
+	if active:
+		var pulse: float = 0.82 + 0.18 * sin(float(Time.get_ticks_msec()) / 1000.0 * 7.0)
+		_zone_warning_label.modulate.a = pulse
+
+
+func is_zone_warning_active() -> bool:
+	return _zone_warning_label != null and _zone_warning_label.visible
 
 
 func _build_pause_overlay() -> void:

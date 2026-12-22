@@ -59,6 +59,10 @@ var zone_start_radius: float = 1200.0
 var zone_target_radius: float = 260.0
 var _state_sync_timer: float = 0.0
 var _zone_damage_timer: float = 0.0
+var _zone_shrink_ratio: float = 0.0
+const ZONE_DAMAGE_TICK_SECONDS: float = 0.5
+const ZONE_MIN_DAMAGE_PER_SECOND: float = 2.0
+const ZONE_MAX_DAMAGE_PER_SECOND: float = 10.0
 var _adaptive_sync_timer: float = 0.0
 var _portal_pairs: Dictionary = {}
 # Zombie waves: map-placed zombies are wave 1; clearing a
@@ -192,10 +196,54 @@ func can_respawn(_player_id: int = 1) -> bool:
 	return not is_battle_royale_mode() and not match_finished
 
 
+## Zone damage ramps with the shrink: a forgiving 2 HP/s early (time to
+## run back in) up to 10 HP/s in the final circle. It used to be a flat
+## 40 HP/s, which killed anyone caught outside in 2.5 seconds.
+static func zone_damage_per_second(shrink_ratio: float) -> float:
+	return lerpf(ZONE_MIN_DAMAGE_PER_SECOND, ZONE_MAX_DAMAGE_PER_SECOND,
+		clampf(shrink_ratio, 0.0, 1.0))
+
+
+func is_position_outside_zone(world_position: Vector2) -> bool:
+	return is_battle_royale_mode() and not match_finished \
+		and world_position.distance_to(zone_center) > zone_radius
+
+
+## Centre and radii come from the loaded map's tile bounds, not a fixed
+## (0, 0) / 1200: City is far smaller than Island, so one fixed circle
+## either covered the whole city or cut the island unfairly. Every peer
+## loads the same map, so every peer derives the same centre locally.
+func _configure_zone_for_map() -> void:
+	zone_center = Vector2.ZERO
+	zone_start_radius = 1200.0
+	zone_target_radius = 260.0
+	var best_layer: TileMapLayer = null
+	var best_area: int = 0
+	for node: Node in map_root.find_children("*", "TileMapLayer", true, false):
+		var layer := node as TileMapLayer
+		var rect: Rect2i = layer.get_used_rect()
+		if rect.get_area() > best_area:
+			best_area = rect.get_area()
+			best_layer = layer
+	if best_layer != null and best_layer.tile_set != null:
+		var rect: Rect2i = best_layer.get_used_rect()
+		var half_tile: Vector2 = Vector2(best_layer.tile_set.tile_size) * 0.5
+		var min_corner: Vector2 = best_layer.to_global(
+			best_layer.map_to_local(rect.position) - half_tile)
+		var max_corner: Vector2 = best_layer.to_global(
+			best_layer.map_to_local(rect.position + rect.size - Vector2i.ONE) + half_tile)
+		zone_center = (min_corner + max_corner) * 0.5
+		var half_diagonal: float = min_corner.distance_to(max_corner) * 0.5
+		zone_start_radius = clampf(half_diagonal * 0.72, 650.0, 1400.0)
+		zone_target_radius = minf(260.0, zone_start_radius * 0.34)
+	zone_radius = zone_start_radius
+	_zone_shrink_ratio = 0.0
+	_zone_damage_timer = 0.0
+
+
 func _configure_match_rules() -> void:
 	match_time_left = 150.0 if NetworkManager.game_mode == MODE_CLASSIC else 210.0
-	zone_start_radius = 1200.0
-	zone_radius = zone_start_radius
+	_configure_zone_for_map()
 	match_status = "Classic battle" if NetworkManager.game_mode == MODE_CLASSIC else "Battle Royale"
 	if has_node("MatchOverlay"):
 		$MatchOverlay.configure(zone_center, zone_radius, is_battle_royale_mode())
@@ -254,15 +302,19 @@ func _tick_match_rules(delta: float) -> void:
 	if is_battle_royale_mode():
 		var shrink_duration: float = 185.0
 		var shrink_ratio: float = clampf((match_elapsed - 20.0) / shrink_duration, 0.0, 1.0)
+		_zone_shrink_ratio = shrink_ratio
 		zone_radius = lerpf(zone_start_radius, zone_target_radius, shrink_ratio)
 		_zone_damage_timer += delta
-		if _zone_damage_timer >= 0.25:
-			_zone_damage_timer = 0.0
+		if _zone_damage_timer >= ZONE_DAMAGE_TICK_SECONDS:
+			_zone_damage_timer = fmod(_zone_damage_timer, ZONE_DAMAGE_TICK_SECONDS)
+			var tick_damage: float = zone_damage_per_second(shrink_ratio) \
+				* ZONE_DAMAGE_TICK_SECONDS
 			for player_node: Node in get_tree().get_nodes_in_group("player"):
 				if player_node is GamePlayer and (player_node as GamePlayer).visible:
 					var player := player_node as GamePlayer
-					if player.global_position.distance_to(zone_center) > zone_radius:
-						player.take_damage(10.0, zone_center, 0.0)
+					if not player.is_airborne \
+							and player.global_position.distance_to(zone_center) > zone_radius:
+						player.take_damage(tick_damage, zone_center, 0.0)
 		if has_node("MatchOverlay"):
 			$MatchOverlay.configure(zone_center, zone_radius, true)
 	_update_zombie_defeat_counter()
@@ -861,10 +913,86 @@ func _spawn_player(data: Variant) -> Node:
 	return player
 
 
-func _spawn_position(peer: int) -> Vector2:
+## A spawn point must be real walkable ground: a land tile (grass/stone/
+## wood surface) with no collision polygon, so nobody starts inside a
+## building, a ruin wall or the sea.
+func _is_spawn_point_clear(world_position: Vector2) -> bool:
+	var tilemap := get_tree().get_first_node_in_group("ground_tiles") as TileMapLayer
+	if tilemap == null or tilemap.tile_set == null:
+		return true
+	var cell: Vector2i = tilemap.local_to_map(tilemap.to_local(world_position))
+	var tile_data: TileData = tilemap.get_cell_tile_data(cell)
+	if tile_data == null or tile_data.get_collision_polygons_count(0) > 0:
+		return false
+	if tilemap.tile_set.get_custom_data_layer_by_name("surface") >= 0:
+		return str(tile_data.get_custom_data("surface")) in ["grass", "stone", "wood"]
+	return true
+
+
+func _nearest_threat_distance(world_position: Vector2, exclude: GamePlayer = null) -> float:
+	var nearest: float = INF
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node is GameZombie and not (node as GameZombie).dead:
+			nearest = minf(nearest, world_position.distance_to((node as Node2D).global_position))
+	for player: GamePlayer in _all_players():
+		if player != exclude and _is_player_alive(player) and not player.is_airborne:
+			nearest = minf(nearest, world_position.distance_to(player.global_position))
+	return nearest
+
+
+## Players used to all spawn within 96 px of one point (in BR that meant
+## an instant pile-up). Classic spreads around the spawn clearing; BR
+## spreads on a ring inside the starting zone. Candidates are validated
+## against the tilemap and kept away from players/zombies when possible.
+func _spawn_position(_peer: int) -> Vector2:
 	var spawn: Node2D = get_tree().get_first_node_in_group("player_spawn") as Node2D
-	var base: Vector2 = spawn.global_position if spawn != null else Vector2.ZERO
-	return base + Vector2.from_angle(float(peer) * 1.73) * float((peer % 4) * 32)
+	var base: Vector2 = spawn.global_position if spawn != null else zone_center
+	var center: Vector2 = zone_center if is_battle_royale_mode() else base
+	var ring_radius: float = clampf(zone_start_radius * 0.48, 300.0, 620.0) \
+		if is_battle_royale_mode() else 150.0
+	var slot: int = _all_players().size()
+	var best: Vector2 = base
+	var best_score: float = -1.0
+	for attempt: int in range(24):
+		var angle: float = float(slot) * 2.399963 + float(attempt) * 0.61
+		var radius: float = ring_radius * (1.0 - 0.06 * float(attempt % 5))
+		var candidate: Vector2 = center + Vector2.from_angle(angle) * radius
+		if is_battle_royale_mode() \
+				and candidate.distance_to(zone_center) > zone_start_radius - 60.0:
+			continue
+		if not _is_spawn_point_clear(candidate):
+			continue
+		var score: float = minf(_nearest_threat_distance(candidate), 600.0)
+		# Prefer the first clear candidate unless a later one is much safer.
+		if score > best_score + 120.0:
+			best_score = score
+			best = candidate
+			if score >= 320.0:
+				break
+	return best
+
+
+## Respawn used to reuse the exact spawn point with no protection, so a
+## zombie camping it killed you again instantly. Pick the clear point
+## around the spawn clearing that is farthest from zombies and players;
+## the caller adds a short shield on top.
+func get_safe_respawn_position(exclude: GamePlayer = null) -> Vector2:
+	var spawn: Node2D = get_tree().get_first_node_in_group("player_spawn") as Node2D
+	var base: Vector2 = spawn.global_position if spawn != null else zone_center
+	var best: Vector2 = base
+	var best_score: float = -1.0
+	for radius: float in [0.0, 130.0, 230.0]:
+		var steps: int = 1 if radius == 0.0 else 12
+		for step: int in range(steps):
+			var candidate: Vector2 = base \
+				+ Vector2.from_angle(TAU * float(step) / float(steps)) * radius
+			if not _is_spawn_point_clear(candidate):
+				continue
+			var score: float = minf(_nearest_threat_distance(candidate, exclude), 700.0)
+			if score > best_score:
+				best_score = score
+				best = candidate
+	return best
 
 
 func _bind_existing_local_player() -> void:
