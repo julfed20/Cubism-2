@@ -27,6 +27,20 @@ var movement_revision: int = 0
 @export var is_hidden: bool = false
 # True while riding the BR plane / parachute: untouchable, zombies ignore us.
 var is_airborne: bool = false
+# BR drop state, replicated from the owning peer (MovementSynchronizer)
+# so every client and the host see the same plane/parachute state:
+# 0 = on the ground, 1 = in the plane (hidden), 2 = under parachute.
+var drop_phase: int = 0:
+	set(value):
+		drop_phase = value
+		is_airborne = value > 0
+		if not _dead:
+			visible = value != 1
+# 1 high in the sky -> 0 at touchdown; drives remote parachute scale.
+var drop_height_ratio: float = 0.0
+var _canopy: Polygon2D
+var _canopy_shadow: Polygon2D
+var _canopy_strings: Array[Line2D] = []
 var _resin_slows: Dictionary = {}
 
 @onready var health: Node = $Health
@@ -107,6 +121,7 @@ func _ready() -> void:
 	_body_base_scale = body_sprite.scale
 	_last_anim_position = global_position
 	_setup_muzzle_flash()
+	_setup_drop_visual()
 	_setup_melee_animation()
 	melee_sprite.animation_finished.connect(_on_melee_animation_finished)
 	health.died.connect(_on_died)
@@ -171,6 +186,19 @@ func _physics_process(delta: float) -> void:
 	if not is_local:
 		_process_hurt(delta)
 		return
+	if is_airborne:
+		velocity = Vector2.ZERO
+		_process_hurt(delta)
+		network_position_q = Vector2i(
+			NetworkManager.quantize(global_position.x),
+			NetworkManager.quantize(global_position.y)
+		)
+		if NetworkManager.is_client:
+			_movement_send_timer -= delta
+			if _movement_send_timer <= 0.0:
+				_movement_send_timer = SNAPSHOT_INTERVAL
+				NetworkManager.send_move(network_position_q.x, network_position_q.y, movement_revision)
+		return
 	var direction: Vector2 = _get_move_direction()
 	if direction.length_squared() > 0.01:
 		_last_move_direction = direction.normalized()
@@ -224,7 +252,7 @@ func dash_cooldown_ratio() -> float:
 ## Dash toward the current move direction (or the aim when standing still,
 ## or an explicit direction). Returns false while on cooldown / dead.
 func try_dash(direction: Vector2 = Vector2.ZERO) -> bool:
-	if not is_local or _dead or _dash_cooldown_timer > 0.0:
+	if not is_local or _dead or is_airborne or _dash_cooldown_timer > 0.0:
 		return false
 	var dash_direction: Vector2 = direction
 	if dash_direction.length_squared() <= 0.01:
@@ -361,6 +389,7 @@ func _update_recoil(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_drop_visual()
 	_update_camera_shake(delta)
 	_update_body_animation(delta)
 	_update_recoil(delta)
@@ -379,7 +408,7 @@ func _process(delta: float) -> void:
 			weapon_pivot.rotation = aim.angle()
 			network_aim_angle = weapon_pivot.rotation
 			weapon_sprite.flip_v = aim.x < 0.0
-		if not _dead:
+		if not _dead and not is_airborne:
 			var loaded_ammo: int = _current_loaded_ammo()
 			if SettingsManager.mobile_controls_enabled() and _tap_fire_held:
 				# Tap/hold on the playfield (or on a zombie) fires toward the
@@ -581,7 +610,7 @@ func _update_weapon_sprite() -> void:
 
 
 func shoot() -> void:
-	if current_weapon.is_empty() or current_weapon_slot < 0 or _fire_timer > 0.0:
+	if is_airborne or current_weapon.is_empty() or current_weapon_slot < 0 or _fire_timer > 0.0:
 		return
 	var weapon_id: String = str(current_weapon.get("id", ""))
 	var loaded: int = int(magazine.get(weapon_id, 0))
@@ -931,7 +960,7 @@ func _current_loaded_ammo() -> int:
 
 
 func melee_attack() -> void:
-	if _dead or _melee_timer > 0.0:
+	if _dead or is_airborne or _melee_timer > 0.0:
 		return
 	var direction: Vector2 = _get_aim_direction()
 	var my_position: Vector2 = global_position
@@ -1072,6 +1101,63 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 	if hp <= 0.0:
 		_on_death(source_pos)
 	return hp < previous_hp
+
+
+## Remote parachute: other players see a striped canopy + ground shadow
+## over a descending hero (the local hero gets the screen-space canopy
+## from BrDrop instead). Built in code, no extra assets.
+func _setup_drop_visual() -> void:
+	_canopy_shadow = Polygon2D.new()
+	var ellipse := PackedVector2Array()
+	for i: int in 20:
+		var a: float = TAU * float(i) / 20.0
+		ellipse.append(Vector2(cos(a) * 34.0, sin(a) * 13.0))
+	_canopy_shadow.polygon = ellipse
+	_canopy_shadow.color = Color(0, 0, 0, 0.3)
+	_canopy_shadow.position = Vector2(0, 46)
+	_canopy_shadow.z_index = -1
+	_canopy_shadow.visible = false
+	add_child(_canopy_shadow)
+	_canopy = Polygon2D.new()
+	var arc := PackedVector2Array()
+	for i: int in 13:
+		var a: float = PI + PI * float(i) / 12.0
+		arc.append(Vector2(cos(a) * 52.0, sin(a) * 30.0))
+	arc.append(Vector2(10, 26))
+	arc.append(Vector2(-10, 26))
+	_canopy.polygon = arc
+	_canopy.color = Color("#ff8c2e")
+	_canopy.position = Vector2(0, -52)
+	_canopy.z_index = 5
+	_canopy.visible = false
+	add_child(_canopy)
+	for edge_x: float in [-46.0, -16.0, 16.0, 46.0]:
+		var line := Line2D.new()
+		line.points = PackedVector2Array([Vector2(edge_x, -52), Vector2(signf(edge_x) * 7.0, -16)])
+		line.width = 2.0
+		line.default_color = Color(0.15, 0.2, 0.3, 0.85)
+		line.z_index = 4
+		line.visible = false
+		add_child(line)
+		_canopy_strings.append(line)
+
+
+func _update_drop_visual() -> void:
+	if _canopy == null:
+		return
+	var show: bool = drop_phase == 2 and not is_local and not _dead
+	_canopy.visible = show
+	_canopy_shadow.visible = show
+	for line: Line2D in _canopy_strings:
+		line.visible = show
+	if show:
+		var sway: float = sin(Time.get_ticks_msec() * 0.0024) * 6.0
+		_canopy.position = Vector2(sway, -52)
+		_canopy_shadow.color.a = lerpf(0.42, 0.12, clampf(drop_height_ratio, 0.0, 1.0))
+		var s: float = lerpf(1.0, 1.7, clampf(drop_height_ratio, 0.0, 1.0))
+		scale = Vector2(s, s)
+	elif not is_local and scale != Vector2.ONE and drop_phase == 0:
+		scale = Vector2.ONE
 
 
 ## Landing shield after the BR parachute drop: a few seconds of

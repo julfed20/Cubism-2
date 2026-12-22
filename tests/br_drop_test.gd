@@ -79,5 +79,59 @@ func _run() -> void:
 	_check(BrDrop.shadow_radius(1.0) > BrDrop.shadow_radius(0.0), "shadow grows while descending")
 	_check(BrDrop.shadow_alpha(1.0) > BrDrop.shadow_alpha(0.0), "shadow darkens while descending")
 
+	# --- Stage 3: online drop sync ---
+	# Replication config must carry drop state from the owning peer.
+	var sync_node: MultiplayerSynchronizer = player.get_node("MovementSynchronizer")
+	var replicated: Array[String] = []
+	for i: int in sync_node.replication_config.get_properties().size():
+		replicated.append(str(sync_node.replication_config.get_properties()[i]))
+	_check(".:drop_phase" in replicated, "drop_phase replicated, got %s" % [replicated])
+	_check(".:drop_height_ratio" in replicated, "drop_height_ratio replicated")
+
+	# Online drop must not pause the shared match tree.
+	var online_player: GamePlayer = load("res://scenes/objects/Player.tscn").instantiate() as GamePlayer
+	root.add_child(online_player)
+	await process_frame
+	var online_drop := BrDrop.new()
+	root.add_child(online_drop)
+	online_drop.start(online_player, Vector2.ZERO, true)
+	_check(not (Engine.get_main_loop() as SceneTree).paused, "online drop does not pause match")
+	_check(online_player.drop_phase == 1 and online_player.is_airborne and not online_player.visible,
+		"online plane phase: airborne + hidden")
+	online_drop._to_flight()
+	online_drop.jump()
+	_check(online_player.drop_phase == 2 and online_player.visible, "online parachute phase visible")
+	for i: int in 80:
+		if online_drop.phase == BrDrop.Phase.DONE:
+			break
+		online_drop._process(0.1)
+	_check(online_player.drop_phase == 0 and not online_player.is_airborne, "online landing clears drop state")
+	_check(online_player.is_shielded(), "online landing shield granted")
+	_check(not (Engine.get_main_loop() as SceneTree).paused, "online landing leaves tree unpaused")
+
+	# Remote hero under parachute shows canopy + height scale.
+	var remote: GamePlayer = load("res://scenes/objects/Player.tscn").instantiate() as GamePlayer
+	root.add_child(remote)
+	await process_frame
+	remote.is_local = false
+	remote.drop_height_ratio = 0.5
+	remote.drop_phase = 2
+	remote._update_drop_visual()
+	_check(remote._canopy.visible, "remote parachute canopy visible")
+	_check(remote.scale.x > 1.2 and remote.scale.x < 1.5, "remote hero scaled by height, got %s" % remote.scale)
+	remote.drop_phase = 0
+	remote._update_drop_visual()
+	_check(not remote._canopy.visible and remote.scale == Vector2.ONE, "remote canopy hides after landing")
+
+	# Host holds match rules while any hero is airborne (online BR).
+	var game_script: GDScript = load("res://scripts/game.gd")
+	remote.drop_phase = 2
+	_check(game_script.drop_hold_needed([remote], 0.0), "match held while hero airborne")
+	remote.drop_phase = 0
+	_check(not game_script.drop_hold_needed([remote], 0.0), "match runs once everyone landed")
+	remote.drop_phase = 2
+	_check(not game_script.drop_hold_needed([remote], 999.0), "drop hold is capped")
+	remote.drop_phase = 0
+
 	print("br_drop_test failures: ", failures)
 	quit(1 if failures > 0 else 0)

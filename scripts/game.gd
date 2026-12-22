@@ -296,6 +296,13 @@ func _process(delta: float) -> void:
 
 
 func _tick_match_rules(delta: float) -> void:
+	if _drop_hold_active(delta):
+		_state_sync_timer += delta
+		if _state_sync_timer >= 0.2:
+			_state_sync_timer = 0.0
+			if NetworkManager.is_host:
+				receive_match_state.rpc(match_time_left, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated)
+		return
 	match_elapsed += delta
 	_tick_waves(delta)
 	match_time_left = maxf(0.0, match_time_left - delta)
@@ -1002,21 +1009,85 @@ func _bind_existing_local_player() -> void:
 
 
 var _br_drop_started: bool = false
+var _landing_shield_granted: Dictionary = {}
+var _drop_hold_seconds: float = 0.0
+const DROP_HOLD_MAX_SECONDS: float = 35.0
 
 
 func _bind_local_player(player: GamePlayer) -> void:
 	if has_node("HUD"):
 		$HUD.set("player", player)
-	# Battle Royale entry: plane cutscene -> jump -> parachute (single
-	# player; online BR keeps the classic spawn for now).
-	if is_battle_royale_mode() and NetworkManager.is_single and not _br_drop_started:
+	# Battle Royale entry: plane cutscene -> jump -> parachute. Online
+	# every peer flies its own drop; drop_phase/drop_height_ratio
+	# replicate from the owner, the host holds timer/waves/zone until
+	# all heroes landed and grants the landing shield authoritatively.
+	if is_battle_royale_mode() and not _br_drop_started:
 		_br_drop_started = true
 		var layer := CanvasLayer.new()
 		layer.layer = 20
 		add_child(layer)
 		var drop := BrDrop.new()
 		layer.add_child(drop)
-		drop.start(player, zone_center)
+		drop.landed.connect(_on_local_drop_landed)
+		drop.start(player, zone_center, not NetworkManager.is_single)
+
+
+func _on_local_drop_landed() -> void:
+	if NetworkManager.is_single:
+		return
+	if NetworkManager.is_host:
+		_grant_landing_shield(NetworkManager.get_local_player_id())
+	else:
+		report_landed.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func report_landed() -> void:
+	if not NetworkManager.is_host:
+		return
+	_grant_landing_shield(multiplayer.get_remote_sender_id())
+
+
+## Once per player per match: host copy gets the real shield, every
+## client gets the same shield visual on its copy of that hero.
+func _grant_landing_shield(peer_id: int) -> void:
+	if _landing_shield_granted.has(peer_id):
+		return
+	var player: GamePlayer = _find_player(peer_id)
+	if player == null:
+		return
+	_landing_shield_granted[peer_id] = true
+	player.grant_landing_shield(BrDrop.LANDING_SHIELD_SECONDS)
+	sync_landing_shield.rpc(peer_id, BrDrop.LANDING_SHIELD_SECONDS)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_landing_shield(peer_id: int, seconds: float) -> void:
+	var player: GamePlayer = _find_player(peer_id)
+	if player != null:
+		player.grant_landing_shield(seconds)
+
+
+## Online BR: nobody should lose match time (or eat zone/wave damage)
+## while heroes are still in the plane. Hold the rules until every
+## spawned hero has landed, capped so a stuck/late drop cannot stall
+## the match forever.
+static func drop_hold_needed(players: Array, held_seconds: float) -> bool:
+	if held_seconds >= DROP_HOLD_MAX_SECONDS:
+		return false
+	for player: Variant in players:
+		if player is GamePlayer and (player as GamePlayer).is_airborne:
+			return true
+	return false
+
+
+func _drop_hold_active(delta: float) -> bool:
+	if NetworkManager.is_single or not is_battle_royale_mode():
+		return false
+	if drop_hold_needed(_all_players(), _drop_hold_seconds):
+		_drop_hold_seconds += delta
+		return true
+	return false
 
 
 func _on_peer_joined_game(peer: int, _player_name: String) -> void:

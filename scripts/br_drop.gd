@@ -19,6 +19,7 @@ const DROP_RADIUS := 1120.0
 const LANDING_SHIELD_SECONDS := 2.5
 
 var phase: int = Phase.CUTSCENE
+var _online: bool = false
 var _player: GamePlayer
 var _center: Vector2 = Vector2.ZERO
 var _path_from: Vector2
@@ -78,7 +79,11 @@ func _make_label(font_size: int, y: float) -> Label:
 	return label
 
 
-func start(player: GamePlayer, center: Vector2) -> void:
+## Online drops cannot pause the shared match tree: the world keeps
+## running, the hero is airborne/untouchable and the host holds the
+## timer/waves until everyone has landed (see game.gd).
+func start(player: GamePlayer, center: Vector2, online: bool = false) -> void:
+	_online = online
 	_player = player
 	_center = center
 	_base_zoom = player.camera.zoom
@@ -86,13 +91,14 @@ func start(player: GamePlayer, center: Vector2) -> void:
 	_path_to = center + Vector2(880, 300)
 	phase = Phase.CUTSCENE
 	_elapsed = 0.0
-	_player.visible = false
-	_player.is_airborne = true
+	_player.drop_phase = 1
+	_player.drop_height_ratio = 1.0
 	_player.global_position = _path_from
 	_player.camera.zoom = Vector2(MAP_ZOOM, MAP_ZOOM)
 	_title.text = tr("Battle Royale")
 	_hint.text = tr("Tap to skip")
-	get_tree().paused = true
+	if not _online:
+		get_tree().paused = true
 	_play("res://sounds/ui/menu_open.wav")
 	_play_loop("res://sounds/br_plane.wav", -10.0)
 
@@ -103,7 +109,7 @@ func jump() -> void:
 	phase = Phase.PARACHUTE
 	_elapsed = 0.0
 	_jump_button.visible = false
-	_player.visible = true
+	_player.drop_phase = 2
 	_player.scale = Vector2(1.7, 1.7)
 	_title.text = ""
 	_hint.text = tr("Steer with WASD / drag — land anywhere!")
@@ -195,6 +201,7 @@ func _process(delta: float) -> void:
 			_player.camera.zoom = Vector2(zoom, zoom)
 			var s: float = lerpf(1.7, 1.0, eased)
 			_player.scale = Vector2(s, s)
+			_player.drop_height_ratio = 1.0 - eased
 			if t >= 1.0:
 				_land()
 	queue_redraw()
@@ -203,18 +210,21 @@ func _process(delta: float) -> void:
 func _land() -> void:
 	phase = Phase.DONE
 	if not is_instance_valid(_player):
-		get_tree().paused = false
+		if not _online:
+			get_tree().paused = false
 		queue_free()
 		return
 	_player.camera.zoom = _base_zoom
 	_player.scale = Vector2.ONE
 	_player.velocity = Vector2.ZERO
-	_player.is_airborne = false
+	_player.drop_height_ratio = 0.0
+	_player.drop_phase = 0
 	_player.grant_landing_shield(LANDING_SHIELD_SECONDS)
 	_hint.text = ""
 	_loop_audio.stop()
 	_spawn_landing_fx()
-	get_tree().paused = false
+	if not _online:
+		get_tree().paused = false
 	landed.emit()
 	queue_free()
 

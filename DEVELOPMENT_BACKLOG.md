@@ -101,6 +101,21 @@ Rules agreed with the owner (2026-12-22):
   shield with label/sound. tests/zone_respawn_test.gd in run_all;
   18 tests pass. Screenshot: zone-warning.png (goal hidden_files).
 
+- BR drop stage 3 — online sync 2026-12-23 night (hourly sprint):
+  online BR now flies the same plane -> JUMP -> parachute drop as
+  single player (no tree pause online; hero airborne/untouchable,
+  input/shooting/dash locked, position still streams to host).
+  drop_phase (plane/parachute/ground) + drop_height_ratio replicate
+  from the owning peer via MovementSynchronizer, so host zombies/
+  zone ignore airborne heroes and everyone sees remote parachutes
+  (canopy + strings + ground shadow + height scale). Host holds
+  timer/waves/zone until all spawned heroes landed (35 s cap) and
+  grants the landing shield authoritatively once per player
+  (report_landed -> sync_landing_shield broadcast). Late joiners
+  drop into the running match with the shield. br_drop_test extended
+  (replication config, online no-pause, remote canopy, hold rules);
+  18 tests pass. Screenshot: br-online-parachute.png.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -110,9 +125,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Next Tasks (priority order)
 
-1. [Gameplay + Game Design] Battle Royale drop stage 3: multiplayer sync
-   of the drop state (online BR still uses classic spawn; airborne/shield
-   flags from stage 2 need replication).
 3. [UI/UX] Aim point marker for tap-to-fire; safe-area insets.
    (Pause button, safe Exit, joystick ghost, low-HP vignette done
    2026-12-23 night.)
