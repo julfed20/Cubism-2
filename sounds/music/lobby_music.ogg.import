@@ -12,7 +12,7 @@ dest_files=["res://.godot/imported/lobby_music.ogg-16b7cc477cdbc33f6c633736e5a18
 
 [params]
 
-loop=false
+loop=true
 loop_offset=0
 bpm=0
 beat_count=0
