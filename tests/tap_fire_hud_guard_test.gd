@@ -74,7 +74,7 @@ func _run() -> void:
 		"playfield release did not stop tap-to-fire")
 
 	# HUD controls never fire.
-	for node_name in ["ActionButton", "ReloadButton", "ExitButton",
+	for node_name in ["ActionButton", "ReloadButton", "ExitButton", "PauseButton",
 			"HealthBackground", "SlotContainer", "MatchPanel",
 			"WeaponLabel", "AmmoLabel", "CoinsLabel", "SelectedItemLabel"]:
 		var control: Control = hud.get_node_or_null("HUDRoot/" + node_name) as Control

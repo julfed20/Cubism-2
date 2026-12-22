@@ -22,6 +22,7 @@ const TESTS: Array[String] = [
 	"res://tests/hero_animation_test.gd",
 	"res://tests/bullet_juice_test.gd",
 	"res://tests/match_rules_test.gd",
+	"res://tests/hud_pause_test.gd",
 ]
 
 var _finished_code: int = -1
@@ -41,6 +42,7 @@ func _adapt(source: String) -> String:
 	code = code.replace("func _initialize() -> void:\n\t_run.call_deferred()\n", "")
 	code = code.replace("\tquit(", "\t_finish(")
 	code = code.replace("\troot.add_child(", "\tget_tree().root.add_child(")
+	code = code.replace("get_root()", "get_tree().root")
 	code = code.replace("current_scene = ", "get_tree().current_scene = ")
 	code = code.replace("get_nodes_in_group(", "get_tree().get_nodes_in_group(")
 	code = code.replace("await process_frame", "await get_tree().process_frame")

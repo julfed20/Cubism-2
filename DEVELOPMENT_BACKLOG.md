@@ -64,6 +64,18 @@ Rules agreed with the owner (2026-12-22):
   translations. Pure rules in game.gd evaluate_match_end +
   tests/match_rules_test.gd; 15 tests pass.
 
+- Mobile pause + safe Exit + low-HP warning 2026-12-23 night (hourly
+  sprint): on-screen pause button (II, top-right, 68x64) — pause was
+  keyboard-only, unreachable on Android; Exit shrunk/moved under it and
+  now opens a "Leave the match?" confirmation (Keep playing / Exit to
+  menu) instead of quitting instantly, same for Exit inside pause;
+  pulsing red edge vignette + "Low health!" label at HP <= 30% (mouse
+  filter IGNORE so tap-to-fire is never blocked); idle joystick ghost
+  shows where the movement thumb goes before the first touch. ru/sah
+  translations. tests/hud_pause_test.gd in run_all (16 tests pass),
+  PauseButton added to tap_fire_hud_guard list. Screenshot:
+  hud-pause-lowhp.png (goal hidden_files).
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -76,9 +88,9 @@ Rules agreed with the owner (2026-12-22):
 1. [Gameplay + Game Design] Battle Royale drop stage 3: multiplayer sync
    of the drop state (online BR still uses classic spawn; airborne/shield
    flags from stage 2 need replication).
-3. [UI/UX] Mobile pause button (pause is keyboard-only today); make Exit
-   smaller/safer with confirmation; visible idle joystick ghost + aim point
-   for tap-to-fire; low-HP pulse/vignette; safe-area insets.
+3. [UI/UX] Aim point marker for tap-to-fire; safe-area insets.
+   (Pause button, safe Exit, joystick ghost, low-HP vignette done
+   2026-12-23 night.)
 4. [Game Design] Threat and economy: zombie speed/aggro radius so kiting is
    not trivial, melee range vs zombie attack range, coins drop from zombies
    and can be spent, more loot points per map.
@@ -115,5 +127,3 @@ Rules agreed with the owner (2026-12-22):
 - Client chest can hang if the host never opens it (`_open_requested`).
 - Wave spawn points are not validated against walls/water/off-map.
 - `request_move` does not validate client speed/teleports.
-- Pause is unreachable on Android (keyboard `ui_cancel` only); Exit button
-  quits the match instantly without confirmation.

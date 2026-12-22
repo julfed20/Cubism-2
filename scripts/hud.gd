@@ -27,6 +27,8 @@ class_name GameHUD
 @onready var portal_hint: Label = $HUDRoot/PortalPanel/PortalHint
 @onready var debug_panel: Panel = $HUDRoot/DebugPanel
 @onready var debug_info: Label = $HUDRoot/DebugPanel/DebugInfo
+@onready var hud_root: Control = $HUDRoot
+@onready var exit_button: Button = $HUDRoot/ExitButton
 
 var slot_panels: Array[Panel] = []
 var slot_icons: Array[TextureRect] = []
@@ -43,11 +45,22 @@ var _debug_update_timer: float = 0.0
 var _action_icons: Dictionary = {}
 var _pause_overlay: Control
 var _pause_open: bool = false
+var _exit_confirm_armed: bool = false
+var _pause_title: Label
+var _pause_resume_button: Button
+var _pause_exit_button: Button
+var _pause_button: Button
+var _low_hp_vignette: TextureRect
+var _low_hp_label: Label
+var _health_ratio: float = 1.0
+const LOW_HP_THRESHOLD: float = 0.3
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_low_hp_warning()
 	_build_pause_overlay()
+	_build_pause_button()
 	_apply_control_mode()
 	if not SettingsManager.control_mode_changed.is_connected(_on_control_mode_changed):
 		SettingsManager.control_mode_changed.connect(_on_control_mode_changed)
@@ -182,6 +195,7 @@ func _layout_match_panel() -> void:
 
 
 func _process(_delta: float) -> void:
+	_animate_low_hp_warning()
 	var game: Node = get_tree().current_scene
 	if debug_panel.visible:
 		_debug_update_timer -= _delta
@@ -206,6 +220,8 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	_bind_player_if_needed()
+	if is_instance_valid(player.health):
+		update_low_hp(clampf(float(player.health.current_health) / maxf(float(player.health.max_health), 1.0), 0.0, 1.0))
 	coins_label.text = tr("Coins: %d") % player.coins
 	_update_dash_indicator()
 	var weapon: Dictionary = player.current_weapon
@@ -442,6 +458,7 @@ func _on_health_changed(value: float) -> void:
 		return
 	var maximum: float = maxf(float(player.health.max_health), 1.0)
 	var ratio: float = clampf(value / maximum, 0.0, 1.0)
+	update_low_hp(ratio)
 	health_fill.offset_right = 200.0 * ratio
 	if _health_fill_style != null:
 		var fill_color: Color = Color(0.45, 0.85, 0.25)
@@ -486,15 +503,28 @@ func toggle_pause() -> void:
 	if _pause_open:
 		resume_game()
 	else:
-		_pause_open = true
-		_pause_overlay.visible = true
-		# Only freeze the world offline; in multiplayer the match must go on.
-		if NetworkManager.is_single:
-			get_tree().paused = true
+		open_pause(false)
+
+
+## Opens the pause overlay. With confirm_exit the overlay asks
+## "Leave the match?" first, so a stray tap on Exit never throws the
+## player out of the match (the old Exit button quit instantly).
+func open_pause(confirm_exit: bool) -> void:
+	_pause_open = true
+	_exit_confirm_armed = confirm_exit
+	_pause_overlay.visible = true
+	if _pause_title != null:
+		_pause_title.text = tr("Leave the match?") if confirm_exit else tr("Paused")
+	if _pause_resume_button != null:
+		_pause_resume_button.text = tr("Keep playing") if confirm_exit else tr("Resume")
+	# Only freeze the world offline; in multiplayer the match must go on.
+	if NetworkManager.is_single:
+		get_tree().paused = true
 
 
 func resume_game() -> void:
 	_pause_open = false
+	_exit_confirm_armed = false
 	if _pause_overlay != null:
 		_pause_overlay.visible = false
 	get_tree().paused = false
@@ -502,6 +532,106 @@ func resume_game() -> void:
 
 func is_pause_open() -> bool:
 	return _pause_open
+
+
+func is_exit_confirm_open() -> bool:
+	return _pause_open and _exit_confirm_armed
+
+
+## On-screen pause button (top-right): pause used to be keyboard-only
+## (ui_cancel), so on Android there was no way to pause at all. The Exit
+## button moves below it and only opens the confirmation overlay.
+func _build_pause_button() -> void:
+	_pause_button = Button.new()
+	_pause_button.name = "PauseButton"
+	_pause_button.text = "II"
+	_pause_button.tooltip_text = tr("Pause")
+	_pause_button.focus_mode = Control.FOCUS_NONE
+	_pause_button.anchor_left = 1.0
+	_pause_button.anchor_right = 1.0
+	_pause_button.offset_left = -92.0
+	_pause_button.offset_top = 14.0
+	_pause_button.offset_right = -24.0
+	_pause_button.offset_bottom = 78.0
+	_pause_button.add_theme_font_size_override("font_size", 30)
+	_style_round_button(_pause_button, Color("1d3a52"), Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 18)
+	_pause_button.pressed.connect(func() -> void: open_pause(false))
+	hud_root.add_child(_pause_button)
+	# Exit shrinks and drops under the pause button, out of the thumb's
+	# firing corner; it no longer quits the match by itself.
+	exit_button.offset_left = -150.0
+	exit_button.offset_top = 86.0
+	exit_button.offset_right = -24.0
+	exit_button.offset_bottom = 124.0
+	exit_button.focus_mode = Control.FOCUS_NONE
+	exit_button.add_theme_font_size_override("font_size", 20)
+	_style_round_button(exit_button, Color("5c2320"), Color("2c100e"), Color("7d322c"), Color("ffb0a0"), 14)
+
+
+## Red edge vignette + flashing label at low HP: the health bar alone is
+## easy to miss mid-fight on a phone. Mouse filter stays IGNORE (and it is
+## not a Label) so tap-to-fire over the playfield is never blocked.
+func _build_low_hp_warning() -> void:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.55, 0.82, 1.0])
+	gradient.colors = PackedColorArray([
+		Color(0.85, 0.08, 0.05, 0.0),
+		Color(0.85, 0.08, 0.05, 0.0),
+		Color(0.85, 0.08, 0.05, 0.35),
+		Color(0.8, 0.05, 0.04, 0.9),
+	])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 512
+	texture.height = 512
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	_low_hp_vignette = TextureRect.new()
+	_low_hp_vignette.name = "LowHpVignette"
+	_low_hp_vignette.texture = texture
+	_low_hp_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_low_hp_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	_low_hp_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_low_hp_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_low_hp_vignette.visible = false
+	hud_root.add_child(_low_hp_vignette)
+	hud_root.move_child(_low_hp_vignette, 0)
+	_low_hp_label = Label.new()
+	_low_hp_label.name = "LowHpLabel"
+	_low_hp_label.text = tr("Low health!")
+	_low_hp_label.position = Vector2(24, 80)
+	_low_hp_label.add_theme_font_size_override("font_size", 24)
+	_low_hp_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.3))
+	_low_hp_label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
+	_low_hp_label.add_theme_constant_override("outline_size", 7)
+	_low_hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_low_hp_label.visible = false
+	hud_root.add_child(_low_hp_label)
+
+
+func update_low_hp(ratio: float) -> void:
+	_health_ratio = clampf(ratio, 0.0, 1.0)
+	var active: bool = is_low_hp_warning_active()
+	if _low_hp_vignette != null:
+		_low_hp_vignette.visible = active
+	if _low_hp_label != null:
+		_low_hp_label.visible = active
+
+
+func is_low_hp_warning_active() -> bool:
+	return _health_ratio > 0.0 and _health_ratio <= LOW_HP_THRESHOLD
+
+
+func _animate_low_hp_warning() -> void:
+	if not is_low_hp_warning_active():
+		return
+	var severity: float = (LOW_HP_THRESHOLD - _health_ratio) / LOW_HP_THRESHOLD
+	var pulse: float = 0.7 + 0.3 * sin(float(Time.get_ticks_msec()) / 1000.0 * 6.0)
+	if _low_hp_vignette != null:
+		_low_hp_vignette.modulate.a = lerpf(0.4, 0.95, severity) * pulse
+	if _low_hp_label != null:
+		_low_hp_label.modulate.a = pulse
 
 
 func _build_pause_overlay() -> void:
@@ -520,27 +650,41 @@ func _build_pause_overlay() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 16)
 	center.add_child(box)
-	var title := Label.new()
-	title.text = tr("Paused")
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 44)
-	box.add_child(title)
-	var resume_button := Button.new()
-	resume_button.text = tr("Resume")
-	resume_button.custom_minimum_size = Vector2(320, 72)
-	resume_button.add_theme_font_size_override("font_size", 28)
-	resume_button.pressed.connect(resume_game)
-	box.add_child(resume_button)
-	var exit_button := Button.new()
-	exit_button.text = tr("Exit to menu")
-	exit_button.custom_minimum_size = Vector2(320, 72)
-	exit_button.add_theme_font_size_override("font_size", 28)
-	exit_button.pressed.connect(_on_exit_button_pressed)
-	box.add_child(exit_button)
+	_pause_title = Label.new()
+	_pause_title.name = "PauseTitle"
+	_pause_title.text = tr("Paused")
+	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_title.add_theme_font_size_override("font_size", 44)
+	box.add_child(_pause_title)
+	_pause_resume_button = Button.new()
+	_pause_resume_button.name = "PauseResumeButton"
+	_pause_resume_button.text = tr("Resume")
+	_pause_resume_button.custom_minimum_size = Vector2(320, 72)
+	_pause_resume_button.add_theme_font_size_override("font_size", 28)
+	_pause_resume_button.focus_mode = Control.FOCUS_NONE
+	_pause_resume_button.pressed.connect(resume_game)
+	box.add_child(_pause_resume_button)
+	_pause_exit_button = Button.new()
+	_pause_exit_button.name = "PauseExitButton"
+	_pause_exit_button.text = tr("Exit to menu")
+	_pause_exit_button.custom_minimum_size = Vector2(320, 72)
+	_pause_exit_button.add_theme_font_size_override("font_size", 28)
+	_pause_exit_button.focus_mode = Control.FOCUS_NONE
+	_pause_exit_button.pressed.connect(_on_pause_exit_pressed)
+	box.add_child(_pause_exit_button)
 	add_child(_pause_overlay)
 
 
+## HUD Exit button: ask first, never quit the match on one stray tap.
 func _on_exit_button_pressed() -> void:
+	open_pause(true)
+
+
+func _on_pause_exit_pressed() -> void:
+	if not _exit_confirm_armed:
+		# First tap inside plain pause only arms the confirmation.
+		open_pause(true)
+		return
 	resume_game()
 	get_node("/root/NetworkManager").leave_game()
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")

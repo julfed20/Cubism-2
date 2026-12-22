@@ -44,14 +44,33 @@ func set_controls_enabled(enabled: bool) -> void:
 		_aim_touch_index = -1
 		_mouse_active = false
 		_reset_value()
+	queue_redraw()
 
 
 func _on_control_mode_changed(_mode: String) -> void:
 	set_controls_enabled(SettingsManager.mobile_controls_enabled())
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		queue_redraw()
+
+
+## Idle ghost: a faint base+knob at the zone centre shows where the
+## movement thumb goes before the first touch (it used to be invisible
+## until touched, so new players tapped the playfield and only fired).
+func is_ghost_visible() -> bool:
+	return visible and not is_input_active() and SettingsManager.mobile_controls_enabled()
+
+
 func _draw() -> void:
 	if not is_input_active():
+		if is_ghost_visible():
+			var ghost_center: Vector2 = _zone_rect().get_center()
+			draw_circle(ghost_center, radius, Color(0.04, 0.06, 0.08, 0.16))
+			draw_arc(ghost_center, radius, 0.0, TAU, 64, Color(0.55, 0.70, 0.82, 0.30), 3.0, true)
+			draw_circle(ghost_center, knob_radius, Color(0.86, 0.94, 1.0, 0.28))
+			draw_arc(ghost_center, knob_radius, 0.0, TAU, 48, Color(0.16, 0.28, 0.38, 0.35), 3.0, true)
 		return
 	var outer_color := Color(0.04, 0.06, 0.08, 0.58)
 	var ring_color := Color(0.55, 0.70, 0.82, 0.82)
