@@ -3,8 +3,8 @@ class_name ScreenJoystick
 
 ## Floating movement joystick with a dedicated touch activation zone.
 
-@export var radius: float = 78.0
-@export var knob_radius: float = 30.0
+@export var radius: float = 92.0
+@export var knob_radius: float = 36.0
 @export var deadzone: float = 0.12
 @export var zone_margin: float = 24.0
 @export_range(0.25, 0.75, 0.01) var zone_width_ratio: float = 0.32

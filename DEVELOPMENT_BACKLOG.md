@@ -142,6 +142,28 @@ Rules agreed with the owner (2026-12-22):
   tests/aim_marker_test.gd in run_all; 20 tests pass.
   Screenshot: aim-marker-lock.png.
 
+- Mobile layout fixes 2026-12-23 morning (user feedback 08:19: "on the
+  phone everything is crooked"): play-tested menu + battle at
+  2400x1080 / 2340x1080 (notch) / 1920x1080 via Xvfb screenshots
+  (tools/mobile_shot.tscn harness, kept for layout checks).
+  Mode-select cards were unequal (431 vs 239 wide) -> both 460x220;
+  lobby title was fixed 1366 wide (off-centre on wide phones) ->
+  full-width; touch targets were mouse-sized (Exit 38 tall) ->
+  mobile action 120, dash/reload 96, pause 80x76, Exit 132x52,
+  inventory slots 64 on mobile so the slot bar never slides under
+  the dash button at 1366 viewport; FIRE caption centred over its
+  button at font 22; safe-area insets now cover all menu screens
+  (scripts/safe_area.gd, background still bleeds), not just the HUD,
+  so Back buttons no longer sit under the landscape punch-hole
+  camera; main-menu button column scales with viewport width
+  (36%, clamp 440-640); settings sliders 18 -> 44 tall; match panel
+  text 15/26/14; health bar 240x26. Desktop geometry unchanged.
+  tests/mobile_layout_test.gd in run_all; 21 tests pass.
+  Screenshots mobile-before-*/mobile-after-* in goal hidden_files.
+  Note: full UI redesign (bigger everything) runs separately in an
+  isolated worktree per ui-redesign/SPEC.md; this was layout
+  correctness only.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main

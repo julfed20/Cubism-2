@@ -6,6 +6,7 @@ extends Control
 
 
 func _ready() -> void:
+	SafeArea.apply_to(self)
 	UISoundManager.bind_buttons(self)
 	UISoundManager.play_ui_sound("menu_open.wav")
 	LanguageManager.language_changed.connect(_on_language_changed)

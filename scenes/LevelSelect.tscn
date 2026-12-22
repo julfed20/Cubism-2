@@ -47,15 +47,15 @@ mouse_filter = 2
 
 [node name="Levels" type="HBoxContainer" parent="Center"]
 layout_mode = 2
-theme_override_constants/separation = 64
+theme_override_constants/separation = 48
 
 [node name="Level1" type="Button" parent="Center/Levels"]
-custom_minimum_size = Vector2(150, 150)
+custom_minimum_size = Vector2(460, 220)
 layout_mode = 2
 text = "Classic\nTeam battle and respawns"
 
 [node name="Level2" type="Button" parent="Center/Levels"]
-custom_minimum_size = Vector2(150, 150)
+custom_minimum_size = Vector2(460, 220)
 layout_mode = 2
 text = "Battle Royale\nLast survivor"
 

@@ -9,6 +9,10 @@ extends Control
 
 
 func _ready() -> void:
+	SafeArea.apply_to(self)
+	# Sliders were 18 px tall: nearly impossible to grab with a thumb.
+	for slider: HSlider in [music_volume, sfx_volume, footsteps_volume]:
+		slider.custom_minimum_size.y = 44.0
 	nickname_input.text = SettingsManager.nickname
 	music_volume.value = SettingsManager.music_volume
 	sfx_volume.value = SettingsManager.sfx_volume

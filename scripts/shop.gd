@@ -21,6 +21,7 @@ var _feedback_tween: Tween
 
 
 func _ready() -> void:
+	SafeArea.apply_to(self)
 	var local_theme: Theme = theme.duplicate() as Theme
 	local_theme.set_color("font_color", "Label", Color.WHITE)
 	local_theme.set_color("font_outline_color", "Label", INK)

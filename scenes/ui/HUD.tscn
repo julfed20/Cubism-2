@@ -110,18 +110,18 @@ theme_override_font_sizes/font_size = 12
 text = ""
 [node name="DashPanel" type="Panel" parent="HUDRoot"]
 offset_left = 24.0
-offset_top = 52.0
-offset_right = 224.0
-offset_bottom = 74.0
+offset_top = 58.0
+offset_right = 264.0
+offset_bottom = 80.0
 mouse_filter = 2
 
 [node name="DashFill" type="Panel" parent="HUDRoot/DashPanel"]
-offset_right = 200.0
+offset_right = 240.0
 offset_bottom = 22.0
 mouse_filter = 2
 
 [node name="DashLabel" type="Label" parent="HUDRoot/DashPanel"]
-offset_right = 200.0
+offset_right = 240.0
 offset_bottom = 22.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
@@ -220,12 +220,12 @@ horizontal_alignment = 1
 [node name="HealthBackground" type="Panel" parent="HUDRoot"]
 offset_left = 24.0
 offset_top = 24.0
-offset_right = 224.0
-offset_bottom = 44.0
+offset_right = 264.0
+offset_bottom = 50.0
 
 [node name="HealthFill" type="Panel" parent="HUDRoot/HealthBackground"]
-offset_right = 200.0
-offset_bottom = 20.0
+offset_right = 240.0
+offset_bottom = 26.0
 
 [node name="WeaponLabel" type="Label" parent="HUDRoot"]
 anchors_preset = 1

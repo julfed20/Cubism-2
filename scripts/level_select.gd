@@ -1,5 +1,8 @@
 extends Control
 
+func _ready() -> void:
+	SafeArea.apply_to(self)
+
 func _on_level_1_pressed() -> void:
 	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
 	GameState.current_mode = "classic"

@@ -11,6 +11,7 @@ var selected_mode: String = ""
 
 
 func _ready() -> void:
+	SafeArea.apply_to(self)
 	UISoundManager.bind_buttons(self)
 	UISoundManager.play_ui_sound("menu_open.wav")
 	NetworkManager.nickname = SettingsManager.nickname

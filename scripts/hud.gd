@@ -66,6 +66,7 @@ func _ready() -> void:
 	_build_pause_overlay()
 	_build_pause_button()
 	_apply_control_mode()
+	_layout_touch_controls()
 	if not SettingsManager.control_mode_changed.is_connected(_on_control_mode_changed):
 		SettingsManager.control_mode_changed.connect(_on_control_mode_changed)
 	if not get_viewport().size_changed.is_connected(_layout_match_panel):
@@ -120,6 +121,7 @@ func _ready() -> void:
 			panel.mouse_filter = Control.MOUSE_FILTER_STOP
 			panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			panel.gui_input.connect(_on_slot_gui_input.bind(slot_index))
+	_layout_touch_controls()
 
 
 func _apply_control_mode() -> void:
@@ -136,7 +138,75 @@ func _apply_control_mode() -> void:
 
 func _on_control_mode_changed(_mode: String) -> void:
 	_apply_control_mode()
+	_layout_touch_controls()
 	_layout_match_panel()
+
+
+## Touch targets sized for thumbs, not for a mouse: on phones the
+## action button is 120, dash/reload 96, pause 88x80 and Exit 64 tall
+## (it used to be 38 tall, ~3.4 mm on a 1080p phone; sizes reviewed
+## with claude-opus-5-5 via Ocean API, 2026-12-23). The inventory
+## slots shrink to 64 on mobile so the slot bar never slides under
+## the dash button at the narrowest viewport (1366 wide). Desktop
+## keeps the original geometry.
+func _layout_touch_controls() -> void:
+	var mobile: bool = SettingsManager.mobile_controls_enabled()
+	var margin: float = 24.0
+	var gap: float = 12.0
+	var action_size: float = 120.0 if mobile else 104.0
+	var side_size: float = 96.0 if mobile else 84.0
+	var center_y: float = -(margin + action_size * 0.5)
+	action_button.offset_left = -(margin + action_size)
+	action_button.offset_right = -margin
+	action_button.offset_top = center_y - action_size * 0.5
+	action_button.offset_bottom = center_y + action_size * 0.5
+	reload_button.offset_right = action_button.offset_left - gap
+	reload_button.offset_left = reload_button.offset_right - side_size
+	reload_button.offset_top = center_y - side_size * 0.5
+	reload_button.offset_bottom = center_y + side_size * 0.5
+	dash_button.offset_right = reload_button.offset_left - gap
+	dash_button.offset_left = dash_button.offset_right - side_size
+	dash_button.offset_top = reload_button.offset_top
+	dash_button.offset_bottom = reload_button.offset_bottom
+	# Action caption centred over its button (it used to hug the right
+	# screen edge, half-clipped next to the notch).
+	var label_width: float = 160.0
+	var action_center_x: float = -(margin + action_size * 0.5)
+	action_label.offset_left = action_center_x - label_width * 0.5
+	action_label.offset_right = action_center_x + label_width * 0.5
+	action_label.offset_bottom = action_button.offset_top - 8.0
+	action_label.offset_top = action_label.offset_bottom - 30.0
+	action_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	action_label.add_theme_font_size_override("font_size", 22 if mobile else 18)
+	if _pause_button != null:
+		var pause_size := Vector2(88, 80) if mobile else Vector2(68, 64)
+		_pause_button.offset_left = -(margin + pause_size.x)
+		_pause_button.offset_right = -margin
+		_pause_button.offset_top = 14.0
+		_pause_button.offset_bottom = 14.0 + pause_size.y
+		var exit_height: float = 64.0 if mobile else 38.0
+		exit_button.offset_left = -(margin + 132.0)
+		exit_button.offset_right = -margin
+		exit_button.offset_top = _pause_button.offset_bottom + 8.0
+		exit_button.offset_bottom = exit_button.offset_top + exit_height
+	var slot_size: float = 64.0 if mobile else 72.0
+	for panel: Panel in slot_panels:
+		panel.custom_minimum_size = Vector2(slot_size, slot_size)
+		var icon: TextureRect = panel.get_node_or_null("Icon") as TextureRect
+		if icon != null:
+			var icon_size: float = slot_size - 20.0
+			icon.offset_left = (slot_size - icon_size) * 0.5
+			icon.offset_top = (slot_size - icon_size) * 0.5
+			icon.offset_right = icon.offset_left + icon_size
+			icon.offset_bottom = icon.offset_top + icon_size
+	var slot_count: int = maxi(slot_panels.size(), 9)
+	var bar_width: float = slot_count * slot_size + (slot_count - 1) * 6.0
+	slot_container.offset_left = -bar_width * 0.5
+	slot_container.offset_right = bar_width * 0.5
+	slot_container.offset_top = -(16.0 + slot_size)
+	slot_container.offset_bottom = -16.0
+	selected_item_label.offset_bottom = slot_container.offset_top - 6.0
+	selected_item_label.offset_top = selected_item_label.offset_bottom - 28.0
 
 
 func _layout_match_panel() -> void:
@@ -146,7 +216,7 @@ func _layout_match_panel() -> void:
 	var compact_layout: bool = SettingsManager.mobile_controls_enabled() or viewport_size.x < 700.0
 	var panel_width: float = maxf(1.0, minf(380.0, viewport_size.x - 24.0))
 	var panel_top: float = 12.0
-	var panel_height: float = 86.0 if compact_layout else 58.0
+	var panel_height: float = 92.0 if compact_layout else 58.0
 
 	match_panel.anchor_left = 0.5
 	match_panel.anchor_right = 0.5
@@ -162,23 +232,23 @@ func _layout_match_panel() -> void:
 		# Stack title and timer on phones so long localized mode names never
 		# collide with the clock or clip against the panel edge.
 		match_mode_label.offset_left = 10.0
-		match_mode_label.offset_top = 4.0
+		match_mode_label.offset_top = 5.0
 		match_mode_label.offset_right = panel_width - 10.0
-		match_mode_label.offset_bottom = 27.0
+		match_mode_label.offset_bottom = 29.0
 		match_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		match_mode_label.add_theme_font_size_override("font_size", 12)
+		match_mode_label.add_theme_font_size_override("font_size", 15)
 		match_time_label.offset_left = 10.0
-		match_time_label.offset_top = 28.0
+		match_time_label.offset_top = 30.0
 		match_time_label.offset_right = panel_width - 10.0
-		match_time_label.offset_bottom = 55.0
+		match_time_label.offset_bottom = 62.0
 		match_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		match_time_label.add_theme_font_size_override("font_size", 20)
+		match_time_label.add_theme_font_size_override("font_size", 26)
 		match_zone_label.offset_left = 10.0
-		match_zone_label.offset_top = 58.0
+		match_zone_label.offset_top = 64.0
 		match_zone_label.offset_right = panel_width - 10.0
-		match_zone_label.offset_bottom = 80.0
+		match_zone_label.offset_bottom = 88.0
 		match_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		match_zone_label.add_theme_font_size_override("font_size", 11)
+		match_zone_label.add_theme_font_size_override("font_size", 14)
 	else:
 		match_mode_label.offset_left = 12.0
 		match_mode_label.offset_top = 6.0
@@ -208,18 +278,7 @@ func _layout_match_panel() -> void:
 ## full-window safe area, so insets stay zero there.
 static func compute_safe_insets(safe_rect: Rect2i, window_size: Vector2i,
 		viewport_size: Vector2) -> Vector4:
-	if window_size.x <= 0 or window_size.y <= 0 or viewport_size.x <= 0.0 \
-			or viewport_size.y <= 0.0 or safe_rect.size.x <= 0 or safe_rect.size.y <= 0:
-		return Vector4.ZERO
-	var scale := Vector2(viewport_size.x / float(window_size.x),
-		viewport_size.y / float(window_size.y))
-	var left: float = clampf(float(safe_rect.position.x) * scale.x, 0.0, viewport_size.x * 0.25)
-	var top: float = clampf(float(safe_rect.position.y) * scale.y, 0.0, viewport_size.y * 0.25)
-	var right: float = clampf(float(window_size.x - safe_rect.end.x) * scale.x,
-		0.0, viewport_size.x * 0.25)
-	var bottom: float = clampf(float(window_size.y - safe_rect.end.y) * scale.y,
-		0.0, viewport_size.y * 0.25)
-	return Vector4(left, top, right, bottom)
+	return SafeArea.compute_insets(safe_rect, window_size, viewport_size)
 
 
 func _apply_safe_area() -> void:
@@ -523,7 +582,7 @@ func _on_health_changed(value: float) -> void:
 	var maximum: float = maxf(float(player.health.max_health), 1.0)
 	var ratio: float = clampf(value / maximum, 0.0, 1.0)
 	update_low_hp(ratio)
-	health_fill.offset_right = 200.0 * ratio
+	health_fill.offset_right = 240.0 * ratio
 	if _health_fill_style != null:
 		var fill_color: Color = Color(0.45, 0.85, 0.25)
 		if ratio <= 0.25:
@@ -613,20 +672,13 @@ func _build_pause_button() -> void:
 	_pause_button.focus_mode = Control.FOCUS_NONE
 	_pause_button.anchor_left = 1.0
 	_pause_button.anchor_right = 1.0
-	_pause_button.offset_left = -92.0
-	_pause_button.offset_top = 14.0
-	_pause_button.offset_right = -24.0
-	_pause_button.offset_bottom = 78.0
 	_pause_button.add_theme_font_size_override("font_size", 30)
 	_style_round_button(_pause_button, Color("1d3a52"), Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 18)
 	_pause_button.pressed.connect(func() -> void: open_pause(false))
 	hud_root.add_child(_pause_button)
-	# Exit shrinks and drops under the pause button, out of the thumb's
-	# firing corner; it no longer quits the match by itself.
-	exit_button.offset_left = -150.0
-	exit_button.offset_top = 86.0
-	exit_button.offset_right = -24.0
-	exit_button.offset_bottom = 124.0
+	# Exit drops under the pause button, out of the thumb's firing
+	# corner; it no longer quits the match by itself. Exact offsets
+	# come from _layout_touch_controls (bigger targets on phones).
 	exit_button.focus_mode = Control.FOCUS_NONE
 	exit_button.add_theme_font_size_override("font_size", 20)
 	_style_round_button(exit_button, Color("5c2320"), Color("2c100e"), Color("7d322c"), Color("ffb0a0"), 14)
@@ -664,7 +716,7 @@ func _build_low_hp_warning() -> void:
 	_low_hp_label = Label.new()
 	_low_hp_label.name = "LowHpLabel"
 	_low_hp_label.text = tr("Low health!")
-	_low_hp_label.position = Vector2(24, 80)
+	_low_hp_label.position = Vector2(24, 88)
 	_low_hp_label.add_theme_font_size_override("font_size", 24)
 	_low_hp_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.3))
 	_low_hp_label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
@@ -794,7 +846,7 @@ func _update_dash_indicator() -> void:
 	if not is_instance_valid(player):
 		return
 	var ratio: float = player.dash_cooldown_ratio()
-	dash_fill.offset_right = 200.0 * ratio
+	dash_fill.offset_right = 240.0 * ratio
 	var ready: bool = player.dash_ready()
 	if _dash_fill_style != null:
 		var fill_color: Color = Color(0.25, 0.8, 1.0) if ready else Color(0.35, 0.45, 0.6)
