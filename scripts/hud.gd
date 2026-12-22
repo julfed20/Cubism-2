@@ -49,6 +49,7 @@ var _zone_warning_label: Label
 var _health_ratio: float = 1.0
 var _last_coins: int = -1
 var _safe_insets: Vector4 = Vector4.ZERO # left, top, right, bottom
+var _drop_mode: bool = false
 const LOW_HP_THRESHOLD: float = 0.3
 
 
@@ -113,6 +114,27 @@ func _ready() -> void:
 			panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			panel.gui_input.connect(_on_slot_gui_input.bind(slot_index))
 	_layout_hud()
+
+
+## BR drop (plane cutscene / flight / parachute): the whole HUD
+## hides — health, coins, timer, counters, action/dash/reload
+## buttons, joystick, pause and weapon slots — so only the big
+## JUMP button (owned by BrDrop) is on screen. Landing restores it.
+func set_drop_mode(active: bool) -> void:
+	_drop_mode = active
+	if hud_root != null:
+		hud_root.visible = not active
+	if active:
+		_pause_open = false
+		_exit_confirm_armed = false
+		if _pause_overlay != null:
+			_pause_overlay.visible = false
+		if debug_panel != null:
+			debug_panel.visible = false
+
+
+func is_drop_mode() -> bool:
+	return _drop_mode
 
 
 func _apply_control_mode() -> void:
@@ -248,6 +270,11 @@ func get_safe_insets() -> Vector4:
 
 
 func _process(_delta: float) -> void:
+	# Self-sync with the hero's airborne state so the HUD hides for
+	# the whole drop (single + online) and returns on landing even
+	# if a caller forgets set_drop_mode().
+	if is_instance_valid(player) and player.is_airborne != _drop_mode:
+		set_drop_mode(player.is_airborne)
 	_animate_low_hp_warning()
 	var game: Node = get_tree().current_scene
 	if game == null or not game.has_method("get_match_time_text"):
@@ -370,6 +397,8 @@ func _update_action_button() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _drop_mode:
+		return
 	if event.is_action_pressed("ui_cancel"):
 		toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -584,6 +613,8 @@ func toggle_pause() -> void:
 ## "Leave the match?" first, so a stray tap on Exit never throws the
 ## player out of the match (the old Exit button quit instantly).
 func open_pause(confirm_exit: bool) -> void:
+	if _drop_mode:
+		return
 	_pause_open = true
 	_exit_confirm_armed = confirm_exit
 	_pause_overlay.visible = true

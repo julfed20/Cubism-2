@@ -20,6 +20,9 @@ func _check(condition: bool, message: String) -> void:
 func _run() -> void:
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn").instantiate() as GamePlayer
 	root.add_child(player)
+	var hud: GameHUD = load("res://scenes/ui/HUD.tscn").instantiate() as GameHUD
+	root.add_child(hud)
+	hud.player = player
 	var drop := BrDrop.new()
 	root.add_child(drop)
 	await process_frame
@@ -30,6 +33,17 @@ func _run() -> void:
 	_check(not player.visible, "hero hidden during cutscene/flight")
 	_check(player.camera.zoom.x < 0.6, "map zoom during flight, got %s" % player.camera.zoom)
 	_check(drop.phase == BrDrop.Phase.CUTSCENE, "starts with plane cutscene")
+	# No interface during the drop: whole HUD hidden, no labels,
+	# only the JUMP button (flight phase only).
+	hud._process(0.016)
+	_check(hud.is_drop_mode() and not hud.hud_root.visible,
+		"HUD hidden during plane cutscene")
+	_check(not drop._jump_button.visible, "no JUMP button in cutscene")
+	var drop_labels: int = 0
+	for child: Node in drop.get_children():
+		if child is Label:
+			drop_labels += 1
+	_check(drop_labels == 0, "no title/hint labels during drop")
 
 	_check(player.is_airborne, "hero is airborne in the plane")
 	var hp_before: float = player.hp
@@ -47,6 +61,12 @@ func _run() -> void:
 
 	drop._to_flight()
 	_check(drop.phase == BrDrop.Phase.FLIGHT, "cutscene leads to flight")
+	_check(drop._jump_button.visible, "JUMP button visible in flight")
+	_check(drop._jump_button.custom_minimum_size.x >= 340.0
+		and drop._jump_button.custom_minimum_size.y >= 104.0,
+		"JUMP button is a big thumb target")
+	hud._process(0.016)
+	_check(not hud.hud_root.visible, "HUD hidden during flight")
 	var start_pos: Vector2 = player.global_position
 	for i: int in 60:
 		drop._process(0.1)
@@ -54,6 +74,9 @@ func _run() -> void:
 
 	drop.jump()
 	_check(drop.phase == BrDrop.Phase.PARACHUTE, "JUMP opens parachute")
+	_check(not drop._jump_button.visible, "JUMP button gone under parachute")
+	hud._process(0.016)
+	_check(not hud.hud_root.visible, "HUD hidden under parachute")
 	_check(player.visible, "hero visible under parachute")
 	var jump_pos: Vector2 = player.global_position
 	Input.action_press("ui_right")
@@ -73,6 +96,9 @@ func _run() -> void:
 	_check(player.scale == Vector2.ONE, "hero scale restored after landing")
 	_check(not player.is_airborne, "hero grounded after landing")
 	_check(player.is_shielded(), "landing shield active after touchdown")
+	hud._process(0.016)
+	_check(not hud.is_drop_mode() and hud.hud_root.visible,
+		"HUD returns after landing")
 	_check(not player.take_damage(25.0), "landing shield blocks damage")
 	_check(player.hp == hp_before, "hp unchanged under landing shield")
 	_check(zombie._find_nearest_alive_player() == player, "zombies target hero again after landing")
@@ -112,7 +138,11 @@ func _run() -> void:
 	_check(not (Engine.get_main_loop() as SceneTree).paused, "online drop does not pause match")
 	_check(online_player.drop_phase == 1 and online_player.is_airborne and not online_player.visible,
 		"online plane phase: airborne + hidden")
+	hud.player = online_player
+	hud._process(0.016)
+	_check(not hud.hud_root.visible, "HUD hidden during online drop")
 	online_drop._to_flight()
+	_check(online_drop._jump_button.visible, "online JUMP button visible in flight")
 	online_drop.jump()
 	_check(online_player.drop_phase == 2 and online_player.visible, "online parachute phase visible")
 	for i: int in 80:
@@ -121,6 +151,8 @@ func _run() -> void:
 		online_drop._process(0.1)
 	_check(online_player.drop_phase == 0 and not online_player.is_airborne, "online landing clears drop state")
 	_check(online_player.is_shielded(), "online landing shield granted")
+	hud._process(0.016)
+	_check(hud.hud_root.visible, "HUD returns after online landing")
 	_check(not (Engine.get_main_loop() as SceneTree).paused, "online landing leaves tree unpaused")
 
 	# Remote hero under parachute shows canopy + height scale.

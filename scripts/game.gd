@@ -1077,6 +1077,8 @@ func _bind_local_player(player: GamePlayer) -> void:
 	# all heroes landed and grants the landing shield authoritatively.
 	if is_battle_royale_mode() and not _br_drop_started:
 		_br_drop_started = true
+		if has_node("HUD") and $HUD.has_method("set_drop_mode"):
+			$HUD.set_drop_mode(true)
 		var layer := CanvasLayer.new()
 		layer.layer = 20
 		add_child(layer)
@@ -1088,6 +1090,8 @@ func _bind_local_player(player: GamePlayer) -> void:
 
 
 func _on_local_drop_landed() -> void:
+	if has_node("HUD") and $HUD.has_method("set_drop_mode"):
+		$HUD.set_drop_mode(false)
 	if NetworkManager.is_single:
 		return
 	if NetworkManager.is_host:

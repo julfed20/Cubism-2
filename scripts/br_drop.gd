@@ -6,7 +6,8 @@ extends Control
 ## tools/process_plane_sprites.py); the propeller, navigation lights,
 ## strobe, exhaust puffs and bobbing are separate animated parts drawn
 ## in-engine over it, so Web/APK stay light. The match tree is paused
-## during the drop (single player), so waves/zone/timer wait.
+## during the drop (single player), so waves/zone/timer wait. No HUD
+## or labels during the drop: only the big JUMP button in flight.
 
 signal landed
 
@@ -72,8 +73,6 @@ var _base_zoom: Vector2 = Vector2(1.5, 1.5)
 var _touch_dir: Vector2 = Vector2.ZERO
 var _touch_active: bool = false
 
-var _title: Label
-var _hint: Label
 var _jump_button: Button
 var _audio: AudioStreamPlayer
 var _loop_audio: AudioStreamPlayer
@@ -86,15 +85,31 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title = _make_label(54, 92.0)
-	_hint = _make_label(28, -178.0)
 	_jump_button = Button.new()
 	_jump_button.text = tr("JUMP!")
-	_jump_button.add_theme_font_size_override("font_size", 44)
-	_jump_button.custom_minimum_size = Vector2(340, 104)
+	_jump_button.add_theme_font_size_override("font_size", 48)
+	_jump_button.custom_minimum_size = Vector2(380, 120)
 	_jump_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_jump_button.position = Vector2(-170, -224)
+	_jump_button.position = Vector2(-190, -232)
 	_jump_button.visible = false
+	_jump_button.focus_mode = Control.FOCUS_NONE
+	var jump_style := StyleBoxFlat.new()
+	jump_style.bg_color = Color("#ff8c2e")
+	jump_style.border_color = Color("#22304a")
+	jump_style.set_border_width_all(5)
+	jump_style.set_corner_radius_all(30)
+	jump_style.shadow_color = Color(0, 0, 0, 0.35)
+	jump_style.shadow_size = 8
+	jump_style.shadow_offset = Vector2(0, 4)
+	_jump_button.add_theme_stylebox_override("normal", jump_style)
+	var jump_hover := jump_style.duplicate() as StyleBoxFlat
+	jump_hover.bg_color = Color("#ffa04d")
+	_jump_button.add_theme_stylebox_override("hover", jump_hover)
+	_jump_button.add_theme_stylebox_override("pressed", jump_hover)
+	_jump_button.add_theme_color_override("font_color", Color.WHITE)
+	_jump_button.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	_jump_button.add_theme_constant_override("shadow_offset_x", 2)
+	_jump_button.add_theme_constant_override("shadow_offset_y", 3)
 	_jump_button.pressed.connect(jump)
 	add_child(_jump_button)
 	_audio = AudioStreamPlayer.new()
@@ -105,21 +120,6 @@ func _ready() -> void:
 	add_child(_loop_audio)
 
 
-func _make_label(font_size: int, y: float) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", Color.WHITE)
-	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
-	label.add_theme_constant_override("shadow_offset_x", 3)
-	label.add_theme_constant_override("shadow_offset_y", 3)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	label.position.y = y if y >= 0.0 else 0.0
-	if y < 0.0:
-		label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		label.position.y = y
-	add_child(label)
-	return label
 
 
 ## Online drops cannot pause the shared match tree: the world keeps
@@ -140,8 +140,6 @@ func start(player: GamePlayer, center: Vector2, online: bool = false,
 	_player.drop_height_ratio = 1.0
 	_player.global_position = _path_from
 	_player.camera.zoom = Vector2(MAP_ZOOM, MAP_ZOOM)
-	_title.text = tr("Battle Royale")
-	_hint.text = tr("Tap to skip")
 	if not _online:
 		get_tree().paused = true
 	_play("res://sounds/ui/menu_open.wav")
@@ -156,8 +154,6 @@ func jump() -> void:
 	_jump_button.visible = false
 	_player.drop_phase = 2
 	_player.scale = Vector2(1.7, 1.7)
-	_title.text = ""
-	_hint.text = tr("Steer with WASD / drag — land anywhere!")
 	_play("res://sounds/ui/dash.wav")
 	_play_loop("res://sounds/br_wind.wav", -8.0)
 
@@ -210,8 +206,6 @@ func _to_flight() -> void:
 		return
 	phase = Phase.FLIGHT
 	_elapsed = 0.0
-	_title.text = tr("Pick your landing spot!")
-	_hint.text = ""
 	_jump_button.visible = true
 
 
@@ -265,7 +259,6 @@ func _land() -> void:
 	_player.drop_height_ratio = 0.0
 	_player.drop_phase = 0
 	_player.grant_landing_shield(LANDING_SHIELD_SECONDS)
-	_hint.text = ""
 	_loop_audio.stop()
 	_spawn_landing_fx()
 	if not _online:
@@ -527,8 +520,3 @@ func _draw_parachute() -> void:
 		var a: float = PI + PI * float(i) / 4.0
 		var edge: Vector2 = canopy_center + Vector2(cos(a), sin(a) * 0.62) * radius
 		draw_line(edge, hero + Vector2(0, -18), Color(0.15, 0.2, 0.3, 0.8), 3.0)
-	# Altitude bar on the right.
-	var t: float = clampf(_elapsed / PARACHUTE_SECONDS, 0.0, 1.0)
-	var bar := Rect2(size.x - 54, size.y * 0.25, 18, size.y * 0.5)
-	draw_rect(bar, Color(0, 0, 0, 0.35))
-	draw_rect(Rect2(bar.position + Vector2(0, bar.size.y * t), Vector2(bar.size.x, bar.size.y * (1.0 - t))), Color("#7ee787"))

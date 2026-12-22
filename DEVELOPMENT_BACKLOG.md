@@ -16,6 +16,11 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- No HUD during BR drop (owner feedback 2026-12-23): whole HUD hidden
+  in cutscene/flight/parachute (single + online), drop titles/hints and
+  altitude bar removed, only the big orange JUMP button (380x120) in
+  flight; HUD returns on landing. br_drop_test covers it.
+
 - Core loop: menu, Contracts, classic + Battle Royale modes, Island map,
   zombie waves, tap-to-fire with aim assist, dash (v1.0.25).
 - Juicy original UI theme, HUD polish, CC0 sounds + menu music.
