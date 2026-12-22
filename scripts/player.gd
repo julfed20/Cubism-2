@@ -45,6 +45,7 @@ var trajectory_pos: Vector2 = Vector2.ZERO
 var trajectory_vel: Vector2 = Vector2.ZERO
 var has_trajectory: bool = false
 var _mobile_aim_direction: Vector2 = Vector2.RIGHT
+var _tap_fire_held: bool = false
 
 var _fire_timer: float = 0.0
 var _camera_base_offset: Vector2 = Vector2.ZERO
@@ -90,6 +91,7 @@ func _ready() -> void:
 		var joystick := get_tree().get_first_node_in_group("virtual_joystick") as ScreenJoystick
 		if joystick != null:
 			joystick.aim_position_changed.connect(_on_aim_position_changed)
+			joystick.aim_fire_changed.connect(_on_aim_fire_changed)
 	_update_stealth_visual()
 	_on_inventory_changed()
 	if inventory.add_item("pistol"):
@@ -179,7 +181,11 @@ func _process(delta: float) -> void:
 			weapon_sprite.flip_v = aim.x < 0.0
 		if not _dead:
 			var loaded_ammo: int = _current_loaded_ammo()
-			if _mouse_shoot_input_allowed():
+			if SettingsManager.mobile_controls_enabled() and _tap_fire_held:
+				# Tap/hold on the playfield (or on a zombie) fires toward the
+				# tap point; no need to reach for the distant FIRE button.
+				_try_tap_attack()
+			elif _mouse_shoot_input_allowed():
 				if current_weapon.is_empty() or loaded_ammo <= 0:
 					if Input.is_action_just_pressed("shoot"):
 						melee_attack()
@@ -671,9 +677,45 @@ func _get_aim_world_position() -> Vector2:
 
 func _on_aim_position_changed(screen_position: Vector2) -> void:
 	var world_position: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_position
+	# Aim assist: a tap near an enemy snaps the shot onto that enemy, so
+	# tapping a zombie reliably hits it instead of the ground beside it.
+	var assisted: Vector2 = _aim_assist_target(world_position)
+	if assisted != Vector2.ZERO:
+		world_position = assisted
 	var direction: Vector2 = world_position - global_position
 	if direction.length_squared() > 0.001:
 		_mobile_aim_direction = direction.normalized()
+
+
+func _aim_assist_target(world_position: Vector2) -> Vector2:
+	var best: Vector2 = Vector2.ZERO
+	var best_distance: float = 90.0
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if not node is Node2D:
+			continue
+		var enemy := node as Node2D
+		if enemy.get("dead") == true:
+			continue
+		var distance: float = enemy.global_position.distance_to(world_position)
+		if distance < best_distance:
+			best_distance = distance
+			best = enemy.global_position
+	return best
+
+
+func _on_aim_fire_changed(held: bool, screen_position: Vector2) -> void:
+	_tap_fire_held = held
+	if held:
+		_on_aim_position_changed(screen_position)
+		if not _dead:
+			_try_tap_attack()
+
+
+func _try_tap_attack() -> void:
+	if current_weapon.is_empty() or _current_loaded_ammo() <= 0:
+		melee_attack()
+	elif _fire_timer <= 0.0:
+		shoot()
 
 
 func _current_loaded_ammo() -> int:

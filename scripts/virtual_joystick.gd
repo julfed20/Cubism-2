@@ -14,6 +14,10 @@ signal value_changed(direction: Vector2)
 
 signal aim_position_changed(screen_position: Vector2)
 
+## Tap-and-hold on the playfield fires toward the tap point (twin-stick
+## style): pressing starts firing, dragging re-aims, releasing stops.
+signal aim_fire_changed(held: bool, screen_position: Vector2)
+
 var value: Vector2 = Vector2.ZERO
 var _touch_index: int = -1
 var _aim_touch_index: int = -1
@@ -35,6 +39,8 @@ func set_controls_enabled(enabled: bool) -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS if enabled else Control.MOUSE_FILTER_IGNORE
 	if not enabled:
 		_touch_index = -1
+		if _aim_touch_index != -1:
+			aim_fire_changed.emit(false, Vector2.ZERO)
 		_aim_touch_index = -1
 		_mouse_active = false
 		_reset_value()
@@ -70,12 +76,15 @@ func _gui_input(event: InputEvent) -> void:
 		elif touch.pressed and _aim_touch_index == -1 and _is_aim_position_allowed(touch.position):
 			_aim_touch_index = touch.index
 			_emit_aim_position(touch.position)
+			aim_fire_changed.emit(true, touch.position)
+			accept_event()
 		elif not touch.pressed and touch.index == _touch_index:
 			_touch_index = -1
 			_reset_value()
 			accept_event()
 		elif not touch.pressed and touch.index == _aim_touch_index:
 			_aim_touch_index = -1
+			aim_fire_changed.emit(false, touch.position)
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
 		if drag.index == _touch_index:
@@ -86,7 +95,7 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		# Phones may synthesize mouse events for the same finger already driving
 		# the joystick. Do not reinterpret those events as a separate aim pointer.
-		if _touch_index != -1:
+		if _touch_index != -1 or _aim_touch_index != -1:
 			return
 		var mouse_button := event as InputEventMouseButton
 		if mouse_button.button_index != MOUSE_BUTTON_LEFT:
@@ -100,6 +109,12 @@ func _gui_input(event: InputEvent) -> void:
 			_mouse_active = false
 			_reset_value()
 			accept_event()
+		elif mouse_button.pressed and not _mouse_active and _is_aim_position_allowed(screen_position):
+			_emit_aim_position(screen_position)
+			aim_fire_changed.emit(true, screen_position)
+			accept_event()
+		elif not mouse_button.pressed:
+			aim_fire_changed.emit(false, screen_position)
 	elif event is InputEventMouseMotion:
 		if _touch_index != -1:
 			return
@@ -128,7 +143,9 @@ func _emit_aim_position(screen_position: Vector2) -> void:
 
 func _is_aim_position_allowed(screen_position: Vector2) -> bool:
 	var local_position: Vector2 = _to_local_position(screen_position)
-	if local_position.x < size.x * 0.42 or is_position_in_zone(screen_position):
+	# Tap-to-fire works over the whole playfield (tap the zombie wherever it
+	# is); only the movement-joystick zone and HUD controls are excluded.
+	if is_position_in_zone(screen_position):
 		return false
 	var root: Node = get_parent()
 	if root == null:
@@ -138,6 +155,8 @@ func _is_aim_position_allowed(screen_position: Vector2) -> bool:
 			continue
 		var control: Control = child as Control
 		if not control.is_visible_in_tree() or control.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			continue
+		if control is Label:
 			continue
 		var point_in_control: Vector2 = control.get_global_transform_with_canvas().affine_inverse() * screen_position
 		if Rect2(Vector2.ZERO, control.size).has_point(point_in_control):
