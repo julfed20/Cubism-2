@@ -27,42 +27,132 @@ grow_vertical = 2
 mouse_filter = 0
 script = ExtResource("2_joystick")
 
-[node name="PortalPanel" type="Panel" parent="HUDRoot"]
-visible = false
+[node name="HealthBackground" type="Panel" parent="HUDRoot"]
 offset_left = 24.0
-offset_top = 194.0
-offset_right = 282.0
-offset_bottom = 246.0
+offset_top = 24.0
+offset_right = 364.0
+offset_bottom = 68.0
+
+[node name="HealthFill" type="Panel" parent="HUDRoot/HealthBackground"]
+mouse_filter = 2
+offset_right = 340.0
+offset_bottom = 44.0
+
+[node name="HealthLabel" type="Label" parent="HUDRoot/HealthBackground"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 32
+text = "100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CoinsPanel" type="Panel" parent="HUDRoot"]
+offset_left = 24.0
+offset_top = 80.0
+offset_right = 224.0
+offset_bottom = 132.0
+
+[node name="CoinIcon" type="Label" parent="HUDRoot/CoinsPanel"]
+offset_left = 14.0
+offset_top = 2.0
+offset_right = 56.0
+offset_bottom = 50.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.78, 0.12, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 34
+text = "●"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CoinsLabel" type="Label" parent="HUDRoot/CoinsPanel"]
+offset_left = 58.0
+offset_top = 4.0
+offset_right = 188.0
+offset_bottom = 48.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.82, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 32
+text = "0"
+vertical_alignment = 1
+
+[node name="MatchPanel" type="Panel" parent="HUDRoot"]
+offset_left = 403.0
+offset_top = 12.0
+offset_right = 963.0
+offset_bottom = 108.0
+
+[node name="MatchTime" type="Label" parent="HUDRoot/MatchPanel"]
+offset_left = 12.0
+offset_top = 4.0
+offset_right = 548.0
+offset_bottom = 54.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 40
+text = "03:00"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MatchZone" type="Label" parent="HUDRoot/MatchPanel"]
+offset_left = 12.0
+offset_top = 56.0
+offset_right = 548.0
+offset_bottom = 92.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.85, 0.93, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PortalToast" type="Panel" parent="HUDRoot"]
+visible = false
+anchors_preset = 10
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 120.0
+offset_right = 300.0
+offset_bottom = 176.0
+grow_horizontal = 2
 mouse_filter = 2
 
-[node name="PortalStatus" type="Label" parent="HUDRoot/PortalPanel"]
-offset_left = 12.0
-offset_top = 5.0
-offset_right = 246.0
-offset_bottom = 26.0
+[node name="PortalLabel" type="Label" parent="HUDRoot/PortalToast"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.66, 0.55, 1, 1)
+theme_override_colors/font_color = Color(0.92, 0.88, 1, 1)
 theme_override_colors/font_outline_color = Color(0.08, 0.03, 0.16, 1)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 13
-text = "SPARK ROUTE: CHARGING"
-
-[node name="PortalHint" type="Label" parent="HUDRoot/PortalPanel"]
-offset_left = 12.0
-offset_top = 28.0
-offset_right = 246.0
-offset_bottom = 46.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.84, 0.8, 0.97, 1)
-theme_override_font_sizes/font_size = 11
-text = "Paired portals in 12 s"
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 30
+text = "Spark Route: OPEN"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="DebugPanel" type="Panel" parent="HUDRoot"]
 visible = false
 offset_left = 24.0
-offset_top = 56.0
+offset_top = 144.0
 offset_right = 424.0
-offset_bottom = 204.0
+offset_bottom = 292.0
 mouse_filter = 2
 
 [node name="DebugInfo" type="Label" parent="HUDRoot/DebugPanel"]
@@ -77,76 +167,21 @@ theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 13
 text = "FPS: --  •  frame: -- ms\nCPU: -- ms  •  physics: -- ms\nNavigation: -- ms  •  agents: --\nRendering: -- draw calls  •  nodes: --\nRTT: --  •  network: --  •  peers: --\nPlayers: --  •  zombies: --  •  items: --"
 
-[node name="MatchPanel" type="Panel" parent="HUDRoot"]
-offset_left = 493.0
-offset_top = 16.0
-offset_right = 873.0
-offset_bottom = 74.0
-
-[node name="MatchMode" type="Label" parent="HUDRoot/MatchPanel"]
-offset_left = 12.0
-offset_top = 6.0
-offset_right = 250.0
-offset_bottom = 27.0
-theme_override_font_sizes/font_size = 14
-text = "Match"
-
-[node name="MatchTime" type="Label" parent="HUDRoot/MatchPanel"]
-offset_left = 250.0
-offset_top = 5.0
-
-offset_right = 368.0
-offset_bottom = 32.0
-theme_override_font_sizes/font_size = 22
-text = "03:00"
-horizontal_alignment = 2
-
-[node name="MatchZone" type="Label" parent="HUDRoot/MatchPanel"]
-offset_left = 12.0
-offset_top = 31.0
-offset_right = 368.0
-offset_bottom = 52.0
-theme_override_font_sizes/font_size = 12
-text = ""
-[node name="DashPanel" type="Panel" parent="HUDRoot"]
-offset_left = 24.0
-offset_top = 52.0
-offset_right = 224.0
-offset_bottom = 74.0
-mouse_filter = 2
-
-[node name="DashFill" type="Panel" parent="HUDRoot/DashPanel"]
-offset_right = 200.0
-offset_bottom = 22.0
-mouse_filter = 2
-
-[node name="DashLabel" type="Label" parent="HUDRoot/DashPanel"]
-offset_right = 200.0
-offset_bottom = 22.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 13
-text = "DASH READY — Shift / Space"
-horizontal_alignment = 1
-vertical_alignment = 1
-
 [node name="DashButton" type="Button" parent="HUDRoot"]
 anchors_preset = 15
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -324.0
-offset_top = -128.0
-offset_right = -240.0
-offset_bottom = -44.0
+offset_left = -356.0
+offset_top = -124.0
+offset_right = -260.0
+offset_bottom = -28.0
 grow_horizontal = 0
 grow_vertical = 0
-custom_minimum_size = Vector2(84, 84)
+custom_minimum_size = Vector2(96, 96)
 focus_mode = 0
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 26
 text = "DASH"
 tooltip_text = "Dash"
 
@@ -156,14 +191,16 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -228.0
-offset_top = -128.0
-offset_right = -144.0
-offset_bottom = -44.0
+offset_left = -248.0
+offset_top = -124.0
+offset_right = -152.0
+offset_bottom = -28.0
 grow_horizontal = 0
 grow_vertical = 0
-custom_minimum_size = Vector2(84, 84)
+custom_minimum_size = Vector2(96, 96)
+focus_mode = 0
 text = ""
+tooltip_text = "Reload weapon"
 
 [node name="ActionButton" type="Button" parent="HUDRoot"]
 anchors_preset = 15
@@ -171,117 +208,66 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -132.0
-offset_top = -138.0
+offset_left = -140.0
+offset_top = -140.0
 offset_right = -28.0
-offset_bottom = -34.0
+offset_bottom = -28.0
 grow_horizontal = 0
 grow_vertical = 0
-custom_minimum_size = Vector2(104, 104)
+custom_minimum_size = Vector2(112, 112)
+focus_mode = 0
 text = ""
 tooltip_text = "Action for selected item"
 
-[node name="ActionLabel" type="Label" parent="HUDRoot"]
+[node name="WeaponLabel" type="Label" parent="HUDRoot"]
+visible = false
 anchors_preset = 15
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -160.0
-offset_top = -173.0
-offset_right = -16.0
-offset_bottom = -147.0
+offset_left = -456.0
+offset_top = -204.0
+offset_right = -24.0
+offset_bottom = -156.0
 grow_horizontal = 0
 grow_vertical = 0
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.91, 0.61, 1)
-theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.08, 1)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 12
-text = "MELEE"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 34
+text = "Pistol  12 / 48"
 horizontal_alignment = 2
 vertical_alignment = 1
 
 [node name="SelectedItemLabel" type="Label" parent="HUDRoot"]
-anchors_preset = 7
+visible = false
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -130.0
-offset_top = -116.0
-offset_right = 130.0
-offset_bottom = -90.0
+offset_left = -320.0
+offset_top = -152.0
+offset_right = 320.0
+offset_bottom = -108.0
 grow_horizontal = 2
 grow_vertical = 0
-text = "Choose an item"
+theme_override_colors/font_color = Color(1, 0.91, 0.61, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 30
+text = ""
 horizontal_alignment = 1
-
-[node name="HealthBackground" type="Panel" parent="HUDRoot"]
-offset_left = 24.0
-offset_top = 24.0
-offset_right = 224.0
-offset_bottom = 44.0
-
-[node name="HealthFill" type="Panel" parent="HUDRoot/HealthBackground"]
-offset_right = 200.0
-offset_bottom = 20.0
-
-[node name="WeaponLabel" type="Label" parent="HUDRoot"]
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -410.0
-offset_top = 20.0
-offset_right = -170.0
-offset_bottom = 46.0
-grow_horizontal = 0
-text = "Weapon: none"
-horizontal_alignment = 2
-
-[node name="AmmoLabel" type="Label" parent="HUDRoot"]
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -410.0
-offset_top = 47.0
-offset_right = -170.0
-offset_bottom = 72.0
-grow_horizontal = 0
-text = "Magazine: — / Reserve: —"
-horizontal_alignment = 2
-
-[node name="CoinsLabel" type="Label" parent="HUDRoot"]
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -410.0
-offset_top = 73.0
-offset_right = -170.0
-offset_bottom = 96.0
-grow_horizontal = 0
-text = "Coins: 0"
-horizontal_alignment = 2
-
-[node name="ExitButton" type="Button" parent="HUDRoot"]
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -150.0
-offset_top = 22.0
-offset_right = -24.0
-offset_bottom = 60.0
-grow_horizontal = 0
-text = "Exit"
+vertical_alignment = 1
 
 [node name="SlotContainer" type="HBoxContainer" parent="HUDRoot"]
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -348.0
-offset_top = -88.0
-offset_right = 348.0
+offset_left = -384.0
+offset_top = -96.0
+offset_right = 384.0
 offset_bottom = -16.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -289,21 +275,16 @@ alignment = 1
 theme_override_constants/separation = 6
 
 [node name="Slot1" type="Panel" parent="HUDRoot/SlotContainer"]
-custom_minimum_size = Vector2(72, 72)
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(80, 80)
 layout_mode = 2
 
-[node name="SlotNumber" type="Label" parent="HUDRoot/SlotContainer/Slot1"]
-offset_left = 5.0
-offset_top = 2.0
-offset_right = 24.0
-offset_bottom = 20.0
-text = "1"
-
 [node name="Icon" type="TextureRect" parent="HUDRoot/SlotContainer/Slot1"]
-offset_left = 14.0
-offset_top = 13.0
-offset_right = 58.0
-offset_bottom = 58.0
+mouse_filter = 2
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 64.0
+offset_bottom = 60.0
 expand_mode = 1
 stretch_mode = 5
 
@@ -313,30 +294,30 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -21.0
+offset_left = -46.0
+offset_top = -38.0
 offset_right = -4.0
-offset_bottom = -3.0
+offset_bottom = -2.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 2
 
 [node name="Slot2" type="Panel" parent="HUDRoot/SlotContainer"]
-custom_minimum_size = Vector2(72, 72)
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(80, 80)
 layout_mode = 2
 
-[node name="SlotNumber" type="Label" parent="HUDRoot/SlotContainer/Slot2"]
-offset_left = 5.0
-offset_top = 2.0
-offset_right = 24.0
-offset_bottom = 20.0
-text = "2"
-
 [node name="Icon" type="TextureRect" parent="HUDRoot/SlotContainer/Slot2"]
-offset_left = 14.0
-offset_top = 13.0
-offset_right = 58.0
-offset_bottom = 58.0
+mouse_filter = 2
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 64.0
+offset_bottom = 60.0
 expand_mode = 1
 stretch_mode = 5
 
@@ -346,30 +327,30 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -21.0
+offset_left = -46.0
+offset_top = -38.0
 offset_right = -4.0
-offset_bottom = -3.0
+offset_bottom = -2.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 2
 
 [node name="Slot3" type="Panel" parent="HUDRoot/SlotContainer"]
-custom_minimum_size = Vector2(72, 72)
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(80, 80)
 layout_mode = 2
 
-[node name="SlotNumber" type="Label" parent="HUDRoot/SlotContainer/Slot3"]
-offset_left = 5.0
-offset_top = 2.0
-offset_right = 24.0
-offset_bottom = 20.0
-text = "3"
-
 [node name="Icon" type="TextureRect" parent="HUDRoot/SlotContainer/Slot3"]
-offset_left = 14.0
-offset_top = 13.0
-offset_right = 58.0
-offset_bottom = 58.0
+mouse_filter = 2
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 64.0
+offset_bottom = 60.0
 expand_mode = 1
 stretch_mode = 5
 
@@ -379,30 +360,30 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -21.0
+offset_left = -46.0
+offset_top = -38.0
 offset_right = -4.0
-offset_bottom = -3.0
+offset_bottom = -2.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 2
 
 [node name="Slot4" type="Panel" parent="HUDRoot/SlotContainer"]
-custom_minimum_size = Vector2(72, 72)
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(80, 80)
 layout_mode = 2
 
-[node name="SlotNumber" type="Label" parent="HUDRoot/SlotContainer/Slot4"]
-offset_left = 5.0
-offset_top = 2.0
-offset_right = 24.0
-offset_bottom = 20.0
-text = "4"
-
 [node name="Icon" type="TextureRect" parent="HUDRoot/SlotContainer/Slot4"]
-offset_left = 14.0
-offset_top = 13.0
-offset_right = 58.0
-offset_bottom = 58.0
+mouse_filter = 2
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 64.0
+offset_bottom = 60.0
 expand_mode = 1
 stretch_mode = 5
 
@@ -412,30 +393,30 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -21.0
+offset_left = -46.0
+offset_top = -38.0
 offset_right = -4.0
-offset_bottom = -3.0
+offset_bottom = -2.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 2
 
 [node name="Slot5" type="Panel" parent="HUDRoot/SlotContainer"]
-custom_minimum_size = Vector2(72, 72)
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(80, 80)
 layout_mode = 2
 
-[node name="SlotNumber" type="Label" parent="HUDRoot/SlotContainer/Slot5"]
-offset_left = 5.0
-offset_top = 2.0
-offset_right = 24.0
-offset_bottom = 20.0
-text = "5"
-
 [node name="Icon" type="TextureRect" parent="HUDRoot/SlotContainer/Slot5"]
-offset_left = 14.0
-offset_top = 13.0
-offset_right = 58.0
-offset_bottom = 58.0
+mouse_filter = 2
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 64.0
+offset_bottom = 60.0
 expand_mode = 1
 stretch_mode = 5
 
@@ -445,30 +426,30 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -21.0
+offset_left = -46.0
+offset_top = -38.0
 offset_right = -4.0
-offset_bottom = -3.0
+offset_bottom = -2.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 2
 
 [node name="Slot6" type="Panel" parent="HUDRoot/SlotContainer"]
-custom_minimum_size = Vector2(72, 72)
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(80, 80)
 layout_mode = 2
 
-[node name="SlotNumber" type="Label" parent="HUDRoot/SlotContainer/Slot6"]
-offset_left = 5.0
-offset_top = 2.0
-offset_right = 24.0
-offset_bottom = 20.0
-text = "6"
-
 [node name="Icon" type="TextureRect" parent="HUDRoot/SlotContainer/Slot6"]
-offset_left = 14.0
-offset_top = 13.0
-offset_right = 58.0
-offset_bottom = 58.0
+mouse_filter = 2
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 64.0
+offset_bottom = 60.0
 expand_mode = 1
 stretch_mode = 5
 
@@ -478,30 +459,30 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -21.0
+offset_left = -46.0
+offset_top = -38.0
 offset_right = -4.0
-offset_bottom = -3.0
+offset_bottom = -2.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 2
 
 [node name="Slot7" type="Panel" parent="HUDRoot/SlotContainer"]
-custom_minimum_size = Vector2(72, 72)
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(80, 80)
 layout_mode = 2
 
-[node name="SlotNumber" type="Label" parent="HUDRoot/SlotContainer/Slot7"]
-offset_left = 5.0
-offset_top = 2.0
-offset_right = 24.0
-offset_bottom = 20.0
-text = "7"
-
 [node name="Icon" type="TextureRect" parent="HUDRoot/SlotContainer/Slot7"]
-offset_left = 14.0
-offset_top = 13.0
-offset_right = 58.0
-offset_bottom = 58.0
+mouse_filter = 2
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 64.0
+offset_bottom = 60.0
 expand_mode = 1
 stretch_mode = 5
 
@@ -511,30 +492,30 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -21.0
+offset_left = -46.0
+offset_top = -38.0
 offset_right = -4.0
-offset_bottom = -3.0
+offset_bottom = -2.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 2
 
 [node name="Slot8" type="Panel" parent="HUDRoot/SlotContainer"]
-custom_minimum_size = Vector2(72, 72)
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(80, 80)
 layout_mode = 2
 
-[node name="SlotNumber" type="Label" parent="HUDRoot/SlotContainer/Slot8"]
-offset_left = 5.0
-offset_top = 2.0
-offset_right = 24.0
-offset_bottom = 20.0
-text = "8"
-
 [node name="Icon" type="TextureRect" parent="HUDRoot/SlotContainer/Slot8"]
-offset_left = 14.0
-offset_top = 13.0
-offset_right = 58.0
-offset_bottom = 58.0
+mouse_filter = 2
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 64.0
+offset_bottom = 60.0
 expand_mode = 1
 stretch_mode = 5
 
@@ -544,30 +525,30 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -21.0
+offset_left = -46.0
+offset_top = -38.0
 offset_right = -4.0
-offset_bottom = -3.0
+offset_bottom = -2.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 2
 
 [node name="Slot9" type="Panel" parent="HUDRoot/SlotContainer"]
-custom_minimum_size = Vector2(72, 72)
+modulate = Color(1, 1, 1, 0.55)
+custom_minimum_size = Vector2(80, 80)
 layout_mode = 2
 
-[node name="SlotNumber" type="Label" parent="HUDRoot/SlotContainer/Slot9"]
-offset_left = 5.0
-offset_top = 2.0
-offset_right = 24.0
-offset_bottom = 20.0
-text = "9"
-
 [node name="Icon" type="TextureRect" parent="HUDRoot/SlotContainer/Slot9"]
-offset_left = 14.0
-offset_top = 13.0
-offset_right = 58.0
-offset_bottom = 58.0
+mouse_filter = 2
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 64.0
+offset_bottom = 60.0
 expand_mode = 1
 stretch_mode = 5
 
@@ -577,12 +558,15 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -28.0
-offset_top = -21.0
+offset_left = -46.0
+offset_top = -38.0
 offset_right = -4.0
-offset_bottom = -3.0
+offset_bottom = -2.0
 grow_horizontal = 0
 grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 2
-
-[connection signal="pressed" from="HUDRoot/ExitButton" to="." method="_on_exit_button_pressed"]

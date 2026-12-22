@@ -27,12 +27,12 @@ color = Color(0.035, 0.129, 0.243, 1)
 layout_mode = 0
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -240.0
-offset_top = 28.0
-offset_right = 240.0
-offset_bottom = 88.0
+offset_left = -340.0
+offset_top = 24.0
+offset_right = 340.0
+offset_bottom = 94.0
 text = "Create Room"
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 48
 horizontal_alignment = 1
 
 [node name="Center" type="CenterContainer" parent="."]
@@ -44,17 +44,18 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Form" type="VBoxContainer" parent="Center"]
-custom_minimum_size = Vector2(420, 0)
+custom_minimum_size = Vector2(560, 0)
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 
 [node name="RoomNameLabel" type="Label" parent="Center/Form"]
 layout_mode = 2
 text = "Room name"
 
 [node name="RoomNameInput" type="LineEdit" parent="Center/Form"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
+theme_override_font_sizes/font_size = 30
 placeholder_text = "Room"
 
 [node name="ModeLabel" type="Label" parent="Center/Form"]
@@ -62,28 +63,32 @@ layout_mode = 2
 text = "Mode"
 
 [node name="ModeOption" type="OptionButton" parent="Center/Form"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
+theme_override_font_sizes/font_size = 30
 
 [node name="MapLabel" type="Label" parent="Center/Form"]
 layout_mode = 2
 text = "Map"
 
 [node name="MapOption" type="OptionButton" parent="Center/Form"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
+theme_override_font_sizes/font_size = 30
 
 [node name="Create" type="Button" parent="Center/Form"]
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(0, 88)
 layout_mode = 2
+theme_override_font_sizes/font_size = 34
 text = "Create"
 
 [node name="Back" type="Button" parent="."]
 offset_left = 24.0
 offset_top = 24.0
 offset_right = 144.0
-offset_bottom = 84.0
-text = "<-"
+offset_bottom = 112.0
+theme_override_font_sizes/font_size = 40
+text = "←"
 
 [node name="Status" type="Label" parent="."]
 layout_mode = 0
@@ -91,10 +96,11 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -300.0
-offset_top = -70.0
-offset_right = 300.0
-offset_bottom = -30.0
+offset_left = -400.0
+offset_top = -76.0
+offset_right = 400.0
+offset_bottom = -28.0
+theme_override_font_sizes/font_size = 28
 horizontal_alignment = 1
 
 [connection signal="pressed" from="Center/Form/Create" to="." method="_on_create_pressed"]

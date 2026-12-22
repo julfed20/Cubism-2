@@ -92,7 +92,8 @@ func _run() -> void:
 	var hud: GameHUD = load("res://scenes/ui/HUD.tscn").instantiate() as GameHUD
 	root.add_child(hud)
 	await process_frame
-	_check(not hud.virtual_joystick.visible and not hud.reload_button.visible and not hud.action_button.visible and not hud.dash_button.visible, "Touch controls should be hidden on desktop")
+	_check(not hud.virtual_joystick.visible and not hud.reload_button.visible and not hud.action_button.visible, "Touch controls should be hidden on desktop")
+	_check(hud.dash_button.visible, "Dash button (cooldown indicator) should stay visible on desktop")
 	SettingsManager.control_mode = "mobile"
 	hud._apply_control_mode()
 	_check(hud.virtual_joystick.visible and hud.dash_button.visible, "Touch controls (incl. dash button) should show in mobile mode")

@@ -142,6 +142,24 @@ Rules agreed with the owner (2026-12-22):
   tests/aim_marker_test.gd in run_all; 20 tests pass.
   Screenshot: aim-marker-lock.png.
 
+- Big-readable UI redesign 2026-12-23 (branch ui-big-readable, owner
+  request: interface must not be overloaded, no small texts/buttons,
+  everything big and immediately visible): main menu Play is now the huge
+  primary action (640x112, font 44), Find Match/Create Room and
+  Contracts/Shop are pairs (312x88), Settings is a quiet secondary;
+  HUD decluttered (no Exit button - exit lives in pause behind
+  confirmation, no dash panel - cooldown counts on the dash button, no
+  permanent mode name/action caption/ammo label, portal is an event
+  toast), health 340x44 + HP number 32, coins icon+number plate, match
+  plate = timer 40 + one counters line 26, pause 88x88, slots 80x80 with
+  dimmed empties; every screen (Shop/Contracts/Settings/CreateRoom/
+  JoinRoom/Lobby/LevelSelect/DeathPanel/pause) has visible text >= 24,
+  buttons >= 76 high, titles 48+ (Lobby and DeathPanel finally use
+  MenuTheme instead of the default 16px font). Guard:
+  tests/ui_readability_test.gd in run_all fails on any visible
+  font_size < 24 (hidden F3 debug panel excepted) or shrunken menu/HUD
+  targets; 25 tests pass. Screenshots via tools/ui_shot.gd (xvfb).
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main

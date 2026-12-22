@@ -34,7 +34,7 @@ anchor_right = 1.0
 offset_top = 24.0
 offset_bottom = 82.0
 grow_horizontal = 2
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 48
 text = "Choose a mode"
 horizontal_alignment = 1
 
@@ -71,11 +71,11 @@ layout_mode = 1
 anchors_preset = 12
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -60.0
+offset_top = -76.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 36
 text = "Classic"
 horizontal_alignment = 1
 
@@ -91,11 +91,11 @@ layout_mode = 1
 anchors_preset = 12
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -60.0
+offset_top = -76.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 36
 text = "Battle Royale"
 horizontal_alignment = 1
 
@@ -106,8 +106,9 @@ layout_mode = 2
 theme_override_constants/separation = 20
 
 [node name="BackToModes" type="Button" parent="Center/MapScreen"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
+theme_override_font_sizes/font_size = 30
 text = "← Back to modes"
 
 [node name="Cards" type="HBoxContainer" parent="Center/MapScreen"]
@@ -127,11 +128,11 @@ layout_mode = 1
 anchors_preset = 12
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -60.0
+offset_top = -76.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 36
 text = "Island"
 horizontal_alignment = 1
 
@@ -147,11 +148,11 @@ layout_mode = 1
 anchors_preset = 12
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -60.0
+offset_top = -76.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 36
 text = "City"
 horizontal_alignment = 1
 
@@ -160,26 +161,29 @@ visible = false
 layout_mode = 2
 
 [node name="Play" type="Button" parent="Center/MapScreen"]
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(0, 88)
 layout_mode = 2
+theme_override_font_sizes/font_size = 34
 text = "Play"
 
 [node name="Back" type="Button" parent="."]
 offset_left = 24.0
 offset_top = 24.0
 offset_right = 144.0
-offset_bottom = 84.0
-text = "<-"
+offset_bottom = 112.0
+theme_override_font_sizes/font_size = 40
+text = "←"
 
 [node name="Status" type="Label" parent="."]
 layout_mode = 1
 anchors_preset = 12
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -58.0
-offset_bottom = -18.0
+offset_top = -64.0
+offset_bottom = -16.0
 grow_horizontal = 2
 grow_vertical = 0
+theme_override_font_sizes/font_size = 28
 horizontal_alignment = 1
 
 [connection signal="pressed" from="Center/MapScreen/Cards/Island" to="." method="_on_island_pressed"]

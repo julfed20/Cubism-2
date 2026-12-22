@@ -78,23 +78,23 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	var accent: Color = ACCENTS[index % ACCENTS.size()]
 	var panel := PanelContainer.new()
 	panel.name = id
-	panel.custom_minimum_size = Vector2(260, 400)
+	panel.custom_minimum_size = Vector2(300, 440)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", _box(accent.darkened(0.48)))
 	cards.add_child(panel)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
 	panel.add_child(content)
-	content.add_child(_label(tr("CONTRACT %02d") % (index + 1), 19, accent.lightened(0.5)))
-	content.add_child(_label(tr(str(contract["title"])).to_upper(), 28))
-	var description := _label(tr(str(DESCRIPTIONS.get(id, "Complete match contracts to earn coins."))), 20)
+	content.add_child(_label(tr("CONTRACT %02d") % (index + 1), 24, accent.lightened(0.5)))
+	content.add_child(_label(tr(str(contract["title"])).to_upper(), 30))
+	var description := _label(tr(str(DESCRIPTIONS.get(id, "Complete match contracts to earn coins."))), 26)
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	content.add_child(description)
-	var progress_text := _label("", 24)
+	var progress_text := _label("", 26)
 	content.add_child(progress_text)
 	var progress := ProgressBar.new()
-	progress.custom_minimum_size.y = 28
+	progress.custom_minimum_size.y = 32
 	progress.show_percentage = false
 	var background := _box(INK, 10)
 	background.content_margin_top = 0.0
@@ -107,10 +107,10 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	fill.content_margin_bottom = 0.0
 	progress.add_theme_stylebox_override("fill", fill)
 	content.add_child(progress)
-	content.add_child(_label(tr("+%d COINS") % int(contract["reward"]), 28, GOLD))
+	content.add_child(_label(tr("+%d COINS") % int(contract["reward"]), 30, GOLD))
 	var claim := Button.new()
-	claim.custom_minimum_size.y = 64
-	claim.add_theme_font_size_override("font_size", 23)
+	claim.custom_minimum_size.y = 80
+	claim.add_theme_font_size_override("font_size", 30)
 	_style_button(claim, GOLD)
 	claim.pressed.connect(_claim.bind(id))
 	content.add_child(claim)

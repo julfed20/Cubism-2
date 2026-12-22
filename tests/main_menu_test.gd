@@ -1,7 +1,7 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/main_menu_test.gd
 # Regression: main menu must show the game title and keep the Contracts
-# button inside the main button column (not floating at the right edge).
+# button inside the grouped menu buttons (not floating at the right edge).
 
 var failures: int = 0
 
@@ -28,8 +28,8 @@ func _run() -> void:
 		if title != null:
 			_check(title.text == "CUBISM 2", "Main menu title is not CUBISM 2")
 			_check(title.visible, "Main menu title is not visible")
-		var contracts: Button = menu.get_node_or_null("Center/Buttons/Contracts") as Button
-		_check(contracts != null, "Contracts button is not in the main button column")
+		var contracts: Button = menu.find_child("Contracts", true, false) as Button
+		_check(contracts != null, "Contracts button is not in the grouped menu buttons")
 		if contracts != null:
 			_check(contracts.visible, "Contracts button is not visible")
 			_check(contracts.text == "Contracts", "Contracts button text changed")

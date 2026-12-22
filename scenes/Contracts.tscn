@@ -44,14 +44,15 @@ layout_mode = 2
 theme_override_constants/separation = 20
 
 [node name="Back" type="Button" parent="Margin/Content/Header"]
-custom_minimum_size = Vector2(150, 60)
+custom_minimum_size = Vector2(200, 76)
 layout_mode = 2
+theme_override_font_sizes/font_size = 30
 text = "Back"
 
 [node name="Title" type="Label" parent="Margin/Content/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 48
 text = "Seeker Contracts"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -59,16 +60,17 @@ autowrap_mode = 2
 
 [node name="Coins" type="Label" parent="Margin/Content/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(190, 0)
+custom_minimum_size = Vector2(260, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.84, 0.2, 1)
+theme_override_font_sizes/font_size = 32
 text = "Coins: 0"
 horizontal_alignment = 2
 vertical_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Margin/Content"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 21
+theme_override_font_sizes/font_size = 26
 text = "Play matches, complete contracts, and earn coins!"
 horizontal_alignment = 1
 autowrap_mode = 2
@@ -88,15 +90,15 @@ theme_override_constants/separation = 18
 [node name="Reset" type="Label" parent="Margin/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
 
 [node name="Feedback" type="Label" parent="Margin/Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.88, 0.3, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
 autowrap_mode = 2
 
