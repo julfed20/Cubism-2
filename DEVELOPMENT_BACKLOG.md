@@ -1,0 +1,98 @@
+# Cubism 2 — Development Backlog
+
+Continuous autonomous development, coordinated by the main agent (technical
+lead / orchestrator). Specialists (subagents): Game Designer, Gameplay
+Developer, Environment Artist, UI/UX Designer, Animator, QA Tester,
+Optimization Engineer (Android).
+
+Rules agreed with the owner (2026-12-22):
+- Pick the next priority task autonomously; reversible decisions need no ask.
+- No publishing, external messages, paid operations, deletion of important
+  data, or access/security changes without the owner's confirmation.
+- Every task: implement, test (headless Godot regression tests), screenshot
+  when visual, commit, update this backlog.
+- Scheduled loop already running: development sprints about every 2 hours
+  (`cubism2-daily-mechanic`), one morning build + devlog (`cubism2-daily-build`).
+
+## Completed
+
+- Core loop: menu, Contracts, classic + Battle Royale modes, Island map,
+  zombie waves, tap-to-fire with aim assist, dash (v1.0.25).
+- Juicy original UI theme, HUD polish, CC0 sounds + menu music.
+- Textured animated grass over the whole Island (8 variants, sway, grass
+  footstep surface), camera zoom 1.5x so characters are not dots (v1.0.26,
+  published on itch.io: Web + Android APK + Windows).
+- Team audit 2026-12-22 night (Game Design/QA, UI/Animation, Optimization):
+  findings folded into Next Tasks / Bugs below.
+- City map built 2026-12-22 night: 36x24 tiles, avenues with dashes/zebras,
+  sidewalks, 16 solid parapet-roof buildings in 4 colours, 2 grass parks,
+  central plaza, fresh city preview. Original city atlas
+  (tools/generate_city_tiles.py) + reproducible builder
+  (tools/build_city_map.gd); city_map_test.gd checks counts, collision,
+  surfaces and BFS reachability of every spawn/chest/portal/bush/zombie.
+  All 11 regression tests pass.
+- Hero animation + shooting juice 2026-12-22 night: procedural bob/squash/
+  lean/flip from measured speed (remote players animate too, teleports do
+  not read as sprinting), muzzle flash polygon + per-weapon recoil, floating
+  damage numbers on zombies (bigger/orange on killing blow, also on network
+  health drops). hero_animation_test.gd covers all of it; 12 tests pass.
+
+## In Progress
+
+- Integration done 2026-12-22 night: BR drop stage 1 landed on main
+  (7d0704f, plane cutscene + jump button + steerable parachute, built by the
+  scheduled sprint) and the `city-map` branch (City + hero animation) was
+  merged into main on top of it. Next loop task is the top of Next Tasks.
+
+## Next Tasks (priority order)
+
+1. [Gameplay + Game Design] Battle Royale drop, stage 1: DROP phase, plane
+   flying over the map, JUMP button, parachute descent with steering,
+   landing with brief invulnerability, auto-jump at end of route; zombies
+   ignore airborne players; waves/zone timer start after the drop.
+   Stage 2: camera zoom-out in the plane (map view), plane + parachute
+   sprites/shadow, sound. Stage 3: multiplayer sync of drop state.
+2. [Animator + Gameplay] Remaining shooting juice: bullet tracers and hit
+   particles (muzzle flash, recoil and damage numbers are done).
+4. [Game Design + QA] Fix match win conditions: BR victory must depend on
+   players, not only zombies; classic timer expiry must not be an
+   unconditional victory. Add alive/kills/wave counters to HUD.
+5. [UI/UX] Mobile pause button (pause is keyboard-only today); make Exit
+   smaller/safer with confirmation; visible idle joystick ghost + aim point
+   for tap-to-fire; low-HP pulse/vignette; safe-area insets.
+6. [Game Design] Threat and economy: zombie speed/aggro radius so kiting is
+   not trivial, melee range vs zombie attack range, coins drop from zombies
+   and can be spent, more loot points per map.
+7. [Optimization] One sync channel instead of snapshot RPC + synchronizers;
+   ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
+   export exclude filters (tests/gdtoolkit/tools); HUD label caching;
+   max_fps cap; cached group lookups.
+8. [QA] Add the 9 existing tests missing from tests/run_all.gd (wave_system
+   first); tests for zone damage, chest loot, version consistency, map
+   loading for every map.
+9. [Environment] More maps after City proves the pipeline: desert ruins,
+   snow, night with lamps. Each map: preview image, chests, portals, bushes.
+10. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
+    + captions, large characters), itch.io page conversion (GIF first,
+    honest description), devlog per build.
+
+## Blocked
+
+- Publishing each build and paid model/API calls need the owner's go-ahead
+  per the rules above (standing token permission for TeamoRouter/Ocean was
+  given earlier; this backlog's stricter rule wins until clarified).
+- Apollo Publishing said the game is too raw; revisit after City + BR drop.
+
+## Bugs (known, from the 2026-12-22 audit)
+
+- BR victory triggers when zombies reach 0 even if rival players live;
+  classic always VICTORY on timer expiry (game.gd match rules).
+- Zone damage 40 DPS with fixed center (0,0): leaving the zone is near-fatal.
+- All BR players spawn at one point (offset <= 96 px).
+- Coins counter in HUD is always 0: nothing drops or spends coins.
+- Respawn has no invulnerability and reuses the same spawn point.
+- Client chest can hang if the host never opens it (`_open_requested`).
+- Wave spawn points are not validated against walls/water/off-map.
+- `request_move` does not validate client speed/teleports.
+- Pause is unreachable on Android (keyboard `ui_cancel` only); Exit button
+  quits the match instantly without confirmation.

@@ -240,8 +240,36 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 	hp = network_health
 	_last_network_health = network_health
 	UISoundManager.play_ui_sound("zombie_hit.wav")
+	_spawn_damage_number(amount, hp <= 0.0)
 	if hp <= 0.0:
 		_on_death(source_pos)
+
+
+func _spawn_damage_number(amount: float, killing_blow: bool) -> void:
+	# Floating damage numbers make hits readable in gameplay and in Shorts;
+	# before this the only hit feedback was a 0.15 s red flash.
+	var parent: Node = get_parent()
+	if parent == null or amount <= 0.0:
+		return
+	var label := Label.new()
+	label.text = str(maxi(1, int(round(amount))))
+	label.add_theme_font_size_override("font_size", 34 if killing_blow else 26)
+	label.add_theme_color_override("font_color",
+			Color(1.0, 0.45, 0.2) if killing_blow else Color(1.0, 0.9, 0.35))
+	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	label.add_theme_constant_override("outline_size", 8)
+	label.z_index = 10
+	label.position = global_position + Vector2(randf_range(-14.0, 14.0), -52.0)
+	parent.add_child(label)
+	label.global_position = global_position + Vector2(randf_range(-14.0, 14.0), -52.0)
+	label.pivot_offset = label.size * 0.5
+	label.scale = Vector2(0.6, 0.6)
+	var tween: Tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "position:y", label.position.y - 44.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.3).set_delay(0.35)
+	tween.chain().tween_callback(label.queue_free)
 
 
 func _process_hurt(delta: float) -> void:
@@ -292,6 +320,7 @@ func _die() -> void:
 
 func _apply_network_state() -> void:
 	if absf(network_health - _last_network_health) > 0.01:
+		var damage_amount: float = _last_network_health - network_health
 		var was_hurt: bool = network_health < _last_network_health
 		_last_network_health = network_health
 		hp = network_health
@@ -300,6 +329,7 @@ func _apply_network_state() -> void:
 		if was_hurt and hp > 0.0:
 			_hurt_flash_timer = 0.15
 			modulate = Color(1.5, 0.3, 0.3, 1.0)
+			_spawn_damage_number(damage_amount, false)
 	if not network_alive:
 		_die()
 
