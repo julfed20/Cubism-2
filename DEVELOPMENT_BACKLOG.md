@@ -78,10 +78,13 @@ Rules agreed with the owner (2026-12-22):
 
 ## Blocked
 
-- Publishing each build and paid model/API calls need the owner's go-ahead
-  per the rules above (standing token permission for TeamoRouter/Ocean was
-  given earlier; this backlog's stricter rule wins until clarified).
-- Apollo Publishing said the game is too raw; revisit after City + BR drop.
+- Morning build publishing is pre-approved: on 2026-12-22 23:51 the owner
+  confirmed "publish the morning build yourself, as before" — the daily
+  build (Web/APK/Windows on itch.io + devlog before 06:00 Yakutsk) needs no
+  per-release confirmation. Other publishing/external actions and paid
+  operations still need the owner's go-ahead.
+- Apollo Publishing said the game is too raw; revisit now that City and the
+  BR drop have landed.
 
 ## Bugs (known, from the 2026-12-22 audit)
 
