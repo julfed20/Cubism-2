@@ -84,6 +84,12 @@ func _run() -> void:
 		fire_events.clear()
 		await _tap(1, control.get_global_rect().get_center())
 		_check(not _fired(), "tap on " + node_name + " triggered tap-to-fire")
+		# Exit/Pause taps open the pause overlay by design (safe Exit);
+		# close it again or every later tap lands on the overlay and
+		# the toggle_pause below would resume instead of pausing.
+		if hud.has_method("is_pause_open") and bool(hud.call("is_pause_open")):
+			hud.call("resume_game")
+			await process_frame
 
 	# Joystick zone tap moves, never fires.
 	fire_events.clear()

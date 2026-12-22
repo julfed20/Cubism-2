@@ -220,6 +220,19 @@ Rules agreed with the owner (2026-12-22):
   hidden_files. Old sprites/player.png kept (unused, 4 KB) in case the
   ui-big-readable branch references it.
 
+- QA: full test suite actually runs 2026-12-23 morning (hourly sprint,
+  branch sprint-qa-run-all while City enlargement occupies main): the
+  9 tests missing from tests/run_all.gd (wave_system, tap_shoot,
+  tap_fire_hud_guard, main_menu, ui_theme, death_panel, player_sprite,
+  audio_assets, publisher_readiness) are now in the suite — 30 tests,
+  all pass. Runner adapter learned SceneTree.root/paused and tests
+  with their own _finish helper; runner now FAILS if any
+  tests/*_test.gd on disk is not listed, so coverage cannot silently
+  rot again, and unpauses the tree between tests. First run caught a
+  stale tap_fire_hud_guard: Exit/Pause taps open the pause overlay by
+  design (safe Exit), so the test now resumes after those taps —
+  with the overlay really open, playfield taps correctly do not fire.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -236,9 +249,9 @@ Rules agreed with the owner (2026-12-22):
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;
    max_fps cap; cached group lookups.
-6. [QA] Add the 9 existing tests missing from tests/run_all.gd (wave_system
-   first); tests for zone damage, chest loot, version consistency, map
-   loading for every map.
+6. [QA] Remaining: tests for chest loot and map loading for every map
+   (9 missing tests added 2026-12-23; zone damage in zone_respawn_test,
+   version consistency in publisher_readiness_test, both now in suite).
 7. [Environment] More maps after City proves the pipeline: desert ruins,
    snow, night with lamps. Each map: preview image, chests, portals, bushes.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
