@@ -1,6 +1,7 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/bush.gd" id="1_bush"]
+[ext_resource type="Texture2D" path="res://sprites/bush.png" id="2_bush"]
 
 [sub_resource type="CircleShape2D" id="BushShape"]
 radius = 110.0
@@ -10,6 +11,10 @@ collision_layer = 0
 collision_mask = 2
 monitoring = true
 script = ExtResource("1_bush")
+
+[node name="Canopy" type="Sprite2D" parent="."]
+position = Vector2(0, -6)
+texture = ExtResource("2_bush")
 
 [node name="StealthShape" type="CollisionShape2D" parent="."]
 position = Vector2(0, 8)

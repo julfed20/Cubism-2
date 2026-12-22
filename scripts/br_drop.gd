@@ -18,6 +18,8 @@ const PARACHUTE_SECONDS := 6.0
 const MAP_ZOOM := 0.38
 const STEER_SPEED := 270.0
 const DRIFT_SPEED := 55.0
+## Default landing clamp; game.gd widens it on huge maps (City) via
+## start() so outer districts are real landing choices.
 const DROP_RADIUS := 1120.0
 const LANDING_SHIELD_SECONDS := 2.5
 
@@ -62,6 +64,7 @@ var phase: int = Phase.CUTSCENE
 var _online: bool = false
 var _player: GamePlayer
 var _center: Vector2 = Vector2.ZERO
+var _drop_radius: float = DROP_RADIUS
 var _path_from: Vector2
 var _path_to: Vector2
 var _elapsed: float = 0.0
@@ -122,8 +125,10 @@ func _make_label(font_size: int, y: float) -> Label:
 ## Online drops cannot pause the shared match tree: the world keeps
 ## running, the hero is airborne/untouchable and the host holds the
 ## timer/waves until everyone has landed (see game.gd).
-func start(player: GamePlayer, center: Vector2, online: bool = false) -> void:
+func start(player: GamePlayer, center: Vector2, online: bool = false,
+		drop_radius: float = DROP_RADIUS) -> void:
 	_online = online
+	_drop_radius = drop_radius
 	_player = player
 	_center = center
 	_base_zoom = player.camera.zoom
@@ -232,8 +237,8 @@ func _process(delta: float) -> void:
 			var drift: Vector2 = (_path_to - _path_from).normalized() * DRIFT_SPEED
 			var pos: Vector2 = _player.global_position + (dir * STEER_SPEED + drift) * delta
 			var offset: Vector2 = pos - _center
-			if offset.length() > DROP_RADIUS:
-				pos = _center + offset.normalized() * DROP_RADIUS
+			if offset.length() > _drop_radius:
+				pos = _center + offset.normalized() * _drop_radius
 			_player.global_position = pos
 			var t: float = clampf(_elapsed / PARACHUTE_SECONDS, 0.0, 1.0)
 			var eased: float = 1.0 - pow(1.0 - t, 2.0)

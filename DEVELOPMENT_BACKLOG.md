@@ -220,6 +220,27 @@ Rules agreed with the owner (2026-12-22):
   hidden_files. Old sprites/player.png kept (unused, 4 KB) in case the
   ui-big-readable branch references it.
 
+- Huge City map 2026-12-23 (owner feedback task 4/4): City rebuilt from
+  36x24 tiles (1800x1200 px, borders visible from the BR plane) to
+  144x68 tiles (7200x3400 px, 11.3x area) so borders stay out of frame
+  for the whole plane route and after landing. Deterministic district
+  generator (tools/build_city_map.gd): downtown grand plaza, residential
+  NW, industrial NE, park SW, commercial SE, edge buildings cut off by
+  the border; 88 blocks, avenues with zebras/dashes, 3118 building
+  tiles (4 roof colours), 343 plaza, 310 park grass, 285 street props
+  (trees, parked cars, containers, fountains, stalls, hedges, crates —
+  new atlas rows 5-6), 16 chests, 36 bushes, 10 zombie anchors, portal
+  across districts. Zone start radius is now piecewise (City ~2190,
+  Island unchanged 1400), drop radius widens on huge maps (City ~1642,
+  Island 1120), wave anchors are picked in a 650-1300 px band instead
+  of farthest-overall. Perf: whole city is one TileMapLayer/one atlas
+  (mixing sources cost 515 draw calls from the plane vs 1), bush canopy
+  is a sprite; flight draw calls 783 -> 190, street 172 -> 69, 214
+  nodes total. city_map_test rewritten (size, fill, border, objects,
+  BFS reachability, plane visibility, zone/drop/wave-anchor rules);
+  21 tests pass. Screenshots: city-big-flight/landing/street-2400x1080
+  in goal hidden_files. Fresh city preview. Not published yet.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main

@@ -132,7 +132,8 @@ func _run() -> void:
 			"respawn shield must block damage")
 		_check(player.hp == hp_before, "shielded respawn lost HP")
 
-	# City is much smaller: its zone must shrink to fit the map.
+	# City is huge now (144x68 tiles): zone centre is the map centre
+	# and the start radius is wide but capped, not linear in map size.
 	game.set_process(false)
 	game.set_physics_process(false)
 	hud.set_process(false)
@@ -141,10 +142,10 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	game.call("_configure_zone_for_map")
-	_check(game.zone_center.distance_to(Vector2(25, 25)) < 60.0,
+	_check(game.zone_center.distance_to(Vector2.ZERO) < 60.0,
 		"city zone centre wrong: %s" % game.zone_center)
-	_check(game.zone_start_radius > 650.0 and game.zone_start_radius < 900.0,
-		"city start radius must fit the smaller map: %f" % game.zone_start_radius)
+	_check(game.zone_start_radius > 2000.0 and game.zone_start_radius <= 2200.0,
+		"city start radius must be wide but capped: %f" % game.zone_start_radius)
 
 	_cleanup(game, previous_mode, previous_level)
 

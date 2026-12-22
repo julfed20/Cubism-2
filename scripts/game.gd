@@ -209,10 +209,29 @@ func is_position_outside_zone(world_position: Vector2) -> bool:
 		and world_position.distance_to(zone_center) > zone_radius
 
 
+## Starting zone radius for a map with the given half-diagonal. Small
+## maps keep the original 0.72 factor capped at 1400 (Island unchanged);
+## a huge map (City, half-diagonal ~3965) must not scale linearly or
+## the shrink loses all pressure and the run-in becomes a marathon, so
+## beyond that the factor drops to 0.55 capped at 2200: the outer
+## districts are lootable early, then the zone cuts them off.
+static func zone_start_radius_for(half_diagonal: float) -> float:
+	if half_diagonal <= 2000.0:
+		return clampf(half_diagonal * 0.72, 650.0, 1400.0)
+	return clampf(half_diagonal * 0.55, 1400.0, 2200.0)
+
+
+## Parachute landing clamp for the map: the old fixed 1120 on Island,
+## wider on a huge map so outer districts are real landing choices,
+## always comfortably inside the starting zone.
+static func drop_radius_for(zone_start_radius_value: float) -> float:
+	return clampf(zone_start_radius_value * 0.75, 1120.0, 1650.0)
+
+
 ## Centre and radii come from the loaded map's tile bounds, not a fixed
-## (0, 0) / 1200: City is far smaller than Island, so one fixed circle
-## either covered the whole city or cut the island unfairly. Every peer
-## loads the same map, so every peer derives the same centre locally.
+## (0, 0) / 1200: maps differ hugely in size, so one fixed circle
+## either covers a small map whole or cuts a big one unfairly. Every
+## peer loads the same map, so every peer derives the same centre.
 func _configure_zone_for_map() -> void:
 	zone_center = Vector2.ZERO
 	zone_start_radius = 1200.0
@@ -234,7 +253,7 @@ func _configure_zone_for_map() -> void:
 			best_layer.map_to_local(rect.position + rect.size - Vector2i.ONE) + half_tile)
 		zone_center = (min_corner + max_corner) * 0.5
 		var half_diagonal: float = min_corner.distance_to(max_corner) * 0.5
-		zone_start_radius = clampf(half_diagonal * 0.72, 650.0, 1400.0)
+		zone_start_radius = zone_start_radius_for(half_diagonal)
 		zone_target_radius = minf(260.0, zone_start_radius * 0.34)
 	zone_radius = zone_start_radius
 	_zone_shrink_ratio = 0.0
@@ -522,19 +541,48 @@ func _tick_waves(delta: float) -> void:
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 
 
+## Pick a wave anchor in a fair distance band from the nearest player:
+## far enough not to pop in on screen (combat view is ~570 px half-width
+## on a phone), close enough to actually arrive. The old "farthest
+## anchor" rule breaks on the huge City, where the farthest anchor is
+## ~3000 px away and the wave would walk for a minute. Preference:
+## farthest anchor inside [650, 1300], else nearest beyond 650, else
+## farthest overall (small maps / player camping the anchors).
+static func choose_wave_anchor(anchors: Array, player_positions: Array) -> Vector2:
+	var best_in_band := Vector2.ZERO
+	var best_in_band_distance := -1.0
+	var nearest_beyond := Vector2.ZERO
+	var nearest_beyond_distance := INF
+	var farthest := Vector2.ZERO
+	var farthest_distance := -1.0
+	for anchor_value: Variant in anchors:
+		var anchor: Vector2 = anchor_value
+		var nearest := INF
+		for pos_value: Variant in player_positions:
+			nearest = minf(nearest, anchor.distance_to(pos_value))
+		if nearest > farthest_distance:
+			farthest_distance = nearest
+			farthest = anchor
+		if nearest >= 650.0 and nearest <= 1300.0 and nearest > best_in_band_distance:
+			best_in_band_distance = nearest
+			best_in_band = anchor
+		if nearest > 650.0 and nearest < nearest_beyond_distance:
+			nearest_beyond_distance = nearest
+			nearest_beyond = anchor
+	if best_in_band_distance >= 0.0:
+		return best_in_band
+	if nearest_beyond_distance < INF:
+		return nearest_beyond
+	return farthest
+
+
 func _wave_spawn_position() -> Vector2:
-	# Prefer the anchor farthest from any player so zombies do not pop in
-	# on top of someone; small ring offset keeps a wave from stacking.
-	var best: Vector2 = _wave_anchors[0]
-	var best_distance: float = -1.0
-	for anchor: Vector2 in _wave_anchors:
-		var nearest: float = INF
-		for node: Node in get_tree().get_nodes_in_group("player"):
-			if node is GamePlayer:
-				nearest = minf(nearest, anchor.distance_to((node as GamePlayer).global_position))
-		if nearest > best_distance:
-			best_distance = nearest
-			best = anchor
+	var player_positions: Array = []
+	for node: Node in get_tree().get_nodes_in_group("player"):
+		if node is GamePlayer:
+			player_positions.append((node as GamePlayer).global_position)
+	var best: Vector2 = choose_wave_anchor(_wave_anchors, player_positions)
+	# Small ring offset keeps a wave from stacking on one point.
 	var angle: float = TAU * float(_next_wave_zombie_id % 8) / 8.0
 	return best + Vector2.RIGHT.rotated(angle) * 48.0
 
@@ -1035,7 +1083,8 @@ func _bind_local_player(player: GamePlayer) -> void:
 		var drop := BrDrop.new()
 		layer.add_child(drop)
 		drop.landed.connect(_on_local_drop_landed)
-		drop.start(player, zone_center, not NetworkManager.is_single)
+		drop.start(player, zone_center, not NetworkManager.is_single,
+				drop_radius_for(zone_start_radius))
 
 
 func _on_local_drop_landed() -> void:
