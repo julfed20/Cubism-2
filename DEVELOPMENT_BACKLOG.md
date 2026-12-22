@@ -43,6 +43,16 @@ Rules agreed with the owner (2026-12-22):
   red player hit, orange wall sparks), impact point now taken from the
   raycast hit. bullet_juice_test.gd in run_all; 14 tests pass.
 
+- BR drop stage 2 2026-12-23 night (hourly sprint): hero is_airborne in
+  plane/parachute (untouchable, zombies ignore airborne targets), 2.5 s
+  landing shield with pulsing cyan tint + floating "Landing shield!"
+  label (ru/en), ground shadow + landing ring that grow/darken while
+  descending, landing dust burst + thud, looping plane-engine and
+  parachute-wind sounds (procedural WAVs in sounds/br_*.wav). Landing FX
+  spawn in the world so they survive the drop control freeing itself.
+  br_drop_test extended (airborne/shield/zombie targeting/shadow);
+  14 tests pass. Screenshot: br-parachute-shadow.png (goal hidden_files).
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -52,10 +62,9 @@ Rules agreed with the owner (2026-12-22):
 
 ## Next Tasks (priority order)
 
-1. [Gameplay + Game Design] Battle Royale drop stage 2/3 (stage 1 landed
-   7d0704f): landing invulnerability, zombies ignore airborne players,
-   plane/parachute shadow + sound polish; then multiplayer sync of the
-   drop state.
+1. [Gameplay + Game Design] Battle Royale drop stage 3: multiplayer sync
+   of the drop state (online BR still uses classic spawn; airborne/shield
+   flags from stage 2 need replication).
 2. [Game Design + QA] Fix match win conditions: BR victory must depend on
    players, not only zombies; classic timer expiry must not be an
    unconditional victory. Add alive/kills/wave counters to HUD.
@@ -95,7 +104,8 @@ Rules agreed with the owner (2026-12-22):
 - Zone damage 40 DPS with fixed center (0,0): leaving the zone is near-fatal.
 - All BR players spawn at one point (offset <= 96 px).
 - Coins counter in HUD is always 0: nothing drops or spends coins.
-- Respawn has no invulnerability and reuses the same spawn point.
+- Respawn has no invulnerability and reuses the same spawn point (landing
+  shield exists now: reuse grant_landing_shield on respawn).
 - Client chest can hang if the host never opens it (`_open_requested`).
 - Wave spawn points are not validated against walls/water/off-map.
 - `request_move` does not validate client speed/teleports.

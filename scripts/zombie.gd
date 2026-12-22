@@ -213,7 +213,7 @@ func _find_nearest_alive_player() -> GamePlayer:
 		if not node is GamePlayer:
 			continue
 		var candidate := node as GamePlayer
-		if not candidate.visible or candidate.is_hidden or candidate.hp <= 0.0:
+		if not candidate.visible or candidate.is_hidden or candidate.is_airborne or candidate.hp <= 0.0:
 			continue
 		var distance: float = global_position.distance_squared_to(candidate.global_position)
 		if distance < nearest_distance:
@@ -223,7 +223,7 @@ func _find_nearest_alive_player() -> GamePlayer:
 
 
 func _is_current_target_valid() -> bool:
-	return is_instance_valid(_current_target) and _current_target.visible and not _current_target.is_hidden and _current_target.hp > 0.0
+	return is_instance_valid(_current_target) and _current_target.visible and not _current_target.is_hidden and not _current_target.is_airborne and _current_target.hp > 0.0
 
 
 func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> void:

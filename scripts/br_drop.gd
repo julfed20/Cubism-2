@@ -16,6 +16,7 @@ const MAP_ZOOM := 0.38
 const STEER_SPEED := 270.0
 const DRIFT_SPEED := 55.0
 const DROP_RADIUS := 1120.0
+const LANDING_SHIELD_SECONDS := 2.5
 
 var phase: int = Phase.CUTSCENE
 var _player: GamePlayer
@@ -31,6 +32,7 @@ var _title: Label
 var _hint: Label
 var _jump_button: Button
 var _audio: AudioStreamPlayer
+var _loop_audio: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -54,6 +56,9 @@ func _ready() -> void:
 	_audio = AudioStreamPlayer.new()
 	_audio.bus = &"SFX"
 	add_child(_audio)
+	_loop_audio = AudioStreamPlayer.new()
+	_loop_audio.bus = &"SFX"
+	add_child(_loop_audio)
 
 
 func _make_label(font_size: int, y: float) -> Label:
@@ -82,16 +87,18 @@ func start(player: GamePlayer, center: Vector2) -> void:
 	phase = Phase.CUTSCENE
 	_elapsed = 0.0
 	_player.visible = false
+	_player.is_airborne = true
 	_player.global_position = _path_from
 	_player.camera.zoom = Vector2(MAP_ZOOM, MAP_ZOOM)
 	_title.text = tr("Battle Royale")
 	_hint.text = tr("Tap to skip")
 	get_tree().paused = true
 	_play("res://sounds/ui/menu_open.wav")
+	_play_loop("res://sounds/br_plane.wav", -10.0)
 
 
 func jump() -> void:
-	if phase != Phase.FLIGHT:
+	if phase != Phase.FLIGHT or not is_instance_valid(_player):
 		return
 	phase = Phase.PARACHUTE
 	_elapsed = 0.0
@@ -101,6 +108,19 @@ func jump() -> void:
 	_title.text = ""
 	_hint.text = tr("Steer with WASD / drag — land anywhere!")
 	_play("res://sounds/ui/dash.wav")
+	_play_loop("res://sounds/br_wind.wav", -8.0)
+
+
+func _play_loop(path: String, volume_db: float) -> void:
+	var stream: AudioStream = load(path) as AudioStream
+	if stream is AudioStreamWAV:
+		var wav := stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.get_length() * wav.mix_rate)
+	_loop_audio.stream = stream
+	_loop_audio.volume_db = volume_db
+	_loop_audio.play()
 
 
 func _play(path: String) -> void:
@@ -182,14 +202,74 @@ func _process(delta: float) -> void:
 
 func _land() -> void:
 	phase = Phase.DONE
+	if not is_instance_valid(_player):
+		get_tree().paused = false
+		queue_free()
+		return
 	_player.camera.zoom = _base_zoom
 	_player.scale = Vector2.ONE
 	_player.velocity = Vector2.ZERO
+	_player.is_airborne = false
+	_player.grant_landing_shield(LANDING_SHIELD_SECONDS)
 	_hint.text = ""
-	_play("res://sounds/ui/step_grass.wav")
+	_loop_audio.stop()
+	_spawn_landing_fx()
 	get_tree().paused = false
 	landed.emit()
 	queue_free()
+
+
+## Dust burst, thud and a floating "Landing shield!" label. Spawned in
+## the world (not as our children) so they survive queue_free().
+func _spawn_landing_fx() -> void:
+	var world: Node = _player.get_parent()
+	if world == null:
+		return
+	var dust := CPUParticles2D.new()
+	dust.global_position = _player.global_position + Vector2(0, 18)
+	dust.amount = 26
+	dust.lifetime = 0.55
+	dust.one_shot = true
+	dust.explosiveness = 0.9
+	dust.direction = Vector2(0, -1)
+	dust.spread = 80.0
+	dust.initial_velocity_min = 60.0
+	dust.initial_velocity_max = 170.0
+	dust.gravity = Vector2(0, 260)
+	dust.scale_amount_min = 3.0
+	dust.scale_amount_max = 6.0
+	dust.color = Color(0.85, 0.8, 0.65, 0.8)
+	world.add_child(dust)
+	dust.emitting = true
+	dust.finished.connect(dust.queue_free)
+	var thud := AudioStreamPlayer.new()
+	thud.bus = &"SFX"
+	thud.stream = load("res://sounds/br_land.wav") as AudioStream
+	world.add_child(thud)
+	thud.play()
+	thud.finished.connect(thud.queue_free)
+	var label := Label.new()
+	label.text = tr("Landing shield!")
+	label.add_theme_font_size_override("font_size", 34)
+	label.add_theme_color_override("font_color", Color("#7df9ff"))
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	label.add_theme_constant_override("outline_size", 8)
+	label.position = _player.global_position + Vector2(-110, -96)
+	world.add_child(label)
+	var tween: Tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 56.0, 1.4)
+	tween.tween_property(label, "modulate:a", 0.0, 1.4).set_delay(0.35)
+	tween.chain().tween_callback(label.queue_free)
+
+
+## Ground shadow under the parachute: small/faint high up, big/dark low.
+static func shadow_radius(t: float) -> float:
+	return lerpf(26.0, 62.0, clampf(t, 0.0, 1.0))
+
+
+static func shadow_alpha(t: float) -> float:
+	return lerpf(0.12, 0.42, clampf(t, 0.0, 1.0))
 
 
 func _draw() -> void:
@@ -316,6 +396,16 @@ func _draw_parachute() -> void:
 	# Player is screen-centered (camera follows); canopy above the hero.
 	var sway: float = sin(_elapsed * 2.4) * 16.0
 	var hero := size * 0.5
+	# Ground shadow + landing ring below the hero, growing as we descend.
+	var descend_t: float = clampf(_elapsed / PARACHUTE_SECONDS, 0.0, 1.0)
+	var shadow_at: Vector2 = hero + Vector2(sway * 0.4, 92)
+	var shadow_r: float = shadow_radius(descend_t)
+	var ellipse := PackedVector2Array()
+	for i: int in 28:
+		var a: float = TAU * float(i) / 28.0
+		ellipse.append(shadow_at + Vector2(cos(a) * shadow_r, sin(a) * shadow_r * 0.38))
+	draw_colored_polygon(ellipse, Color(0, 0, 0, shadow_alpha(descend_t)))
+	draw_arc(shadow_at, shadow_r + 10.0, 0, TAU, 40, Color(1, 0.85, 0.3, 0.35 + 0.5 * descend_t), 4.0)
 	var canopy_center := hero + Vector2(sway, -150)
 	var radius: float = 118.0
 	var stripes: Array[Color] = [Color("#ff8c2e"), Color("#f4f6f8"), Color("#ff5252"), Color("#f4f6f8"), Color("#ff8c2e")]

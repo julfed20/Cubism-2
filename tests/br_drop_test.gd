@@ -31,6 +31,20 @@ func _run() -> void:
 	_check(player.camera.zoom.x < 0.6, "map zoom during flight, got %s" % player.camera.zoom)
 	_check(drop.phase == BrDrop.Phase.CUTSCENE, "starts with plane cutscene")
 
+	_check(player.is_airborne, "hero is airborne in the plane")
+	var hp_before: float = player.hp
+	_check(not player.take_damage(25.0), "no damage while airborne")
+	_check(player.hp == hp_before, "hp unchanged while airborne")
+	# Earlier tests may leave players in the group; hide them so the
+	# zombie targeting checks only see our hero.
+	for node: Node in get_nodes_in_group("player"):
+		if node != player and node is GamePlayer:
+			(node as GamePlayer).is_hidden = true
+	var zombie: Node = load("res://scenes/objects/Zombie.tscn").instantiate()
+	root.add_child(zombie)
+	zombie.global_position = player.global_position + Vector2(80, 0)
+	_check(zombie._find_nearest_alive_player() == null, "zombies ignore airborne hero")
+
 	drop._to_flight()
 	_check(drop.phase == BrDrop.Phase.FLIGHT, "cutscene leads to flight")
 	var start_pos: Vector2 = player.global_position
@@ -57,6 +71,13 @@ func _run() -> void:
 	_check(not (Engine.get_main_loop() as SceneTree).paused, "match unpauses after landing")
 	_check(player.camera.zoom == base_zoom, "combat zoom restored, got %s" % player.camera.zoom)
 	_check(player.scale == Vector2.ONE, "hero scale restored after landing")
+	_check(not player.is_airborne, "hero grounded after landing")
+	_check(player.is_shielded(), "landing shield active after touchdown")
+	_check(not player.take_damage(25.0), "landing shield blocks damage")
+	_check(player.hp == hp_before, "hp unchanged under landing shield")
+	_check(zombie._find_nearest_alive_player() == player, "zombies target hero again after landing")
+	_check(BrDrop.shadow_radius(1.0) > BrDrop.shadow_radius(0.0), "shadow grows while descending")
+	_check(BrDrop.shadow_alpha(1.0) > BrDrop.shadow_alpha(0.0), "shadow darkens while descending")
 
 	print("br_drop_test failures: ", failures)
 	quit(1 if failures > 0 else 0)

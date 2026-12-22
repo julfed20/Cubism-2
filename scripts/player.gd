@@ -25,6 +25,8 @@ var movement_revision: int = 0
 @export var peer_id: String = "1"
 @export var is_local: bool = true
 @export var is_hidden: bool = false
+# True while riding the BR plane / parachute: untouchable, zombies ignore us.
+var is_airborne: bool = false
 var _resin_slows: Dictionary = {}
 
 @onready var health: Node = $Health
@@ -71,6 +73,7 @@ var _dash_direction: Vector2 = Vector2.RIGHT
 var _dash_ghost_timer: float = 0.0
 var _last_move_direction: Vector2 = Vector2.RIGHT
 var _invuln_timer: float = 0.0
+var _shield_timer: float = 0.0
 var _dead: bool = false
 var _last_replicated_hp: float = 100.0
 var _last_network_inventory_text: String = ""
@@ -1051,7 +1054,7 @@ func get_melee_raycast_target(direction: Vector2) -> Node2D:
 
 
 func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> bool:
-	if NetworkManager.is_client or _dead or hp <= 0.0 or _invuln_timer > 0.0 or amount <= 0.0:
+	if NetworkManager.is_client or _dead or hp <= 0.0 or is_airborne or _invuln_timer > 0.0 or amount <= 0.0:
 		return false
 	var previous_hp: float = hp
 	_invuln_timer = 0.1
@@ -1069,8 +1072,26 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 	return hp < previous_hp
 
 
+## Landing shield after the BR parachute drop: a few seconds of
+## invulnerability with a pulsing cyan tint so a hot landing is fair.
+func grant_landing_shield(seconds: float) -> void:
+	_shield_timer = maxf(_shield_timer, seconds)
+	_invuln_timer = maxf(_invuln_timer, seconds)
+
+
+func is_shielded() -> bool:
+	return _shield_timer > 0.0
+
+
 func _process_hurt(delta: float) -> void:
 	_invuln_timer = maxf(0.0, _invuln_timer - delta)
+	if _shield_timer > 0.0:
+		_shield_timer = maxf(0.0, _shield_timer - delta)
+		if _shield_timer > 0.0:
+			var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+			modulate = Color(0.55 + 0.45 * pulse, 1.0, 1.15, 1.0)
+		elif not _dead:
+			modulate = Color.WHITE
 	if _hurt_flash_timer > 0.0:
 		_hurt_flash_timer = maxf(0.0, _hurt_flash_timer - delta)
 		if _hurt_flash_timer <= 0.0 and not _dead:
