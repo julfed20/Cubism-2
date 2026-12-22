@@ -1,9 +1,10 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/hud_pause_test.gd
 # Regression: pause must be reachable on touch devices (on-screen button,
-# not only ui_cancel), Exit must ask for confirmation instead of quitting
-# the match on one tap, low HP must show the vignette warning, and the
-# idle joystick ghost must be visible before the first touch.
+# not only ui_cancel), leaving the match must ask for confirmation instead
+# of quitting on one tap (there is no Exit button in the HUD anymore; exit
+# lives in the pause overlay), low HP must show the vignette warning, and
+# the idle joystick ghost must be visible before the first touch.
 
 var failures: int = 0
 
@@ -40,7 +41,7 @@ func _run() -> void:
 	_check(pause_button != null, "PauseButton missing from HUD")
 	if pause_button != null:
 		_check(pause_button.is_visible_in_tree(), "PauseButton not visible")
-		_check(pause_button.size.x >= 56.0 and pause_button.size.y >= 56.0,
+		_check(pause_button.size.x >= 88.0 and pause_button.size.y >= 88.0,
 			"PauseButton too small for touch: %s" % pause_button.size)
 		pause_button.pressed.emit()
 		await process_frame
@@ -52,21 +53,10 @@ func _run() -> void:
 		_check(not bool(hud.call("is_pause_open")), "resume did not close pause")
 		_check(not hud.get_tree().paused, "tree still paused after resume")
 
-	# HUD Exit opens the confirmation overlay instead of leaving the match.
-	var exit_button: Button = hud.get_node_or_null("HUDRoot/ExitButton") as Button
-	_check(exit_button != null, "ExitButton missing from HUD")
-	if exit_button != null:
-		exit_button.pressed.emit()
-		await process_frame
-		_check(bool(hud.call("is_exit_confirm_open")),
-			"Exit did not open leave-match confirmation")
-		var title: Label = hud.get_node_or_null("PauseOverlay") \
-			.find_child("PauseTitle", true, false) as Label
-		_check(title != null and title.text == tr("Leave the match?"),
-			"confirmation title wrong: %s" % (title.text if title else "<none>"))
-		hud.call("resume_game")
-		await process_frame
-		_check(not bool(hud.call("is_pause_open")), "keep-playing did not close overlay")
+	# No Exit button in the decluttered HUD: a stray tap can never leave
+	# the match; exit is only inside the pause overlay (checked below).
+	_check(hud.get_node_or_null("HUDRoot/ExitButton") == null,
+		"ExitButton must not be in the HUD anymore")
 
 	# Exit inside plain pause only arms confirmation on the first tap.
 	hud.call("open_pause", false)
@@ -79,6 +69,10 @@ func _run() -> void:
 		await process_frame
 		_check(bool(hud.call("is_exit_confirm_open")),
 			"first Exit tap in pause must arm confirmation, not leave")
+		var title: Label = hud.get_node_or_null("PauseOverlay") \
+			.find_child("PauseTitle", true, false) as Label
+		_check(title != null and title.text == tr("Leave the match?"),
+			"confirmation title wrong: %s" % (title.text if title else "<none>"))
 	hud.call("resume_game")
 	await process_frame
 

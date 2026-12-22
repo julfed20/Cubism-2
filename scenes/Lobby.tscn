@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/lobby.gd" id="1_lobby"]
 [ext_resource type="Texture2D" path="res://sprites/lobby_bg.png" id="2_background"]
 [ext_resource type="AudioStream" path="res://sounds/music/lobby_music.ogg" id="3_music"]
+[ext_resource type="Theme" uid="uid://c6m4t76cj6x0f" path="res://scenes/MenuTheme.tres" id="4_theme"]
 
 [node name="Lobby" type="Control"]
 layout_mode = 1
@@ -11,6 +12,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("4_theme")
 script = ExtResource("1_lobby")
 
 [node name="Background" type="TextureRect" parent="."]
@@ -29,11 +31,11 @@ stretch_mode = 6
 layout_mode = 1
 anchor_right = 1.0
 offset_left = 0.0
-offset_top = 35.0
+offset_top = 28.0
 offset_right = 0.0
-offset_bottom = 92.0
+offset_bottom = 100.0
 grow_horizontal = 2
-theme_override_font_sizes/font_size = 42
+theme_override_font_sizes/font_size = 48
 text = "Lobby"
 horizontal_alignment = 1
 
@@ -41,16 +43,17 @@ horizontal_alignment = 1
 layout_mode = 0
 offset_left = 24.0
 offset_top = 112.0
-offset_right = 500.0
-offset_bottom = 142.0
+offset_right = 640.0
+offset_bottom = 156.0
+theme_override_font_sizes/font_size = 30
 text = "Waiting for players"
 
 [node name="RoomId" type="Label" parent="."]
 layout_mode = 0
 offset_left = 24.0
-offset_top = 150.0
-offset_right = 600.0
-offset_bottom = 220.0
+offset_top = 162.0
+offset_right = 700.0
+offset_bottom = 214.0
 theme_override_font_sizes/font_size = 36
 text = "Room ID"
 
@@ -64,14 +67,15 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="Panel" type="Panel" parent="Center"]
-custom_minimum_size = Vector2(620, 420)
+custom_minimum_size = Vector2(720, 440)
 layout_mode = 2
 
 [node name="PlayersList" type="ItemList" parent="Center/Panel"]
 offset_left = 20.0
 offset_top = 20.0
-offset_right = 600.0
-offset_bottom = 400.0
+offset_right = 700.0
+offset_bottom = 420.0
+theme_override_font_sizes/font_size = 30
 icon_mode = 0
 fixed_icon_size = Vector2i(32, 32)
 
@@ -81,21 +85,24 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -235.0
-offset_top = -78.0
-offset_right = 235.0
+offset_left = -320.0
+offset_top = -112.0
+offset_right = 320.0
 offset_bottom = -24.0
 grow_horizontal = 2
+alignment = 1
 theme_override_constants/separation = 24
 
 [node name="BackButton" type="Button" parent="Bottom"]
-custom_minimum_size = Vector2(140, 54)
+custom_minimum_size = Vector2(260, 88)
 layout_mode = 2
+theme_override_font_sizes/font_size = 32
 text = "Back"
 
 [node name="StartButton" type="Button" parent="Bottom"]
-custom_minimum_size = Vector2(140, 54)
+custom_minimum_size = Vector2(356, 88)
 layout_mode = 2
+theme_override_font_sizes/font_size = 32
 text = "Start Game"
 
 [node name="LobbyMusic" type="AudioStreamPlayer" parent="."]

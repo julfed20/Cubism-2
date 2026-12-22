@@ -5,30 +5,24 @@ class_name GameHUD
 
 @onready var health_background: Panel = $HUDRoot/HealthBackground
 @onready var health_fill: Panel = $HUDRoot/HealthBackground/HealthFill
+@onready var health_label: Label = $HUDRoot/HealthBackground/HealthLabel
 @onready var weapon_label: Label = $HUDRoot/WeaponLabel
-@onready var ammo_label: Label = $HUDRoot/AmmoLabel
-@onready var coins_label: Label = $HUDRoot/CoinsLabel
+@onready var coins_panel: Panel = $HUDRoot/CoinsPanel
+@onready var coins_label: Label = $HUDRoot/CoinsPanel/CoinsLabel
 @onready var slot_container: HBoxContainer = $HUDRoot/SlotContainer
 @onready var selected_item_label: Label = $HUDRoot/SelectedItemLabel
 @onready var dash_button: Button = $HUDRoot/DashButton
-@onready var dash_panel: Panel = $HUDRoot/DashPanel
-@onready var dash_fill: Panel = $HUDRoot/DashPanel/DashFill
-@onready var dash_label: Label = $HUDRoot/DashPanel/DashLabel
 @onready var reload_button: Button = $HUDRoot/ReloadButton
 @onready var action_button: Button = $HUDRoot/ActionButton
-@onready var action_label: Label = $HUDRoot/ActionLabel
 @onready var virtual_joystick: Control = $HUDRoot/VirtualJoystick
 @onready var match_panel: Panel = $HUDRoot/MatchPanel
-@onready var match_mode_label: Label = $HUDRoot/MatchPanel/MatchMode
 @onready var match_time_label: Label = $HUDRoot/MatchPanel/MatchTime
 @onready var match_zone_label: Label = $HUDRoot/MatchPanel/MatchZone
-@onready var portal_panel: Panel = $HUDRoot/PortalPanel
-@onready var portal_status: Label = $HUDRoot/PortalPanel/PortalStatus
-@onready var portal_hint: Label = $HUDRoot/PortalPanel/PortalHint
+@onready var portal_toast: Panel = $HUDRoot/PortalToast
+@onready var portal_label: Label = $HUDRoot/PortalToast/PortalLabel
 @onready var debug_panel: Panel = $HUDRoot/DebugPanel
 @onready var debug_info: Label = $HUDRoot/DebugPanel/DebugInfo
 @onready var hud_root: Control = $HUDRoot
-@onready var exit_button: Button = $HUDRoot/ExitButton
 
 var slot_panels: Array[Panel] = []
 var slot_icons: Array[TextureRect] = []
@@ -37,7 +31,6 @@ var _normal_style: StyleBoxFlat
 var _selected_style: StyleBoxFlat
 var _health_bg_style: StyleBoxFlat
 var _health_fill_style: StyleBoxFlat
-var _dash_fill_style: StyleBoxFlat
 var _bound_inventory: Inventory
 var _bound_health: Node
 var _warned_sprite_ids: Dictionary = {}
@@ -66,14 +59,14 @@ func _ready() -> void:
 	_build_pause_overlay()
 	_build_pause_button()
 	_apply_control_mode()
-	_layout_touch_controls()
+	_layout_hud()
 	if not SettingsManager.control_mode_changed.is_connected(_on_control_mode_changed):
 		SettingsManager.control_mode_changed.connect(_on_control_mode_changed)
-	if not get_viewport().size_changed.is_connected(_layout_match_panel):
-		get_viewport().size_changed.connect(_layout_match_panel)
+	if not get_viewport().size_changed.is_connected(_layout_hud):
+		get_viewport().size_changed.connect(_layout_hud)
 	if not get_viewport().size_changed.is_connected(_apply_safe_area):
 		get_viewport().size_changed.connect(_apply_safe_area)
-	_layout_match_panel()
+	_layout_hud()
 	_apply_safe_area()
 	_normal_style = _make_panel_style(Color(0.035, 0.13, 0.24, 0.88), Color(0.2, 0.55, 0.75, 1.0), 3)
 	_selected_style = _make_panel_style(Color(0.10, 0.28, 0.45, 0.97), Color(1.0, 0.78, 0.12, 1.0), 4)
@@ -87,13 +80,10 @@ func _ready() -> void:
 	# Space is the dash key; a focused HUD button would eat it instead.
 	for hud_button: Button in [dash_button, reload_button, action_button]:
 		hud_button.focus_mode = Control.FOCUS_NONE
-	_style_round_button(dash_button, Color("0e7fb5"), Color("06283d"), Color("14a3d9"), Color("ffffff"), 42)
-	dash_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.02, 0.07, 0.15, 0.92), Color(0.016, 0.043, 0.098, 1.0), 3))
-	_dash_fill_style = _make_panel_style(Color(0.25, 0.8, 1.0, 1.0), Color(0.25, 0.8, 1.0, 1.0), 0)
-	dash_fill.add_theme_stylebox_override("panel", _dash_fill_style)
+	_style_round_button(dash_button, Color("0e7fb5"), Color("06283d"), Color("14a3d9"), Color("ffffff"), 48)
 	action_button.pressed.connect(_on_action_pressed)
 	_load_action_icons()
-	_style_round_button(reload_button, Color("0e7fb5"), Color("06283d"), Color("14a3d9"), Color("ffffff"), 47)
+	_style_round_button(reload_button, Color("0e7fb5"), Color("06283d"), Color("14a3d9"), Color("ffffff"), 48)
 	_style_round_button(action_button, Color("f29e0d"), Color("5c3802"), Color("ffb62e"), Color("ffffff"), 56)
 	reload_button.icon = _get_action_icon("reload")
 	reload_button.tooltip_text = tr("Reload weapon")
@@ -102,9 +92,10 @@ func _ready() -> void:
 	reload_button.add_theme_constant_override("icon_max_width", 50)
 	action_button.add_theme_constant_override("icon_max_width", 60)
 	match_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.08, 0.14, 0.94), Color(0.16, 0.62, 0.82, 1.0), 2))
-	portal_panel.add_theme_stylebox_override("panel", _make_panel_style(Color("211450"), Color("8e68e8"), 3))
+	coins_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.08, 0.14, 0.94), Color(0.85, 0.62, 0.1, 1.0), 2))
+	portal_toast.add_theme_stylebox_override("panel", _make_panel_style(Color("211450"), Color("8e68e8"), 3))
 	debug_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.025, 0.035, 0.05, 0.9), Color(0.25, 0.55, 0.68, 0.9), 1))
-	portal_panel.hide()
+	portal_toast.hide()
 	debug_panel.hide()
 	for child: Node in slot_container.get_children():
 		if child is Panel:
@@ -121,35 +112,65 @@ func _ready() -> void:
 			panel.mouse_filter = Control.MOUSE_FILTER_STOP
 			panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			panel.gui_input.connect(_on_slot_gui_input.bind(slot_index))
-	_layout_touch_controls()
+	_layout_hud()
 
 
 func _apply_control_mode() -> void:
 	var mobile_controls_enabled: bool = SettingsManager.mobile_controls_enabled()
 	virtual_joystick.visible = mobile_controls_enabled
 	virtual_joystick.mouse_filter = Control.MOUSE_FILTER_PASS if mobile_controls_enabled else Control.MOUSE_FILTER_IGNORE
-	dash_button.visible = mobile_controls_enabled
+	# Dash stays visible on desktop too: its cooldown is shown on the
+	# button itself now that the separate dash panel is gone.
+	dash_button.visible = true
 	reload_button.visible = mobile_controls_enabled
 	action_button.visible = mobile_controls_enabled
-	action_label.visible = mobile_controls_enabled
 	if virtual_joystick.has_method("set_controls_enabled"):
 		virtual_joystick.call("set_controls_enabled", mobile_controls_enabled)
 
 
 func _on_control_mode_changed(_mode: String) -> void:
 	_apply_control_mode()
-	_layout_touch_controls()
-	_layout_match_panel()
+	_layout_hud()
 
 
-## Touch targets sized for thumbs, not for a mouse: on phones the
-## action button is 120, dash/reload 96, pause 88x80 and Exit 64 tall
-## (it used to be 38 tall, ~3.4 mm on a 1080p phone; sizes reviewed
-## with claude-opus-5-5 via Ocean API, 2026-12-23). The inventory
-## slots shrink to 64 on mobile so the slot bar never slides under
-## the dash button at the narrowest viewport (1366 wide). Desktop
-## keeps the original geometry.
-func _layout_touch_controls() -> void:
+## Unified HUD layout (merge of mobile layout 44b81e5 and the
+## big-readable redesign): the match plate is just a huge timer plus
+## one counters line (no permanent mode name), touch targets are
+## thumb-sized on phones (action 120, dash/reload 96; desktop
+## 104/84), pause is 88x88, there is no Exit button or action
+## caption in the HUD (exit lives in pause behind confirmation),
+## and the 80x80 slot row slides left only as far as needed to
+## clear the action-button cluster instead of shrinking.
+func _layout_hud() -> void:
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	if viewport_size.x <= 0.0:
+		return
+	var panel_width: float = clampf(viewport_size.x - 24.0, 320.0, 560.0)
+	# Keep the plate clear of the health bar (ends at x=364) and of the
+	# pause button (starts 112 px from the right edge) on narrow screens.
+	var panel_left: float = clampf((viewport_size.x - panel_width) * 0.5,
+		376.0, maxf(376.0, viewport_size.x - 124.0 - panel_width))
+	if viewport_size.x < 900.0:
+		panel_left = (viewport_size.x - panel_width) * 0.5
+	match_panel.anchor_left = 0.0
+	match_panel.anchor_right = 0.0
+	match_panel.anchor_top = 0.0
+	match_panel.anchor_bottom = 0.0
+	match_panel.offset_left = panel_left
+	match_panel.offset_top = 12.0
+	match_panel.offset_right = panel_left + panel_width
+	match_panel.offset_bottom = 108.0
+	match_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	match_time_label.offset_left = 12.0
+	match_time_label.offset_top = 4.0
+	match_time_label.offset_right = panel_width - 12.0
+	match_time_label.offset_bottom = 54.0
+	match_zone_label.offset_left = 12.0
+	match_zone_label.offset_top = 56.0
+	match_zone_label.offset_right = panel_width - 12.0
+	match_zone_label.offset_bottom = 92.0
+	match_zone_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
 	var mobile: bool = SettingsManager.mobile_controls_enabled()
 	var margin: float = 24.0
 	var gap: float = 12.0
@@ -168,107 +189,28 @@ func _layout_touch_controls() -> void:
 	dash_button.offset_left = dash_button.offset_right - side_size
 	dash_button.offset_top = reload_button.offset_top
 	dash_button.offset_bottom = reload_button.offset_bottom
-	# Action caption centred over its button (it used to hug the right
-	# screen edge, half-clipped next to the notch).
-	var label_width: float = 160.0
-	var action_center_x: float = -(margin + action_size * 0.5)
-	action_label.offset_left = action_center_x - label_width * 0.5
-	action_label.offset_right = action_center_x + label_width * 0.5
-	action_label.offset_bottom = action_button.offset_top - 8.0
-	action_label.offset_top = action_label.offset_bottom - 30.0
-	action_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	action_label.add_theme_font_size_override("font_size", 22 if mobile else 18)
 	if _pause_button != null:
-		var pause_size := Vector2(88, 80) if mobile else Vector2(68, 64)
-		_pause_button.offset_left = -(margin + pause_size.x)
+		_pause_button.offset_left = -(margin + 88.0)
 		_pause_button.offset_right = -margin
-		_pause_button.offset_top = 14.0
-		_pause_button.offset_bottom = 14.0 + pause_size.y
-		var exit_height: float = 64.0 if mobile else 38.0
-		exit_button.offset_left = -(margin + 132.0)
-		exit_button.offset_right = -margin
-		exit_button.offset_top = _pause_button.offset_bottom + 8.0
-		exit_button.offset_bottom = exit_button.offset_top + exit_height
-	var slot_size: float = 64.0 if mobile else 72.0
-	for panel: Panel in slot_panels:
-		panel.custom_minimum_size = Vector2(slot_size, slot_size)
-		var icon: TextureRect = panel.get_node_or_null("Icon") as TextureRect
-		if icon != null:
-			var icon_size: float = slot_size - 20.0
-			icon.offset_left = (slot_size - icon_size) * 0.5
-			icon.offset_top = (slot_size - icon_size) * 0.5
-			icon.offset_right = icon.offset_left + icon_size
-			icon.offset_bottom = icon.offset_top + icon_size
-	var slot_count: int = maxi(slot_panels.size(), 9)
-	var bar_width: float = slot_count * slot_size + (slot_count - 1) * 6.0
-	slot_container.offset_left = -bar_width * 0.5
-	slot_container.offset_right = bar_width * 0.5
-	slot_container.offset_top = -(16.0 + slot_size)
-	slot_container.offset_bottom = -16.0
-	selected_item_label.offset_bottom = slot_container.offset_top - 6.0
-	selected_item_label.offset_top = selected_item_label.offset_bottom - 28.0
+		_pause_button.offset_top = 16.0
+		_pause_button.offset_bottom = 104.0
 
-
-func _layout_match_panel() -> void:
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	if viewport_size.x <= 0.0:
-		return
-	var compact_layout: bool = SettingsManager.mobile_controls_enabled() or viewport_size.x < 700.0
-	var panel_width: float = maxf(1.0, minf(380.0, viewport_size.x - 24.0))
-	var panel_top: float = 12.0
-	var panel_height: float = 92.0 if compact_layout else 58.0
-
-	match_panel.anchor_left = 0.5
-	match_panel.anchor_right = 0.5
-	match_panel.anchor_top = 0.0
-	match_panel.anchor_bottom = 0.0
-	match_panel.offset_left = -panel_width * 0.5
-	match_panel.offset_top = panel_top
-	match_panel.offset_right = panel_width * 0.5
-	match_panel.offset_bottom = panel_top + panel_height
-	match_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-
-	if compact_layout:
-		# Stack title and timer on phones so long localized mode names never
-		# collide with the clock or clip against the panel edge.
-		match_mode_label.offset_left = 10.0
-		match_mode_label.offset_top = 5.0
-		match_mode_label.offset_right = panel_width - 10.0
-		match_mode_label.offset_bottom = 29.0
-		match_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		match_mode_label.add_theme_font_size_override("font_size", 15)
-		match_time_label.offset_left = 10.0
-		match_time_label.offset_top = 30.0
-		match_time_label.offset_right = panel_width - 10.0
-		match_time_label.offset_bottom = 62.0
-		match_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		match_time_label.add_theme_font_size_override("font_size", 26)
-		match_zone_label.offset_left = 10.0
-		match_zone_label.offset_top = 64.0
-		match_zone_label.offset_right = panel_width - 10.0
-		match_zone_label.offset_bottom = 88.0
-		match_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		match_zone_label.add_theme_font_size_override("font_size", 14)
-	else:
-		match_mode_label.offset_left = 12.0
-		match_mode_label.offset_top = 6.0
-		match_mode_label.offset_right = panel_width - 126.0
-		match_mode_label.offset_bottom = 27.0
-		match_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		match_mode_label.add_theme_font_size_override("font_size", 14)
-		match_time_label.offset_left = panel_width - 126.0
-		match_time_label.offset_top = 5.0
-		match_time_label.offset_right = panel_width - 12.0
-		match_time_label.offset_bottom = 32.0
-		match_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		match_time_label.add_theme_font_size_override("font_size", 22)
-		match_zone_label.offset_left = 12.0
-		match_zone_label.offset_top = 31.0
-		match_zone_label.offset_right = panel_width - 12.0
-		match_zone_label.offset_bottom = 52.0
-		match_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		match_zone_label.add_theme_font_size_override("font_size", 12)
-	match_mode_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var slots_width: float = 9.0 * 80.0 + 8.0 * 6.0
+	var slots_left: float = (viewport_size.x - slots_width) * 0.5
+	# Never slide under the action cluster (margin + action + gaps +
+	# dash/reload); slide the whole 80x80 row left instead.
+	var cluster_width: float = margin + action_size + gap * 2.0 + side_size * 2.0
+	slots_left = minf(slots_left, viewport_size.x - cluster_width - 12.0 - slots_width)
+	slots_left = maxf(slots_left, 12.0)
+	slot_container.anchor_left = 0.0
+	slot_container.anchor_right = 0.0
+	slot_container.offset_left = slots_left
+	slot_container.offset_right = slots_left + slots_width
+	var slots_center: float = slots_left + slots_width * 0.5
+	selected_item_label.anchor_left = 0.0
+	selected_item_label.anchor_right = 0.0
+	selected_item_label.offset_left = slots_center - 320.0
+	selected_item_label.offset_right = slots_center + 320.0
 
 
 ## Safe-area insets (notch / punch-hole camera / rounded corners): HUD
@@ -320,10 +262,15 @@ func _process(_delta: float) -> void:
 	_update_portal_hint(game)
 	if game != null and game.has_method("get_match_time_text"):
 		match_time_label.text = str(game.call("get_match_time_text"))
-		match_mode_label.text = str(game.call("get_match_status_text"))
-		match_zone_label.text = str(game.call("get_zone_text"))
-		match_zone_label.visible = not match_zone_label.text.is_empty()
 		var source_status: String = str(game.get("match_status"))
+		# The mode name is not shown permanently (the player just picked
+		# it); the counters line only gives way to real match events
+		# (wave cleared, victory, defeat).
+		if source_status in ["Classic battle", "Battle Royale", "Match starting"]:
+			match_zone_label.text = str(game.call("get_zone_text"))
+		else:
+			match_zone_label.text = str(game.call("get_match_status_text"))
+		match_zone_label.visible = not match_zone_label.text.is_empty()
 		if source_status.begins_with("DEFEAT — "):
 			match_panel.modulate = Color(1.0, 0.55, 0.45)
 		elif source_status.begins_with("VICTORY — "):
@@ -337,28 +284,33 @@ func _process(_delta: float) -> void:
 	_bind_player_if_needed()
 	if is_instance_valid(player.health):
 		update_low_hp(clampf(float(player.health.current_health) / maxf(float(player.health.max_health), 1.0), 0.0, 1.0))
-	coins_label.text = tr("Coins: %d") % player.coins
+	coins_label.text = str(player.coins)
 	if player.coins > _last_coins and _last_coins >= 0:
-		# A coin landed: pulse the counter so the reward registers.
-		coins_label.pivot_offset = coins_label.size * 0.5
-		coins_label.scale = Vector2(1.35, 1.35)
+		# A coin landed: pulse the plate so the reward registers.
+		coins_panel.pivot_offset = coins_panel.size * 0.5
+		coins_panel.scale = Vector2(1.18, 1.18)
 		var coin_tween: Tween = create_tween()
-		coin_tween.tween_property(coins_label, "scale", Vector2.ONE, 0.25) \
+		coin_tween.tween_property(coins_panel, "scale", Vector2.ONE, 0.25) \
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_last_coins = player.coins
+	if player.is_airborne:
+		selected_item_label.visible = false
+	elif not selected_item_label.visible and not player.inventory.get_selected().is_empty():
+		_update_selected_item_label()
 	_update_dash_indicator()
 	var weapon: Dictionary = player.current_weapon
-	if weapon.is_empty():
-		weapon_label.text = tr("Weapon: none")
-		ammo_label.text = tr("Magazine: — / Reserve: —")
+	if weapon.is_empty() or player.is_airborne:
+		# Also hidden during the plane drop: the JUMP button owns the
+		# bottom of the screen until landing.
+		weapon_label.visible = false
 		reload_button.disabled = true
 		_update_action_button()
 		return
 	var weapon_id: String = str(weapon.get("id", ""))
-	weapon_label.text = tr(str(weapon.get("name", weapon_id)))
 	var loaded: int = int(player.magazine.get(weapon_id, 0))
 	var reserve: int = int(player.ammo_reserve.get(weapon_id, 0))
-	ammo_label.text = tr("Magazine: %d / Reserve: %d") % [loaded, reserve]
+	weapon_label.visible = true
+	weapon_label.text = "%s   %d / %d" % [tr(str(weapon.get("name", weapon_id))), loaded, reserve]
 	reload_button.disabled = loaded >= int(weapon.get("magazine_size", 0)) or reserve <= 0
 	_update_action_button()
 
@@ -415,7 +367,6 @@ func _update_action_button() -> void:
 	action_button.icon = _get_action_icon(icon_name)
 	action_button.disabled = not bool(info.get("enabled", false))
 	action_button.tooltip_text = str(info.get("label", tr("USE")))
-	action_label.text = str(info.get("label", tr("USE")))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -466,28 +417,26 @@ func _update_debug_info() -> void:
 
 func _update_portal_hint(game: Node) -> void:
 	if game == null or not game.has_method("get_portal_hud_state"):
-		portal_panel.hide()
+		portal_toast.hide()
 		return
 	var state: Dictionary = game.call("get_portal_hud_state") as Dictionary
 	if not bool(state.get("available", false)):
-		portal_panel.hide()
+		portal_toast.hide()
 		return
-	portal_panel.show()
 	var seconds: int = maxi(0, ceili(float(state.get("remaining", 0.0))))
-	if bool(state.get("open", false)):
-		portal_status.text = tr("Spark Route: OPEN")
-		portal_hint.text = tr("Enter the glow — %d s") % seconds
-		portal_status.add_theme_color_override("font_color", Color("fff08a"))
-		portal_hint.add_theme_color_override("font_color", Color("e8ddff"))
+	var is_open: bool = bool(state.get("open", false))
+	# Event toast only: while the portals charge quietly nothing is
+	# shown; the toast appears for the last seconds and while open.
+	if not is_open and seconds > 5:
+		portal_toast.hide()
+		return
+	portal_toast.show()
+	if is_open:
+		portal_label.text = tr("Spark Route: OPEN") + "  •  %d s" % seconds
+		portal_label.add_theme_color_override("font_color", Color("fff08a"))
 	else:
-		portal_status.text = tr("Spark Route: CHARGING")
-		portal_hint.text = tr("Paired portals in %d s") % seconds
-		portal_status.add_theme_color_override("font_color", Color("a98cff"))
-		portal_hint.add_theme_color_override("font_color", Color("d7ccf8"))
-
-func update_ammo(ammo: int, reserve: int) -> void:
-	if is_instance_valid(ammo_label):
-		ammo_label.text = tr("Magazine: %d / Reserve: %d") % [ammo, reserve]
+		portal_label.text = tr("Paired portals in %d s") % seconds
+		portal_label.add_theme_color_override("font_color", Color("e8ddff"))
 
 
 func _bind_player_if_needed() -> void:
@@ -538,7 +487,9 @@ func _on_inventory_changed() -> void:
 		var quantity: int = int(item.get("amount", 0))
 		slot_amounts[i].text = str(quantity) if quantity > 1 else ""
 		slot_amounts[i].visible = quantity > 1
-		slot_panels[i].add_theme_stylebox_override("panel", _selected_style if i == player.inventory.selected_slot else _normal_style)
+		var is_selected: bool = i == player.inventory.selected_slot
+		slot_panels[i].add_theme_stylebox_override("panel", _selected_style if is_selected else _normal_style)
+		slot_panels[i].modulate = Color.WHITE if is_selected or not item.is_empty() else Color(1, 1, 1, 0.55)
 	_update_selected_item_label()
 
 
@@ -559,8 +510,9 @@ func _update_selected_item_label() -> void:
 		return
 	var item: Dictionary = player.inventory.get_selected()
 	if item.is_empty():
-		selected_item_label.text = tr("Choose an item")
+		selected_item_label.visible = false
 		return
+	selected_item_label.visible = not player.is_airborne
 	var data: Dictionary = ItemDB.get_item(str(item.get("id", "")))
 	var item_name: String = tr(str(data.get("name", item.get("id", ""))))
 	var amount: int = int(item.get("amount", 1))
@@ -582,7 +534,9 @@ func _on_health_changed(value: float) -> void:
 	var maximum: float = maxf(float(player.health.max_health), 1.0)
 	var ratio: float = clampf(value / maximum, 0.0, 1.0)
 	update_low_hp(ratio)
-	health_fill.offset_right = 240.0 * ratio
+	health_fill.offset_right = 340.0 * ratio
+	if is_instance_valid(health_label):
+		health_label.text = str(maxi(0, int(ceil(value))))
 	if _health_fill_style != null:
 		var fill_color: Color = Color(0.45, 0.85, 0.25)
 		if ratio <= 0.25:
@@ -596,18 +550,15 @@ func _on_health_changed(value: float) -> void:
 func _style_hud_labels() -> void:
 	# White text with a navy outline stays readable over grass, city and
 	# explosions alike; coins get the amber accent used across the menus.
+	# Font sizes are set in HUD.tscn (all >= 26, see ui_readability_test).
 	var ink := Color(0.016, 0.043, 0.098)
-	for label: Label in [weapon_label, ammo_label, selected_item_label, action_label]:
+	for label: Label in [weapon_label, selected_item_label]:
 		label.add_theme_color_override("font_color", Color.WHITE)
 		label.add_theme_color_override("font_outline_color", ink)
 		label.add_theme_constant_override("outline_size", 7)
-	weapon_label.add_theme_font_size_override("font_size", 26)
-	ammo_label.add_theme_font_size_override("font_size", 22)
-	selected_item_label.add_theme_font_size_override("font_size", 20)
 	coins_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
 	coins_label.add_theme_color_override("font_outline_color", ink)
 	coins_label.add_theme_constant_override("outline_size", 7)
-	coins_label.add_theme_font_size_override("font_size", 24)
 
 
 func _make_panel_style(background: Color, border: Color, border_width: int) -> StyleBoxFlat:
@@ -661,9 +612,10 @@ func is_exit_confirm_open() -> bool:
 	return _pause_open and _exit_confirm_armed
 
 
-## On-screen pause button (top-right): pause used to be keyboard-only
-## (ui_cancel), so on Android there was no way to pause at all. The Exit
-## button moves below it and only opens the confirmation overlay.
+## On-screen pause button (top-right, 88x88 thumb target): pause used
+## to be keyboard-only (ui_cancel), so on Android there was no way to
+## pause at all. There is no separate Exit button in the HUD anymore —
+## leaving the match lives in the pause overlay, behind confirmation.
 func _build_pause_button() -> void:
 	_pause_button = Button.new()
 	_pause_button.name = "PauseButton"
@@ -672,16 +624,14 @@ func _build_pause_button() -> void:
 	_pause_button.focus_mode = Control.FOCUS_NONE
 	_pause_button.anchor_left = 1.0
 	_pause_button.anchor_right = 1.0
-	_pause_button.add_theme_font_size_override("font_size", 30)
-	_style_round_button(_pause_button, Color("1d3a52"), Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 18)
+	_pause_button.offset_left = -112.0
+	_pause_button.offset_top = 16.0
+	_pause_button.offset_right = -24.0
+	_pause_button.offset_bottom = 104.0
+	_pause_button.add_theme_font_size_override("font_size", 34)
+	_style_round_button(_pause_button, Color("1d3a52"), Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 22)
 	_pause_button.pressed.connect(func() -> void: open_pause(false))
 	hud_root.add_child(_pause_button)
-	# Exit drops under the pause button, out of the thumb's firing
-	# corner; it no longer quits the match by itself. Exact offsets
-	# come from _layout_touch_controls (bigger targets on phones).
-	exit_button.focus_mode = Control.FOCUS_NONE
-	exit_button.add_theme_font_size_override("font_size", 20)
-	_style_round_button(exit_button, Color("5c2320"), Color("2c100e"), Color("7d322c"), Color("ffb0a0"), 14)
 
 
 ## Red edge vignette + flashing label at low HP: the health bar alone is
@@ -716,8 +666,8 @@ func _build_low_hp_warning() -> void:
 	_low_hp_label = Label.new()
 	_low_hp_label.name = "LowHpLabel"
 	_low_hp_label.text = tr("Low health!")
-	_low_hp_label.position = Vector2(24, 88)
-	_low_hp_label.add_theme_font_size_override("font_size", 24)
+	_low_hp_label.position = Vector2(24, 144)
+	_low_hp_label.add_theme_font_size_override("font_size", 28)
 	_low_hp_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.3))
 	_low_hp_label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
 	_low_hp_label.add_theme_constant_override("outline_size", 7)
@@ -758,10 +708,10 @@ func _build_zone_warning() -> void:
 	_zone_warning_label.name = "ZoneWarningLabel"
 	_zone_warning_label.text = tr("Outside the zone! Run to the circle!")
 	_zone_warning_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_zone_warning_label.position = Vector2(-260, 104)
+	_zone_warning_label.position = Vector2(-260, 188)
 	_zone_warning_label.size = Vector2(520, 44)
 	_zone_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_zone_warning_label.add_theme_font_size_override("font_size", 30)
+	_zone_warning_label.add_theme_font_size_override("font_size", 32)
 	_zone_warning_label.add_theme_color_override("font_color", Color(0.75, 0.98, 1.0))
 	_zone_warning_label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
 	_zone_warning_label.add_theme_constant_override("outline_size", 8)
@@ -801,36 +751,31 @@ func _build_pause_overlay() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_overlay.add_child(center)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
+	box.add_theme_constant_override("separation", 20)
 	center.add_child(box)
 	_pause_title = Label.new()
 	_pause_title.name = "PauseTitle"
 	_pause_title.text = tr("Paused")
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pause_title.add_theme_font_size_override("font_size", 44)
+	_pause_title.add_theme_font_size_override("font_size", 52)
 	box.add_child(_pause_title)
 	_pause_resume_button = Button.new()
 	_pause_resume_button.name = "PauseResumeButton"
 	_pause_resume_button.text = tr("Resume")
-	_pause_resume_button.custom_minimum_size = Vector2(320, 72)
-	_pause_resume_button.add_theme_font_size_override("font_size", 28)
+	_pause_resume_button.custom_minimum_size = Vector2(400, 88)
+	_pause_resume_button.add_theme_font_size_override("font_size", 34)
 	_pause_resume_button.focus_mode = Control.FOCUS_NONE
 	_pause_resume_button.pressed.connect(resume_game)
 	box.add_child(_pause_resume_button)
 	_pause_exit_button = Button.new()
 	_pause_exit_button.name = "PauseExitButton"
 	_pause_exit_button.text = tr("Exit to menu")
-	_pause_exit_button.custom_minimum_size = Vector2(320, 72)
-	_pause_exit_button.add_theme_font_size_override("font_size", 28)
+	_pause_exit_button.custom_minimum_size = Vector2(400, 88)
+	_pause_exit_button.add_theme_font_size_override("font_size", 34)
 	_pause_exit_button.focus_mode = Control.FOCUS_NONE
 	_pause_exit_button.pressed.connect(_on_pause_exit_pressed)
 	box.add_child(_pause_exit_button)
 	add_child(_pause_overlay)
-
-
-## HUD Exit button: ask first, never quit the match on one stray tap.
-func _on_exit_button_pressed() -> void:
-	open_pause(true)
 
 
 func _on_pause_exit_pressed() -> void:
@@ -842,22 +787,20 @@ func _on_pause_exit_pressed() -> void:
 	get_node("/root/NetworkManager").leave_game()
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
+
+## Dash cooldown lives on the dash button itself (no separate panel):
+## "DASH" bright when ready, counting seconds dimmed while recharging.
 func _update_dash_indicator() -> void:
 	if not is_instance_valid(player):
 		return
-	var ratio: float = player.dash_cooldown_ratio()
-	dash_fill.offset_right = 240.0 * ratio
 	var ready: bool = player.dash_ready()
-	if _dash_fill_style != null:
-		var fill_color: Color = Color(0.25, 0.8, 1.0) if ready else Color(0.35, 0.45, 0.6)
-		_dash_fill_style.bg_color = fill_color
-		_dash_fill_style.border_color = fill_color
-	if ready:
-		dash_label.text = tr("DASH READY") if SettingsManager.mobile_controls_enabled() else tr("DASH READY — Shift / Space")
-	else:
-		dash_label.text = tr("DASH %.1fs") % (player.dash_cooldown_remaining())
 	dash_button.disabled = not ready
-	dash_button.modulate = Color.WHITE if ready else Color(1.0, 1.0, 1.0, 0.55)
+	if ready:
+		dash_button.text = tr("DASH")
+		dash_button.modulate = Color.WHITE
+	else:
+		dash_button.text = "%.1f" % player.dash_cooldown_remaining()
+		dash_button.modulate = Color(1.0, 1.0, 1.0, 0.55 + 0.45 * player.dash_cooldown_ratio())
 
 
 func _on_dash_pressed() -> void:

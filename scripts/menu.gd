@@ -27,14 +27,23 @@ func _on_shop_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Shop.tscn")
 
 
-## Menu buttons were a fixed 440 wide: on a 20:9 phone that is barely a
-## quarter of the screen, a narrow column floating in empty space.
-## Scale the column with the viewport instead (440 at 16:9 design
-## width, up to 600 on wide phones), and give buttons an 80 px tall
-## touch target.
+## The menu column scales with the viewport instead of sitting as a
+## narrow fixed column on wide phones, but the big-readable hierarchy
+## is preserved at every width: Play is the huge primary action
+## (>= 640x112), Find Match/Create Room and Contracts/Shop are pairs
+## (>= 312x88), Settings stays a quiet secondary (300x76).
 func _layout_buttons() -> void:
 	var viewport_width: float = get_viewport_rect().size.x
-	var button_width: float = clampf(viewport_width * 0.36, 440.0, 600.0)
+	var column_width: float = clampf(viewport_width * 0.42, 640.0, 820.0)
 	for child: Node in $Center/Buttons.get_children():
 		if child is Button:
-			(child as Button).custom_minimum_size = Vector2(button_width, 80.0)
+			var button: Button = child as Button
+			if button.name == "Settings":
+				button.custom_minimum_size = Vector2(300.0, 76.0)
+			else:
+				button.custom_minimum_size = Vector2(column_width, 112.0)
+		elif child is HBoxContainer:
+			var pair_width: float = (column_width - 16.0) * 0.5
+			for pair_child: Node in child.get_children():
+				if pair_child is Button:
+					(pair_child as Button).custom_minimum_size = Vector2(pair_width, 88.0)

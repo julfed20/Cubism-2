@@ -27,12 +27,12 @@ color = Color(0.035, 0.129, 0.243, 1)
 layout_mode = 1
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -200.0
-offset_top = 28.0
-offset_right = 200.0
-offset_bottom = 88.0
+offset_left = -340.0
+offset_top = 24.0
+offset_right = 340.0
+offset_bottom = 94.0
 grow_horizontal = 2
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 48
 text = "Choose a mode"
 horizontal_alignment = 1
 
@@ -50,13 +50,15 @@ layout_mode = 2
 theme_override_constants/separation = 48
 
 [node name="Level1" type="Button" parent="Center/Levels"]
-custom_minimum_size = Vector2(460, 220)
+custom_minimum_size = Vector2(500, 240)
 layout_mode = 2
+theme_override_font_sizes/font_size = 34
 text = "Classic\nTeam battle and respawns"
 
 [node name="Level2" type="Button" parent="Center/Levels"]
-custom_minimum_size = Vector2(460, 220)
+custom_minimum_size = Vector2(500, 240)
 layout_mode = 2
+theme_override_font_sizes/font_size = 34
 text = "Battle Royale\nLast survivor"
 
 [node name="Back" type="Button" parent="."]
@@ -64,8 +66,9 @@ layout_mode = 0
 offset_left = 24.0
 offset_top = 24.0
 offset_right = 144.0
-offset_bottom = 124.0
-text = "<-"
+offset_bottom = 112.0
+theme_override_font_sizes/font_size = 40
+text = "←"
 
 [connection signal="pressed" from="Center/Levels/Level1" to="." method="_on_level_1_pressed"]
 

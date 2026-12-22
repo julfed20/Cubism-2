@@ -1,8 +1,9 @@
 extends SceneTree
 # godot --headless --path . --script res://tests/mobile_layout_test.gd
 # Regression (user feedback 2026-12-23: "mobile version is crooked"):
-# touch targets must be thumb-sized, the action caption centred over
-# its button, the slot bar must not slide under the dash button at
+# touch targets must be thumb-sized, no Exit button / action caption
+# cluttering the HUD (big-readable redesign), the 80x80 slot bar must
+# not slide under the dash button at
 # the narrowest viewport, mode cards equal, lobby title full-width,
 # and safe-area insets must move menu content out from under a notch.
 
@@ -49,24 +50,24 @@ func _run() -> void:
 	var dash: Button = hud.get_node("HUDRoot/DashButton") as Button
 	var reload_button: Button = hud.get_node("HUDRoot/ReloadButton") as Button
 	var pause_button: Button = hud.get_node("HUDRoot/PauseButton") as Button
-	var exit_button: Button = hud.get_node("HUDRoot/ExitButton") as Button
-	var action_label: Label = hud.get_node("HUDRoot/ActionLabel") as Label
+	_check(hud.get_node_or_null("HUDRoot/ExitButton") == null,
+		"Exit button must not clutter the HUD (it lives in pause)")
+	_check(hud.get_node_or_null("HUDRoot/ActionLabel") == null,
+		"action caption must not clutter the HUD")
 	var slots: HBoxContainer = hud.get_node("HUDRoot/SlotContainer") as HBoxContainer
 	_check(action.size.x >= 120.0 and action.size.y >= 120.0,
 		"action button too small: %s" % action.size)
 	_check(dash.size.x >= 96.0 and reload_button.size.x >= 96.0,
 		"dash/reload too small: %s / %s" % [dash.size, reload_button.size])
-	_check(pause_button.size.x >= 88.0 and pause_button.size.y >= 80.0,
+	_check(pause_button.size.x >= 88.0 and pause_button.size.y >= 88.0,
 		"pause button too small: %s" % pause_button.size)
-	_check(exit_button.size.y >= 64.0, "exit button too short: %s" % exit_button.size)
-	var label_center: float = action_label.get_global_rect().get_center().x
-	var action_center: float = action.get_global_rect().get_center().x
-	_check(absf(label_center - action_center) < 2.0,
-		"action caption not centred: %f vs %f" % [label_center, action_center])
+	var first_slot: Panel = slots.get_child(0) as Panel
+	_check(first_slot.size.x >= 80.0 and first_slot.size.y >= 80.0,
+		"slot too small: %s" % first_slot.size)
 	_check(slots.get_global_rect().end.x < dash.get_global_rect().position.x,
 		"slot bar overlaps dash button: slots end %f, dash starts %f"
 		% [slots.get_global_rect().end.x, dash.get_global_rect().position.x])
-	for button: Button in [action, dash, reload_button, pause_button, exit_button]:
+	for button: Button in [action, dash, reload_button, pause_button]:
 		var rect: Rect2 = button.get_global_rect()
 		_check(rect.position.x >= 0.0 and rect.position.y >= 0.0
 			and rect.end.x <= 1366.0 and rect.end.y <= 768.0,
@@ -114,8 +115,8 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var play: Button = menu.get_node("Center/Buttons/Compaign") as Button
-	_check(play.custom_minimum_size.x >= 480.0,
-		"menu buttons did not scale: %f" % play.custom_minimum_size.x)
+	_check(play.custom_minimum_size.x >= 640.0 and play.custom_minimum_size.y >= 112.0,
+		"Play is not the huge primary action: %s" % play.custom_minimum_size)
 	menu.queue_free()
 	await process_frame
 

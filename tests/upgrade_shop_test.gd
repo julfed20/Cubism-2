@@ -77,7 +77,7 @@ func _run() -> void:
 	var menu: Node = load("res://scenes/MainMenu.tscn").instantiate()
 	root.add_child(menu)
 	await process_frame
-	_check(menu.get_node_or_null("Center/Buttons/Shop") != null, "main menu needs a Shop button")
+	_check(menu.find_child("Shop", true, false) != null, "main menu needs a Shop button")
 	menu.queue_free()
 	await process_frame
 

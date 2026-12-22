@@ -240,6 +240,23 @@ Rules agreed with the owner (2026-12-22):
   BFS reachability, plane visibility, zone/drop/wave-anchor rules);
   21 tests pass. Screenshots: city-big-flight/landing/street-2400x1080
   in goal hidden_files. Fresh city preview. Not published yet.
+- Big-readable UI redesign 2026-12-23 (branch ui-big-readable, owner
+  request: interface must not be overloaded, no small texts/buttons,
+  everything big and immediately visible): main menu Play is now the huge
+  primary action (640x112, font 44), Find Match/Create Room and
+  Contracts/Shop are pairs (312x88), Settings is a quiet secondary;
+  HUD decluttered (no Exit button - exit lives in pause behind
+  confirmation, no dash panel - cooldown counts on the dash button, no
+  permanent mode name/action caption/ammo label, portal is an event
+  toast), health 340x44 + HP number 32, coins icon+number plate, match
+  plate = timer 40 + one counters line 26, pause 88x88, slots 80x80 with
+  dimmed empties; every screen (Shop/Contracts/Settings/CreateRoom/
+  JoinRoom/Lobby/LevelSelect/DeathPanel/pause) has visible text >= 24,
+  buttons >= 76 high, titles 48+ (Lobby and DeathPanel finally use
+  MenuTheme instead of the default 16px font). Guard:
+  tests/ui_readability_test.gd in run_all fails on any visible
+  font_size < 24 (hidden F3 debug panel excepted) or shrunken menu/HUD
+  targets; 25 tests pass. Screenshots via tools/ui_shot.gd (xvfb).
 
 ## In Progress
 
@@ -281,3 +298,12 @@ Rules agreed with the owner (2026-12-22):
 - Client chest can hang if the host never opens it (`_open_requested`).
 - Wave spawn points are not validated against walls/water/off-map.
 - `request_move` does not validate client speed/teleports.
+- Merge ui-big-readable -> main 2026-12-23: conflicts (HUD.tscn,
+  hud.gd, LevelSelect, Lobby, Settings, run_all, backlog) resolved
+  keeping both mobile layout and big-readable minimums: unified
+  _layout_hud (thumb targets action 120/dash+reload 96 on phones,
+  pause 88x88, 80x80 slots slide left instead of shrinking, no Exit
+  or action caption in HUD), menu column scales with viewport while
+  Play stays >= 640x112 and pairs >= 312x88, mode cards equal
+  500x240, lobby title full-width at font 48. run_all: 27 tests
+  PASS, failures 0. Screenshots ui-merged-menu/hud-2400x1080.
