@@ -36,9 +36,11 @@ func _run() -> void:
 	var warning_seconds: float = (visible_h * 0.5) / 85.0
 	_check(warning_seconds >= 2.5, "zombie warning time %.1f s too short" % warning_seconds)
 
-	# Hero sprite on screen: 50 px * zoom must be a clearly readable size.
+	# Hero sprite on screen: one 96 px atlas frame at sprite scale 0.66
+	# times zoom must be a clearly readable size.
 	var sprite: Sprite2D = player.get_node("Sprite2D") as Sprite2D
-	var on_screen: float = float(sprite.texture.get_width()) * zoom.x
+	var frame_w: float = float(sprite.texture.get_width()) / float(sprite.hframes)
+	var on_screen: float = frame_w * sprite.scale.x * zoom.x
 	_check(on_screen >= 65.0, "hero only %.0f px on screen" % on_screen)
 
 	print("camera_zoom_test failures: ", failures)

@@ -1,7 +1,7 @@
 [gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
-[ext_resource type="Texture2D" path="res://sprites/player.png" id="2_texture"]
+[ext_resource type="Texture2D" path="res://sprites/hero_sheet.png" id="2_texture"]
 [ext_resource type="Script" path="res://scripts/health.gd" id="3_health"]
 [ext_resource type="Script" path="res://scripts/inventory.gd" id="4_inventory"]
 [sub_resource type="RectangleShape2D" id="PlayerCollision"]
@@ -51,8 +51,11 @@ motion_mode = 1
 script = ExtResource("1_player")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
+texture_filter = 4
+scale = Vector2(0.66, 0.66)
 texture = ExtResource("2_texture")
-texture_filter = 1
+hframes = 8
+vframes = 3
 
 [node name="MeleePivot" type="Node2D" parent="."]
 z_index = 3

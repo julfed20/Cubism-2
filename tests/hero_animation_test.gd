@@ -1,10 +1,14 @@
 extends SceneTree
 # godot --headless --path . res://tests/run_all.tscn (autoloads required)
-# Regression: the hero must not slide as a static sprite — procedural
-# bob/squash/lean/flip while moving, muzzle flash + recoil when shooting,
-# and floating damage numbers when a zombie is hit.
+# Regression: the hero has a real frame-by-frame animation (hero_sheet.png:
+# idle 4 / walk 8 / dash 2), not the old jerky procedural bob/squash of one
+# static sprite. Walk phase follows travelled distance (feet plant), idle
+# is a calm breathing loop, stopping settles onto a contact pose, dash
+# uses lunge poses, remote heroes animate from replicated movement, and
+# shooting juice (muzzle flash + recoil + damage numbers) still works.
 
 var failures: int = 0
+const STEP: float = 1.0 / 60.0
 
 
 func _initialize() -> void:
@@ -15,6 +19,16 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		failures += 1
 		push_error(message)
+
+
+func _drive(player: GamePlayer, steps: int, move_per_step: Vector2) -> Array[int]:
+	var frames: Array[int] = []
+	var body := player.get_node("Sprite2D") as Sprite2D
+	for i in steps:
+		player.global_position += move_per_step
+		player._update_body_animation(STEP)
+		frames.append(body.frame)
+	return frames
 
 
 func _run() -> void:
@@ -28,47 +42,103 @@ func _run() -> void:
 	await process_frame
 	var body := player.get_node("Sprite2D") as Sprite2D
 	_check(body != null, "hero body sprite missing")
+	_check(body.hframes == 8 and body.vframes == 3,
+			"hero sheet must be 8x3 frames, got %dx%d" % [body.hframes, body.vframes])
+	# Drive animation deterministically instead of relying on frame rate.
+	player.set_process(false)
+	player._last_anim_position = player.global_position
 
-	# Walk right in small steps: bob and squash must move the sprite.
-	var min_y := INF
-	var max_y := -INF
-	var saw_squash := false
-	for i in 40:
-		player.global_position += Vector2(3.2, 0)
-		await process_frame
-		min_y = minf(min_y, body.position.y)
-		max_y = maxf(max_y, body.position.y)
-		if absf(body.scale.y - 1.0) > 0.01:
-			saw_squash = true
-	_check(max_y - min_y > 1.5, "hero does not bob while walking (range %.2f)" % (max_y - min_y))
-	_check(saw_squash, "hero does not squash/stretch while walking")
+	# Idle: calm breathing row only, no bob/squash transform jitter.
+	var base_pos: Vector2 = body.position
+	var base_scale: Vector2 = body.scale
+	var idle_frames := _drive(player, 30, Vector2.ZERO)
+	for f in idle_frames:
+		_check(f >= GamePlayer.HERO_IDLE_FRAME_BASE
+				and f < GamePlayer.HERO_IDLE_FRAME_BASE + GamePlayer.HERO_IDLE_FRAMES,
+				"idle shows non-idle frame %d" % f)
+	_check(body.position == base_pos and body.scale == base_scale,
+			"idle transform jitters (pos %s scale %s)" % [body.position, body.scale])
 
-	# Body flips toward the aim side (remote-aim path).
+	# Walk one full stride cycle (80 px at full speed): nearly all 8 walk
+	# frames appear and the cycle lands back on a contact pose.
+	var walk_frames := _drive(player, 24, Vector2(player.speed * STEP, 0))
+	var distinct := {}
+	for f in walk_frames:
+		_check(f >= GamePlayer.HERO_WALK_FRAME_BASE
+				and f < GamePlayer.HERO_WALK_FRAME_BASE + GamePlayer.HERO_WALK_FRAMES,
+				"walking shows non-walk frame %d" % f)
+		distinct[f] = true
+	_check(distinct.size() >= 7,
+			"walk cycle shows only %d distinct frames" % distinct.size())
+	# (float phase may land a hair under 1.0 cycle: last frame is fine)
+	_check(body.frame in [GamePlayer.HERO_WALK_FRAME_BASE + GamePlayer.HERO_WALK_FRAMES - 1,
+			GamePlayer.HERO_WALK_FRAME_BASE, GamePlayer.HERO_WALK_FRAME_BASE + 1],
+			"80 px should complete one stride cycle, ended on frame %d" % body.frame)
+	_check(body.position == base_pos and body.scale == base_scale,
+			"walk transform jitters (old bob/squash is back)")
+
+	# Half speed = half the frame rate (phase follows distance).
+	var slow_frames := _drive(player, 24, Vector2(player.speed * 0.5 * STEP, 0))
+	var slow_distinct := {}
+	for f in slow_frames:
+		slow_distinct[f] = true
+	_check(slow_distinct.size() <= 6,
+			"slow walk cycles too fast: %d frames in 40 px" % slow_distinct.size())
+
+	# Stopping settles through a contact pose into idle, never freezes
+	# mid-step.
+	_drive(player, 90, Vector2.ZERO)
+	_check(body.frame < GamePlayer.HERO_IDLE_FRAMES,
+			"hero did not settle into idle after stopping, frame %d" % body.frame)
+
+	# Dash: lunge poses from the dash row, then back to walk/idle.
+	player._start_dash(Vector2.RIGHT)
+	_drive(player, 3, Vector2(player.speed * 3.1 * STEP, 0))
+	_check(body.frame >= GamePlayer.HERO_DASH_FRAME_BASE
+			and body.frame < GamePlayer.HERO_DASH_FRAME_BASE + 2,
+			"dash does not show a lunge pose, frame %d" % body.frame)
+	player._dash_timer = 0.0
+	_drive(player, 90, Vector2.ZERO)
+	_check(body.frame < GamePlayer.HERO_IDLE_FRAMES,
+			"hero stuck after dash, frame %d" % body.frame)
+
+	# Remote hero: animates from replicated movement and flips toward the
+	# replicated aim, with a dead zone when aiming straight up.
 	player.is_local = false
 	player.network_aim_angle = PI
-	await process_frame
-	await process_frame
+	var remote_frames := _drive(player, 24, Vector2(-player.speed * STEP, 0))
+	var remote_distinct := {}
+	for f in remote_frames:
+		remote_distinct[f] = true
+	_check(remote_distinct.size() >= 7,
+			"remote hero does not walk-cycle (%d frames)" % remote_distinct.size())
 	_check(body.flip_h, "hero body does not flip when aiming left")
+	player.network_aim_angle = -PI / 2.0
+	_drive(player, 3, Vector2.ZERO)
+	_check(body.flip_h, "aiming straight up flickers the body flip")
 	player.network_aim_angle = 0.0
-	await process_frame
-	await process_frame
+	_drive(player, 3, Vector2.ZERO)
 	_check(not body.flip_h, "hero body does not flip back when aiming right")
 	player.is_local = true
+	_drive(player, 90, Vector2.ZERO)
 
-	# Shooting: muzzle flash shows, weapon recoils, then both settle.
+	# Shooting on the spot: muzzle flash shows, weapon recoils, both settle,
+	# and the legs keep their idle/walk state (no body snap).
 	var flash := player.get_node_or_null("WeaponPivot/MuzzleFlash") as Polygon2D
 	_check(flash != null, "muzzle flash node missing")
 	player.shoot()
-	player._update_recoil(0.016)
+	player._update_recoil(STEP)
 	_check(flash != null and flash.visible, "muzzle flash not visible after shooting")
 	_check(player.weapon_sprite.position.x < 20.0,
 			"weapon did not recoil (x=%.1f)" % player.weapon_sprite.position.x)
-	await create_timer(0.25).timeout
+	for i in 20:
+		player._update_recoil(STEP)
 	_check(flash != null and not flash.visible, "muzzle flash stuck visible")
 	_check(is_equal_approx(player.weapon_sprite.position.x, 20.0),
 			"weapon did not return after recoil (x=%.1f)" % player.weapon_sprite.position.x)
 
 	# Zombie hit spawns a floating damage number with the damage value.
+	player.set_process(true)
 	var zombie: GameZombie = load("res://scenes/objects/Zombie.tscn").instantiate() as GameZombie
 	arena.add_child(zombie)
 	zombie.global_position = Vector2(700, 500)

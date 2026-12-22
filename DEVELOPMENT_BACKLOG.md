@@ -189,6 +189,37 @@ Rules agreed with the owner (2026-12-22):
   reads intermittently returned 403 "access denied" — retrying
   get_asset_urls worked; chat needs the workflow field or it 403s too.
 
+- Hero frame-by-frame animation 2026-12-23 morning (user feedback 08:19:
+  "the hero animation is jerky, needs proper frame-by-frame"): the
+  procedural bob/squash/lean of one static 50x50 sprite is gone. New
+  atlas sprites/hero_sheet.png (768x288, 128 KB, mipmaps; frame 96x96,
+  sprite scale 0.66 so the hero is ~59 px in world / ~89 px on screen at
+  zoom 1.5, linear+mipmap filtering instead of nearest shimmer) drawn by
+  tools/generate_hero_sheet.py (vector shapes, 4x supersampling, same
+  identity: teal helmet+lamp, orange jacket, yellow core) — code-drawn
+  over a generated atlas for frame-to-frame consistency, per strong-model
+  consult (claude-opus-5-5 via Ocean API, 3424 tokens; Creative Studio
+  credits not spent). Rows: idle 4 (2 s breathing + blink, feet planted),
+  walk 8 (contact/down/passing/up mirrored, knee lift + boot height +
+  opposite arm swing + torso sway, front view so aim-flip works in every
+  move direction), dash 2 (wide lunge / tucked, ghosts copy the frame).
+  Walk phase advances by travelled distance (one cycle per 80 px, so
+  2.5 cycles/s at full speed and feet plant instead of sliding at any
+  speed; knockback capped, teleports ignored); start always on a contact
+  pose, stopping settles through the next contact into idle (no frozen
+  mid-step pop), ~90 ms speed smoothing, aim flip gained a dead zone so
+  aiming up/down no longer flickers. Footsteps now land exactly on
+  contact poses (old 0.4 s timer removed). Remote heroes animate from
+  replicated movement — no extra network traffic; parachute = idle
+  breathing. hero_animation_test rewritten (cycle/idle/settle/dash/
+  remote/flip hysteresis/shooting), player_sprite_test now validates the
+  atlas (every frame readable, consecutive walk frames differ),
+  camera_zoom_test measures one frame; 21 tests pass. Capture harness
+  tools/hero_shot.tscn kept; screenshots hero-walk-idle/mid/dash-
+  2400x1080.png + hero-walk-cycle.gif + hero-walk-sheet.png in goal
+  hidden_files. Old sprites/player.png kept (unused, 4 KB) in case the
+  ui-big-readable branch references it.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main

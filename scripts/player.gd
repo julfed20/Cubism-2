@@ -88,7 +88,6 @@ var _camera_shake_strength: float = 0.0
 var _camera_shake_remaining: float = 0.0
 var _melee_timer: float = 0.0
 var _melee_swing_tween: Tween
-var _step_timer: float = 0.0
 var _movement_send_timer: float = 0.0
 var _pulse_expiry_timer: float = 0.0
 var knockback_velocity: Vector2 = Vector2.ZERO
@@ -108,11 +107,26 @@ var _applying_network_inventory: bool = false
 var _stealth_bushes: Array[Node] = []
 # Private per-viewer deadlines; never include these in replication.
 var _pulse_detections: Dictionary = {}
-# Procedural body animation: the hero used to slide as one static sprite
-# while zombies were animated. Bob/squash/lean/flip are derived from the
-# measured movement speed, so remote players animate too.
-var _anim_time: float = 0.0
-var _walk_phase: float = 0.0
+# Frame-by-frame body animation (sprites/hero_sheet.png, 96x96 frames,
+# 8 cols x 3 rows: idle 4 / walk 8 / dash 2; tools/generate_hero_sheet.py).
+# The old procedural bob/squash of one static sprite read as jerky. The
+# walk phase advances by measured travelled distance (one full cycle per
+# STRIDE_CYCLE_PX), so feet plant instead of sliding at any speed, and
+# remote players animate from their replicated movement with no extra
+# network traffic. Idle is a slow 2 s breathing loop; stopping settles
+# the cycle onto a contact pose before idle takes over, so there is no
+# frozen mid-step pop.
+const HERO_IDLE_FRAME_BASE: int = 0
+const HERO_WALK_FRAME_BASE: int = 8
+const HERO_DASH_FRAME_BASE: int = 16
+const HERO_IDLE_FRAMES: int = 4
+const HERO_WALK_FRAMES: int = 8
+const STRIDE_CYCLE_PX: float = 80.0
+const IDLE_CYCLE_SECONDS: float = 2.0
+var _idle_time: float = 0.0
+var _walk_phase: float = 0.0 # in cycles, 0 and 0.5 are contact poses
+var _anim_walking: bool = false
+var _last_step_half: int = -1
 var _anim_speed_ratio: float = 0.0
 var _last_anim_position: Vector2 = Vector2.ZERO
 var _body_base_position: Vector2 = Vector2.ZERO
@@ -255,7 +269,6 @@ func _physics_process(delta: float) -> void:
 		if _movement_send_timer <= 0.0:
 			_movement_send_timer = SNAPSHOT_INTERVAL
 			NetworkManager.send_move(network_position_q.x, network_position_q.y, movement_revision)
-	_update_footsteps(direction, delta)
 
 
 func _get_move_direction() -> Vector2:
@@ -348,7 +361,11 @@ func _spawn_dash_ghost() -> void:
 		return
 	var ghost := Sprite2D.new()
 	ghost.texture = sprite.texture
-	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ghost.hframes = sprite.hframes
+	ghost.vframes = sprite.vframes
+	ghost.frame = sprite.frame
+	ghost.flip_h = sprite.flip_h
+	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	ghost.global_position = global_position
 	ghost.global_rotation = global_rotation
 	ghost.scale = sprite.scale
@@ -378,35 +395,82 @@ func _setup_muzzle_flash() -> void:
 func _update_body_animation(delta: float) -> void:
 	if delta <= 0.0:
 		return
-	_anim_time += delta
-	var measured_speed: float = global_position.distance_to(_last_anim_position) / delta
+	var distance: float = global_position.distance_to(_last_anim_position)
 	_last_anim_position = global_position
+	var measured_speed: float = distance / delta
 	# Teleports (portals, respawn, drop landing) must not read as sprinting.
 	var target_ratio: float = clampf(measured_speed / speed, 0.0, 1.4)
 	if measured_speed > speed * 4.0:
 		target_ratio = 0.0
-	_anim_speed_ratio = lerpf(_anim_speed_ratio, target_ratio, clampf(10.0 * delta, 0.0, 1.0))
-	var ratio: float = _anim_speed_ratio
+		distance = 0.0
+	# ~90 ms smoothing: starts/stops ease instead of snapping frames.
+	_anim_speed_ratio = lerpf(_anim_speed_ratio, target_ratio,
+			1.0 - exp(-delta / 0.09))
+	body_sprite.position = _body_base_position
+	body_sprite.scale = _body_base_scale
 	if _dead:
-		body_sprite.position = _body_base_position
-		body_sprite.scale = _body_base_scale
+		body_sprite.frame = HERO_IDLE_FRAME_BASE
 		body_sprite.rotation = 0.0
+		_anim_walking = false
 		return
-	_walk_phase += delta * (5.0 + 8.0 * ratio) * ratio
-	var bob: float = sin(_walk_phase * TAU) * 2.4 * ratio
-	var squash: float = sin(_walk_phase * TAU * 2.0) * 0.045 * ratio
-	var breathing: float = sin(_anim_time * 2.2) * 0.012 * (1.0 - minf(ratio, 1.0))
-	body_sprite.position = _body_base_position + Vector2(0.0, bob)
-	body_sprite.scale = Vector2(
-		_body_base_scale.x * (1.0 - squash + breathing),
-		_body_base_scale.y * (1.0 + squash + breathing))
-	var lean: float = clampf(velocity.x / speed, -1.0, 1.0) * 0.07 * ratio
-	body_sprite.rotation = lean + sin(_walk_phase * TAU) * 0.035 * ratio
-	var aim_sign: float = cos(network_aim_angle)
+	if _dash_timer > 0.0:
+		# Lunge poses, not a sped-up walk cycle (0.18 s would spin it).
+		body_sprite.frame = HERO_DASH_FRAME_BASE \
+				+ (0 if _dash_timer > DASH_DURATION * 0.45 else 1)
+		body_sprite.rotation = lerpf(body_sprite.rotation,
+				_dash_direction.x * 0.10, clampf(18.0 * delta, 0.0, 1.0))
+		_anim_walking = true
+	elif is_airborne:
+		# Under the parachute the legs dangle: calm idle breathing.
+		_idle_time += delta
+		body_sprite.frame = HERO_IDLE_FRAME_BASE \
+				+ int(_idle_time / IDLE_CYCLE_SECONDS * HERO_IDLE_FRAMES) % HERO_IDLE_FRAMES
+		body_sprite.rotation = lerpf(body_sprite.rotation, 0.0,
+				clampf(8.0 * delta, 0.0, 1.0))
+		_anim_walking = false
+	else:
+		body_sprite.rotation = lerpf(body_sprite.rotation, 0.0,
+				clampf(14.0 * delta, 0.0, 1.0))
+		if not _anim_walking and _anim_speed_ratio > 0.08:
+			# Start every walk on a contact pose, never mid-swing.
+			_anim_walking = true
+			_walk_phase = 0.0
+			_last_step_half = -1
+		if _anim_walking:
+			# Phase from travelled distance: feet match the ground.
+			# Capped so knockback does not spin the cycle.
+			_walk_phase += minf(distance, speed * 1.8 * delta) / STRIDE_CYCLE_PX
+			if target_ratio < 0.05:
+				# Stopping: finish the current step onto the next
+				# contact pose, then hand over to idle.
+				var contact: float = ceilf(_walk_phase * 2.0) / 2.0
+				_walk_phase = minf(_walk_phase + 1.8 * delta, contact)
+				if _walk_phase >= contact and _anim_speed_ratio < 0.07:
+					_anim_walking = false
+					_idle_time = 0.0
+			if _anim_walking:
+				body_sprite.frame = HERO_WALK_FRAME_BASE \
+						+ int(floorf(_walk_phase * HERO_WALK_FRAMES)) % HERO_WALK_FRAMES
+				# Footsteps land exactly on the contact poses.
+				var step_half: int = int(floorf(_walk_phase * 2.0))
+				if step_half != _last_step_half:
+					_last_step_half = step_half
+					if is_local and measured_speed > speed * 0.3:
+						UISoundManager.play_ui_sound(_surface_step_sound())
+		if not _anim_walking:
+			_idle_time += delta
+			body_sprite.frame = HERO_IDLE_FRAME_BASE \
+					+ int(_idle_time / IDLE_CYCLE_SECONDS * HERO_IDLE_FRAMES) % HERO_IDLE_FRAMES
+	# Face the aim side, with a dead zone so aiming straight up/down
+	# does not flicker the body left/right every frame.
+	var aim_sign: float = 0.0
 	if is_local:
 		var aim_x: float = (_get_aim_world_position() - global_position).x
-		aim_sign = signf(aim_x) if absf(aim_x) > 1.0 else 0.0
-	if absf(aim_sign) > 0.1:
+		if absf(aim_x) > 12.0:
+			aim_sign = signf(aim_x)
+	elif absf(cos(network_aim_angle)) > 0.2:
+		aim_sign = signf(cos(network_aim_angle))
+	if aim_sign != 0.0:
 		body_sprite.flip_h = aim_sign < 0.0
 
 
@@ -1343,16 +1407,6 @@ func _count_inventory_item(item_id: String) -> int:
 
 func _is_weapon_id(item_id: String) -> bool:
 	return item_id in WEAPON_IDS
-
-
-func _update_footsteps(direction: Vector2, delta: float) -> void:
-	if direction.length_squared() <= 0.01:
-		_step_timer = 0.0
-		return
-	_step_timer -= delta
-	if _step_timer <= 0.0:
-		_step_timer = 0.4
-		UISoundManager.play_ui_sound(_surface_step_sound())
 
 
 func _surface_step_sound() -> String:
