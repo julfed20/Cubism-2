@@ -164,6 +164,31 @@ Rules agreed with the owner (2026-12-22):
   isolated worktree per ui-redesign/SPEC.md; this was layout
   correctness only.
 
+- BR plane redesign 2026-12-23 morning (user feedback 08:19: "the plane
+  design is poor, generate a proper one in Creative Studio, add separate
+  parts like the propeller and animate them"): the code-drawn primitive
+  plane is gone. Creative Studio (image_edit skill, one chat turn, 16.06
+  credits) generated a matching pair of cartoon high-wing bush-plane
+  sprites — side view for the cutscene, top view for the flight phase,
+  orange/white/turquoise, thick navy outlines, NO baked propeller blades.
+  Chroma-keyed (magenta), despilled, cropped and resized to
+  sprites/plane_side.png (849x360, 221 KB) + sprites/plane_top.png
+  (730x817, 277 KB) by tools/process_plane_sprites.py, mipmaps on.
+  Separate animated parts drawn in-engine over the body
+  (scripts/br_drop.gd): spinning 2-blade propeller + translucent blur
+  disc + hub (52 rad/s), red pulsing beacon, white double-flash tail
+  strobe, red/green wingtip nav lights (flight), exhaust puffs,
+  wingtip contrail, bob/tilt/bank, ground shadow and a rotating dashed
+  landing reticle. Sizes per strong-model consult (claude-opus-5-5 via
+  Ocean API, 3855 tokens): cutscene plane 860 px wide on 20:9 phones,
+  flight wingspan 302 px so map + JUMP button stay readable; JUMP
+  button enlarged to 340x104 / font 44. br_drop_test extended (sprite
+  sizes, prop spin, strobe/beacon patterns, size clamps); 21 tests pass.
+  Screenshots plane-cutscene-2400x1080.png / plane-flight-2400x1080.png
+  in goal hidden_files. Note: Creative Studio asset-URL/conversation
+  reads intermittently returned 403 "access denied" — retrying
+  get_asset_urls worked; chat needs the workflow field or it 403s too.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main

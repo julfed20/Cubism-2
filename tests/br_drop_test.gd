@@ -78,6 +78,20 @@ func _run() -> void:
 	_check(zombie._find_nearest_alive_player() == player, "zombies target hero again after landing")
 	_check(BrDrop.shadow_radius(1.0) > BrDrop.shadow_radius(0.0), "shadow grows while descending")
 	_check(BrDrop.shadow_alpha(1.0) > BrDrop.shadow_alpha(0.0), "shadow darkens while descending")
+	# Generated plane sprites + separate animated parts.
+	_check(BrDrop.PLANE_SIDE.get_size().x >= 800, "side plane sprite is high-res")
+	_check(BrDrop.PLANE_TOP.get_size().y >= 700, "top plane sprite is high-res")
+	_check(BrDrop.prop_angle(1.0) > BrDrop.prop_angle(0.5) + 10.0,
+		"propeller spins fast as a separate part")
+	_check(BrDrop.strobe_on(0.03) and not BrDrop.strobe_on(0.6),
+		"tail strobe double-flashes, then rests")
+	_check(BrDrop.beacon_level(0.37) > 0.9 and BrDrop.beacon_level(1.12) < 0.1,
+		"red beacon pulses")
+	_check(BrDrop.cutscene_plane_width(1706.0) >= 800.0
+		and BrDrop.cutscene_plane_width(1706.0) <= 880.0,
+		"cutscene plane is large on a 20:9 phone")
+	_check(BrDrop.flight_wingspan() >= 260.0 and BrDrop.flight_wingspan() <= 330.0,
+		"flight plane wingspan large but map stays readable")
 
 	# --- Stage 3: online drop sync ---
 	# Replication config must carry drop state from the owning peer.

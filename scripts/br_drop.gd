@@ -2,8 +2,11 @@ class_name BrDrop
 extends Control
 ## Battle Royale entry: plane cutscene -> flight over the island with a
 ## JUMP button -> steerable parachute descent -> normal BR fight.
-## Drawn in-engine (no video) so Web/APK stay light. The match tree is
-## paused during the drop (single player), so waves/zone/timer wait.
+## The plane body is a generated sprite (Creative Studio, chroma-keyed by
+## tools/process_plane_sprites.py); the propeller, navigation lights,
+## strobe, exhaust puffs and bobbing are separate animated parts drawn
+## in-engine over it, so Web/APK stay light. The match tree is paused
+## during the drop (single player), so waves/zone/timer wait.
 
 signal landed
 
@@ -17,6 +20,43 @@ const STEER_SPEED := 270.0
 const DRIFT_SPEED := 55.0
 const DROP_RADIUS := 1120.0
 const LANDING_SHIELD_SECONDS := 2.5
+
+## Generated plane sprites (same aircraft, side + top view, nose right,
+## no baked propeller blades — the propeller is an animated part below).
+const PLANE_SIDE: Texture2D = preload("res://sprites/plane_side.png")
+const PLANE_TOP: Texture2D = preload("res://sprites/plane_top.png")
+## Spinner centre as a fraction of each sprite (measured on the art).
+const SIDE_PROP_ANCHOR := Vector2(0.872, 0.514)
+const TOP_PROP_ANCHOR := Vector2(0.985, 0.5)
+const PROP_SPEED := 52.0  # rad/s; faster strobes backwards at 60 fps
+
+
+## Propeller rotation angle at time t (separate animated part).
+static func prop_angle(t: float) -> float:
+	return t * PROP_SPEED
+
+
+## White tail strobe: double flash every 1.1 s, like a real aircraft.
+static func strobe_on(t: float) -> bool:
+	var cycle: float = fmod(t, 1.1)
+	return cycle < 0.06 or (cycle > 0.14 and cycle < 0.2)
+
+
+## Red anti-collision beacon: smooth pulse, 0..1.
+static func beacon_level(t: float) -> float:
+	return pow(maxf(sin(t * 4.2), 0.0), 3.0)
+
+
+## Cutscene plane length: big and readable on a phone, capped so it
+## never swallows the whole 20:9 frame.
+static func cutscene_plane_width(viewport_width: float) -> float:
+	return clampf(viewport_width * 0.58, 540.0, 860.0)
+
+
+## Flight-phase wingspan in viewport px: large, but the map and the
+## JUMP button stay readable around it.
+static func flight_wingspan() -> float:
+	return 302.0
 
 var phase: int = Phase.CUTSCENE
 var _online: bool = false
@@ -47,10 +87,10 @@ func _ready() -> void:
 	_hint = _make_label(28, -178.0)
 	_jump_button = Button.new()
 	_jump_button.text = tr("JUMP!")
-	_jump_button.add_theme_font_size_override("font_size", 40)
-	_jump_button.custom_minimum_size = Vector2(300, 92)
+	_jump_button.add_theme_font_size_override("font_size", 44)
+	_jump_button.custom_minimum_size = Vector2(340, 104)
 	_jump_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_jump_button.position = Vector2(-150, -210)
+	_jump_button.position = Vector2(-170, -224)
 	_jump_button.visible = false
 	_jump_button.pressed.connect(jump)
 	add_child(_jump_button)
@@ -313,10 +353,13 @@ func _draw_cutscene() -> void:
 	island.append(Vector2(0, size.y))
 	draw_colored_polygon(island, Color("#3f9e4d"))
 	draw_polyline(island, Color("#2c7a38"), 5.0)
-	# Plane flies left -> right with a gentle bob.
+	# Plane flies left -> right, large in frame, bobbing and tilting.
 	var t: float = clampf(_elapsed / CUTSCENE_SECONDS, 0.0, 1.0)
-	var pos := Vector2(lerpf(-260.0, size.x + 260.0, t), size.y * 0.42 + sin(_elapsed * 2.2) * 14.0)
-	_draw_plane_side(pos, 1.0)
+	var plane_w: float = cutscene_plane_width(size.x)
+	var pos := Vector2(
+		lerpf(-plane_w * 0.55, size.x + plane_w * 0.55, t),
+		size.y * 0.45 + sin(_elapsed * 2.1) * 12.0)
+	_draw_plane_side(pos, plane_w)
 
 
 func _draw_cloud(at: Vector2, scale_factor: float) -> void:
@@ -327,38 +370,54 @@ func _draw_cloud(at: Vector2, scale_factor: float) -> void:
 	draw_circle(at + Vector2(4, 14) * scale_factor, 28 * scale_factor, white)
 
 
-func _draw_plane_side(at: Vector2, s: float) -> void:
-	var body := Color("#f4f6f8")
-	var accent := Color("#ff8c2e")
-	var dark := Color("#22304a")
-	# Tail fin + wing behind body.
-	draw_colored_polygon(PackedVector2Array([
-		at + Vector2(-150, -18) * s, at + Vector2(-196, -86) * s,
-		at + Vector2(-128, -84) * s, at + Vector2(-104, -24) * s]), accent)
-	draw_colored_polygon(PackedVector2Array([
-		at + Vector2(-6, 16) * s, at + Vector2(-64, 84) * s,
-		at + Vector2(-8, 88) * s, at + Vector2(52, 22) * s]), Color("#d7dee8"))
-	# Fuselage: chunky rounded capsule.
-	draw_circle(at + Vector2(-140, 0) * s, 34 * s, body)
-	draw_circle(at + Vector2(140, 0) * s, 38 * s, body)
-	draw_rect(Rect2(at + Vector2(-140, -38) * s, Vector2(280, 76) * s), body)
-	draw_rect(Rect2(at + Vector2(-140, 14) * s, Vector2(280, 16) * s), accent)
-	# Nose + cockpit + windows.
-	draw_circle(at + Vector2(150, -6) * s, 30 * s, accent)
+func _draw_plane_side(at: Vector2, plane_w: float) -> void:
+	var tex_size: Vector2 = PLANE_SIDE.get_size()
+	var plane_h: float = plane_w * tex_size.y / tex_size.x
+	var tilt: float = sin(_elapsed * 1.7) * 0.028
+	# Exhaust puffs trailing behind/below the nose, expanding and fading.
+	var exhaust := at + Vector2(plane_w * 0.3, plane_h * 0.22)
+	for i: int in 8:
+		var age: float = fmod(_elapsed * 0.9 + float(i) / 8.0, 1.0)
+		var puff := exhaust + Vector2(-age * plane_w * 0.62, age * plane_h * 0.3
+			+ sin(_elapsed * 3.0 + float(i)) * 4.0)
+		draw_circle(puff, lerpf(7.0, 30.0, age), Color(1, 1, 1, 0.34 * (1.0 - age)))
+	# Wingtip contrail.
+	var tip := at + Vector2(plane_w * 0.47, -plane_h * 0.13)
 	for i: int in 6:
-		draw_circle(at + Vector2(-96 + i * 38, -14) * s, 11 * s, Color("#7fd4f7"))
-		draw_arc(at + Vector2(-96 + i * 38, -14) * s, 11 * s, 0, TAU, 20, dark, 3.0 * s)
-	# Propeller blur at the nose.
-	var spin: float = _elapsed * 40.0
-	for i: int in 3:
-		var dir := Vector2.from_angle(spin + TAU * float(i) / 3.0)
-		draw_line(at + Vector2(182, 0) * s - dir * 46 * s, at + Vector2(182, 0) * s + dir * 46 * s, Color(0.15, 0.2, 0.3, 0.55), 7.0 * s)
-	draw_circle(at + Vector2(182, 0) * s, 10 * s, dark)
-	# Speed lines.
-	for i: int in 4:
-		var y: float = at.y + (-52.0 + i * 34.0) * s
-		draw_line(Vector2(at.x - 300 * s, y), Vector2(at.x - 215 * s, y), Color(1, 1, 1, 0.5), 5.0 * s)
-
+		var age2: float = float(i) / 6.0
+		draw_circle(tip + Vector2(-age2 * plane_w * 0.7, age2 * 14.0),
+			lerpf(4.0, 13.0, age2), Color(1, 1, 1, 0.4 * (1.0 - age2)))
+	draw_set_transform(at, tilt, Vector2.ONE)
+	draw_texture_rect(PLANE_SIDE,
+		Rect2(-plane_w * 0.5, -plane_h * 0.5, plane_w, plane_h), false)
+	# Separate animated propeller over the spinner: translucent blur
+	# disc (seen edge-on, so squashed), two spinning blades, hub.
+	var prop_at := Vector2((SIDE_PROP_ANCHOR.x - 0.5) * plane_w,
+		(SIDE_PROP_ANCHOR.y - 0.5) * plane_h)
+	var prop_r: float = plane_h * 0.44
+	draw_set_transform(at + prop_at.rotated(tilt), tilt, Vector2(0.2, 1.0))
+	draw_circle(Vector2.ZERO, prop_r, Color(0.1, 0.14, 0.24, 0.15))
+	draw_arc(Vector2.ZERO, prop_r, 0, TAU, 40, Color(0.1, 0.14, 0.24, 0.35), 3.0)
+	var angle: float = prop_angle(_elapsed)
+	for k: int in 2:
+		var dir := Vector2.from_angle(angle + PI * float(k))
+		draw_line(-dir * prop_r * 0.96, dir * prop_r * 0.96,
+			Color(0.09, 0.13, 0.23, 0.8), plane_h * 0.045)
+		draw_circle(dir * prop_r * 0.92, plane_h * 0.032, Color("#ff8c2e"))
+	draw_set_transform(at, tilt, Vector2.ONE)
+	draw_circle(prop_at, plane_h * 0.05, Color("#ff8c2e"))
+	draw_arc(prop_at, plane_h * 0.05, 0, TAU, 24, Color("#22304a"), 3.0)
+	# Pulsing red beacon on the cabin roof + white tail strobe.
+	var beacon := Vector2(plane_w * 0.17, -plane_h * 0.17)
+	var level: float = beacon_level(_elapsed)
+	if level > 0.03:
+		draw_circle(beacon, 26.0 * level + 6.0, Color(1, 0.16, 0.16, 0.4 * level))
+		draw_circle(beacon, 7.0, Color(1, 0.3, 0.3, 0.95))
+	if strobe_on(_elapsed):
+		var tail := Vector2(-plane_w * 0.47, -plane_h * 0.06)
+		draw_circle(tail, 30.0, Color(1, 1, 1, 0.45))
+		draw_circle(tail, 8.0, Color.WHITE)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_flight() -> void:
 	# Map view: world is visible under us; draw path + top-down plane.
@@ -369,14 +428,17 @@ func _draw_flight() -> void:
 	var steps: int = 42
 	for i: int in steps:
 		var p: Vector2 = from_screen.lerp(to_screen, float(i) / float(steps))
-		draw_circle(p, 4.0, Color(1, 1, 1, 0.75))
+		draw_circle(p, 5.0, Color(1, 1, 1, 0.8))
+		draw_arc(p, 5.0, 0, TAU, 16, Color(0.1, 0.2, 0.35, 0.5), 2.0)
 	var plane_at: Vector2 = _world_to_screen(_player.global_position)
 	var heading: float = (_path_to - _path_from).angle()
+	# Rotating dashed reticle: this spot is where you land if you jump.
+	var reticle_r: float = flight_wingspan() * 0.58
+	for i: int in 12:
+		var a0: float = _elapsed * 0.7 + TAU * float(i) / 12.0
+		draw_arc(plane_at, reticle_r, a0, a0 + TAU / 24.0, 12,
+			Color(1, 0.85, 0.3, 0.75), 5.0)
 	_draw_plane_top(plane_at, heading)
-	# Landing marker under the plane.
-	draw_arc(plane_at + Vector2(0, 64), 26, 0, TAU, 32, Color("#ffd94d"), 5.0)
-	draw_line(plane_at + Vector2(0, 30), plane_at + Vector2(0, 50), Color("#ffd94d"), 5.0)
-
 
 func _world_to_screen(world: Vector2) -> Vector2:
 	# Camera is centered on the player at MAP_ZOOM during flight.
@@ -384,23 +446,51 @@ func _world_to_screen(world: Vector2) -> Vector2:
 
 
 func _draw_plane_top(at: Vector2, heading: float) -> void:
+	var tex_size: Vector2 = PLANE_TOP.get_size()
+	var s: float = flight_wingspan() / tex_size.y
+	var bob: float = 1.0 + sin(_elapsed * 2.3) * 0.015
+	# Gentle bank: wingspan squashes a touch as the plane rolls.
+	var bank: float = 1.0 - 0.05 * (0.5 + 0.5 * sin(_elapsed * 1.9))
+	var rect := Rect2(-tex_size * 0.5, tex_size)
 	var fwd := Vector2.from_angle(heading)
-	var side := fwd.orthogonal()
-	var body := Color("#f4f6f8")
-	var accent := Color("#ff8c2e")
-	# Wings + tail.
-	draw_colored_polygon(PackedVector2Array([
-		at + fwd * 6 - side * 92, at + fwd * 6 + side * 92,
-		at - fwd * 22 + side * 92, at - fwd * 22 - side * 92]), accent)
-	draw_colored_polygon(PackedVector2Array([
-		at - fwd * 62 - side * 40, at - fwd * 62 + side * 40,
-		at - fwd * 82 + side * 40, at - fwd * 82 - side * 40]), accent)
-	# Fuselage.
-	draw_colored_polygon(PackedVector2Array([
-		at + fwd * 86, at + side * 17, at - fwd * 78, at - side * 17]), body)
-	draw_circle(at + fwd * 52, 13, Color("#7fd4f7"))
-	draw_circle(at + fwd * 86, 9, accent)
-
+	# Exhaust puffs streaming from the tail.
+	for i: int in 8:
+		var age: float = fmod(_elapsed * 0.8 + float(i) / 8.0, 1.0)
+		var puff: Vector2 = at - fwd * (120.0 + age * 230.0) \
+			+ fwd.orthogonal() * sin(_elapsed * 2.6 + float(i) * 1.7) * 10.0 * age
+		draw_circle(puff, lerpf(6.0, 26.0, age), Color(1, 1, 1, 0.3 * (1.0 - age)))
+	# Soft shadow on the ground far below, offset from the plane.
+	draw_set_transform(at + Vector2(34, 48), heading, Vector2(s, s * bank) * bob)
+	draw_texture_rect(PLANE_TOP, rect, false, Color(0, 0, 0, 0.2))
+	# The plane itself, drawn in texture-pixel coordinates.
+	draw_set_transform(at, heading, Vector2(s, s * bank) * bob)
+	draw_texture_rect(PLANE_TOP, rect, false)
+	# Separate animated propeller at the nose: blur disc + 2 blades.
+	var prop_at := Vector2((TOP_PROP_ANCHOR.x - 0.5) * tex_size.x, 0.0)
+	var prop_r: float = tex_size.y * 0.19
+	draw_circle(prop_at, prop_r, Color(0.1, 0.14, 0.24, 0.14))
+	draw_arc(prop_at, prop_r, 0, TAU, 40, Color(0.1, 0.14, 0.24, 0.3), 5.0)
+	var angle: float = prop_angle(_elapsed)
+	for k: int in 2:
+		var dir := Vector2.from_angle(angle + PI * float(k))
+		draw_line(prop_at - dir * prop_r * 0.96, prop_at + dir * prop_r * 0.96,
+			Color(0.09, 0.13, 0.23, 0.8), 17.0)
+		draw_circle(prop_at + dir * prop_r * 0.9, 13.0, Color("#ff8c2e"))
+	draw_circle(prop_at, 19.0, Color("#ff8c2e"))
+	draw_arc(prop_at, 19.0, 0, TAU, 24, Color("#22304a"), 5.0)
+	# Navigation lights: red left wingtip, green right, white tail strobe.
+	var pulse: float = 0.55 + 0.45 * sin(_elapsed * 5.0)
+	var wing_x: float = tex_size.x * 0.04
+	draw_circle(Vector2(wing_x, -tex_size.y * 0.48), 30.0,
+		Color(1, 0.15, 0.15, 0.4 * pulse))
+	draw_circle(Vector2(wing_x, -tex_size.y * 0.48), 11.0, Color(1, 0.25, 0.25))
+	draw_circle(Vector2(wing_x, tex_size.y * 0.48), 30.0,
+		Color(0.15, 1, 0.4, 0.4 * pulse))
+	draw_circle(Vector2(wing_x, tex_size.y * 0.48), 11.0, Color(0.25, 1, 0.45))
+	if strobe_on(_elapsed):
+		draw_circle(Vector2(-tex_size.x * 0.49, 0), 36.0, Color(1, 1, 1, 0.45))
+		draw_circle(Vector2(-tex_size.x * 0.49, 0), 12.0, Color.WHITE)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_parachute() -> void:
 	# Player is screen-centered (camera follows); canopy above the hero.
