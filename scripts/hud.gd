@@ -195,7 +195,14 @@ func _process(_delta: float) -> void:
 		match_zone_label.text = str(game.call("get_zone_text"))
 		match_zone_label.visible = not match_zone_label.text.is_empty()
 		var source_status: String = str(game.get("match_status"))
-		match_panel.modulate = Color(1.0, 0.55, 0.45) if source_status.begins_with("DEFEAT — ") else Color.WHITE
+		if source_status.begins_with("DEFEAT — "):
+			match_panel.modulate = Color(1.0, 0.55, 0.45)
+		elif source_status.begins_with("VICTORY — "):
+			match_panel.modulate = Color(0.65, 1.0, 0.55)
+		elif source_status.begins_with("DRAW — "):
+			match_panel.modulate = Color(1.0, 0.85, 0.45)
+		else:
+			match_panel.modulate = Color.WHITE
 	if not is_instance_valid(player):
 		return
 	_bind_player_if_needed()

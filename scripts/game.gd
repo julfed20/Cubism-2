@@ -44,6 +44,13 @@ var match_time_left: float = 180.0
 var match_elapsed: float = 0.0
 var match_finished: bool = false
 var match_status: String = "Match starting"
+## Winner peer id: -1 undecided, 0 draw / no sole winner, >0 that player.
+var match_winner_id: int = -1
+## Zombies defeated this match (host/single counted, synced to clients).
+var zombies_defeated: int = 0
+var _known_alive_zombie_ids: Dictionary = {}
+var _match_had_multiple_players: bool = false
+const CLASSIC_ZOMBIE_GOAL: int = 15
 var _progress_saved: bool = false
 var zone_center: Vector2 = Vector2.ZERO
 var zone_radius: float = 1200.0
@@ -257,18 +264,31 @@ func _tick_match_rules(delta: float) -> void:
 						player.take_damage(10.0, zone_center, 0.0)
 		if has_node("MatchOverlay"):
 			$MatchOverlay.configure(zone_center, zone_radius, true)
-	if is_battle_royale_mode() and _remaining_enemies() == 0:
-		_finish_match(true, "Defeat all opponents")
-	var local_player: GamePlayer = _find_player(NetworkManager.get_local_player_id())
-	if local_player == null and NetworkManager.is_single:
-		local_player = _find_player(1)
-	if match_time_left <= 0.0:
-		_finish_match(true, "Match time is up")
+	_update_zombie_defeat_counter()
+	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
+	var local_player: GamePlayer = _find_player(local_id)
+	if _all_players().size() > 1:
+		_match_had_multiple_players = true
+	var verdict: Dictionary = evaluate_match_end(
+		is_battle_royale_mode(), _alive_players().size(),
+		maxi(_all_players().size(), 2 if _match_had_multiple_players else 1),
+		local_player != null and _is_player_alive(local_player),
+		_remaining_enemies(), _br_waves_finished(), match_time_left,
+		zombies_defeated)
+	if bool(verdict.get("finished", false)):
+		var winner_id: int = -1
+		if bool(verdict.get("draw", false)):
+			winner_id = 0
+		elif is_battle_royale_mode() and _alive_players().size() == 1:
+			winner_id = int((_alive_players()[0] as GamePlayer).peer_id)
+		elif bool(verdict.get("won", false)):
+			winner_id = local_id
+		_finish_match(bool(verdict.get("won", false)), str(verdict.get("reason", "")), winner_id)
 	_state_sync_timer += delta
 	if _state_sync_timer >= 0.2:
 		_state_sync_timer = 0.0
 		if NetworkManager.is_host:
-			receive_match_state.rpc(match_time_left, zone_radius, match_status, match_finished)
+			receive_match_state.rpc(match_time_left, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated)
 
 
 func _remaining_enemies() -> int:
@@ -277,6 +297,65 @@ func _remaining_enemies() -> int:
 		if node is GameZombie and not (node as GameZombie).dead:
 			remaining += 1
 	return remaining
+
+func _all_players() -> Array:
+	var players: Array = []
+	for node: Node in get_tree().get_nodes_in_group("player"):
+		if node is GamePlayer:
+			players.append(node)
+	return players
+
+
+func _is_player_alive(player: GamePlayer) -> bool:
+	return player != null and not player._dead and player.hp > 0.0
+
+
+func _alive_players() -> Array:
+	var alive: Array = []
+	for player: GamePlayer in _all_players():
+		if _is_player_alive(player):
+			alive.append(player)
+	return alive
+
+
+func _br_waves_finished() -> bool:
+	return wave_number >= 3 and _wave_pending_spawns == 0 and _wave_intermission_timer < 0.0
+
+
+func _update_zombie_defeat_counter() -> void:
+	# Count each zombie once when it leaves the alive set (death frees it).
+	var alive_ids: Dictionary = {}
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node is GameZombie and not (node as GameZombie).dead:
+			alive_ids[node.get_instance_id()] = true
+	for known_id: Variant in _known_alive_zombie_ids.keys():
+		if not alive_ids.has(known_id):
+			zombies_defeated += 1
+	_known_alive_zombie_ids = alive_ids
+
+
+## Pure match-end rules, unit-tested in tests/match_rules_test.gd.
+## Returns {finished, won (local perspective), draw, reason}.
+static func evaluate_match_end(is_br: bool, alive_players: int, total_players: int,
+		local_alive: bool, zombies_left: int, waves_finished: bool,
+		time_left: float, defeated: int) -> Dictionary:
+	if is_br:
+		if total_players > 1 and alive_players <= 1:
+			if alive_players == 0:
+				return {"finished": true, "won": false, "draw": true, "reason": "No survivors"}
+			return {"finished": true, "won": local_alive, "draw": false, "reason": "Last survivor"}
+		if total_players <= 1 and waves_finished and zombies_left == 0 and local_alive:
+			return {"finished": true, "won": true, "draw": false, "reason": "Defeat all opponents"}
+		if time_left <= 0.0:
+			# Surviving to the timer with rivals/zombies left is not a win.
+			return {"finished": true, "won": false, "draw": true, "reason": "Time up — no sole survivor"}
+		return {"finished": false}
+	if defeated >= CLASSIC_ZOMBIE_GOAL:
+		return {"finished": true, "won": true, "draw": false, "reason": "Objective complete"}
+	if time_left <= 0.0:
+		return {"finished": true, "won": false, "draw": false, "reason": "Objective missed"}
+	return {"finished": false}
+
 
 static func wave_size(wave: int) -> int:
 	return mini(4 + wave * 2, 24)
@@ -382,16 +461,24 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float) -
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed), true)
 
 
-func _finish_match(won: bool, reason: String) -> void:
+func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 	if match_finished:
 		return
 	match_finished = true
+	match_winner_id = winner_id
+	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
+	var local_won: bool = won
+	if winner_id > 0:
+		local_won = winner_id == local_id
 	if NetworkManager.is_single and not _progress_saved:
 		_progress_saved = true
-		GameState.record_match(won)
+		GameState.record_match(local_won)
 	for pair: PortalPair in _portal_pairs.values():
 		pair._set_open(false)
-	match_status = ("VICTORY — " if won else "DEFEAT — ") + reason
+	if winner_id == 0:
+		match_status = "DRAW — " + reason
+	else:
+		match_status = ("VICTORY — " if local_won else "DEFEAT — ") + reason
 
 
 func get_match_time_text() -> String:
@@ -404,13 +491,18 @@ func get_match_status_text() -> String:
 		return tr("VICTORY — ") + tr(match_status.trim_prefix("VICTORY — "))
 	if match_status.begins_with("DEFEAT — "):
 		return tr("DEFEAT — ") + tr(match_status.trim_prefix("DEFEAT — "))
+	if match_status.begins_with("DRAW — "):
+		return tr("DRAW — ") + tr(match_status.trim_prefix("DRAW — "))
 	return tr(match_status)
 
 
 func get_zone_text() -> String:
-	if not is_battle_royale_mode():
-		return ""
-	return tr("Zone %dm") % roundi(zone_radius)
+	# One counters line under the timer: objective progress at a glance.
+	if is_battle_royale_mode():
+		return tr("Alive %d • Wave %d • Zombies %d • Zone %dm") % [
+			_alive_players().size(), wave_number, _remaining_enemies(), roundi(zone_radius)]
+	return tr("Wave %d • Zombies %d • Defeated %d/%d") % [
+		wave_number, _remaining_enemies(), zombies_defeated, CLASSIC_ZOMBIE_GOAL]
 
 
 func get_portal_hud_state() -> Dictionary:
@@ -427,11 +519,21 @@ func get_portal_hud_state() -> Dictionary:
 
 
 @rpc("authority", "call_remote", "unreliable")
-func receive_match_state(time_left: float, radius: float, status: String, finished: bool) -> void:
+func receive_match_state(time_left: float, radius: float, status: String, finished: bool,
+		winner_id: int = -1, wave: int = 1, defeated: int = 0) -> void:
 	match_time_left = time_left
 	zone_radius = radius
 	match_status = status
 	match_finished = finished
+	match_winner_id = winner_id
+	wave_number = wave
+	zombies_defeated = defeated
+	if finished and winner_id > 0:
+		# Status arrives from the host perspective; restate it for this client.
+		var reason: String = status
+		for prefix: String in ["VICTORY — ", "DEFEAT — ", "DRAW — "]:
+			reason = reason.trim_prefix(prefix)
+		match_status = ("VICTORY — " if winner_id == NetworkManager.get_local_player_id() else "DEFEAT — ") + reason
 	if has_node("MatchOverlay"):
 		$MatchOverlay.configure(zone_center, zone_radius, is_battle_royale_mode())
 func _broadcast_snapshot() -> void:
@@ -959,16 +1061,16 @@ func _on_player_died(player_id: int) -> void:
 	var player: GamePlayer = _find_player(player_id)
 	if player == null:
 		return
-	if is_battle_royale_mode() and player_id == NetworkManager.get_local_player_id():
-		_finish_match(false, "You were eliminated")
+	if is_battle_royale_mode() and player_id == NetworkManager.get_local_player_id() and NetworkManager.is_single:
+		_finish_match(false, "You were eliminated", 0)
 	if not NetworkManager.is_single:
 		on_player_died.rpc(player_id)
 
 
 @rpc("authority", "call_local", "reliable")
 func on_player_died(player_id: int) -> void:
-	if is_battle_royale_mode() and player_id == NetworkManager.get_local_player_id():
-		_finish_match(false, "You were eliminated")
+	if is_battle_royale_mode() and player_id == NetworkManager.get_local_player_id() and _all_players().size() <= 1:
+		_finish_match(false, "You were eliminated", 0)
 	var player: GamePlayer = _find_player(player_id)
 	if player != null:
 		player.visible = false

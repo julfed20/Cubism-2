@@ -53,6 +53,17 @@ Rules agreed with the owner (2026-12-22):
   br_drop_test extended (airborne/shield/zombie targeting/shadow);
   14 tests pass. Screenshot: br-parachute-shadow.png (goal hidden_files).
 
+- Match win conditions fixed 2026-12-23 night (hourly sprint): BR victory
+  depends on players (last survivor; clearing zombies with a rival alive
+  no longer wins; timer with rivals left = draw; solo BR wins only by
+  clearing the final wave), classic has a clear objective (defeat 15
+  zombies, immediate victory; timer short of it = defeat). Winner id is
+  synced so each client sees victory/defeat from its own perspective.
+  HUD counters line: alive/wave/zombies/zone (BR) or wave/zombies/
+  defeated-goal (classic); victory/draw tint the match panel; ru/sah
+  translations. Pure rules in game.gd evaluate_match_end +
+  tests/match_rules_test.gd; 15 tests pass.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -65,9 +76,6 @@ Rules agreed with the owner (2026-12-22):
 1. [Gameplay + Game Design] Battle Royale drop stage 3: multiplayer sync
    of the drop state (online BR still uses classic spawn; airborne/shield
    flags from stage 2 need replication).
-2. [Game Design + QA] Fix match win conditions: BR victory must depend on
-   players, not only zombies; classic timer expiry must not be an
-   unconditional victory. Add alive/kills/wave counters to HUD.
 3. [UI/UX] Mobile pause button (pause is keyboard-only today); make Exit
    smaller/safer with confirmation; visible idle joystick ghost + aim point
    for tap-to-fire; low-HP pulse/vignette; safe-area insets.
@@ -99,8 +107,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
-- BR victory triggers when zombies reach 0 even if rival players live;
-  classic always VICTORY on timer expiry (game.gd match rules).
 - Zone damage 40 DPS with fixed center (0,0): leaving the zone is near-fatal.
 - All BR players spawn at one point (offset <= 96 px).
 - Coins counter in HUD is always 0: nothing drops or spends coins.
