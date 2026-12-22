@@ -1,0 +1,69 @@
+extends Node
+## Runs every regression test in tests/ in one headless command:
+##   godot --headless --path . res://tests/run_all.tscn
+## The individual tests extend SceneTree and cannot resolve autoload
+## identifiers when launched directly with --script, so this runner
+## loads them inside a normal scene (autoloads present) and adapts
+## the SceneTree-only calls to the running tree.
+
+const TESTS: Array[String] = [
+	"res://tests/inventory_action_regression_test.gd",
+	"res://tests/noise_lure_test.gd",
+	"res://tests/noise_lure_use_test.gd",
+	"res://tests/portal_match_test.gd",
+	"res://tests/portal_pair_scene_test.gd",
+	"res://tests/portal_pair_test.gd",
+	"res://tests/pulse_beacon_test.gd",
+]
+
+var _finished_code: int = -1
+
+
+func _ready() -> void:
+	add_to_group("test_runner")
+	_run_all.call_deferred()
+
+
+func _finish(code: int) -> void:
+	_finished_code = code
+
+
+func _adapt(source: String) -> String:
+	var code: String = source.replace("extends SceneTree", "extends Node")
+	code = code.replace("func _initialize() -> void:\n\t_run.call_deferred()\n", "")
+	code = code.replace("\tquit(", "\t_finish(")
+	code = code.replace("\troot.add_child(", "\tget_tree().root.add_child(")
+	code = code.replace("current_scene = ", "get_tree().current_scene = ")
+	code = code.replace("get_nodes_in_group(", "get_tree().get_nodes_in_group(")
+	code = code.replace("await process_frame", "await get_tree().process_frame")
+	code = code.replace("await physics_frame", "await get_tree().physics_frame")
+	code = code.replace("await create_timer(", "await get_tree().create_timer(")
+	# _finish lives on the runner; test nodes call it through the tree.
+	code = code.replace("\t_finish(", "\tget_tree().get_first_node_in_group(\"test_runner\")._finish(")
+	return code
+
+
+func _run_all() -> void:
+	var total_failures: int = 0
+	for path in TESTS:
+		_finished_code = -1
+		var source: String = FileAccess.get_file_as_string(path)
+		var script := GDScript.new()
+		script.source_code = _adapt(source)
+		var err: Error = script.reload()
+		if err != OK:
+			push_error("Cannot compile %s (error %d)" % [path, err])
+			total_failures += 1
+			continue
+		var test: Node = script.new()
+		add_child(test)
+		await test._run()
+		var failures: int = int(test.get("failures"))
+		if _finished_code != 0:
+			failures = maxi(failures, 1)
+		print("%s: %s (%d failures)" % [path.get_file(), "PASS" if failures == 0 else "FAIL", failures])
+		total_failures += failures
+		test.queue_free()
+		await get_tree().process_frame
+	print("ALL TESTS: %s" % ("PASS" if total_failures == 0 else "FAIL (%d)" % total_failures))
+	get_tree().quit(0 if total_failures == 0 else 1)

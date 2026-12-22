@@ -84,6 +84,7 @@ func _run() -> void:
 	player.play_melee_effect(Vector2.RIGHT, player.global_position + Vector2(70, 0))
 	_check(player.melee_sprite.visible and player.melee_sprite.sprite_frames != null, "Melee effect is not using its animated sprite")
 	_check(player.melee_sprite.sprite_frames.get_frame_count("slash") == 6, "Melee slash does not contain all six animation frames")
+	player.select_inventory_slot(_slot_with_item(player, "pistol"))
 	_check(player.current_weapon.get("id", "") == "pistol" and player._current_loaded_ammo() > 0, "Starting pistol should have ammunition in its magazine")
 	_check(not player.has_node("MeleeSwing"), "Procedural melee line was not removed")
 	var hud: GameHUD = load("res://scenes/ui/HUD.tscn").instantiate() as GameHUD

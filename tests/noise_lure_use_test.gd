@@ -63,6 +63,7 @@ func _run() -> void:
 	for mode: String in ["classic", "battle_royale"]:
 		NetworkManager.game_mode = mode
 		arena.handle_network_action(1, {"type": "use_item", "slot": slot, "direction": [-2.0, 0.0]})
+	await create_timer(0.55).timeout
 	var first := entities.get_node_or_null("NoiseLure_1") as NoiseLure
 	var second := entities.get_node_or_null("NoiseLure_2") as NoiseLure
 	_check(first != null and second != null, "Both modes must spawn lures")
@@ -84,6 +85,7 @@ func _run() -> void:
 
 	# Inventory delegates to the player and consumes the last item only once.
 	player.inventory.use_item(slot)
+	await create_timer(0.55).timeout
 	_check(player.inventory.get_slot(slot).is_empty() and entities.has_node("NoiseLure_3"), "Inventory use did not consume and spawn")
 	arena.throw_noise_lure(player, Vector2.RIGHT, slot)
 	_check(not entities.has_node("NoiseLure_4"), "Empty inventory spawned a lure")
@@ -108,6 +110,7 @@ func _run() -> void:
 	player.inventory.add_item("noise_lure", 1)
 	slot = _slot(player)
 	arena.throw_noise_lure(player, Vector2.RIGHT, slot)
+	await create_timer(0.55).timeout
 	var blocked := entities.get_node_or_null("NoiseLure_4") as NoiseLure
 	_check(blocked != null and blocked.global_position.is_equal_approx(landing), "Lure ignored obstacle clipping")
 
