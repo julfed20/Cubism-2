@@ -20,6 +20,7 @@ const TESTS: Array[String] = [
 	"res://tests/br_drop_test.gd",
 	"res://tests/city_map_test.gd",
 	"res://tests/hero_animation_test.gd",
+	"res://tests/bullet_juice_test.gd",
 ]
 
 var _finished_code: int = -1

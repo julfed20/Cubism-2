@@ -14,6 +14,12 @@ var local_damage: float = 10.0
 var owner_id: int = 0
 var _lifetime_left: float = 0.0
 var _spent: bool = false
+var _trail: Line2D
+var _trail_points: Array[Vector2] = []
+
+const TRAIL_MAX_POINTS: int = 9
+const TRAIL_MIN_STEP: float = 7.0
+const TRAIL_MAX_LENGTH: float = 110.0
 
 
 func _ready() -> void:
@@ -24,6 +30,78 @@ func _ready() -> void:
 		global_position = network_position
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
+	_setup_trail()
+
+
+# Bright tapered tracer behind the bullet so shots read at a glance
+# (and clip well). Purely visual: top_level Line2D fed from the bullet's
+# recent positions, so it also works on clients lerping network_position.
+func _setup_trail() -> void:
+	_trail = Line2D.new()
+	_trail.name = "Tracer"
+	_trail.top_level = true
+	_trail.width = 5.0
+	_trail.z_index = 3
+	_trail.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	_trail.end_cap_mode = Line2D.LINE_CAP_ROUND
+	var taper := Curve.new()
+	taper.add_point(Vector2(0.0, 0.05))
+	taper.add_point(Vector2(1.0, 1.0))
+	_trail.width_curve = taper
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 0.55, 0.1, 0.0))
+	fade.set_color(1, Color(1.0, 0.9, 0.45, 0.9))
+	_trail.gradient = fade
+	add_child(_trail)
+	_trail_points = [global_position]
+	_trail.points = PackedVector2Array(_trail_points)
+
+
+func _process(_delta: float) -> void:
+	if _trail == null or _spent:
+		return
+	if _trail_points.is_empty() or global_position.distance_to(_trail_points[-1]) >= TRAIL_MIN_STEP:
+		_trail_points.append(global_position)
+		while _trail_points.size() > TRAIL_MAX_POINTS:
+			_trail_points.pop_front()
+		while _trail_points.size() > 2 and _trail_points[0].distance_to(_trail_points[-1]) > TRAIL_MAX_LENGTH:
+			_trail_points.pop_front()
+		_trail.points = PackedVector2Array(_trail_points)
+
+
+# One-shot CPU particle burst at the impact point (Android-friendly, no
+# GPU particles). Colour tells what was hit: zombie splat, player hit,
+# or orange wall sparks. Frees itself when finished.
+func _spawn_hit_burst(at: Vector2, collider: Object) -> void:
+	var parent: Node = get_parent()
+	if parent == null:
+		return
+	var burst := CPUParticles2D.new()
+	burst.name = "HitBurst"
+	burst.one_shot = true
+	burst.explosiveness = 0.92
+	burst.amount = 14 if collider is GameZombie else 10
+	burst.lifetime = 0.38
+	burst.direction = -local_direction.normalized()
+	burst.spread = 55.0
+	burst.gravity = Vector2(0, 260)
+	burst.initial_velocity_min = 70.0
+	burst.initial_velocity_max = 210.0
+	burst.damping_min = 140.0
+	burst.damping_max = 260.0
+	burst.scale_amount_min = 2.2
+	burst.scale_amount_max = 4.2
+	burst.z_index = 6
+	if collider is GameZombie:
+		burst.color = Color(0.55, 0.95, 0.3)
+	elif collider is GamePlayer:
+		burst.color = Color(1.0, 0.3, 0.25)
+	else:
+		burst.color = Color(1.0, 0.72, 0.25)
+	parent.add_child(burst)
+	burst.global_position = at
+	burst.emitting = true
+	burst.finished.connect(burst.queue_free)
 
 
 func _physics_process(delta: float) -> void:
@@ -49,7 +127,7 @@ func _physics_process(delta: float) -> void:
 			global_position = next_position
 			network_position = global_position
 			return
-		_resolve_hit(collider)
+		_resolve_hit(collider, hit.get("position", next_position))
 		return
 	global_position = next_position
 	network_position = global_position
@@ -71,16 +149,18 @@ func _is_owner(collider: Object) -> bool:
 	return collider is GamePlayer and (collider as GamePlayer).get_multiplayer_authority() == owner_id
 
 
-func _resolve_hit(collider: Object) -> void:
+func _resolve_hit(collider: Object, at: Vector2 = Vector2.INF) -> void:
 	if _spent:
 		return
 	if collider is GameZombie and (collider as GameZombie).dead:
 		return
 	if collider is GamePlayer and (collider as GamePlayer).get_multiplayer_authority() == owner_id:
 		return
+	var impact: Vector2 = global_position if at == Vector2.INF else at
 	if collider != null and collider.has_method("take_damage"):
-		collider.call("take_damage", local_damage, global_position, 100.0)
+		collider.call("take_damage", local_damage, impact, 100.0)
 		UISoundManager.play_ui_sound("hit.wav")
+	_spawn_hit_burst(impact, collider)
 	_spent = true
 	set_deferred("monitoring", false)
 	$CollisionShape2D.set_deferred("disabled", true)

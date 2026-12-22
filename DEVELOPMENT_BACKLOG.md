@@ -11,7 +11,7 @@ Rules agreed with the owner (2026-12-22):
   data, or access/security changes without the owner's confirmation.
 - Every task: implement, test (headless Godot regression tests), screenshot
   when visual, commit, update this backlog.
-- Scheduled loop already running: development sprints about every 2 hours
+- Scheduled loop already running: hourly development sprints (since 2026-12-22 23:55 Asia/Chita)
   (`cubism2-daily-mechanic`), one morning build + devlog (`cubism2-daily-build`).
 
 ## Completed
@@ -36,6 +36,12 @@ Rules agreed with the owner (2026-12-22):
   not read as sprinting), muzzle flash polygon + per-weapon recoil, floating
   damage numbers on zombies (bigger/orange on killing blow, also on network
   health drops). hero_animation_test.gd covers all of it; 12 tests pass.
+- Bullet tracers + hit particles 2026-12-22 night (hourly sprint 1):
+  tapered fading Line2D tracer behind every bullet (top_level, capped at
+  9 points / 110 px, works on clients via network lerp), one-shot
+  CPUParticles2D impact burst coloured by target (green zombie splat,
+  red player hit, orange wall sparks), impact point now taken from the
+  raycast hit. bullet_juice_test.gd in run_all; 14 tests pass.
 
 ## In Progress
 
@@ -46,33 +52,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Next Tasks (priority order)
 
-1. [Gameplay + Game Design] Battle Royale drop, stage 1: DROP phase, plane
-   flying over the map, JUMP button, parachute descent with steering,
-   landing with brief invulnerability, auto-jump at end of route; zombies
-   ignore airborne players; waves/zone timer start after the drop.
-   Stage 2: camera zoom-out in the plane (map view), plane + parachute
-   sprites/shadow, sound. Stage 3: multiplayer sync of drop state.
-2. [Animator + Gameplay] Remaining shooting juice: bullet tracers and hit
-   particles (muzzle flash, recoil and damage numbers are done).
-4. [Game Design + QA] Fix match win conditions: BR victory must depend on
+1. [Gameplay + Game Design] Battle Royale drop stage 2/3 (stage 1 landed
+   7d0704f): landing invulnerability, zombies ignore airborne players,
+   plane/parachute shadow + sound polish; then multiplayer sync of the
+   drop state.
+2. [Game Design + QA] Fix match win conditions: BR victory must depend on
    players, not only zombies; classic timer expiry must not be an
    unconditional victory. Add alive/kills/wave counters to HUD.
-5. [UI/UX] Mobile pause button (pause is keyboard-only today); make Exit
+3. [UI/UX] Mobile pause button (pause is keyboard-only today); make Exit
    smaller/safer with confirmation; visible idle joystick ghost + aim point
    for tap-to-fire; low-HP pulse/vignette; safe-area insets.
-6. [Game Design] Threat and economy: zombie speed/aggro radius so kiting is
+4. [Game Design] Threat and economy: zombie speed/aggro radius so kiting is
    not trivial, melee range vs zombie attack range, coins drop from zombies
    and can be spent, more loot points per map.
-7. [Optimization] One sync channel instead of snapshot RPC + synchronizers;
+5. [Optimization] One sync channel instead of snapshot RPC + synchronizers;
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;
    max_fps cap; cached group lookups.
-8. [QA] Add the 9 existing tests missing from tests/run_all.gd (wave_system
+6. [QA] Add the 9 existing tests missing from tests/run_all.gd (wave_system
    first); tests for zone damage, chest loot, version consistency, map
    loading for every map.
-9. [Environment] More maps after City proves the pipeline: desert ruins,
+7. [Environment] More maps after City proves the pipeline: desert ruins,
    snow, night with lamps. Each map: preview image, chests, portals, bushes.
-10. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
+8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
     + captions, large characters), itch.io page conversion (GIF first,
     honest description), devlog per build.
 
