@@ -718,9 +718,22 @@ func _bind_existing_local_player() -> void:
 		_bind_local_player(player)
 
 
+var _br_drop_started: bool = false
+
+
 func _bind_local_player(player: GamePlayer) -> void:
 	if has_node("HUD"):
 		$HUD.set("player", player)
+	# Battle Royale entry: plane cutscene -> jump -> parachute (single
+	# player; online BR keeps the classic spawn for now).
+	if is_battle_royale_mode() and NetworkManager.is_single and not _br_drop_started:
+		_br_drop_started = true
+		var layer := CanvasLayer.new()
+		layer.layer = 20
+		add_child(layer)
+		var drop := BrDrop.new()
+		layer.add_child(drop)
+		drop.start(player, zone_center)
 
 
 func _on_peer_joined_game(peer: int, _player_name: String) -> void:
