@@ -154,9 +154,11 @@ func _is_aim_position_allowed(screen_position: Vector2) -> bool:
 		if child == self or not child is Control:
 			continue
 		var control: Control = child as Control
-		if not control.is_visible_in_tree() or control.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		if not control.is_visible_in_tree():
 			continue
-		if control is Label:
+		# Labels default to MOUSE_FILTER_IGNORE, but a tap on HUD text
+		# (weapon/ammo/coins) is a tap on the HUD, not on the playfield.
+		if control.mouse_filter == Control.MOUSE_FILTER_IGNORE and not control is Label:
 			continue
 		var point_in_control: Vector2 = control.get_global_transform_with_canvas().affine_inverse() * screen_position
 		if Rect2(Vector2.ZERO, control.size).has_point(point_in_control):
