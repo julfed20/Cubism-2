@@ -31,6 +31,11 @@ Rules agreed with the owner (2026-12-22):
   (tools/build_city_map.gd); city_map_test.gd checks counts, collision,
   surfaces and BFS reachability of every spawn/chest/portal/bush/zombie.
   All 11 regression tests pass.
+- Hero animation + shooting juice 2026-12-22 night: procedural bob/squash/
+  lean/flip from measured speed (remote players animate too, teleports do
+  not read as sprinting), muzzle flash polygon + per-weapon recoil, floating
+  damage numbers on zombies (bigger/orange on killing blow, also on network
+  health drops). hero_animation_test.gd covers all of it; 12 tests pass.
 
 ## In Progress
 
@@ -48,11 +53,8 @@ Rules agreed with the owner (2026-12-22):
    ignore airborne players; waves/zone timer start after the drop.
    Stage 2: camera zoom-out in the plane (map view), plane + parachute
    sprites/shadow, sound. Stage 3: multiplayer sync of drop state.
-2. [Animator] Hero procedural animation: bobbing/squash while moving, lean
-   by direction, flip by aim — the hero currently slides as a static sprite
-   while zombies are animated.
-3. [Animator + Gameplay] Shooting juice: muzzle flash, weapon recoil,
-   tracers, hit particles and floating damage numbers.
+2. [Animator + Gameplay] Remaining shooting juice: bullet tracers and hit
+   particles (muzzle flash, recoil and damage numbers are done).
 4. [Game Design + QA] Fix match win conditions: BR victory must depend on
    players, not only zombies; classic timer expiry must not be an
    unconditional victory. Add alive/kills/wave counters to HUD.

@@ -30,6 +30,7 @@ var _resin_slows: Dictionary = {}
 @onready var health: Node = $Health
 @onready var inventory: Inventory = $Inventory
 @onready var camera: Camera2D = $Camera2D
+@onready var body_sprite: Sprite2D = $Sprite2D
 @onready var weapon_pivot: Node2D = $WeaponPivot
 @onready var weapon_sprite: Sprite2D = $WeaponPivot/WeaponSprite
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
@@ -78,6 +79,19 @@ var _applying_network_inventory: bool = false
 var _stealth_bushes: Array[Node] = []
 # Private per-viewer deadlines; never include these in replication.
 var _pulse_detections: Dictionary = {}
+# Procedural body animation: the hero used to slide as one static sprite
+# while zombies were animated. Bob/squash/lean/flip are derived from the
+# measured movement speed, so remote players animate too.
+var _anim_time: float = 0.0
+var _walk_phase: float = 0.0
+var _anim_speed_ratio: float = 0.0
+var _last_anim_position: Vector2 = Vector2.ZERO
+var _body_base_position: Vector2 = Vector2.ZERO
+var _body_base_scale: Vector2 = Vector2.ONE
+var _recoil_timer: float = 0.0
+var _recoil_duration: float = 0.09
+var _recoil_strength: float = 5.0
+var _muzzle_flash: Polygon2D
 
 
 func _ready() -> void:
@@ -86,6 +100,10 @@ func _ready() -> void:
 	camera.enabled = is_local
 	_camera_base_offset = camera.offset
 	melee_sprite.visible = false
+	_body_base_position = body_sprite.position
+	_body_base_scale = body_sprite.scale
+	_last_anim_position = global_position
+	_setup_muzzle_flash()
 	_setup_melee_animation()
 	melee_sprite.animation_finished.connect(_on_melee_animation_finished)
 	health.died.connect(_on_died)
@@ -272,8 +290,75 @@ func _spawn_dash_ghost() -> void:
 	tween.tween_callback(ghost.queue_free)
 
 
+func _setup_muzzle_flash() -> void:
+	_muzzle_flash = Polygon2D.new()
+	_muzzle_flash.name = "MuzzleFlash"
+	_muzzle_flash.polygon = PackedVector2Array([
+		Vector2(16, 0), Vector2(4, -4), Vector2(8, -13), Vector2(0, -6),
+		Vector2(-6, -11), Vector2(-4, -3), Vector2(-12, 0), Vector2(-4, 3),
+		Vector2(-6, 11), Vector2(0, 6), Vector2(8, 13), Vector2(4, 4)])
+	_muzzle_flash.color = Color(1.0, 0.82, 0.25, 0.95)
+	_muzzle_flash.position = Vector2(44, 0)
+	_muzzle_flash.z_index = 4
+	_muzzle_flash.visible = false
+	weapon_pivot.add_child(_muzzle_flash)
+
+
+func _update_body_animation(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	_anim_time += delta
+	var measured_speed: float = global_position.distance_to(_last_anim_position) / delta
+	_last_anim_position = global_position
+	# Teleports (portals, respawn, drop landing) must not read as sprinting.
+	var target_ratio: float = clampf(measured_speed / speed, 0.0, 1.4)
+	if measured_speed > speed * 4.0:
+		target_ratio = 0.0
+	_anim_speed_ratio = lerpf(_anim_speed_ratio, target_ratio, clampf(10.0 * delta, 0.0, 1.0))
+	var ratio: float = _anim_speed_ratio
+	if _dead:
+		body_sprite.position = _body_base_position
+		body_sprite.scale = _body_base_scale
+		body_sprite.rotation = 0.0
+		return
+	_walk_phase += delta * (5.0 + 8.0 * ratio) * ratio
+	var bob: float = sin(_walk_phase * TAU) * 2.4 * ratio
+	var squash: float = sin(_walk_phase * TAU * 2.0) * 0.045 * ratio
+	var breathing: float = sin(_anim_time * 2.2) * 0.012 * (1.0 - minf(ratio, 1.0))
+	body_sprite.position = _body_base_position + Vector2(0.0, bob)
+	body_sprite.scale = Vector2(
+		_body_base_scale.x * (1.0 - squash + breathing),
+		_body_base_scale.y * (1.0 + squash + breathing))
+	var lean: float = clampf(velocity.x / speed, -1.0, 1.0) * 0.07 * ratio
+	body_sprite.rotation = lean + sin(_walk_phase * TAU) * 0.035 * ratio
+	var aim_sign: float = cos(network_aim_angle)
+	if is_local:
+		var aim_x: float = (_get_aim_world_position() - global_position).x
+		aim_sign = signf(aim_x) if absf(aim_x) > 1.0 else 0.0
+	if absf(aim_sign) > 0.1:
+		body_sprite.flip_h = aim_sign < 0.0
+
+
+func _update_recoil(delta: float) -> void:
+	if _recoil_timer <= 0.0:
+		weapon_sprite.position.x = 20.0
+		if _muzzle_flash != null:
+			_muzzle_flash.visible = false
+		return
+	_recoil_timer = maxf(0.0, _recoil_timer - delta)
+	var t: float = _recoil_timer / _recoil_duration
+	weapon_sprite.position.x = 20.0 - _recoil_strength * t
+	if _muzzle_flash != null:
+		# Flash only for the first ~45 ms of the recoil.
+		_muzzle_flash.visible = _recoil_duration - _recoil_timer < 0.045
+		var flash_scale: float = 0.9 + 0.35 * t
+		_muzzle_flash.scale = Vector2(flash_scale, flash_scale)
+
+
 func _process(delta: float) -> void:
 	_update_camera_shake(delta)
+	_update_body_animation(delta)
+	_update_recoil(delta)
 	_update_dash(delta)
 	_pulse_expiry_timer -= delta
 	if _pulse_expiry_timer <= 0.0:
@@ -513,6 +598,9 @@ func shoot() -> void:
 		"rifle":
 			shake_strength = 4.5
 	_trigger_camera_shake(shake_strength)
+	_recoil_duration = 0.13 if weapon_id == "shotgun" else 0.09
+	_recoil_strength = shake_strength * 1.6
+	_recoil_timer = _recoil_duration
 	var game: Node = get_tree().current_scene
 	if NetworkManager.is_single:
 		if game.has_method("spawn_local_bullet"):
