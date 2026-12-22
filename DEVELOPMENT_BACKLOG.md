@@ -129,6 +129,19 @@ Rules agreed with the owner (2026-12-22):
   vitality/power away. ru/sah translations. tests/upgrade_shop_test.gd
   in run_all; 19 tests pass. Screenshot: upgrade-shop.png.
 
+- Aim marker + safe-area insets 2026-12-23 morning (hourly sprint):
+  tap-to-fire now shows where shots go — cyan ring on the tapped ground
+  point, orange pulsing brackets when aim assist locks an enemy, and the
+  lock tracks the enemy (marker + aim direction) while the finger is
+  held; death of the target drops back to a ground ring, release fades
+  the marker out over 0.35 s (scripts/aim_marker.gd, local only, hidden
+  while dead/airborne). HUD respects DisplayServer safe area: HUDRoot
+  insets for notch/punch-hole/rounded corners (scaled window->viewport,
+  capped at 25% per side, zero on desktop/web), low-HP vignette
+  counter-insets to keep bleeding to the screen edge.
+  tests/aim_marker_test.gd in run_all; 20 tests pass.
+  Screenshot: aim-marker-lock.png.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -138,9 +151,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Next Tasks (priority order)
 
-3. [UI/UX] Aim point marker for tap-to-fire; safe-area insets.
-   (Pause button, safe Exit, joystick ghost, low-HP vignette done
-   2026-12-23 night.)
 4. [Game Design] Threat tuning: zombie speed/aggro radius so kiting is
    not trivial, melee range vs zombie attack range, more loot points
    per map. (Coin sink/shop done 2026-12-23 morning.)

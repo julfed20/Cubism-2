@@ -55,6 +55,7 @@ var _low_hp_label: Label
 var _zone_warning_label: Label
 var _health_ratio: float = 1.0
 var _last_coins: int = -1
+var _safe_insets: Vector4 = Vector4.ZERO # left, top, right, bottom
 const LOW_HP_THRESHOLD: float = 0.3
 
 
@@ -69,7 +70,10 @@ func _ready() -> void:
 		SettingsManager.control_mode_changed.connect(_on_control_mode_changed)
 	if not get_viewport().size_changed.is_connected(_layout_match_panel):
 		get_viewport().size_changed.connect(_layout_match_panel)
+	if not get_viewport().size_changed.is_connected(_apply_safe_area):
+		get_viewport().size_changed.connect(_apply_safe_area)
 	_layout_match_panel()
+	_apply_safe_area()
 	_normal_style = _make_panel_style(Color(0.035, 0.13, 0.24, 0.88), Color(0.2, 0.55, 0.75, 1.0), 3)
 	_selected_style = _make_panel_style(Color(0.10, 0.28, 0.45, 0.97), Color(1.0, 0.78, 0.12, 1.0), 4)
 	_health_bg_style = _make_panel_style(Color(0.02, 0.07, 0.15, 0.92), Color(0.016, 0.043, 0.098, 1.0), 3)
@@ -195,6 +199,51 @@ func _layout_match_panel() -> void:
 		match_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		match_zone_label.add_theme_font_size_override("font_size", 12)
 	match_mode_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
+
+## Safe-area insets (notch / punch-hole camera / rounded corners): HUD
+## controls used to sit under the cutout on modern phones. The whole
+## HUDRoot is inset; the low-HP vignette counter-insets so it still
+## bleeds to the physical screen edge. Desktop/web report a
+## full-window safe area, so insets stay zero there.
+static func compute_safe_insets(safe_rect: Rect2i, window_size: Vector2i,
+		viewport_size: Vector2) -> Vector4:
+	if window_size.x <= 0 or window_size.y <= 0 or viewport_size.x <= 0.0 \
+			or viewport_size.y <= 0.0 or safe_rect.size.x <= 0 or safe_rect.size.y <= 0:
+		return Vector4.ZERO
+	var scale := Vector2(viewport_size.x / float(window_size.x),
+		viewport_size.y / float(window_size.y))
+	var left: float = clampf(float(safe_rect.position.x) * scale.x, 0.0, viewport_size.x * 0.25)
+	var top: float = clampf(float(safe_rect.position.y) * scale.y, 0.0, viewport_size.y * 0.25)
+	var right: float = clampf(float(window_size.x - safe_rect.end.x) * scale.x,
+		0.0, viewport_size.x * 0.25)
+	var bottom: float = clampf(float(window_size.y - safe_rect.end.y) * scale.y,
+		0.0, viewport_size.y * 0.25)
+	return Vector4(left, top, right, bottom)
+
+
+func _apply_safe_area() -> void:
+	apply_safe_area_insets(compute_safe_insets(DisplayServer.get_display_safe_area(),
+		DisplayServer.window_get_size(), get_viewport().get_visible_rect().size))
+
+
+func apply_safe_area_insets(insets: Vector4) -> void:
+	_safe_insets = insets
+	hud_root.offset_left = insets.x
+	hud_root.offset_top = insets.y
+	hud_root.offset_right = -insets.z
+	hud_root.offset_bottom = -insets.w
+	# The pause overlay is a direct CanvasLayer child (already full
+	# bleed); only the vignette inside HUDRoot needs counter-insetting.
+	if _low_hp_vignette != null:
+		_low_hp_vignette.offset_left = -insets.x
+		_low_hp_vignette.offset_top = -insets.y
+		_low_hp_vignette.offset_right = insets.z
+		_low_hp_vignette.offset_bottom = insets.w
+
+
+func get_safe_insets() -> Vector4:
+	return _safe_insets
 
 
 func _process(_delta: float) -> void:

@@ -13,6 +13,7 @@ const MELEE_SWEEP_HALF_ANGLE: float = deg_to_rad(65.0)
 const MELEE_SWEEP_DURATION: float = 0.20
 const WORLD_COLLISION_MASK: int = 1
 const CAMERA_SHAKE_DURATION: float = 0.12
+const AimMarkerScript: GDScript = preload("res://scripts/aim_marker.gd")
 # Dash: a short burst to break out of a zombie ring. Brief i-frames make
 # it a real dodge, the cooldown keeps it from replacing walking.
 const DASH_DURATION: float = 0.18
@@ -76,6 +77,10 @@ var trajectory_vel: Vector2 = Vector2.ZERO
 var has_trajectory: bool = false
 var _mobile_aim_direction: Vector2 = Vector2.RIGHT
 var _tap_fire_held: bool = false
+# Local tap-to-fire feedback: marker at the aim point, orange + tracking
+# while aim assist is locked onto an enemy. Never replicated.
+var _aim_marker: Node2D
+var _aim_lock_target: Node2D
 
 var _fire_timer: float = 0.0
 var _camera_base_offset: Vector2 = Vector2.ZERO
@@ -146,6 +151,9 @@ func _ready() -> void:
 	)
 	_last_replicated_hp = hp
 	if is_local:
+		_aim_marker = AimMarkerScript.new() as Node2D
+		_aim_marker.name = "AimMarker"
+		add_child(_aim_marker)
 		var joystick := get_tree().get_first_node_in_group("virtual_joystick") as ScreenJoystick
 		if joystick != null:
 			joystick.aim_position_changed.connect(_on_aim_position_changed)
@@ -433,6 +441,7 @@ func _process(delta: float) -> void:
 		_apply_replicated_inventory()
 		_apply_replicated_health()
 	if is_local:
+		_update_aim_lock()
 		var aim: Vector2 = _get_aim_world_position() - global_position
 		if aim.length_squared() > 0.001:
 			weapon_pivot.rotation = aim.angle()
@@ -943,16 +952,25 @@ func _on_aim_position_changed(screen_position: Vector2) -> void:
 	var world_position: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_position
 	# Aim assist: a tap near an enemy snaps the shot onto that enemy, so
 	# tapping a zombie reliably hits it instead of the ground beside it.
-	var assisted: Vector2 = _aim_assist_target(world_position)
-	if assisted != Vector2.ZERO:
-		world_position = assisted
+	_aim_lock_target = _aim_assist_enemy(world_position)
+	if _aim_lock_target != null:
+		world_position = _aim_lock_target.global_position
 	var direction: Vector2 = world_position - global_position
 	if direction.length_squared() > 0.001:
 		_mobile_aim_direction = direction.normalized()
+	# Show exactly where shots will go: cyan ring on the tapped point,
+	# orange brackets when locked onto an enemy.
+	if _aim_marker != null and not _dead and not is_airborne:
+		_aim_marker.call("show_at", world_position, _aim_lock_target != null)
 
 
 func _aim_assist_target(world_position: Vector2) -> Vector2:
-	var best: Vector2 = Vector2.ZERO
+	var enemy: Node2D = _aim_assist_enemy(world_position)
+	return enemy.global_position if enemy != null else Vector2.ZERO
+
+
+func _aim_assist_enemy(world_position: Vector2) -> Node2D:
+	var best: Node2D = null
 	var best_distance: float = 90.0
 	for node: Node in get_tree().get_nodes_in_group("enemy"):
 		if not node is Node2D:
@@ -963,12 +981,39 @@ func _aim_assist_target(world_position: Vector2) -> Vector2:
 		var distance: float = enemy.global_position.distance_to(world_position)
 		if distance < best_distance:
 			best_distance = distance
-			best = enemy.global_position
+			best = enemy
 	return best
+
+
+## While the aiming finger is held on a locked enemy, shots and the
+## marker track it as it moves; a dead/freed target drops the lock back
+## to a plain ground-point ring instead of aiming at a corpse.
+func _update_aim_lock() -> void:
+	if _dead or is_airborne:
+		_aim_lock_target = null
+		if _aim_marker != null:
+			_aim_marker.call("hide_now")
+		return
+	if not _tap_fire_held or _aim_lock_target == null:
+		return
+	if not is_instance_valid(_aim_lock_target) or _aim_lock_target.get("dead") == true:
+		_aim_lock_target = null
+		if _aim_marker != null and _aim_marker.call("is_showing"):
+			_aim_marker.call("show_at", _aim_marker.global_position, false)
+		return
+	var direction: Vector2 = _aim_lock_target.global_position - global_position
+	if direction.length_squared() > 0.001:
+		_mobile_aim_direction = direction.normalized()
+	if _aim_marker != null:
+		_aim_marker.call("show_at", _aim_lock_target.global_position, true)
 
 
 func _on_aim_fire_changed(held: bool, screen_position: Vector2) -> void:
 	_tap_fire_held = held
+	if not held:
+		_aim_lock_target = null
+		if _aim_marker != null:
+			_aim_marker.call("release")
 	if held:
 		_on_aim_position_changed(screen_position)
 		if not _dead:
