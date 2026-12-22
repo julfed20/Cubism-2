@@ -19,3 +19,6 @@ func _on_settings_pressed() -> void:
 
 func _on_contracts_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/Contracts.tscn")
+
+func _on_shop_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/Shop.tscn")

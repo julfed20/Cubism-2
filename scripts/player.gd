@@ -58,6 +58,13 @@ var current_weapon: Dictionary = {}
 var magazine: Dictionary = {}
 var ammo_reserve: Dictionary = {}
 var coins: int = 0
+# Permanent coin-shop upgrades (levels 0..5), applied to every copy of
+# this hero: locally from GameState, on the host/other clients via
+# game.report_upgrades/sync_upgrades so max HP and damage agree online.
+var upgrade_levels: Dictionary = {"vitality": 0, "power": 0, "speed": 0}
+var damage_multiplier: float = 1.0
+var _base_speed: float = 0.0
+var _base_max_health: float = 100.0
 var hp: float = 100.0
 var max_hp: float = 100.0
 var network_weapon_id: String = ""
@@ -124,6 +131,10 @@ func _ready() -> void:
 	_setup_drop_visual()
 	_setup_melee_animation()
 	melee_sprite.animation_finished.connect(_on_melee_animation_finished)
+	_base_speed = speed
+	_base_max_health = float(health.get("max_health"))
+	if is_local:
+		apply_upgrades(GameState.get_upgrade_levels())
 	health.died.connect(_on_died)
 	health.health_changed.connect(_on_health_changed)
 	inventory.changed.connect(_on_inventory_changed)
@@ -155,6 +166,25 @@ func _ready() -> void:
 		if scene_root != null else null
 	if is_local and death_panel != null and death_panel.has_signal("respawn_requested"):
 		death_panel.respawn_requested.connect(_respawn)
+
+
+## Vitality +10 max HP/level, Power +5% damage/level, Speed +3%/level.
+## Idempotent: recomputed from base stats, current HP keeps the damage
+## already taken (delta of the max change is added when alive).
+func apply_upgrades(levels: Dictionary) -> void:
+	for upgrade_id: String in upgrade_levels.keys():
+		upgrade_levels[upgrade_id] = clampi(int(levels.get(upgrade_id, 0)), 0, 5)
+	damage_multiplier = 1.0 + 0.05 * float(upgrade_levels["power"])
+	speed = _base_speed * (1.0 + 0.03 * float(upgrade_levels["speed"]))
+	var new_max: float = _base_max_health + 10.0 * float(upgrade_levels["vitality"])
+	var old_max: float = float(health.get("max_health"))
+	if not is_equal_approx(new_max, old_max):
+		health.set("max_health", new_max)
+		var current: float = float(health.get("current_health"))
+		if current > 0.0:
+			health.set("current_health", clampf(current + new_max - old_max, 1.0, new_max))
+	max_hp = new_max
+	hp = float(health.get("current_health"))
 
 
 func apply_movement_snapshot(revision: int, server_position: Vector2) -> bool:
@@ -964,7 +994,7 @@ func melee_attack() -> void:
 		return
 	var direction: Vector2 = _get_aim_direction()
 	var my_position: Vector2 = global_position
-	var damage: float = 15.0 if current_weapon.is_empty() else 10.0
+	var damage: float = (15.0 if current_weapon.is_empty() else 10.0) * damage_multiplier
 	var knockback_force: float = 400.0
 	_melee_timer = 0.45
 	var target: Node2D = get_melee_raycast_target(direction)

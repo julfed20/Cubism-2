@@ -666,6 +666,7 @@ func _broadcast_snapshot() -> void:
 			"y": world_position.y,
 			"rot": player.rotation,
 			"hp": player.hp,
+			"max_hp": player.max_hp,
 			"coins": player.coins,
 			"movement_revision": player.movement_revision,
 		}
@@ -750,6 +751,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 					var trajectory_position: Vector2 = Vector2(trajectory.get("pos", Vector2.ZERO))
 					var trajectory_velocity: Vector2 = Vector2(trajectory.get("vel", Vector2.ZERO))
 					player.set_trajectory(trajectory_position, trajectory_velocity)
+		player.max_hp = float(player_state.get("max_hp", player.max_hp))
 		player.hp = float(player_state.get("hp", player.hp))
 		player.coins = int(player_state.get("coins", player.coins))
 
@@ -1017,6 +1019,10 @@ const DROP_HOLD_MAX_SECONDS: float = 35.0
 func _bind_local_player(player: GamePlayer) -> void:
 	if has_node("HUD"):
 		$HUD.set("player", player)
+	if NetworkManager.is_client:
+		# Host copy needs our shop levels or vitality/power would be
+		# clamped away by host-authoritative health and bullets.
+		report_upgrades.rpc_id(1, GameState.get_upgrade_levels())
 	# Battle Royale entry: plane cutscene -> jump -> parachute. Online
 	# every peer flies its own drop; drop_phase/drop_height_ratio
 	# replicate from the owner, the host holds timer/waves/zone until
@@ -1039,6 +1045,30 @@ func _on_local_drop_landed() -> void:
 		_grant_landing_shield(NetworkManager.get_local_player_id())
 	else:
 		report_landed.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func report_upgrades(levels: Dictionary) -> void:
+	if not NetworkManager.is_host:
+		return
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	var player: GamePlayer = _find_player(peer_id)
+	if player == null:
+		return
+	player.apply_upgrades(levels)
+	sync_upgrades.rpc(peer_id, player.upgrade_levels)
+	# Late joiner also learns everyone else's levels.
+	for node: Node in entities.get_children():
+		if node is GamePlayer and (node as GamePlayer) != player:
+			var other := node as GamePlayer
+			sync_upgrades.rpc_id(peer_id, other.get_multiplayer_authority(), other.upgrade_levels)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_upgrades(peer_id: int, levels: Dictionary) -> void:
+	var player: GamePlayer = _find_player(peer_id)
+	if player != null and not player.is_local:
+		player.apply_upgrades(levels)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1238,6 +1268,13 @@ func _spawn_weapon_projectiles(shooter: GamePlayer, owner_id: int, direction: Ve
 		_spawn_projectile(owner_id, muzzle, direction, weapon)
 
 
+func _owner_damage_multiplier(owner_id: int, weapon: Dictionary) -> float:
+	if not weapon.has("id"):
+		return 1.0 # sentry turret: shop Power is the hero's, not the turret's
+	var owner: GamePlayer = _find_player(owner_id)
+	return owner.damage_multiplier if owner != null else 1.0
+
+
 func _spawn_projectile(owner_id: int, origin: Vector2, direction: Vector2, weapon: Dictionary) -> void:
 	var data: Dictionary = {
 		"id": _next_bullet_id,
@@ -1245,7 +1282,7 @@ func _spawn_projectile(owner_id: int, origin: Vector2, direction: Vector2, weapo
 		"position": origin,
 		"direction": direction.normalized(),
 		"speed": float(weapon.get("bullet_speed", 700.0)),
-		"damage": float(weapon.get("damage", 10.0))
+		"damage": float(weapon.get("damage", 10.0)) * _owner_damage_multiplier(owner_id, weapon)
 	}
 	_next_bullet_id += 1
 	if NetworkManager.is_single:
@@ -1291,7 +1328,7 @@ func perform_melee(attacker_id: int, direction: Vector2, damage: float = 15.0) -
 		sync_melee_swing.rpc(attacker_id, direction.normalized(), impact_position)
 	if target == null:
 		return
-	var hit_damage: float = 15.0 if attacker.current_weapon.is_empty() else 10.0
+	var hit_damage: float = (15.0 if attacker.current_weapon.is_empty() else 10.0) * attacker.damage_multiplier
 	if target is GamePlayer:
 		(target as GamePlayer).take_contact_damage(hit_damage, attacker.global_position, 400.0)
 	else:

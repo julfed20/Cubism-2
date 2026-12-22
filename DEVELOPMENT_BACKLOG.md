@@ -116,6 +116,19 @@ Rules agreed with the owner (2026-12-22):
   (replication config, online no-pause, remote canopy, hold rules);
   18 tests pass. Screenshot: br-online-parachute.png.
 
+- Upgrade shop — coin sink 2026-12-23 morning (hourly sprint): banked
+  coins finally buy permanent hero upgrades from a new Shop screen
+  (pink menu button; menu buttons/title shrunk so 6 buttons fit 720p).
+  Vitality +10 max HP/level, Power +5% damage/level (bullets + melee,
+  not the sentry turret), Speed +3%/level; 5 levels each, cost
+  base*(level+1) = 50/60/40, persisted in settings.cfg, buy rolls back
+  on save failure. Online: client reports levels to host
+  (report_upgrades), host applies to its copy and broadcasts
+  (sync_upgrades, late joiner learns everyone's), snapshot carries
+  max_hp — otherwise host-authoritative health/bullets would clamp
+  vitality/power away. ru/sah translations. tests/upgrade_shop_test.gd
+  in run_all; 19 tests pass. Screenshot: upgrade-shop.png.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -128,9 +141,9 @@ Rules agreed with the owner (2026-12-22):
 3. [UI/UX] Aim point marker for tap-to-fire; safe-area insets.
    (Pause button, safe Exit, joystick ghost, low-HP vignette done
    2026-12-23 night.)
-4. [Game Design] Threat and economy: zombie speed/aggro radius so kiting is
-   not trivial, melee range vs zombie attack range, coins can be spent (shop/sink),
-   more loot points per map.
+4. [Game Design] Threat tuning: zombie speed/aggro radius so kiting is
+   not trivial, melee range vs zombie attack range, more loot points
+   per map. (Coin sink/shop done 2026-12-23 morning.)
 5. [Optimization] One sync channel instead of snapshot RPC + synchronizers;
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;
@@ -156,7 +169,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
-- Coins still have no sink: nothing to spend them on yet (drops + banking done).
 - Client chest can hang if the host never opens it (`_open_requested`).
 - Wave spawn points are not validated against walls/water/off-map.
 - `request_move` does not validate client speed/teleports.

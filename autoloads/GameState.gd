@@ -16,6 +16,14 @@ var coins: int = 0
 var wins: int = 0
 var matches_played: int = 0
 var contracts: Array[Dictionary] = []
+# Permanent upgrades bought with banked coins (the coin sink): each level
+# costs base_cost * (level + 1), capped at max_level.
+const UPGRADE_DEFINITIONS: Array[Dictionary] = [
+	{"id": "vitality", "title": "Vitality", "base_cost": 50, "max_level": 5},
+	{"id": "power", "title": "Power", "base_cost": 60, "max_level": 5},
+	{"id": "speed", "title": "Speed", "base_cost": 40, "max_level": 5},
+]
+var upgrades: Dictionary = {"vitality": 0, "power": 0, "speed": 0}
 # Unix timestamp of the last reset's UTC midnight; zero means no saved period.
 var contracts_last_reset_date: int = 0
 
@@ -34,6 +42,11 @@ func load_settings() -> void:
 		wins = int(config.get_value("progress", "wins", wins))
 		matches_played = int(config.get_value("progress", "matches", matches_played))
 		contracts_last_reset_date = maxi(0, int(config.get_value("contracts", "last_reset_date", 0)))
+		for definition: Dictionary in UPGRADE_DEFINITIONS:
+			var upgrade_id: String = definition["id"]
+			upgrades[upgrade_id] = clampi(
+				int(config.get_value("upgrades", upgrade_id, 0)), 0, int(definition["max_level"])
+			)
 		for contract: Dictionary in contracts:
 			var id: String = contract["id"]
 			contract["progress"] = clampi(
@@ -135,6 +148,46 @@ func add_coins(amount: int) -> bool:
 	return true
 
 
+func get_upgrade_level(upgrade_id: String) -> int:
+	return clampi(int(upgrades.get(upgrade_id, 0)), 0, 5)
+
+
+func get_upgrade_levels() -> Dictionary:
+	return {
+		"vitality": get_upgrade_level("vitality"),
+		"power": get_upgrade_level("power"),
+		"speed": get_upgrade_level("speed"),
+	}
+
+
+## Cost of the next level, or -1 when maxed / unknown.
+func upgrade_cost(upgrade_id: String) -> int:
+	for definition: Dictionary in UPGRADE_DEFINITIONS:
+		if definition["id"] != upgrade_id:
+			continue
+		var level: int = get_upgrade_level(upgrade_id)
+		if level >= int(definition["max_level"]):
+			return -1
+		return int(definition["base_cost"]) * (level + 1)
+	return -1
+
+
+## Spend banked coins on the next upgrade level. Rolls back on save
+## failure, like contract claims, so coins never vanish without a level.
+func buy_upgrade(upgrade_id: String) -> bool:
+	var cost: int = upgrade_cost(upgrade_id)
+	if cost < 0 or coins < cost:
+		return false
+	coins -= cost
+	upgrades[upgrade_id] = get_upgrade_level(upgrade_id) + 1
+	if _save_progress() != OK:
+		coins += cost
+		upgrades[upgrade_id] = get_upgrade_level(upgrade_id) - 1
+		return false
+	contracts_changed.emit()
+	return true
+
+
 func record_match(won: bool) -> void:
 	refresh_contracts()
 	matches_played += 1
@@ -164,6 +217,9 @@ func _save_progress() -> Error:
 	config.set_value("progress", "wins", wins)
 	config.set_value("progress", "matches", matches_played)
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
+	for definition: Dictionary in UPGRADE_DEFINITIONS:
+		var upgrade_id: String = definition["id"]
+		config.set_value("upgrades", upgrade_id, get_upgrade_level(upgrade_id))
 	for contract: Dictionary in contracts:
 		var id: String = contract["id"]
 		config.set_value("contracts", id + "_progress", contract["progress"])
