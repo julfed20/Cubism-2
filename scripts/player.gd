@@ -13,6 +13,12 @@ const MELEE_SWEEP_HALF_ANGLE: float = deg_to_rad(65.0)
 const MELEE_SWEEP_DURATION: float = 0.20
 const WORLD_COLLISION_MASK: int = 1
 const CAMERA_SHAKE_DURATION: float = 0.12
+# Dash: a short burst to break out of a zombie ring. Brief i-frames make
+# it a real dodge, the cooldown keeps it from replacing walking.
+const DASH_DURATION: float = 0.18
+const DASH_COOLDOWN: float = 2.2
+const DASH_SPEED_MULTIPLIER: float = 3.1
+const DASH_GHOST_INTERVAL: float = 0.03
 var movement_revision: int = 0
 
 @export var speed: float = 4.0 * 50.0 # 4 тайла/с при размере тайла 50 px.
@@ -58,6 +64,11 @@ var _movement_send_timer: float = 0.0
 var _pulse_expiry_timer: float = 0.0
 var knockback_velocity: Vector2 = Vector2.ZERO
 var _hurt_flash_timer: float = 0.0
+var _dash_timer: float = 0.0
+var _dash_cooldown_timer: float = 0.0
+var _dash_direction: Vector2 = Vector2.RIGHT
+var _dash_ghost_timer: float = 0.0
+var _last_move_direction: Vector2 = Vector2.RIGHT
 var _invuln_timer: float = 0.0
 var _dead: bool = false
 var _last_replicated_hp: float = 100.0
@@ -138,7 +149,12 @@ func _physics_process(delta: float) -> void:
 		_process_hurt(delta)
 		return
 	var direction: Vector2 = _get_move_direction()
-	velocity = direction * speed * _resin_speed_multiplier() + knockback_velocity
+	if direction.length_squared() > 0.01:
+		_last_move_direction = direction.normalized()
+	if _dash_timer > 0.0:
+		velocity = _dash_direction * speed * DASH_SPEED_MULTIPLIER + knockback_velocity
+	else:
+		velocity = direction * speed * _resin_speed_multiplier() + knockback_velocity
 	move_and_slide()
 	_process_hurt(delta)
 	network_position_q = Vector2i(
@@ -163,8 +179,102 @@ func _get_move_direction() -> Vector2:
 	return direction
 
 
+func is_dashing() -> bool:
+	return _dash_timer > 0.0
+
+
+func dash_cooldown_remaining() -> float:
+	return _dash_cooldown_timer
+
+
+func dash_ready() -> bool:
+	return _dash_cooldown_timer <= 0.0 and not _dead
+
+
+## 0 while recharging right after a dash, 1 when the dash is ready.
+func dash_cooldown_ratio() -> float:
+	if _dash_cooldown_timer <= 0.0:
+		return 1.0
+	return clampf(1.0 - _dash_cooldown_timer / DASH_COOLDOWN, 0.0, 1.0)
+
+
+## Dash toward the current move direction (or the aim when standing still,
+## or an explicit direction). Returns false while on cooldown / dead.
+func try_dash(direction: Vector2 = Vector2.ZERO) -> bool:
+	if not is_local or _dead or _dash_cooldown_timer > 0.0:
+		return false
+	var dash_direction: Vector2 = direction
+	if dash_direction.length_squared() <= 0.01:
+		dash_direction = _get_move_direction()
+	if dash_direction.length_squared() <= 0.01:
+		dash_direction = _get_aim_direction()
+	if dash_direction.length_squared() <= 0.01:
+		dash_direction = _last_move_direction
+	_start_dash(dash_direction.normalized())
+	UISoundManager.play_ui_sound("dash.wav")
+	if NetworkManager.is_client:
+		sync_dash.rpc_id(1, _dash_direction)
+	elif NetworkManager.is_host:
+		sync_dash.rpc(_dash_direction)
+	return true
+
+
+func _start_dash(direction: Vector2) -> void:
+	_dash_direction = direction
+	_dash_timer = DASH_DURATION
+	_dash_cooldown_timer = DASH_COOLDOWN
+	_dash_ghost_timer = 0.0
+	# I-frames for the whole burst plus a small landing grace.
+	_invuln_timer = maxf(_invuln_timer, DASH_DURATION + 0.05)
+	_spawn_dash_ghost()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func sync_dash(direction: Vector2) -> void:
+	# Only the host or this player's owner may start a dash visual; the host
+	# copy also gets the i-frames so zombie hits respect the dodge.
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender != 1 and sender != get_multiplayer_authority():
+		return
+	if _dead or direction.length_squared() <= 0.01:
+		return
+	_start_dash(direction.normalized())
+
+
+func _update_dash(delta: float) -> void:
+	_dash_cooldown_timer = maxf(0.0, _dash_cooldown_timer - delta)
+	if _dash_timer <= 0.0:
+		return
+	_dash_timer = maxf(0.0, _dash_timer - delta)
+	_dash_ghost_timer -= delta
+	if _dash_ghost_timer <= 0.0:
+		_dash_ghost_timer = DASH_GHOST_INTERVAL
+		_spawn_dash_ghost()
+
+
+func _spawn_dash_ghost() -> void:
+	var parent: Node = get_parent()
+	var sprite: Sprite2D = get_node_or_null("Sprite2D") as Sprite2D
+	if parent == null or sprite == null or sprite.texture == null:
+		return
+	var ghost := Sprite2D.new()
+	ghost.texture = sprite.texture
+	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ghost.global_position = global_position
+	ghost.global_rotation = global_rotation
+	ghost.scale = sprite.scale
+	# Above the ground tiles, below the melee slash (z 3).
+	ghost.z_index = 1
+	ghost.modulate = Color(0.45, 0.9, 1.0, 0.55)
+	parent.add_child(ghost)
+	var tween: Tween = ghost.create_tween()
+	tween.tween_property(ghost, "modulate:a", 0.0, 0.28)
+	tween.tween_callback(ghost.queue_free)
+
+
 func _process(delta: float) -> void:
 	_update_camera_shake(delta)
+	_update_dash(delta)
 	_pulse_expiry_timer -= delta
 	if _pulse_expiry_timer <= 0.0:
 		_pulse_expiry_timer = 0.2
@@ -325,6 +435,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			reload()
 		elif key_event.keycode == KEY_E:
 			use_item(inventory.selected_slot)
+		elif key_event.keycode in [KEY_SHIFT, KEY_SPACE] or key_event.physical_keycode in [KEY_SHIFT, KEY_SPACE]:
+			try_dash()
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		var mouse_event := event as InputEventMouseButton
 		if mouse_event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -1113,6 +1225,8 @@ func _on_died() -> void:
 	if _dead:
 		return
 	_dead = true
+	_dash_timer = 0.0
+	_dash_cooldown_timer = 0.0
 	_pulse_detections.clear()
 	_stealth_bushes.clear()
 	_set_hidden_state(false)
@@ -1154,6 +1268,8 @@ func _respawn() -> void:
 
 func restore_respawn_state() -> void:
 	_dead = false
+	_dash_timer = 0.0
+	_dash_cooldown_timer = 0.0
 	_pulse_detections.clear()
 	_stealth_bushes.clear()
 	_set_hidden_state(false)

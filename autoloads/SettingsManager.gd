@@ -61,7 +61,7 @@ func mobile_controls_enabled() -> bool:
 		"pc":
 			return false
 		_:
-			return OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"]
+			return OS.has_feature("mobile") or OS.get_name() in ["Android", "iOS"] or DisplayServer.is_touchscreen_available()
 
 
 func apply_audio_settings() -> void:

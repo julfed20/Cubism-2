@@ -108,6 +108,48 @@ offset_right = 368.0
 offset_bottom = 52.0
 theme_override_font_sizes/font_size = 12
 text = ""
+[node name="DashPanel" type="Panel" parent="HUDRoot"]
+offset_left = 24.0
+offset_top = 52.0
+offset_right = 224.0
+offset_bottom = 74.0
+mouse_filter = 2
+
+[node name="DashFill" type="Panel" parent="HUDRoot/DashPanel"]
+offset_right = 200.0
+offset_bottom = 22.0
+mouse_filter = 2
+
+[node name="DashLabel" type="Label" parent="HUDRoot/DashPanel"]
+offset_right = 200.0
+offset_bottom = 22.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.016, 0.043, 0.098, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 13
+text = "DASH READY — Shift / Space"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DashButton" type="Button" parent="HUDRoot"]
+anchors_preset = 15
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -324.0
+offset_top = -128.0
+offset_right = -240.0
+offset_bottom = -44.0
+grow_horizontal = 0
+grow_vertical = 0
+custom_minimum_size = Vector2(84, 84)
+focus_mode = 0
+theme_override_font_sizes/font_size = 17
+text = "DASH"
+tooltip_text = "Dash"
+
 [node name="ReloadButton" type="Button" parent="HUDRoot"]
 anchors_preset = 15
 anchor_left = 1.0

@@ -10,6 +10,10 @@ class_name GameHUD
 @onready var coins_label: Label = $HUDRoot/CoinsLabel
 @onready var slot_container: HBoxContainer = $HUDRoot/SlotContainer
 @onready var selected_item_label: Label = $HUDRoot/SelectedItemLabel
+@onready var dash_button: Button = $HUDRoot/DashButton
+@onready var dash_panel: Panel = $HUDRoot/DashPanel
+@onready var dash_fill: Panel = $HUDRoot/DashPanel/DashFill
+@onready var dash_label: Label = $HUDRoot/DashPanel/DashLabel
 @onready var reload_button: Button = $HUDRoot/ReloadButton
 @onready var action_button: Button = $HUDRoot/ActionButton
 @onready var action_label: Label = $HUDRoot/ActionLabel
@@ -31,6 +35,7 @@ var _normal_style: StyleBoxFlat
 var _selected_style: StyleBoxFlat
 var _health_bg_style: StyleBoxFlat
 var _health_fill_style: StyleBoxFlat
+var _dash_fill_style: StyleBoxFlat
 var _bound_inventory: Inventory
 var _bound_health: Node
 var _warned_sprite_ids: Dictionary = {}
@@ -57,6 +62,14 @@ func _ready() -> void:
 	health_background.add_theme_stylebox_override("panel", _health_bg_style)
 	health_fill.add_theme_stylebox_override("panel", _health_fill_style)
 	reload_button.pressed.connect(_on_reload_pressed)
+	dash_button.pressed.connect(_on_dash_pressed)
+	# Space is the dash key; a focused HUD button would eat it instead.
+	for hud_button: Button in [dash_button, reload_button, action_button]:
+		hud_button.focus_mode = Control.FOCUS_NONE
+	_style_round_button(dash_button, Color("0e7fb5"), Color("06283d"), Color("14a3d9"), Color("ffffff"), 42)
+	dash_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.02, 0.07, 0.15, 0.92), Color(0.016, 0.043, 0.098, 1.0), 3))
+	_dash_fill_style = _make_panel_style(Color(0.25, 0.8, 1.0, 1.0), Color(0.25, 0.8, 1.0, 1.0), 0)
+	dash_fill.add_theme_stylebox_override("panel", _dash_fill_style)
 	action_button.pressed.connect(_on_action_pressed)
 	_load_action_icons()
 	_style_round_button(reload_button, Color("0e7fb5"), Color("06283d"), Color("14a3d9"), Color("ffffff"), 47)
@@ -93,6 +106,7 @@ func _apply_control_mode() -> void:
 	var mobile_controls_enabled: bool = SettingsManager.mobile_controls_enabled()
 	virtual_joystick.visible = mobile_controls_enabled
 	virtual_joystick.mouse_filter = Control.MOUSE_FILTER_PASS if mobile_controls_enabled else Control.MOUSE_FILTER_IGNORE
+	dash_button.visible = mobile_controls_enabled
 	reload_button.visible = mobile_controls_enabled
 	action_button.visible = mobile_controls_enabled
 	action_label.visible = mobile_controls_enabled
@@ -186,6 +200,7 @@ func _process(_delta: float) -> void:
 		return
 	_bind_player_if_needed()
 	coins_label.text = tr("Coins: %d") % player.coins
+	_update_dash_indicator()
 	var weapon: Dictionary = player.current_weapon
 	if weapon.is_empty():
 		weapon_label.text = tr("Weapon: none")
@@ -522,6 +537,29 @@ func _on_exit_button_pressed() -> void:
 	resume_game()
 	get_node("/root/NetworkManager").leave_game()
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+func _update_dash_indicator() -> void:
+	if not is_instance_valid(player):
+		return
+	var ratio: float = player.dash_cooldown_ratio()
+	dash_fill.offset_right = 200.0 * ratio
+	var ready: bool = player.dash_ready()
+	if _dash_fill_style != null:
+		var fill_color: Color = Color(0.25, 0.8, 1.0) if ready else Color(0.35, 0.45, 0.6)
+		_dash_fill_style.bg_color = fill_color
+		_dash_fill_style.border_color = fill_color
+	if ready:
+		dash_label.text = tr("DASH READY") if SettingsManager.mobile_controls_enabled() else tr("DASH READY — Shift / Space")
+	else:
+		dash_label.text = tr("DASH %.1fs") % (player.dash_cooldown_remaining())
+	dash_button.disabled = not ready
+	dash_button.modulate = Color.WHITE if ready else Color(1.0, 1.0, 1.0, 0.55)
+
+
+func _on_dash_pressed() -> void:
+	if is_instance_valid(player):
+		player.try_dash()
+
 
 func _on_reload_pressed() -> void:
 	if is_instance_valid(player):

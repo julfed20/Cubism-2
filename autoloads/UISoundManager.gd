@@ -41,7 +41,7 @@ func play_ui_sound(sound_name: String) -> void:
 	# Slight pitch variation keeps repeated shots/steps/hits from sounding
 	# like the exact same sample on a loop; UI clicks stay stable.
 	if sound_name.begins_with("shoot_") or sound_name.begins_with("step") \
-			or sound_name in ["hit.wav", "zombie_hit.wav", "player_hurt.wav"]:
+			or sound_name in ["hit.wav", "zombie_hit.wav", "player_hurt.wav", "dash.wav"]:
 		player.pitch_scale = randf_range(0.94, 1.06)
 	else:
 		player.pitch_scale = 1.0
