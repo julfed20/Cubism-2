@@ -1088,7 +1088,9 @@ func _on_died() -> void:
 	if is_local:
 		UISoundManager.play_ui_sound("player_death.wav")
 		var death_panel: Node = get_tree().current_scene.get_node_or_null("UI/DeathPanel")
-		if allow_respawn and death_panel != null and death_panel.has_method("show_death"):
+		if not allow_respawn and death_panel != null and death_panel.has_method("show_defeat"):
+			death_panel.show_defeat("You were eliminated")
+		elif allow_respawn and death_panel != null and death_panel.has_method("show_death"):
 			death_panel.show_death(5.0)
 		elif allow_respawn and (NetworkManager.is_single or NetworkManager.is_host):
 			await get_tree().create_timer(5.0).timeout
