@@ -169,29 +169,29 @@ func _draw() -> void:
 		var ring_radius: float = blast_radius * (1.0 - pow(1.0 - ring_t, 3.0))
 		var ring_alpha: float = (1.0 - clampf(_age / 0.58, 0.0, 1.0)) * 0.9
 		draw_arc(Vector2.ZERO, ring_radius, 0.0, TAU, 72,
-			Color(1.0, 0.48, 0.08, ring_alpha), 7.0, true)
+			Color(0.855, 0.475, 0.224, ring_alpha), 7.0, true)
 		draw_arc(Vector2.ZERO, blast_radius, 0.0, TAU, 72,
-			Color(1.0, 0.78, 0.22, ring_alpha * 0.45), 2.5, true)
+			Color(0.878, 0.714, 0.341, ring_alpha * 0.45), 2.5, true)
 	if _scorch_layers.size() >= 3:
-		draw_colored_polygon(_scorch_layers[0], Color(0.10, 0.09, 0.035, 0.30 * alpha))
-		draw_colored_polygon(_scorch_layers[1], Color(0.075, 0.045, 0.035, 0.58 * alpha))
-		draw_colored_polygon(_scorch_layers[2], Color(0.025, 0.022, 0.025, 0.72 * alpha))
+		draw_colored_polygon(_scorch_layers[0], Color(0.098, 0.09, 0.039, 0.30 * alpha))
+		draw_colored_polygon(_scorch_layers[1], Color(0.075, 0.043, 0.035, 0.58 * alpha))
+		draw_colored_polygon(_scorch_layers[2], Color(0.024, 0.024, 0.024, 0.72 * alpha))
 	var ember_alpha: float = exp(-_age / 1.35) * alpha
 	for crack: PackedVector2Array in _cracks:
-		draw_polyline(crack, Color(0.05, 0.025, 0.012, 0.45 * alpha), 2.0, true)
+		draw_polyline(crack, Color(0.051, 0.024, 0.012, 0.45 * alpha), 2.0, true)
 		if ember_alpha > 0.03:
-			draw_polyline(crack, Color(1.0, 0.34, 0.04, 0.62 * ember_alpha), 1.2, true)
+			draw_polyline(crack, Color(0.851, 0.38, 0.188, 0.62 * ember_alpha), 1.2, true)
 	for debris: Vector3 in _debris:
 		var point := Vector2(debris.x, debris.y)
 		draw_circle(point + Vector2(1.5, 2.0), debris.z,
-			Color(0.02, 0.015, 0.01, 0.42 * alpha))
+			Color(0.02, 0.016, 0.012, 0.42 * alpha))
 		draw_circle(point, debris.z * 0.78,
-			Color(0.22, 0.16, 0.12, 0.78 * alpha))
+			Color(0.216, 0.157, 0.125, 0.78 * alpha))
 	if ember_alpha > 0.03:
 		for index: int in range(mini(10, _debris.size())):
 			var debris: Vector3 = _debris[index * 2]
 			draw_circle(Vector2(debris.x, debris.y), 2.4,
-				Color(1.0, 0.55, 0.08, ember_alpha))
+				Color(0.855, 0.525, 0.224, ember_alpha))
 
 
 func _draw_blast(layer: CanvasItem) -> void:
@@ -205,7 +205,7 @@ func _draw_blast(layer: CanvasItem) -> void:
 				puff.y * blast_radius - smoke_t * 58.0)
 			var radius: float = blast_radius * (0.16 + smoke_t * 0.22) * puff.z
 			layer.draw_circle(center, radius,
-				Color(0.16, 0.15, 0.16, 0.30 * (1.0 - smoke_t)))
+				Color(0.161, 0.149, 0.161, 0.30 * (1.0 - smoke_t)))
 	# Layered fireball: red body, orange lobes, yellow-white core.
 	if _age < 0.62:
 		var fire_t: float = clampf(_age / 0.62, 0.0, 1.0)
@@ -214,23 +214,23 @@ func _draw_blast(layer: CanvasItem) -> void:
 		var fire_radius: float = blast_radius * (0.22 + 0.66 * grow) * shrink
 		var fire_alpha: float = 1.0 - smoothstep(0.58, 1.0, fire_t)
 		layer.draw_circle(Vector2.ZERO, fire_radius,
-			Color(0.78, 0.12, 0.03, 0.82 * fire_alpha))
+			Color(0.678, 0.216, 0.133, 0.82 * fire_alpha))
 		for blob: Vector3 in _fire_blobs:
 			var center: Vector2 = Vector2.from_angle(blob.x) * fire_radius * blob.y
 			center.y *= 0.88
 			layer.draw_circle(center, fire_radius * blob.z,
-				Color(1.0, 0.38, 0.04, 0.68 * fire_alpha))
+				Color(0.851, 0.404, 0.188, 0.68 * fire_alpha))
 			layer.draw_circle(center * 0.72, fire_radius * blob.z * 0.58,
-				Color(1.0, 0.72, 0.12, 0.82 * fire_alpha))
+				Color(0.863, 0.655, 0.259, 0.82 * fire_alpha))
 		layer.draw_circle(Vector2.ZERO, fire_radius * 0.42,
-			Color(1.0, 0.88, 0.32, 0.92 * fire_alpha))
+			Color(0.894, 0.808, 0.427, 0.92 * fire_alpha))
 	# First-frame flash sells the detonation before the fireball expands.
 	if _age < 0.17:
 		var flash_t: float = clampf(_age / 0.17, 0.0, 1.0)
 		layer.draw_circle(Vector2.ZERO, blast_radius * (0.28 + 0.62 * flash_t),
-			Color(1.0, 0.96, 0.72, 0.88 * (1.0 - flash_t)))
+			Color(0.957, 0.929, 0.765, 0.88 * (1.0 - flash_t)))
 		layer.draw_arc(Vector2.ZERO, blast_radius * (0.35 + 0.65 * flash_t),
-			0.0, TAU, 64, Color(1.0, 1.0, 1.0, 0.75 * (1.0 - flash_t)), 5.0, true)
+			0.0, TAU, 64, Color(1, 1, 1, 0.75 * (1.0 - flash_t)), 5.0, true)
 
 
 func _spawn_particles() -> void:
@@ -253,8 +253,8 @@ func _spawn_particles() -> void:
 	sparks.emission_sphere_radius = blast_radius * 0.16
 	sparks.z_index = 9
 	var spark_ramp := Gradient.new()
-	spark_ramp.set_color(0, Color(1.0, 0.86, 0.28, 1.0))
-	spark_ramp.set_color(1, Color(0.85, 0.16, 0.02, 0.0))
+	spark_ramp.set_color(0, Color(0.886, 0.788, 0.392, 1.0))
+	spark_ramp.set_color(1, Color(0.729, 0.251, 0.141, 0.0))
 	sparks.color_ramp = spark_ramp
 	add_child(sparks)
 	sparks.emitting = true
@@ -279,8 +279,8 @@ func _spawn_particles() -> void:
 	smoke.emission_sphere_radius = blast_radius * 0.28
 	smoke.z_index = 7
 	var smoke_ramp := Gradient.new()
-	smoke_ramp.set_color(0, Color(0.18, 0.17, 0.18, 0.34))
-	smoke_ramp.set_color(1, Color(0.18, 0.17, 0.18, 0.0))
+	smoke_ramp.set_color(0, Color(0.18, 0.169, 0.18, 0.34))
+	smoke_ramp.set_color(1, Color(0.18, 0.169, 0.18, 0.0))
 	smoke.color_ramp = smoke_ramp
 	add_child(smoke)
 	smoke.emitting = true

@@ -98,4 +98,4 @@ func _update_sprite_state() -> void:
 	else:
 		_portal_sprite.stop()
 		_portal_sprite.frame = 0
-		_portal_sprite.modulate = Color(0.38, 0.38, 0.45, 0.85)
+		_portal_sprite.modulate = Color(0.384, 0.404, 0.447, 0.85)

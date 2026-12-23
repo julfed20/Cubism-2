@@ -5,12 +5,12 @@ extends Control
 ## text (its styleboxes are transparent), so text always stays on top.
 ## Also used in gloss_only mode as a shine overlay for HUD plates.
 
-const INK := Color(0.094, 0.141, 0.239) # #18243D
+const INK := Color(0.098, 0.165, 0.235) # #18243D
 
-var top_color: Color = Color("499fff")
-var bottom_color: Color = Color("2862ce")
-var face_color: Color = Color("193e91")
-var glow_color: Color = Color(0.3, 0.6, 1.0)
+var top_color: Color = Color("73b5d4")
+var bottom_color: Color = Color("4883a8")
+var face_color: Color = Color("325f7b")
+var glow_color: Color = Color(0.408, 0.671, 0.89)
 var icon_kind: String = ""
 var gloss_only: bool = false
 var corner_radius: float = 18.0
@@ -51,9 +51,9 @@ func _draw() -> void:
 	var bottom := bottom_color
 	var face := face_color
 	if disabled:
-		top = Color(0.42, 0.47, 0.55)
-		bottom = Color(0.27, 0.31, 0.38)
-		face = Color(0.16, 0.19, 0.24)
+		top = Color(0.424, 0.486, 0.545)
+		bottom = Color(0.275, 0.325, 0.376)
+		face = Color(0.165, 0.2, 0.235)
 	elif hovered or glow_strength > 0.01:
 		var lift := 0.10 + 0.10 * glow_strength
 		top = top.lightened(lift)
@@ -163,8 +163,8 @@ func _icon_outline(points: PackedVector2Array) -> void:
 
 
 func _draw_icon(kind: String, c: Vector2, s: float, disabled: bool) -> void:
-	var white := Color(0.75, 0.78, 0.82) if disabled else Color.WHITE
-	var gold := Color(1.0, 0.83, 0.33)
+	var white := Color(0.753, 0.788, 0.816) if disabled else Color.WHITE
+	var gold := Color(0.894, 0.773, 0.435)
 	var half := s * 0.5
 	match kind:
 		"play":
@@ -179,7 +179,7 @@ func _draw_icon(kind: String, c: Vector2, s: float, disabled: bool) -> void:
 			draw_circle(c, half * 0.80, white)
 			draw_circle(c, half * 0.52, bottom_color)
 			draw_circle(c, half * 0.30, white)
-			draw_circle(c, half * 0.14, Color(0.92, 0.3, 0.28))
+			draw_circle(c, half * 0.14, Color(0.859, 0.388, 0.341))
 			for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 				draw_line(c + dir * half * 0.98, c + dir * half * 0.62, INK, 6.0, true)
 		"cube_plus":
@@ -208,12 +208,12 @@ func _draw_icon(kind: String, c: Vector2, s: float, disabled: bool) -> void:
 			for i in range(2):
 				var ly := c.y - half * 0.42 + float(i) * half * 0.38
 				draw_line(Vector2(c.x - half * 0.5, ly), Vector2(c.x + half * 0.5, ly),
-					Color(0.45, 0.55, 0.7), 5.0, true)
+					Color(0.463, 0.58, 0.686), 5.0, true)
 			var check := PackedVector2Array([
 				c + Vector2(-half * 0.42, half * 0.42),
 				c + Vector2(-half * 0.12, half * 0.68),
 				c + Vector2(half * 0.5, half * 0.18)])
-			draw_polyline(check, Color(0.2, 0.72, 0.3), 7.0, true)
+			draw_polyline(check, Color(0.302, 0.702, 0.22), 7.0, true)
 		"chest":
 			var body2 := Rect2(c - Vector2(half * 0.92, half * 0.18), Vector2(s * 0.92, s * 0.58))
 			_draw_rounded(body2, 7.0, white)

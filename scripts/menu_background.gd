@@ -21,24 +21,24 @@ const ZOMBIE_TEXTURE := preload("res://sprites/entities/zombie/zombie.png")
 var _hero_texture: Texture2D = HERO_TEXTURE
 var _zombie_texture: Texture2D = ZOMBIE_TEXTURE
 
-const SKY_TOP := Color("2865af")
-const SKY_BOTTOM := Color("8fd4ee")
-const FAR_ISLAND := Color(0.4, 0.58, 0.72, 0.30)
-const GRASS := Color("70b957")
-const GRASS_DARK := Color("4c9440")
-const DIRT_LIGHT := Color("a9744a")
-const DIRT_DARK := Color("7d5233")
-const CLOUD := Color(0.94, 0.98, 1.0, 0.92)
-const INK := Color(0.094, 0.141, 0.239)
+const SKY_TOP := Color("539dbf")
+const SKY_BOTTOM := Color("bbe6ed")
+const FAR_ISLAND := Color(0.412, 0.62, 0.71, 0.30)
+const GRASS := Color("7ab25b")
+const GRASS_DARK := Color("5b884e")
+const DIRT_LIGHT := Color("ad876b")
+const DIRT_DARK := Color("886851")
+const CLOUD := Color(0.949, 0.984, 0.992, 0.92)
+const INK := Color(0.098, 0.165, 0.235)
 # Winter palette.
-const W_SKY_TOP := Color("10265c")
-const W_SKY_BOTTOM := Color("79bde0")
-const W_SNOW := Color("f4faff")
-const W_SNOW_SHADE := Color("b9d9f2")
-const W_DIRT_LIGHT := Color("8a6a58")
-const W_DIRT_DARK := Color("5d4a52")
-const W_SPRUCE := Color("17684e")
-const W_SPRUCE_DARK := Color("0f4d3a")
+const W_SKY_TOP := Color("2f4e6d")
+const W_SKY_BOTTOM := Color("a2d4e5")
+const W_SNOW := Color("edf5f8")
+const W_SNOW_SHADE := Color("c8e1eb")
+const W_DIRT_LIGHT := Color("88695a")
+const W_DIRT_DARK := Color("5c4b4f")
+const W_SPRUCE := Color("427446")
+const W_SPRUCE_DARK := Color("315a35")
 
 const REDRAW_INTERVAL := 0.0 # redraw every frame: 60 fps menu animation
 
@@ -125,7 +125,7 @@ func _make_vignette_texture() -> GradientTexture1D:
 	for i in range(17):
 		var t := float(i) / 16.0
 		offsets.append(t)
-		colors.append(Color(0.05, 0.14, 0.30, 0.26 * pow(sin(t * PI), 1.6)))
+		colors.append(Color(0.067, 0.176, 0.282, 0.26 * pow(sin(t * PI), 1.6)))
 	gradient.offsets = offsets
 	gradient.colors = colors
 	var texture := GradientTexture1D.new()
@@ -166,7 +166,7 @@ func _make_cloud_texture() -> ImageTexture:
 	]
 	for block in blocks:
 		image.fill_rect(block, Color.WHITE)
-	image.fill_rect(Rect2i(0, 76, 228, 8), Color(0.72, 0.85, 0.96, 0.8))
+	image.fill_rect(Rect2i(0, 76, 228, 8), Color(0.741, 0.878, 0.941, 0.8))
 	return ImageTexture.create_from_image(image)
 
 
@@ -177,15 +177,15 @@ func _draw_sky(w: float, h: float) -> void:
 func _draw_sun(w: float, h: float) -> void:
 	var center := Vector2(w * 0.045, h * 0.095)
 	var pulse := 1.0 + 0.03 * sin(_time * 0.9)
-	draw_circle(center, 78.0 * pulse, Color(1.0, 0.9, 0.55, 0.16))
-	draw_circle(center, 44.0 * pulse, Color("ffd94d"))
-	draw_arc(center, 44.0 * pulse, 0, TAU, 28, Color("e8a91c"), 5.0, true)
+	draw_circle(center, 78.0 * pulse, Color(0.929, 0.859, 0.62, 0.16))
+	draw_circle(center, 44.0 * pulse, Color("e1b868"))
+	draw_arc(center, 44.0 * pulse, 0, TAU, 28, Color("d59445"), 5.0, true)
 	# Slow rotating cube rays.
 	for i in range(8):
 		var angle := _time * 0.08 + TAU * float(i) / 8.0
 		var dir := Vector2(cos(angle), sin(angle))
 		draw_line(center + dir * 56.0, center + dir * 72.0,
-			Color(1.0, 0.85, 0.4, 0.55), 7.0, true)
+			Color(0.906, 0.796, 0.494, 0.55), 7.0, true)
 
 
 func _make_star_texture(rng: RandomNumberGenerator) -> ImageTexture:
@@ -208,8 +208,8 @@ func _draw_stars_and_aurora(w: float, h: float) -> void:
 		Color(1, 1, 1, twinkle))
 	# Aurora ribbons drifting over the top of the sky.
 	var ribbons := [
-		[Color(0.25, 1.0, 0.62, 0.16), 0.10, 0.0],
-		[Color(0.30, 0.85, 1.0, 0.13), 0.16, 2.1],
+		[Color(0.384, 0.882, 0.369, 0.16), 0.10, 0.0],
+		[Color(0.408, 0.863, 0.89, 0.13), 0.16, 2.1],
 	]
 	for ribbon in ribbons:
 		var points := PackedVector2Array()
@@ -229,8 +229,8 @@ func _draw_stars_and_aurora(w: float, h: float) -> void:
 func _draw_moon(w: float, h: float) -> void:
 	var center := Vector2(w * 0.045, h * 0.095)
 	var pulse := 1.0 + 0.02 * sin(_time * 0.9)
-	draw_circle(center, 82.0 * pulse, Color(0.85, 0.92, 1.0, 0.14))
-	draw_circle(center, 46.0 * pulse, Color("f2f6ff"))
+	draw_circle(center, 82.0 * pulse, Color(0.875, 0.937, 0.976, 0.14))
+	draw_circle(center, 46.0 * pulse, Color("f4f8fd"))
 	draw_circle(center + Vector2(20, -10), 40.0 * pulse,
 		Color(W_SKY_TOP, 0.92))
 
@@ -238,23 +238,23 @@ func _draw_moon(w: float, h: float) -> void:
 func _draw_snowman(base: Vector2, height: float) -> void:
 	var u: float = height / 92.0
 	_draw_shadow(base, 30.0 * u, 0.0)
-	draw_circle(base + Vector2(0, -20) * u, 27.0 * u, Color("eef6ff"))
+	draw_circle(base + Vector2(0, -20) * u, 27.0 * u, Color("f1f8fc"))
 	draw_circle(base + Vector2(0, -52) * u, 20.0 * u, W_SNOW)
 	draw_circle(base + Vector2(0, -78) * u, 14.0 * u, Color.WHITE)
 	# Scarf, carrot, coal.
 	_draw_rounded(Rect2(base + Vector2(-15, -68) * u, Vector2(30, 10) * u),
-		5.0 * u, Color("d82634"))
+		5.0 * u, Color("c15a4f"))
 	draw_colored_polygon(PackedVector2Array([
 		base + Vector2(0, -79) * u, base + Vector2(20, -75) * u,
-		base + Vector2(0, -72) * u]), Color("f58220"))
+		base + Vector2(0, -72) * u]), Color("d7794e"))
 	for eye in [Vector2(-5, -82), Vector2(5, -82)]:
 		draw_circle(base + eye * u, 2.2 * u, INK)
 	for button in [Vector2(0, -48), Vector2(0, -26)]:
 		draw_circle(base + button * u, 2.6 * u, INK)
 	draw_line(base + Vector2(-18, -52) * u, base + Vector2(-38, -68) * u,
-		Color("6e4830"), 4.0 * u, true)
+		Color("6c4732"), 4.0 * u, true)
 	draw_line(base + Vector2(18, -52) * u, base + Vector2(38, -70) * u,
-		Color("6e4830"), 4.0 * u, true)
+		Color("6c4732"), 4.0 * u, true)
 
 
 func _draw_gift(base: Vector2, size_px: float, box: Color) -> void:
@@ -262,11 +262,11 @@ func _draw_gift(base: Vector2, size_px: float, box: Color) -> void:
 		Vector2(size_px, size_px))
 	draw_rect(rect, box)
 	draw_rect(Rect2(rect.position + Vector2(size_px * 0.4, 0),
-		Vector2(size_px * 0.2, size_px)), Color("ffd440"))
+		Vector2(size_px * 0.2, size_px)), Color("e2b773"))
 	draw_rect(Rect2(rect.position + Vector2(-3, -7),
 		Vector2(size_px + 6, 10)), box.lightened(0.18))
 	draw_rect(Rect2(rect.position + Vector2(size_px * 0.4, -7),
-		Vector2(size_px * 0.2, 10)), Color("ffd440"))
+		Vector2(size_px * 0.2, 10)), Color("e2b773"))
 
 func _wrap_x(x: float, w: float, margin: float) -> float:
 	return fposmod(x + margin, w + margin * 2.0) - margin
@@ -343,7 +343,7 @@ func _draw_cube_island(center: Vector2, iw: float, tree: bool, portal: bool) -> 
 			var len_px: float = iw * (0.10 + 0.05 * sin(t * 21.0))
 			draw_colored_polygon(PackedVector2Array([
 				rim + Vector2(-5, 0), rim + Vector2(5, 0),
-				rim + Vector2(0, len_px)]), Color(0.82, 0.93, 1.0, 0.9))
+				rim + Vector2(0, len_px)]), Color(0.847, 0.941, 0.973, 0.9))
 	# One stepped notch line on the underside.
 	draw_line(Vector2(lerpf(left.x + half * 0.25, center.x, 0.5),
 			lerpf(top_y + depth * 0.4, tip.y, 0.5)),
@@ -353,8 +353,8 @@ func _draw_cube_island(center: Vector2, iw: float, tree: bool, portal: bool) -> 
 	draw_colored_polygon(PackedVector2Array([back, right, front]), top_d)
 	var outline := PackedVector2Array([left, back, right, front, left])
 	draw_polyline(outline,
-		Color(0.45, 0.68, 0.92, 0.65) if _winter
-		else Color(0.16, 0.36, 0.16, 0.55), 4.0, true)
+		Color(0.486, 0.729, 0.886, 0.65) if _winter
+		else Color(0.204, 0.353, 0.169, 0.55), 4.0, true)
 	# A few grass cubes / flowers on top (snow cubes + a gift in winter).
 	for offset in [Vector2(-0.28, -0.05), Vector2(0.30, 0.02)]:
 		var p: Vector2 = center + Vector2(offset.x * iw, offset.y * iw)
@@ -365,13 +365,13 @@ func _draw_cube_island(center: Vector2, iw: float, tree: bool, portal: bool) -> 
 		else:
 			draw_rect(Rect2(p - Vector2(5, 9), Vector2(10, 10)), GRASS_DARK)
 			draw_rect(Rect2(p + Vector2(-4, -16), Vector2(8, 8)),
-				Color("ffd94d"))
+				Color("e1b868"))
 	if tree and _winter:
 		_draw_christmas_tree(center + Vector2(-iw * 0.16, -depth * 0.30),
 			iw * 0.78)
 	elif tree:
 		var trunk_base: Vector2 = center + Vector2(-iw * 0.16, -depth * 0.35)
-		draw_rect(Rect2(trunk_base - Vector2(7, 44), Vector2(14, 46)), Color("7d5233"))
+		draw_rect(Rect2(trunk_base - Vector2(7, 44), Vector2(14, 46)), Color("886851"))
 		for cube in [Vector2(-30, -84), Vector2(2, -102), Vector2(32, -82)]:
 			var p: Vector2 = trunk_base + cube * (iw / 210.0)
 			var cs := 40.0 * (iw / 210.0)
@@ -383,19 +383,19 @@ func _draw_cube_island(center: Vector2, iw: float, tree: bool, portal: bool) -> 
 		for i in range(3):
 			draw_arc(pc, 30.0 - float(i) * 8.0, _time * (0.7 + float(i) * 0.35),
 				_time * (0.7 + float(i) * 0.35) + TAU * 0.82, 24,
-				Color(0.45, 0.85, 1.0, (0.85 - float(i) * 0.22) * pulse)
+				Color(0.537, 0.875, 0.914, (0.85 - float(i) * 0.22) * pulse)
 				if _winter else
-				Color(0.72, 0.5, 1.0, (0.85 - float(i) * 0.22) * pulse),
+				Color(0.58, 0.588, 0.922, (0.85 - float(i) * 0.22) * pulse),
 				6.0, true)
-		draw_circle(pc, 7.0, Color(0.85, 0.95, 1.0, 0.8 * pulse)
-			if _winter else Color(0.9, 0.8, 1.0, 0.8 * pulse))
+		draw_circle(pc, 7.0, Color(0.875, 0.957, 0.976, 0.8 * pulse)
+			if _winter else Color(0.835, 0.831, 0.969, 0.8 * pulse))
 
 
 
 func _draw_christmas_tree(base: Vector2, height: float) -> void:
 	var u: float = height / 140.0
 	draw_rect(Rect2(base + Vector2(-7, -20) * u, Vector2(14, 22) * u),
-		Color("6e4830"))
+		Color("6c4732"))
 	var tiers := [[-118.0, 26.0], [-88.0, 42.0], [-54.0, 56.0]]
 	for tier in tiers:
 		var top: Vector2 = base + Vector2(0, tier[0]) * u
@@ -408,8 +408,8 @@ func _draw_christmas_tree(base: Vector2, height: float) -> void:
 			top, Vector2(base.x + half, bottom_y),
 			Vector2(base.x, bottom_y)]), W_SPRUCE_DARK)
 	# Ornaments + twinkling garland lights.
-	var bulb_colors := [Color("ff5454"), Color("ffcd40"), Color("54beff"),
-		Color("ff82c8"), Color("8cff96")]
+	var bulb_colors := [Color("da7162"), Color("e2b773"), Color("83c1d5"),
+		Color("e59e87"), Color("95cb7d")]
 	var k: int = 0
 	for tier in tiers:
 		for i in range(3):
@@ -428,10 +428,10 @@ func _draw_christmas_tree(base: Vector2, height: float) -> void:
 		var angle: float = -PI / 2.0 + float(i) * PI / 5.0
 		var radius: float = (14.0 if i % 2 == 0 else 6.0) * u
 		star.append(star_center + Vector2(cos(angle), sin(angle)) * radius)
-	draw_circle(star_center, 20.0 * u, Color(1.0, 0.85, 0.3, 0.18))
-	draw_colored_polygon(star, Color("ffd440"))
-	_draw_gift(base + Vector2(38, 2) * u, 30.0 * u, Color("d82634"))
-	_draw_gift(base + Vector2(-40, 2) * u, 24.0 * u, Color("2470c8"))
+	draw_circle(star_center, 20.0 * u, Color(0.89, 0.784, 0.408, 0.18))
+	draw_colored_polygon(star, Color("e2b773"))
+	_draw_gift(base + Vector2(38, 2) * u, 30.0 * u, Color("c15a4f"))
+	_draw_gift(base + Vector2(-40, 2) * u, 24.0 * u, Color("4883a8"))
 
 func _draw_ledges(w: float, h: float) -> void:
 	# Blocky ground in the bottom corners; characters stand on the top
@@ -461,7 +461,7 @@ func _draw_ledges(w: float, h: float) -> void:
 					draw_colored_polygon(PackedVector2Array([
 						Vector2(ix - 5, top + 30), Vector2(ix + 5, top + 30),
 						Vector2(ix, top + 52 + 8.0 * sin(float(i) * 1.7))]),
-						Color(0.82, 0.93, 1.0, 0.85))
+						Color(0.847, 0.941, 0.973, 0.85))
 			else:
 				draw_rect(Rect2(x, top, sw, h - top),
 					DIRT_LIGHT if step[1] > 60.0 else DIRT_DARK)
@@ -485,9 +485,9 @@ func _draw_characters(w: float, h: float) -> void:
 	if _winter:
 		# Hat is in the winter hero texture; gifts at his feet.
 		_draw_gift(Vector2(hero_cx + hero_h * 0.42, h - 92.0), 44.0,
-			Color("d82634"))
+			Color("c15a4f"))
 		_draw_gift(Vector2(hero_cx + hero_h * 0.58, h - 92.0), 32.0,
-			Color("2470c8"))
+			Color("4883a8"))
 
 	var zombie_h := clampf(h * 0.44, 250.0, 355.0)
 	var zombie_w := zombie_h * 56.0 / 80.0
@@ -503,13 +503,13 @@ func _draw_characters(w: float, h: float) -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _winter:
 		_draw_gift(Vector2(zombie_cx - zombie_w * 0.55, h - 92.0), 38.0,
-			Color("1d9e6c"))
+			Color("5ea450"))
 
 
 func _draw_shadow(center: Vector2, radius: float, bob: float) -> void:
 	var squash := 1.0 - bob * 0.012
 	draw_set_transform(center, 0.0, Vector2(1.0, 0.26))
-	draw_circle(Vector2.ZERO, radius * squash, Color(0.05, 0.16, 0.10, 0.22))
+	draw_circle(Vector2.ZERO, radius * squash, Color(0.063, 0.157, 0.055, 0.22))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -524,8 +524,8 @@ func _draw_sparkles(w: float, h: float) -> void:
 			Vector2(x, rise - s), Vector2(x + s * 0.62, rise),
 			Vector2(x, rise + s), Vector2(x - s * 0.62, rise)])
 		draw_colored_polygon(diamond,
-			Color(0.85, 0.95, 1.0, 0.8 * twinkle) if _winter
-			else Color(1.0, 0.94, 0.65, 0.75 * twinkle))
+			Color(0.875, 0.957, 0.976, 0.8 * twinkle) if _winter
+			else Color(0.945, 0.906, 0.706, 0.75 * twinkle))
 
 
 func _draw_parachutist(w: float, h: float) -> void:
@@ -545,14 +545,14 @@ func _draw_parachutist(w: float, h: float) -> void:
 		var angle := PI + PI * float(i) / 16.0
 		canopy.append(Vector2(cos(angle) * 62.0, sin(angle) * 40.0))
 	draw_colored_polygon(canopy,
-		Color("d82634") if _winter else Color("f875a3"))
+		Color("c15a4f") if _winter else Color("e59e87"))
 	for i in range(1, 4):
 		var angle := PI + PI * float(i) / 4.0
 		draw_line(Vector2(cos(angle) * 62.0, sin(angle) * 40.0), Vector2(0, -6),
 			Color(1, 1, 1, 0.65), 5.0, true)
 	draw_polyline(canopy, INK, 4.0, true)
 	for anchor in [Vector2(-58, 0), Vector2(-20, -4), Vector2(20, -4), Vector2(58, 0)]:
-		draw_line(anchor, Vector2(0, 44), Color(0.1, 0.14, 0.24, 0.8), 3.0, true)
+		draw_line(anchor, Vector2(0, 44), Color(0.106, 0.165, 0.235, 0.8), 3.0, true)
 	draw_texture_rect(_hero_texture, Rect2(-27, 40, 54, 54), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 

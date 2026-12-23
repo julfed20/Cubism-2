@@ -95,6 +95,7 @@ var _prev_health_ratio: float = 1.0
 var _last_coins: int = -1
 var _safe_insets: Vector4 = Vector4.ZERO # left, top, right, bottom
 var _drop_mode: bool = false
+var _death_mode: bool = false
 const LOW_HP_THRESHOLD: float = 0.3
 
 
@@ -119,10 +120,10 @@ func _ready() -> void:
 		get_viewport().size_changed.connect(_apply_safe_area)
 	_layout_hud()
 	_apply_safe_area()
-	_normal_style = _make_panel_style(Color(0.07, 0.19, 0.35, 0.90), Color(0.25, 0.6, 0.85, 1.0), 3)
-	_selected_style = _make_panel_style(Color(0.13, 0.34, 0.55, 0.98), Color(1.0, 0.78, 0.12, 1.0), 5)
-	_health_bg_style = _make_panel_style(Color(0.02, 0.07, 0.15, 0.92), Color(0.094, 0.141, 0.239, 1.0), 4)
-	_health_fill_style = _make_panel_style(Color(0.45, 0.85, 0.25, 1.0), Color(0.45, 0.85, 0.25, 1.0), 0)
+	_normal_style = _make_panel_style(Color(0.082, 0.22, 0.337, 0.90), Color(0.275, 0.675, 0.827, 1.0), 3)
+	_selected_style = _make_panel_style(Color(0.145, 0.392, 0.533, 0.98), Color(0.863, 0.702, 0.259, 1.0), 5)
+	_health_bg_style = _make_panel_style(Color(0.031, 0.086, 0.137, 0.92), Color(0.098, 0.165, 0.235, 1.0), 4)
+	_health_fill_style = _make_panel_style(Color(0.455, 0.714, 0.396, 1.0), Color(0.455, 0.714, 0.396, 1.0), 0)
 	_style_hud_labels()
 	health_background.add_theme_stylebox_override("panel", _health_bg_style)
 	health_fill.add_theme_stylebox_override("panel", _health_fill_style)
@@ -131,21 +132,21 @@ func _ready() -> void:
 	# Space is the dash key; a focused HUD button would eat it instead.
 	for hud_button: Button in [dash_button, reload_button, action_button]:
 		hud_button.focus_mode = Control.FOCUS_NONE
-	_style_round_button(dash_button, Color("0e7fb5"), Color("06283d"), Color("14a3d9"), Color("ffffff"), 48)
+	_style_round_button(dash_button, Color("438daa"), Color("1f3946"), Color("5fa9c0"), Color("ffffff"), 48)
 	action_button.pressed.connect(_on_action_pressed)
 	_load_action_icons()
-	_style_round_button(reload_button, Color("0e7fb5"), Color("06283d"), Color("14a3d9"), Color("ffffff"), 48)
-	_style_round_button(action_button, Color("f29e0d"), Color("5c3802"), Color("ffb62e"), Color("ffffff"), 56)
+	_style_round_button(reload_button, Color("438daa"), Color("1f3946"), Color("5fa9c0"), Color("ffffff"), 48)
+	_style_round_button(action_button, Color("d59445"), Color("68471d"), Color("e2b773"), Color("ffffff"), 56)
 	reload_button.icon = _get_action_icon("reload")
 	reload_button.tooltip_text = tr("Reload weapon")
 	reload_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	action_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	reload_button.add_theme_constant_override("icon_max_width", 50)
 	action_button.add_theme_constant_override("icon_max_width", 60)
-	match_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.13, 0.26, 0.94), Color(0.2, 0.65, 0.9, 1.0), 3))
-	coins_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.13, 0.26, 0.94), Color(1.0, 0.72, 0.15, 1.0), 3))
-	portal_toast.add_theme_stylebox_override("panel", _make_panel_style(Color("211450"), Color("8e68e8"), 3))
-	debug_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.025, 0.035, 0.05, 0.9), Color(0.25, 0.55, 0.68, 0.9), 1))
+	match_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.059, 0.157, 0.251, 0.94), Color(0.263, 0.722, 0.839, 1.0), 3))
+	coins_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.059, 0.157, 0.251, 0.94), Color(0.867, 0.655, 0.282, 1.0), 3))
+	portal_toast.add_theme_stylebox_override("panel", _make_panel_style(Color("2b3249"), Color("898fc5"), 3))
+	debug_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.024, 0.039, 0.051, 0.9), Color(0.267, 0.604, 0.663, 0.9), 1))
 	# Below the shop button / armor plate instead of covering them.
 	debug_panel.offset_top = 340.0
 	debug_panel.offset_bottom = 488.0
@@ -181,9 +182,9 @@ func _ready() -> void:
 			badge.size = Vector2(40, 40)
 			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			badge.add_theme_font_size_override("font_size", 30)
-			badge.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
+			badge.add_theme_color_override("font_color", Color(0.875, 0.745, 0.325))
 			badge.add_theme_color_override("font_outline_color",
-					Color(0.016, 0.043, 0.098))
+					Color(0.02, 0.055, 0.094))
 			badge.add_theme_constant_override("outline_size", 7)
 			badge.visible = false
 			panel.add_child(badge)
@@ -203,8 +204,8 @@ func _build_armor_panel() -> void:
 	armor_panel.size = Vector2(216, 52)
 	armor_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	armor_panel.add_theme_stylebox_override("panel",
-			_make_panel_style(Color(0.05, 0.13, 0.26, 0.94),
-					Color(0.35, 0.8, 0.95, 1.0), 3))
+			_make_panel_style(Color(0.059, 0.157, 0.251, 0.94),
+					Color(0.42, 0.843, 0.878, 1.0), 3))
 	armor_label = Label.new()
 	armor_label.name = "ArmorLabel"
 	armor_label.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -212,9 +213,9 @@ func _build_armor_panel() -> void:
 	armor_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	armor_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	armor_label.add_theme_font_size_override("font_size", 28)
-	armor_label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+	armor_label.add_theme_color_override("font_color", Color(0.62, 0.929, 0.925))
 	armor_label.add_theme_color_override("font_outline_color",
-			Color(0.016, 0.043, 0.098))
+			Color(0.02, 0.055, 0.094))
 	armor_label.add_theme_constant_override("outline_size", 7)
 	armor_panel.add_child(armor_label)
 	armor_panel.visible = false
@@ -228,8 +229,8 @@ func _build_boss_panel() -> void:
 	boss_panel.name = "BossPanel"
 	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_panel.add_theme_stylebox_override("panel",
-			_make_panel_style(Color(0.16, 0.05, 0.08, 0.94),
-					Color(1.0, 0.42, 0.22, 1.0), 3))
+			_make_panel_style(Color(0.157, 0.055, 0.071, 0.94),
+					Color(0.878, 0.475, 0.341, 1.0), 3))
 	boss_label = Label.new()
 	boss_label.name = "BossLabel"
 	boss_label.text = "🧟 " + tr("ZOMBIE BOSS")
@@ -237,9 +238,9 @@ func _build_boss_panel() -> void:
 	boss_label.size = Vector2(420, 34)
 	boss_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_label.add_theme_font_size_override("font_size", 28)
-	boss_label.add_theme_color_override("font_color", Color(1.0, 0.62, 0.4))
+	boss_label.add_theme_color_override("font_color", Color(0.906, 0.631, 0.494))
 	boss_label.add_theme_color_override("font_outline_color",
-			Color(0.08, 0.02, 0.04))
+			Color(0.075, 0.024, 0.031))
 	boss_label.add_theme_constant_override("outline_size", 7)
 	boss_panel.add_child(boss_label)
 	boss_hp_label = Label.new()
@@ -254,7 +255,7 @@ func _build_boss_panel() -> void:
 	boss_hp_label.add_theme_font_size_override("font_size", 28)
 	boss_hp_label.add_theme_color_override("font_color", Color.WHITE)
 	boss_hp_label.add_theme_color_override("font_outline_color",
-			Color(0.08, 0.02, 0.04))
+			Color(0.075, 0.024, 0.031))
 	boss_hp_label.add_theme_constant_override("outline_size", 7)
 	boss_panel.add_child(boss_hp_label)
 	boss_bar_background = Panel.new()
@@ -263,8 +264,8 @@ func _build_boss_panel() -> void:
 	boss_bar_background.size = Vector2(688, 18)
 	boss_bar_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_bar_background.add_theme_stylebox_override("panel",
-			_make_panel_style(Color(0.08, 0.02, 0.04, 0.95),
-					Color(0.45, 0.12, 0.1, 1.0), 2))
+			_make_panel_style(Color(0.075, 0.024, 0.031, 0.95),
+					Color(0.435, 0.149, 0.118, 1.0), 2))
 	boss_panel.add_child(boss_bar_background)
 	boss_bar_fill = Panel.new()
 	boss_bar_fill.name = "BossBarFill"
@@ -272,8 +273,8 @@ func _build_boss_panel() -> void:
 	boss_bar_fill.size = Vector2(684, 14)
 	boss_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_bar_fill.add_theme_stylebox_override("panel",
-			_make_panel_style(Color(0.92, 0.24, 0.16, 1.0),
-					Color(0.92, 0.24, 0.16, 1.0), 0))
+			_make_panel_style(Color(0.839, 0.325, 0.243, 1.0),
+					Color(0.839, 0.325, 0.243, 1.0), 0))
 	boss_bar_background.add_child(boss_bar_fill)
 	boss_panel.visible = false
 	hud_root.add_child(boss_panel)
@@ -324,8 +325,7 @@ func _update_armor_panel() -> void:
 ## JUMP button (owned by BrDrop) is on screen. Landing restores it.
 func set_drop_mode(active: bool) -> void:
 	_drop_mode = active
-	if hud_root != null:
-		hud_root.visible = not active
+	_apply_hud_visibility()
 	if active:
 		_pause_open = false
 		_exit_confirm_armed = false
@@ -341,6 +341,33 @@ func set_drop_mode(active: bool) -> void:
 
 func is_drop_mode() -> bool:
 	return _drop_mode
+
+
+## Death / defeat screen: the whole HUD hides so only the death
+## title stands over the open game view. Respawn restores it.
+func set_death_mode(active: bool) -> void:
+	_death_mode = active
+	_apply_hud_visibility()
+	if active:
+		_pause_open = false
+		_exit_confirm_armed = false
+		_shop_open = false
+		_shop_pending_offer = ""
+		if _shop_overlay != null:
+			_shop_overlay.visible = false
+		if _pause_overlay != null:
+			_pause_overlay.visible = false
+		if debug_panel != null:
+			debug_panel.visible = false
+
+
+func is_death_mode() -> bool:
+	return _death_mode
+
+
+func _apply_hud_visibility() -> void:
+	if hud_root != null:
+		hud_root.visible = not _drop_mode and not _death_mode
 
 
 func _apply_control_mode() -> void:
@@ -549,11 +576,11 @@ func _process(_delta: float) -> void:
 		match_zone_label.visible = not match_zone_label.text.is_empty()
 		var tint := Color.WHITE
 		if source_status.begins_with("DEFEAT — "):
-			tint = Color(1.0, 0.55, 0.45)
+			tint = Color(0.914, 0.608, 0.537)
 		elif source_status.begins_with("VICTORY — "):
-			tint = Color(0.65, 1.0, 0.55)
+			tint = Color(0.71, 0.929, 0.62)
 		elif source_status.begins_with("DRAW — "):
-			tint = Color(1.0, 0.85, 0.45)
+			tint = Color(0.914, 0.804, 0.537)
 		if match_panel.modulate != tint:
 			match_panel.modulate = tint
 	if not is_instance_valid(player):
@@ -625,7 +652,7 @@ func _style_round_button(button: Button, normal_color: Color, normal_border: Col
 	var normal: StyleBoxFlat = _make_panel_style(normal_color, normal_border, 5)
 	var hover: StyleBoxFlat = _make_panel_style(hover_color, hover_border, 5)
 	var pressed: StyleBoxFlat = _make_panel_style(normal_color.darkened(0.25), hover_border, 5)
-	var disabled: StyleBoxFlat = _make_panel_style(Color("25282d"), Color("3c4249"), 3)
+	var disabled: StyleBoxFlat = _make_panel_style(Color("25292d"), Color("3d4448"), 3)
 	normal.corner_detail = 6
 	hover.corner_detail = 6
 	pressed.corner_detail = 6
@@ -750,10 +777,10 @@ func _update_portal_hint(game: Node) -> void:
 	portal_toast.show()
 	if is_open:
 		portal_label.text = tr("Spark Route: OPEN") + "  •  %d s" % seconds
-		portal_label.add_theme_color_override("font_color", Color("fff08a"))
+		portal_label.add_theme_color_override("font_color", Color("ecd7a4"))
 	else:
 		portal_label.text = tr("Paired portals in %d s") % seconds
-		portal_label.add_theme_color_override("font_color", Color("e8ddff"))
+		portal_label.add_theme_color_override("font_color", Color("d3d7eb"))
 
 
 func _bind_player_if_needed() -> void:
@@ -880,11 +907,11 @@ func _on_health_changed(value: float) -> void:
 	if is_instance_valid(health_label):
 		health_label.text = str(maxi(0, int(ceil(value))))
 	if _health_fill_style != null:
-		var fill_color: Color = Color(0.45, 0.85, 0.25)
+		var fill_color: Color = Color(0.455, 0.714, 0.396)
 		if ratio <= 0.25:
-			fill_color = Color(0.92, 0.25, 0.2)
+			fill_color = Color(0.847, 0.341, 0.275)
 		elif ratio <= 0.5:
-			fill_color = Color(1.0, 0.72, 0.15)
+			fill_color = Color(0.867, 0.655, 0.282)
 		_health_fill_style.bg_color = fill_color
 		_health_fill_style.border_color = fill_color
 
@@ -893,12 +920,12 @@ func _style_hud_labels() -> void:
 	# White text with a navy outline stays readable over grass, city and
 	# explosions alike; coins get the amber accent used across the menus.
 	# Font sizes are set in HUD.tscn (all >= 26, see ui_readability_test).
-	var ink := Color(0.016, 0.043, 0.098)
+	var ink := Color(0.02, 0.055, 0.094)
 	for label: Label in [weapon_label, selected_item_label]:
 		label.add_theme_color_override("font_color", Color.WHITE)
 		label.add_theme_color_override("font_outline_color", ink)
 		label.add_theme_constant_override("outline_size", 7)
-	coins_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
+	coins_label.add_theme_color_override("font_color", Color(0.875, 0.745, 0.325))
 	coins_label.add_theme_color_override("font_outline_color", ink)
 	coins_label.add_theme_constant_override("outline_size", 7)
 
@@ -1083,7 +1110,7 @@ func _build_pause_button() -> void:
 	_pause_button.offset_right = -24.0
 	_pause_button.offset_bottom = 104.0
 	_pause_button.add_theme_font_size_override("font_size", 34)
-	_style_round_button(_pause_button, Color("1d3a52"), Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 22)
+	_style_round_button(_pause_button, Color("2e4756"), Color("172c39"), Color("477087"), Color("abe1e9"), 22)
 	_pause_button.pressed.connect(func() -> void: open_pause(false))
 	hud_root.add_child(_pause_button)
 
@@ -1095,10 +1122,10 @@ func _build_low_hp_warning() -> void:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.55, 0.82, 1.0])
 	gradient.colors = PackedColorArray([
-		Color(0.85, 0.08, 0.05, 0.0),
-		Color(0.85, 0.08, 0.05, 0.0),
-		Color(0.85, 0.08, 0.05, 0.35),
-		Color(0.8, 0.05, 0.04, 0.9),
+		Color(0.749, 0.208, 0.153, 0.0),
+		Color(0.749, 0.208, 0.153, 0.0),
+		Color(0.749, 0.208, 0.153, 0.35),
+		Color(0.698, 0.184, 0.141, 0.9),
 	])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
@@ -1122,8 +1149,8 @@ func _build_low_hp_warning() -> void:
 	_low_hp_label.text = tr("Low health!")
 	_low_hp_label.position = Vector2(24, 236)
 	_low_hp_label.add_theme_font_size_override("font_size", 28)
-	_low_hp_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.3))
-	_low_hp_label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
+	_low_hp_label.add_theme_color_override("font_color", Color(0.89, 0.467, 0.408))
+	_low_hp_label.add_theme_color_override("font_outline_color", Color(0.02, 0.055, 0.094))
 	_low_hp_label.add_theme_constant_override("outline_size", 7)
 	_low_hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_low_hp_label.visible = false
@@ -1172,8 +1199,8 @@ func _build_zone_warning() -> void:
 	_zone_warning_label.size = Vector2(520, 44)
 	_zone_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_zone_warning_label.add_theme_font_size_override("font_size", 32)
-	_zone_warning_label.add_theme_color_override("font_color", Color(0.75, 0.98, 1.0))
-	_zone_warning_label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
+	_zone_warning_label.add_theme_color_override("font_color", Color(0.788, 0.961, 0.953))
+	_zone_warning_label.add_theme_color_override("font_outline_color", Color(0.02, 0.055, 0.094))
 	_zone_warning_label.add_theme_constant_override("outline_size", 8)
 	_zone_warning_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_zone_warning_label.visible = false
@@ -1204,7 +1231,7 @@ func _build_pause_overlay() -> void:
 	_pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_pause_overlay.visible = false
 	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.03, 0.07, 0.72)
+	dim.color = Color(0.016, 0.039, 0.067, 0.72)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_overlay.add_child(dim)
 	var center := CenterContainer.new()
@@ -1219,7 +1246,7 @@ func _build_pause_overlay() -> void:
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_title.add_theme_font_size_override("font_size", 52)
 	_pause_title.add_theme_color_override("font_color", Color.WHITE)
-	_pause_title.add_theme_color_override("font_outline_color", Color(0.094, 0.141, 0.239))
+	_pause_title.add_theme_color_override("font_outline_color", Color(0.098, 0.165, 0.235))
 	_pause_title.add_theme_constant_override("outline_size", 8)
 	box.add_child(_pause_title)
 	_pause_resume_button = Button.new()
@@ -1230,8 +1257,8 @@ func _build_pause_overlay() -> void:
 	_pause_resume_button.focus_mode = Control.FOCUS_NONE
 	_pause_resume_button.pressed.connect(resume_game)
 	box.add_child(_pause_resume_button)
-	GlowButton.decorate(_pause_resume_button, Color("60d458"), Color("299c43"),
-		Color("17652e"), Color(0.45, 0.95, 0.4), "play", true, 0.0)
+	GlowButton.decorate(_pause_resume_button, Color("80bf69"), Color("5ea450"),
+		Color("427738"), Color(0.561, 0.886, 0.463), "play", true, 0.0)
 	_pause_exit_button = Button.new()
 	_pause_exit_button.name = "PauseExitButton"
 	_pause_exit_button.text = tr("Exit to menu")
@@ -1240,8 +1267,8 @@ func _build_pause_overlay() -> void:
 	_pause_exit_button.focus_mode = Control.FOCUS_NONE
 	_pause_exit_button.pressed.connect(_on_pause_exit_pressed)
 	box.add_child(_pause_exit_button)
-	GlowButton.decorate(_pause_exit_button, Color("7187a5"), Color("465c7b"),
-		Color("293b55"), Color(0.5, 0.65, 0.9), "", false, 0.05)
+	GlowButton.decorate(_pause_exit_button, Color("8ea8b6"), Color("5f7a8a"),
+		Color("425a69"), Color(0.518, 0.706, 0.886), "", false, 0.05)
 	add_child(_pause_overlay)
 
 
@@ -1267,7 +1294,7 @@ func _update_dash_indicator() -> void:
 		dash_button.modulate = Color.WHITE
 	else:
 		dash_button.text = "%.1f" % player.dash_cooldown_remaining()
-		dash_button.modulate = Color(1.0, 1.0, 1.0, 0.55 + 0.45 * player.dash_cooldown_ratio())
+		dash_button.modulate = Color(1, 1, 1, 0.55 + 0.45 * player.dash_cooldown_ratio())
 
 
 ## --- Field shop -----------------------------------------------------
@@ -1280,10 +1307,10 @@ func _update_dash_indicator() -> void:
 const SHOP_OFFER_ORDER: Array[String] = [
 	"ammo", "medkit", "tar_bomb", "echo_beacon"]
 const SHOP_ACCENTS: Dictionary = {
-	"ammo": Color(1.0, 0.62, 0.15),
-	"medkit": Color(0.35, 0.85, 0.3),
-	"tar_bomb": Color(0.72, 0.45, 1.0),
-	"echo_beacon": Color(0.15, 0.75, 1.0),
+	"ammo": Color(0.867, 0.584, 0.282),
+	"medkit": Color(0.439, 0.827, 0.322),
+	"tar_bomb": Color(0.541, 0.537, 0.914),
+	"echo_beacon": Color(0.282, 0.788, 0.867),
 }
 
 
@@ -1301,7 +1328,7 @@ func _shop_label(text: String, font_size: int,
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color",
-			Color(0.016, 0.043, 0.098))
+			Color(0.02, 0.055, 0.094))
 	label.add_theme_constant_override("outline_size", 7)
 	return label
 
@@ -1320,8 +1347,8 @@ func _build_shop_button() -> void:
 	_shop_button.add_theme_font_size_override("font_size", 30)
 	_shop_button.pressed.connect(toggle_shop)
 	hud_root.add_child(_shop_button)
-	GlowButton.decorate(_shop_button, Color("f875a3"), Color("d83c70"),
-			Color("95244e"), Color(1.0, 0.5, 0.75), "chest", false, 0.0)
+	GlowButton.decorate(_shop_button, Color("e59e87"), Color("d47057"),
+			Color("9f4e3c"), Color(0.922, 0.58, 0.69), "chest", false, 0.0)
 	_shop_button.pivot_offset = _shop_button.size * 0.5
 
 
@@ -1358,7 +1385,7 @@ func _build_shop_overlay() -> void:
 	_shop_overlay.z_index = 20
 	_shop_overlay.visible = false
 	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.03, 0.07, 0.78)
+	dim.color = Color(0.016, 0.039, 0.067, 0.78)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_shop_overlay.add_child(dim)
 	var center := CenterContainer.new()
@@ -1368,8 +1395,8 @@ func _build_shop_overlay() -> void:
 	panel.name = "ShopPanel"
 	panel.custom_minimum_size = Vector2(1060, 620)
 	panel.add_theme_stylebox_override("panel",
-			_make_panel_style(Color(0.05, 0.13, 0.26, 0.98),
-					Color(1.0, 0.72, 0.15), 5))
+			_make_panel_style(Color(0.059, 0.157, 0.251, 0.98),
+					Color(0.867, 0.655, 0.282), 5))
 	center.add_child(panel)
 	var margin := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
@@ -1382,18 +1409,18 @@ func _build_shop_overlay() -> void:
 	header.add_theme_constant_override("separation", 16)
 	box.add_child(header)
 	_shop_title_label = _shop_label(tr("Field Shop").to_upper(), 44,
-			Color(1.0, 0.82, 0.2), false)
+			Color(0.875, 0.745, 0.325), false)
 	_shop_title_label.custom_minimum_size.y = 54
 	_shop_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_shop_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_shop_title_label)
-	_shop_coins_label = _shop_label("", 36, Color(1.0, 0.82, 0.2), false)
+	_shop_coins_label = _shop_label("", 36, Color(0.875, 0.745, 0.325), false)
 	_shop_coins_label.custom_minimum_size = Vector2(300, 54)
 	_shop_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.add_child(_shop_coins_label)
 	_shop_subtitle_label = _shop_label(
 			tr("Spend match coins now — or save them for permanent upgrades"),
-			26, Color(0.85, 0.93, 1.0))
+			26, Color(0.875, 0.941, 0.976))
 	box.add_child(_shop_subtitle_label)
 	var cards := HBoxContainer.new()
 	cards.name = "ShopCards"
@@ -1402,7 +1429,7 @@ func _build_shop_overlay() -> void:
 	box.add_child(cards)
 	for offer_id: String in SHOP_OFFER_ORDER:
 		cards.add_child(_build_shop_card(offer_id))
-	_shop_feedback_label = _shop_label("", 26, Color(0.65, 1.0, 0.55), false)
+	_shop_feedback_label = _shop_label("", 26, Color(0.71, 0.929, 0.62), false)
 	_shop_feedback_label.custom_minimum_size.y = 38
 	box.add_child(_shop_feedback_label)
 	var close_center := CenterContainer.new()
@@ -1415,8 +1442,8 @@ func _build_shop_overlay() -> void:
 	_shop_close_button.focus_mode = Control.FOCUS_NONE
 	_shop_close_button.pressed.connect(close_shop)
 	close_center.add_child(_shop_close_button)
-	GlowButton.decorate(_shop_close_button, Color("60d458"),
-			Color("299c43"), Color("17652e"), Color(0.45, 0.95, 0.4),
+	GlowButton.decorate(_shop_close_button, Color("80bf69"),
+			Color("5ea450"), Color("427738"), Color(0.561, 0.886, 0.463),
 			"play", false, 0.0)
 	add_child(_shop_overlay)
 
@@ -1447,11 +1474,11 @@ func _build_shop_card(offer_id: String) -> PanelContainer:
 	var name_label := _shop_label("", 28)
 	name_label.custom_minimum_size.y = 64
 	content.add_child(name_label)
-	var detail_label := _shop_label("", 26, Color(0.88, 0.95, 1.0))
+	var detail_label := _shop_label("", 26, Color(0.898, 0.957, 0.98))
 	detail_label.custom_minimum_size.y = 58
 	detail_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(detail_label)
-	var owned_label := _shop_label("", 26, Color(1.0, 0.82, 0.2), false)
+	var owned_label := _shop_label("", 26, Color(0.875, 0.745, 0.325), false)
 	content.add_child(owned_label)
 	var buy := Button.new()
 	buy.name = "BuyButton"
@@ -1652,12 +1679,12 @@ func _show_shop_result(success: bool, offer_id: String) -> void:
 		_shop_feedback_label.text = bought if not bought.is_empty() \
 				else tr("Bought!")
 		_shop_feedback_label.add_theme_color_override("font_color",
-				Color(0.65, 1.0, 0.55))
+				Color(0.71, 0.929, 0.62))
 	else:
 		_shop_feedback_label.text = tr(
 				"Could not buy — check coins and free space")
 		_shop_feedback_label.add_theme_color_override("font_color",
-				Color(1.0, 0.62, 0.5))
+				Color(0.922, 0.659, 0.58))
 
 
 func _on_dash_pressed() -> void:

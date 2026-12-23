@@ -91,11 +91,11 @@ func _draw() -> void:
 	var fade: float = 1.0 - pulse_progress if not _visual_only else clampf(_remaining / 0.25, 0.0, 1.0)
 	if fade > 0.0:
 		var wave_radius: float = lerpf(16.0, detection_radius, ease(pulse_progress, 0.7))
-		draw_arc(Vector2.ZERO, wave_radius, 0.0, TAU, 64, Color(0.1, 0.9, 1.0, fade * 0.75), 7.0, true)
-		draw_arc(Vector2.ZERO, wave_radius - 7.0, 0.0, TAU, 64, Color(0.8, 1.0, 1.0, fade), 2.0, true)
+		draw_arc(Vector2.ZERO, wave_radius, 0.0, TAU, 64, Color(0.243, 0.859, 0.847, fade * 0.75), 7.0, true)
+		draw_arc(Vector2.ZERO, wave_radius - 7.0, 0.0, TAU, 64, Color(0.831, 0.969, 0.953, fade), 2.0, true)
 	if not _visual_only:
-		draw_circle(Vector2.ZERO, 9.0, Color(0.08, 0.2, 0.38, 0.95))
-		draw_circle(Vector2.ZERO, 5.0, Color(0.32, 0.96, 1.0, 1.0))
+		draw_circle(Vector2.ZERO, 9.0, Color(0.09, 0.235, 0.369, 0.95))
+		draw_circle(Vector2.ZERO, 5.0, Color(0.427, 0.894, 0.867, 1.0))
 
 
 func _exit_tree() -> void:

@@ -112,7 +112,7 @@ class BossShadow:
 		if enraged:
 			var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
 			draw_arc(Vector2(0, 66), 68.0 + pulse * 8.0, 0.0, TAU, 48,
-					Color(1.0, 0.3, 0.15, 0.35 + 0.3 * pulse), 6.0, true)
+					Color(0.867, 0.392, 0.282, 0.35 + 0.3 * pulse), 6.0, true)
 
 
 ## A stone lobbed by the boss: arcs from the backpack to a marked
@@ -143,11 +143,11 @@ class BossStone:
 		var t: float = clampf(_elapsed / 0.8, 0.0, 1.0)
 		var ring_center: Vector2 = to_pos - global_position
 		var pulse: float = 0.5 + 0.5 * sin(_elapsed * 18.0)
-		draw_circle(ring_center, 88.0, Color(1.0, 0.25, 0.12, 0.16))
+		draw_circle(ring_center, 88.0, Color(0.863, 0.361, 0.259, 0.16))
 		draw_arc(ring_center, 88.0, 0.0, TAU, 56,
-				Color(1.0, 0.35, 0.15, 0.65 + 0.35 * pulse), 6.0, true)
+				Color(0.867, 0.416, 0.282, 0.65 + 0.35 * pulse), 6.0, true)
 		draw_arc(ring_center, 88.0 * (1.0 - t) + 10.0, 0.0, TAU, 48,
-				Color(1.0, 0.85, 0.3, 0.9), 5.0, true)
+				Color(0.89, 0.784, 0.408, 0.9), 5.0, true)
 		var height: float = sin(PI * t) * 88.0
 		var shadow_scale: float = lerpf(0.45, 1.0, t)
 		draw_circle(Vector2.ZERO, 26.0 * shadow_scale, Color(0, 0, 0, 0.3))
@@ -157,15 +157,15 @@ class BossStone:
 			var back_pos: Vector2 = from_pos.lerp(to_pos, back_t) \
 					- global_position + Vector2(0, -sin(PI * back_t) * 88.0)
 			draw_circle(back_pos, 16.0 - float(i) * 4.0,
-					Color(0.7, 0.72, 0.78, 0.22 - 0.06 * float(i)))
+					Color(0.702, 0.737, 0.776, 0.22 - 0.06 * float(i)))
 		var points := PackedVector2Array()
 		for i: int in 8:
 			var a: float = _elapsed * 9.0 + TAU * float(i) / 8.0
 			var r: float = 30.0 * (0.85 + 0.15 * sin(float(i) * 2.3))
 			points.append(stone_center + Vector2(cos(a), sin(a)) * r)
-		draw_colored_polygon(points, Color(0.42, 0.45, 0.52))
+		draw_colored_polygon(points, Color(0.424, 0.467, 0.518))
 		draw_circle(stone_center + Vector2(-9, -10), 11.0,
-				Color(0.64, 0.68, 0.76))
+				Color(0.643, 0.698, 0.757))
 
 	func _land() -> void:
 		var parent: Node = get_parent()
@@ -208,16 +208,16 @@ class BossCrater:
 			var a: float = TAU * float(i) / 28.0
 			var r: float = 62.0 * (0.85 + 0.15 * sin(float(i) * 3.1))
 			points.append(Vector2(cos(a) * r, sin(a) * r * 0.55))
-		draw_colored_polygon(points, Color(0.16, 0.12, 0.09, 0.55 * fade))
+		draw_colored_polygon(points, Color(0.157, 0.122, 0.094, 0.55 * fade))
 		for i: int in 6:
 			var a: float = TAU * float(i) / 6.0 + 0.4
 			draw_line(Vector2(cos(a) * 18.0, sin(a) * 10.0),
 					Vector2(cos(a) * 74.0, sin(a) * 40.0),
-					Color(0.1, 0.08, 0.06, 0.6 * fade), 5.0)
+					Color(0.102, 0.078, 0.059, 0.6 * fade), 5.0)
 		var dust_radius: float = 30.0 + _age * 130.0
 		if dust_radius < 150.0:
 			draw_arc(Vector2.ZERO, dust_radius, 0.0, TAU, 48,
-					Color(0.78, 0.7, 0.58, 0.5 * (1.0 - dust_radius / 150.0)),
+					Color(0.773, 0.69, 0.588, 0.5 * (1.0 - dust_radius / 150.0)),
 					12.0, true)
 
 ## Ground telegraph for the dash-demanding attacks, drawn along +X
@@ -247,31 +247,31 @@ class AttackTelegraph:
 			var lane := PackedVector2Array([
 				Vector2(24, -half_width * 0.45), Vector2(length, -half_width),
 				Vector2(length, half_width), Vector2(24, half_width * 0.45)])
-			draw_colored_polygon(lane, Color(1.0, 0.42, 0.10, 0.16 + 0.10 * pulse))
+			draw_colored_polygon(lane, Color(0.859, 0.439, 0.243, 0.16 + 0.10 * pulse))
 			draw_polyline(PackedVector2Array([lane[0], lane[1], lane[2], lane[3], lane[0]]),
-					Color(1.0, 0.55, 0.15, 0.55 + 0.40 * pulse), 4.0, true)
+					Color(0.867, 0.537, 0.282, 0.55 + 0.40 * pulse), 4.0, true)
 			var dash_x: float = 40.0
 			while dash_x < length - 30.0:
 				draw_line(Vector2(dash_x, 0), Vector2(minf(dash_x + 26.0, length - 24.0), 0),
-						Color(1.0, 0.85, 0.35, 0.75), 6.0, true)
+						Color(0.898, 0.788, 0.451, 0.75), 6.0, true)
 				dash_x += 44.0
 			draw_arc(Vector2(length, 0), 44.0, 0.0, TAU, 40,
-					Color(1.0, 0.45, 0.12, 0.65 + 0.35 * pulse), 5.0, true)
+					Color(0.863, 0.467, 0.259, 0.65 + 0.35 * pulse), 5.0, true)
 		elif kind == 3:
 			# Spitter aim line + exact puddle ring at the target point.
 			var dash_x: float = 36.0
 			while dash_x < length - 20.0:
 				var dash_end: float = minf(dash_x + 24.0, length)
 				draw_line(Vector2(dash_x, 0), Vector2(dash_end, 0),
-						Color(0.08, 0.30, 0.06, 0.75), 9.0, true)
+						Color(0.122, 0.29, 0.067, 0.75), 9.0, true)
 				draw_line(Vector2(dash_x, 0), Vector2(dash_end, 0),
-						Color(0.60, 1.0, 0.30, 0.70 + 0.30 * pulse), 5.0, true)
+						Color(0.612, 0.89, 0.408, 0.70 + 0.30 * pulse), 5.0, true)
 				dash_x += 42.0
-			draw_circle(Vector2(length, 0), 52.0, Color(0.35, 0.95, 0.25, 0.13 + 0.08 * pulse))
+			draw_circle(Vector2(length, 0), 52.0, Color(0.471, 0.863, 0.337, 0.13 + 0.08 * pulse))
 			draw_arc(Vector2(length, 0), 52.0, 0.0, TAU, 44,
-					Color(0.50, 1.0, 0.30, 0.65 + 0.35 * pulse), 5.0, true)
+					Color(0.561, 0.89, 0.408, 0.65 + 0.35 * pulse), 5.0, true)
 			draw_arc(Vector2(length, 0), 52.0 * (0.35 + 0.55 * pulse), 0.0, TAU, 36,
-					Color(0.85, 1.0, 0.45, 0.8), 4.0, true)
+					Color(0.8, 0.914, 0.537, 0.8), 4.0, true)
 
 
 ## Acid drip from the mouth so the spitter reads as a different
@@ -292,8 +292,8 @@ class SpitterMark:
 		# pixel sprite (screenshot QA), so the mark is just the acid
 		# drip from the mouth; tint + behaviour carry the identity.
 		var drip_y: float = -6.0 + fmod(_time * 22.0, 14.0)
-		draw_circle(Vector2(0, -13), 4.0, Color(0.40, 0.95, 0.25, 0.95))
-		draw_circle(Vector2(0, drip_y), 2.8, Color(0.45, 1.0, 0.30, 0.75))
+		draw_circle(Vector2(0, -13), 4.0, Color(0.486, 0.863, 0.337, 0.95))
+		draw_circle(Vector2(0, drip_y), 2.8, Color(0.545, 0.89, 0.408, 0.75))
 
 
 ## Acid glob spat by the spitter: fast, swept collision so it cannot
@@ -355,11 +355,11 @@ class AcidGlob:
 		for i: int in 4:
 			var back: Vector2 = -dir * (18.0 + float(i) * 16.0)
 			draw_circle(back, 15.0 - float(i) * 3.0,
-					Color(0.40, 0.95, 0.25, 0.28 - 0.06 * float(i)))
+					Color(0.486, 0.863, 0.337, 0.28 - 0.06 * float(i)))
 		var wobble: float = 1.0 + 0.10 * sin(_age * 30.0)
-		draw_circle(Vector2.ZERO, 22.0 * wobble, Color(0.52, 0.90, 0.16, 0.95))
-		draw_circle(Vector2(-7, -8), 9.0, Color(0.72, 1.0, 0.42, 0.95))
-		draw_circle(Vector2(8, 6), 5.0, Color(0.20, 0.55, 0.12, 0.9))
+		draw_circle(Vector2.ZERO, 22.0 * wobble, Color(0.514, 0.831, 0.231, 0.95))
+		draw_circle(Vector2(-7, -8), 9.0, Color(0.71, 0.91, 0.51, 0.95))
+		draw_circle(Vector2(8, 6), 5.0, Color(0.247, 0.533, 0.137, 0.9))
 
 	func _splat(hero: GamePlayer) -> void:
 		var parent: Node = get_parent()
@@ -482,14 +482,14 @@ class AcidPuddle:
 			var a: float = TAU * float(i) / 26.0
 			var r: float = radius * (0.90 + 0.10 * sin(float(i) * 2.7 + _age * 2.0))
 			points.append(Vector2(cos(a) * r, sin(a) * r * 0.82))
-		draw_colored_polygon(points, Color(0.52, 0.72, 0.10, 0.58 * fade))
+		draw_colored_polygon(points, Color(0.486, 0.675, 0.149, 0.58 * fade))
 		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 44,
-				Color(0.55, 1.0, 0.32, 0.85 * fade), 4.0, true)
+				Color(0.584, 0.894, 0.427, 0.85 * fade), 4.0, true)
 		for i: int in 5:
 			var bubble_pos := Vector2(sin(float(i) * 2.4 + _age * 1.7) * radius * 0.55,
 					cos(float(i) * 3.1) * radius * 0.38)
 			var bubble_r: float = 4.0 + 2.5 * (0.5 + 0.5 * sin(_age * 6.0 + float(i) * 1.9))
-			draw_circle(bubble_pos, bubble_r, Color(0.70, 1.0, 0.40, 0.75 * fade))
+			draw_circle(bubble_pos, bubble_r, Color(0.69, 0.906, 0.494, 0.75 * fade))
 
 
 @export var speed: float = 80.0
@@ -738,8 +738,8 @@ func _show_echo_stun_label() -> void:
 	label.name = "EchoStunLabel"
 	label.text = "* * *"
 	label.add_theme_font_size_override("font_size", 40)
-	label.add_theme_color_override("font_color", Color(0.45, 0.95, 1.0))
-	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	label.add_theme_color_override("font_color", Color(0.537, 0.914, 0.902))
+	label.add_theme_color_override("font_outline_color", Color(0.082, 0.118, 0.157))
 	label.add_theme_constant_override("outline_size", 8)
 	label.z_index = 11
 	add_child(label)
@@ -1393,8 +1393,8 @@ func _spawn_damage_number(amount: float, killing_blow: bool) -> void:
 	label.text = str(maxi(1, int(round(amount))))
 	label.add_theme_font_size_override("font_size", 34 if killing_blow else 26)
 	label.add_theme_color_override("font_color",
-			Color(1.0, 0.45, 0.2) if killing_blow else Color(1.0, 0.9, 0.35))
-	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+			Color(0.875, 0.482, 0.325) if killing_blow else Color(0.898, 0.831, 0.451))
+	label.add_theme_color_override("font_outline_color", Color(0.082, 0.118, 0.157))
 	label.add_theme_constant_override("outline_size", 8)
 	label.z_index = 10
 	label.position = global_position + Vector2(randf_range(-14.0, 14.0), -98.0 if is_boss else -52.0)
@@ -1469,7 +1469,7 @@ func _die() -> void:
 	network_alive = false
 	hp = 0.0
 	network_health = 0.0
-	modulate = Color(0.5, 0.5, 0.5, 0.5)
+	modulate = Color(0.502, 0.502, 0.502, 0.5)
 	velocity = Vector2.ZERO
 	collision_shape.set_deferred("disabled", true)
 	navigation_agent.avoidance_enabled = false
@@ -1704,7 +1704,7 @@ func _spawn_leap_ghost() -> void:
 	ghost.global_position = global_position
 	ghost.scale = animated_sprite.scale
 	ghost.z_index = 1
-	ghost.modulate = Color(1.0, 0.55, 0.20, 0.45)
+	ghost.modulate = Color(0.875, 0.545, 0.325, 0.45)
 	parent.add_child(ghost)
 	var tween: Tween = ghost.create_tween()
 	tween.tween_property(ghost, "modulate:a", 0.0, 0.22)
@@ -1819,8 +1819,8 @@ func _show_alert_label() -> void:
 	label.name = "AlertLabel"
 	label.text = "!"
 	label.add_theme_font_size_override("font_size", 52)
-	label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.1))
-	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	label.add_theme_color_override("font_color", Color(0.859, 0.529, 0.243))
+	label.add_theme_color_override("font_outline_color", Color(0.082, 0.118, 0.157))
 	label.add_theme_constant_override("outline_size", 10)
 	label.z_index = 11
 	add_child(label)
@@ -1982,8 +1982,8 @@ func _apply_boss_look() -> void:
 	plate.name = "BossPlate"
 	plate.text = tr("ZOMBIE BOSS")
 	plate.add_theme_font_size_override("font_size", 24)
-	plate.add_theme_color_override("font_color", Color(1.0, 0.45, 0.25))
-	plate.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	plate.add_theme_color_override("font_color", Color(0.882, 0.498, 0.369))
+	plate.add_theme_color_override("font_outline_color", Color(0.082, 0.118, 0.157))
 	plate.add_theme_constant_override("outline_size", 9)
 	plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	plate.size = Vector2(280, 48)

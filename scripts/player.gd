@@ -466,7 +466,7 @@ func _spawn_dash_ghost() -> void:
 	ghost.scale = sprite.scale
 	# Above the ground tiles, below the melee slash (z 3).
 	ghost.z_index = 1
-	ghost.modulate = Color(0.45, 0.9, 1.0, 0.55)
+	ghost.modulate = Color(0.537, 0.902, 0.914, 0.55)
 	parent.add_child(ghost)
 	for slot_name: String in ARMOR_SLOTS:
 		var armor_sprite: Sprite2D = _armor_sprites.get(slot_name) as Sprite2D
@@ -484,7 +484,7 @@ func _spawn_dash_ghost() -> void:
 		armor_ghost.global_rotation = global_rotation
 		armor_ghost.scale = armor_sprite.scale
 		armor_ghost.z_index = 1
-		armor_ghost.modulate = Color(0.45, 0.9, 1.0, 0.55)
+		armor_ghost.modulate = Color(0.537, 0.902, 0.914, 0.55)
 		parent.add_child(armor_ghost)
 		var armor_tween: Tween = armor_ghost.create_tween()
 		armor_tween.tween_property(armor_ghost, "modulate:a", 0.0, 0.28)
@@ -501,7 +501,7 @@ func _setup_muzzle_flash() -> void:
 		Vector2(16, 0), Vector2(4, -4), Vector2(8, -13), Vector2(0, -6),
 		Vector2(-6, -11), Vector2(-4, -3), Vector2(-12, 0), Vector2(-4, 3),
 		Vector2(-6, 11), Vector2(0, 6), Vector2(8, 13), Vector2(4, 4)])
-	_muzzle_flash.color = Color(1.0, 0.82, 0.25, 0.95)
+	_muzzle_flash.color = Color(0.882, 0.753, 0.369, 0.95)
 	_muzzle_flash.position = Vector2(44, 0)
 	_muzzle_flash.z_index = 4
 	_muzzle_flash.visible = false
@@ -687,7 +687,7 @@ func _update_stealth_visual() -> void:
 	$Sprite2D.visible = not concealed
 	weapon_pivot.visible = not concealed
 	_refresh_armor_visual()
-	self_modulate = Color(1.0, 1.0, 1.0, 0.48 if is_hidden and is_local else 1.0)
+	self_modulate = Color(1, 1, 1, 0.48 if is_hidden and is_local else 1.0)
 
 
 func is_in_stealth_bush() -> bool:
@@ -1475,7 +1475,7 @@ func _start_melee_slash(normalized_direction: Vector2, side: float) -> void:
 	melee_sprite.rotation = 0.0
 	# Warm tint for a gun butt/stock, plain white for fists.
 	melee_sprite.modulate = Color.WHITE if _swing_weapon_id.is_empty() \
-		else Color(1.0, 0.84, 0.52, 0.95)
+		else Color(0.925, 0.804, 0.596, 0.95)
 	melee_sprite.visible = true
 	melee_sprite.play("slash")
 	if _melee_swing_tween != null and _melee_swing_tween.is_running():
@@ -1516,7 +1516,7 @@ func _spawn_swing_ghost() -> void:
 	ghost.global_rotation = weapon_sprite.global_rotation
 	ghost.scale = weapon_sprite.scale
 	ghost.z_index = 2
-	ghost.modulate = Color(1.0, 0.85, 0.55, 0.45)
+	ghost.modulate = Color(0.929, 0.816, 0.62, 0.45)
 	parent.add_child(ghost)
 	var tween: Tween = ghost.create_tween()
 	tween.tween_property(ghost, "modulate:a", 0.0, 0.20)
@@ -1730,7 +1730,7 @@ func _setup_drop_visual() -> void:
 	arc.append(Vector2(10, 26))
 	arc.append(Vector2(-10, 26))
 	_canopy.polygon = arc
-	_canopy.color = Color("#ff8c2e")
+	_canopy.color = Color("#d7794e")
 	_canopy.position = Vector2(0, -52)
 	_canopy.z_index = 5
 	_canopy.visible = false
@@ -1739,7 +1739,7 @@ func _setup_drop_visual() -> void:
 		var line := Line2D.new()
 		line.points = PackedVector2Array([Vector2(edge_x, -52), Vector2(signf(edge_x) * 7.0, -16)])
 		line.width = 2.0
-		line.default_color = Color(0.15, 0.2, 0.3, 0.85)
+		line.default_color = Color(0.157, 0.224, 0.29, 0.85)
 		line.z_index = 4
 		line.visible = false
 		add_child(line)
@@ -1944,7 +1944,7 @@ func toggle_armor(slot_index: int) -> void:
 
 func _setup_armor_visual() -> void:
 	# Chest under the head piece, both above the body (z 0) and below
-	# the melee slash (z 3). Same frame grid/scale as the body sprite.
+	# the held weapon (z 3) and melee slash (z 4). Same frame grid/scale as the body sprite.
 	for slot_name: String in ARMOR_SLOTS:
 		var sprite := Sprite2D.new()
 		sprite.name = "ArmorSprite_%s" % slot_name
@@ -2012,8 +2012,8 @@ func _spawn_armor_label(item_id: String) -> void:
 	label.text = "%s -%d%%" % [tr(str(data.get("name", item_id))),
 			roundi(armor_defense_of(item_id) * 100.0)]
 	label.add_theme_font_size_override("font_size", 32)
-	label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
-	label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
+	label.add_theme_color_override("font_color", Color(0.62, 0.929, 0.925))
+	label.add_theme_color_override("font_outline_color", Color(0.02, 0.055, 0.094))
 	label.add_theme_constant_override("outline_size", 8)
 	label.z_index = 90
 	label.position = global_position + Vector2(-210, -96)
@@ -2203,7 +2203,7 @@ func _on_died() -> void:
 	_set_hidden_state(false)
 	velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
-	modulate = Color(0.5, 0.5, 0.5, 0.5)
+	modulate = Color(0.502, 0.502, 0.502, 0.5)
 	visible = false
 	collision_shape.set_deferred("disabled", true)
 	set_physics_process(false)
@@ -2293,7 +2293,7 @@ func _spawn_respawn_shield_label() -> void:
 	var label := Label.new()
 	label.text = tr("Respawn shield!")
 	label.add_theme_font_size_override("font_size", 30)
-	label.add_theme_color_override("font_color", Color("#7df9ff"))
+	label.add_theme_color_override("font_color", Color("#abe1e9"))
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	label.add_theme_constant_override("outline_size", 8)
 	label.position = global_position + Vector2(-95, -92)
@@ -2317,5 +2317,5 @@ func on_player_respawned(player_id: int, respawn_position: Vector2 = Vector2.INF
 	target.restore_respawn_state(respawn_position)
 	if target.is_local:
 		var death_panel: Node = get_tree().current_scene.get_node_or_null("UI/DeathPanel")
-		if death_panel != null:
-			death_panel.visible = false
+		if death_panel != null and death_panel.has_method("hide_panel"):
+			death_panel.call("hide_panel")

@@ -1,0 +1,185 @@
+extends SceneTree
+# godot --headless --path . res://tests/run_all.tscn (autoloads required)
+# Regression: owner play-test 2026-12-23, three readability fixes.
+# 1. Every impassable object (tile collision polygon) wears a black
+#    contour; walk-through decoration does not. The contour is the
+#    outer perimeter of the solid shapes, not a grid over each tile.
+# 2. The held weapon draws in front of worn armor (it used to hide
+#    behind the vest/helmet: WeaponPivot z 0 < armor z 1/2).
+# 3. All four weapon sprites are chunky and readable in one style
+#    (shotgun/rifle used to be ~7 px tall sticks on a 40x16 canvas;
+#    pistol/SMG were redrawn to match at the owner's request).
+
+var failures: int = 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(message)
+
+
+func _run() -> void:
+	var arena := Node2D.new()
+	root.add_child(arena)
+	current_scene = arena
+
+	# --- 1. Solid outline on both maps. ---
+	for map_path: String in ["res://scenes/maps/Island.tscn",
+			"res://scenes/maps/City.tscn"]:
+		var map_instance: Node = load(map_path).instantiate()
+		arena.add_child(map_instance)
+		var outline := SolidOutline.build_for_map(map_instance)
+		map_instance.add_child(outline)
+		_check(outline.z_index == -1,
+				"%s outline z is %d, expected -1 (above tiles, below hero)"
+				% [map_path, outline.z_index])
+		_check(outline.segment_count > 200,
+				"%s outline has only %d segments" % [map_path,
+						outline.segment_count])
+		_check(outline.get_child_count() > 1,
+				"%s outline is not split into culling chunks" % map_path)
+		# Merging must actually happen: raw perimeter edges number in
+		# the thousands, merged wall runs far fewer.
+		var layers: Array[TileMapLayer] = []
+		for node: Node in map_instance.find_children("*", "TileMapLayer",
+				true, false):
+			if node.is_in_group("ground_tiles"):
+				layers.append(node as TileMapLayer)
+		_check(layers.size() == 1,
+				"%s has %d ground tile layers" % [map_path, layers.size()])
+		var raw := SolidOutline.perimeter_segments(layers, map_instance)
+		_check(raw.size() > outline.segment_count,
+				"%s collinear merge did nothing (%d raw, %d merged)"
+				% [map_path, raw.size(), outline.segment_count])
+		# No segment may run through the middle of a solid block:
+		# every segment midpoint borders walkable space on at least
+		# one side (sampled 2 px perpendicular to the segment — some
+		# objects, like a car against a building, leave only a ~3 px
+		# sliver of walkable space next to the neighbouring wall).
+		var layer: TileMapLayer = layers[0]
+		var interior := 0
+		for chunk: Node in outline.get_children():
+			for segment: Vector4 in (chunk as SolidOutline).segments:
+				var a := Vector2(segment.x, segment.y)
+				var b := Vector2(segment.z, segment.w)
+				var normal := (b - a).normalized().orthogonal()
+				# Sample along the segment (a merged wall can pass a
+				# corner junction or an overlapping planter): it only
+				# counts as buried if nearly all of it has solid
+				# ground on both sides.
+				var samples := maxi(5, int(a.distance_to(b) / 10.0))
+				var buried_samples := 0
+				for i in samples:
+					var point := a.lerp(b, (float(i) + 0.5) / samples)
+					if _is_solid(layer, point + normal * 2.0) \
+							and _is_solid(layer, point - normal * 2.0):
+						buried_samples += 1
+				if buried_samples >= samples * 4 / 5:
+					interior += 1
+		_check(interior == 0,
+				"%s outline has %d segments buried inside solid blocks"
+				% [map_path, interior])
+		map_instance.queue_free()
+		await process_frame
+
+	_check(SolidOutline.OUTLINE_COLOR.r < 0.05
+			and SolidOutline.OUTLINE_COLOR.g < 0.05
+			and SolidOutline.OUTLINE_COLOR.b < 0.05,
+			"outline color is not black")
+	_check(SolidOutline.OUTLINE_WIDTH >= 4.0,
+			"outline is too thin to read on a phone")
+
+	# --- 2. Weapon in front of armor. ---
+	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \
+			.instantiate() as GamePlayer
+	arena.add_child(player)
+	await process_frame
+	var weapon_pivot := player.get_node("WeaponPivot") as Node2D
+	var melee_pivot := player.get_node("MeleePivot") as Node2D
+	var chest := player.get_node_or_null("ArmorSprite_chest") as Sprite2D
+	var head := player.get_node_or_null("ArmorSprite_head") as Sprite2D
+	_check(chest != null and head != null, "armor overlays missing")
+	if chest != null and head != null:
+		_check(weapon_pivot.z_index > chest.z_index,
+				"weapon z %d hides behind chest armor z %d"
+				% [weapon_pivot.z_index, chest.z_index])
+		_check(weapon_pivot.z_index > head.z_index,
+				"weapon z %d hides behind head armor z %d"
+				% [weapon_pivot.z_index, head.z_index])
+	_check(melee_pivot.z_index > weapon_pivot.z_index,
+			"melee slash z %d is not above the weapon z %d"
+			% [melee_pivot.z_index, weapon_pivot.z_index])
+	player.queue_free()
+
+	# --- 3. Chunky weapon art, whole set in one style. ---
+	# item_id -> [min used width, min used height, min opaque px]
+	var gun_minimums := {
+		"pistol": [26, 13, 250],
+		"smg": [46, 20, 500],
+		"shotgun": [36, 13, 200],
+		"rifle": [36, 13, 200],
+	}
+	for item_id: String in gun_minimums:
+		var texture := load("res://sprites/weapons/%s.png" % item_id) \
+				as Texture2D
+		_check(texture != null, "%s sprite missing" % item_id)
+		if texture == null:
+			continue
+		var image := texture.get_image()
+		var used := image.get_used_rect()
+		_check(used.size.x >= int(gun_minimums[item_id][0]),
+				"%s is only %d px wide" % [item_id, used.size.x])
+		_check(used.size.y >= int(gun_minimums[item_id][1]),
+				"%s is only %d px tall, still a stick"
+				% [item_id, used.size.y])
+		var opaque := 0
+		var cyan := 0
+		var wood := 0
+		for y in image.get_height():
+			for x in image.get_width():
+				var pixel := image.get_pixel(x, y)
+				if pixel.a < 0.5:
+					continue
+				opaque += 1
+				if pixel.b > 0.8 and pixel.g > 0.7 and pixel.r < 0.5:
+					cyan += 1
+				if pixel.r > 0.45 and pixel.g > 0.25 and pixel.b < 0.3:
+					wood += 1
+		_check(opaque >= int(gun_minimums[item_id][2]),
+				"%s has only %d opaque px, still a stick"
+				% [item_id, opaque])
+		_check(wood >= 20,
+				"%s lost its wooden furniture (%d wood px)"
+				% [item_id, wood])
+		if item_id == "rifle":
+			_check(cyan >= 4,
+					"rifle scope lens is missing (%d cyan px)" % cyan)
+
+	print("Solid outline + weapon readability failures: %d" % failures)
+	quit(1 if failures > 0 else 0)
+
+
+## True when the point itself lies inside a collision polygon (not
+## merely in a cell whose tile has one somewhere — a tree's contour
+## sits inside its own grass cell, which is exactly right).
+func _is_solid(layer: TileMapLayer, world_position: Vector2) -> bool:
+	var local := layer.to_local(world_position)
+	var cell := layer.local_to_map(local)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var neighbour := cell + Vector2i(dx, dy)
+			var data := layer.get_cell_tile_data(neighbour)
+			if data == null:
+				continue
+			var offset := local - layer.map_to_local(neighbour)
+			for polygon_index in data.get_collision_polygons_count(0):
+				var points := data.get_collision_polygon_points(
+						0, polygon_index)
+				if Geometry2D.is_point_in_polygon(offset, points):
+					return true
+	return false

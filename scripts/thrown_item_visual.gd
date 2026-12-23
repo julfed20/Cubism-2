@@ -50,7 +50,7 @@ func _draw() -> void:
 	var progress: float = clampf(_elapsed / _flight_time, 0.0, 1.0)
 	var pulse: float = 0.5 + 0.5 * sin(_elapsed * 18.0)
 	draw_circle(center, blast_radius,
-		Color(1.0, 0.28, 0.04, 0.10 + progress * 0.15 + pulse * 0.035))
+		Color(0.851, 0.349, 0.188, 0.10 + progress * 0.15 + pulse * 0.035))
 	# Dashed boundary at the exact damage radius: everyone can read who is
 	# inside the blast before the bomb lands.
 	var segments: int = 22
@@ -60,17 +60,17 @@ func _draw() -> void:
 		var start_angle: float = TAU * float(index) / float(segments) + _elapsed * 0.7
 		var end_angle: float = TAU * float(index + 1) / float(segments) + _elapsed * 0.7
 		draw_arc(center, blast_radius, start_angle, end_angle, 8,
-			Color(0.18, 0.05, 0.02, 0.72), 8.0, true)
+			Color(0.165, 0.063, 0.035, 0.72), 8.0, true)
 		draw_arc(center, blast_radius, start_angle, end_angle, 8,
-			Color(1.0, 0.52, 0.08, 0.92), 4.5, true)
+			Color(0.855, 0.506, 0.224, 0.92), 4.5, true)
 	var resin_radius: float = minf(92.0, blast_radius * 0.78)
 	draw_arc(center, resin_radius, 0.0, TAU, 56,
-		Color(1.0, 0.82, 0.24, 0.42 + progress * 0.3), 2.5, true)
+		Color(0.882, 0.749, 0.357, 0.42 + progress * 0.3), 2.5, true)
 	var marker: float = 13.0 + pulse * 3.0
 	draw_line(center + Vector2(-marker, 0), center + Vector2(marker, 0),
-		Color(1.0, 0.9, 0.42, 0.95), 4.0, true)
+		Color(0.91, 0.843, 0.51, 0.95), 4.0, true)
 	draw_line(center + Vector2(0, -marker), center + Vector2(0, marker),
-		Color(1.0, 0.9, 0.42, 0.95), 4.0, true)
+		Color(0.91, 0.843, 0.51, 0.95), 4.0, true)
 
 
 func _process(delta: float) -> void:

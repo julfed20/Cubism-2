@@ -16,6 +16,74 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Pistol + SMG redrawn in the chunky weapon style 2026-12-23
+  (owner follow-up to the shotgun/rifle redraw: "перерисуешь другие
+  оружия"): pistol (thick slide, sights, wooden grip) and SMG
+  (skeleton stock, rail + red-dot sight, wooden handguard,
+  suppressor, long curved magazine) now match the shotgun/rifle
+  family — same 1 px black outline, slate metal + warm wood, small
+  coral accent, original canvases (32x16 / 50x25) so held/ground/
+  inventory sizing is unchanged. tools/generate_weapon_sprites.py
+  now generates all four guns and its colours match the cartoon
+  palette pass, so regeneration reproduces the shipped PNGs.
+  solid_outline_weapon_test guards all four sprites.
+
+- Clean death/defeat screen 2026-12-23 (task from Muse Jessica
+  Evans, owner approved): the screen is now ONLY the big title
+  («Ты погиб» / «ПОРАЖЕНИЕ», 96 px, dark outline) over the open
+  game view — full-screen dim, countdown/reason text and the Exit
+  button removed from DeathPanel.tscn, and the whole HUD (health,
+  coins, timer, slots, buttons, joystick, pause/shop overlays)
+  hides via HUD.set_death_mode until respawn restores it (solo
+  timer and online RPC path both go through hide_panel). Leaving
+  after a defeat needs no button: any tap/click/key press exits
+  to the menu, but only after a 1.2 s grace period so the fire
+  tap held at the moment of death cannot exit by accident.
+  death_panel_test rewritten to guard the new behaviour (no
+  dim/countdown/button nodes, HUD hide/restore, grace lock);
+  run_all ALL TESTS PASS; screenshot death-screen-2400x1080.png
+  checked — title only over the winter island, no HUD.
+- Solid-object black outline + weapon readability 2026-12-23 (owner
+  play-test): it was impossible to tell which objects have collision,
+  the held gun drew behind worn armor, and the shotgun/rifle were
+  thin pixel sticks. Now every impassable object wears a black
+  contour derived from the tile collision polygons themselves
+  (scripts/solid_outline.gd: shared/partially-overlapping wall edges
+  cancel, buried overlaps drop, collinear runs merge, spatial chunks
+  with custom canvas rects for renderer culling; walk-through
+  bushes/chests/decor stay unoutlined). WeaponPivot z 0 -> 3 (above
+  chest/head armor 1/2, melee slash 4). Shotgun and sniper rifle
+  redrawn chunky on the same 40x16 canvas by
+  tools/generate_weapon_sprites.py (thick barrel, wooden pump;
+  scope with cyan lens, muzzle brake, magazine), pistol/SMG
+  untouched. solid_outline_weapon_test in run_all, all tests PASS;
+  Island + City screenshots checked at 2400x1080.
+- Cartoon palette redesign 2026-12-23 (owner: «графика кислотная,
+  цвета не подходят друг к другу; контраст сделай, чтобы нормально
+  мультяшно»): one warm sunny palette as source of truth in
+  scripts/cartoon_palette.gd (ink #2a3247, grass #79b657, sky
+  #4e8fc4/#b9dfef, asphalt #4c5260, hero jacket #e07b45/helmet
+  #3e8e8a, zombie skin #8ca860, UI primary leaf/blue/teal/gold/
+  coral/slate, danger #de5b4d, gold #e9b44c, snow #edf4f8, spruce
+  #40765f, Santa #c6504a). Diagnosis: emerald grass #27ae60 (S 78%)
+  with dark blades + checkerboard, menu buttons lime/blue/violet/
+  amber/pink at once, hero orange+cyan at full saturation, winter
+  white snow with dark-green strokes and scarlet hats. All sprites
+  (tiles, characters, armor, weapons, items, chests, plane, modes,
+  winter, icons, lobby) and code colour literals recoloured by
+  tools/recolor_cartoon_palette.py (per-category HSL: ground quieter/
+  warmer with compressed lightness, hue harmonisation cyan->teal,
+  magenta->coral, violet->dusty, warm city greys, softer winter);
+  generator constants (grass/nature/city/hero/armor/winter hats)
+  updated to match. Contrast is by value: ground lighter/quieter,
+  characters darker with ink outline, white text on deep panel,
+  calm health green distinct from grass. No post filter (mobile
+  perf untouched). cartoon_palette_test guards saturation caps,
+  no violet/magenta buttons and value-contrast pairs; before/after
+  screenshots (menu/island/city/winter + swatch sheet) in
+  ~/workspace/goals/cubism-2-10/hidden_files/cartoon-palette/screenshots/.
+  Not published yet: goes into the next build.
+
 - VRAM texture compression, measured subset 2026-12-23 (hourly
   sprint, backlog #5 ETC2/ASTC remainder): every texture shipped
   lossless, so the lobby backdrop alone was a 2.16 MB .ctex and

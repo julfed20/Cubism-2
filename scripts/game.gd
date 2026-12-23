@@ -1691,6 +1691,10 @@ func load_map(new_map: PackedScene) -> void:
 			# Backdrop stays one step behind the playable tiles.
 			(node as TileMapLayer).z_index = \
 					-4 if node.name == "Backdrop" else -3
+		# Black contour around every impassable object (derived from
+		# the tile collision polygons), so solid vs walk-through
+		# decoration reads at a glance.
+		instance.add_child(SolidOutline.build_for_map(instance))
 	else:
 		instance.queue_free()
 

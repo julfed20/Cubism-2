@@ -26,6 +26,7 @@ func _run() -> void:
 	await _check_character_hats_in_sprites()
 	await _check_menu_dressed()
 	await _check_map_dressed()
+	await _check_br_drop_map_winter_during_pause()
 	_check_winter_music()
 	print("Winter event regression failures: %d" % failures)
 	quit(1 if failures > 0 else 0)
@@ -189,6 +190,68 @@ func _check_map_dressed() -> void:
 			"%s winter decor too sparse: %d" % [map_path, items])
 		map.queue_free()
 		await process_frame
+	WinterTheme.force_override = -1
+
+
+## Regression (owner playtest 2026-12-23): in Battle Royale the city
+## looked summer from the plane and only turned winter after landing.
+## The offline drop pauses the whole tree, and WinterEvent dressed the
+## map from a 0.3 s _process poll -- frozen by that pause, so the swap
+## landed together with the hero. The map must already be winter
+## while the drop pause is still on.
+func _check_br_drop_map_winter_during_pause() -> void:
+	WinterTheme.force_override = 1
+	var winter_event: Node = root.get_node_or_null("WinterEvent")
+	_check(winter_event != null, "WinterEvent autoload missing")
+	if winter_event == null:
+		WinterTheme.force_override = -1
+		return
+	# Season-proof: arm the driver even if the test runs in summer.
+	if winter_event.has_method("arm"):
+		winter_event.arm()
+	var previous_mode: String = GameState.current_mode
+	var previous_level: int = GameState.current_level
+	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
+	GameState.current_mode = "battle_royale"
+	GameState.current_level = 2  # City
+	var tree: SceneTree = root.get_tree()
+	var game: Node2D = load("res://scenes/Game.tscn").instantiate()
+	root.add_child(game)
+	current_scene = game
+	await process_frame
+	await process_frame
+	_check(tree.paused, "BR drop must pause the tree (test premise)")
+	var map_root: Node = game.get_node_or_null(
+		"MapContainer/NavigationRegion2D/MapRoot")
+	_check(map_root != null and map_root.get_child_count() > 0,
+		"BR City map instance missing")
+	if map_root != null and map_root.get_child_count() > 0:
+		var instance: Node = map_root.get_child(0)
+		var atlas_paths: Array[String] = []
+		for node: Node in instance.find_children(
+				"*", "TileMapLayer", true, false):
+			var layer := node as TileMapLayer
+			if layer == null or layer.tile_set == null:
+				continue
+			for source_index: int in layer.tile_set.get_source_count():
+				var source := layer.tile_set.get_source(
+					layer.tile_set.get_source_id(source_index)) \
+					as TileSetAtlasSource
+				if source != null and source.texture != null:
+					atlas_paths.append(source.texture.resource_path)
+		_check("res://sprites/winter/city_tiles.png" in atlas_paths,
+			"City must be winter during the drop, atlases: %s"
+			% str(atlas_paths))
+		_check("res://sprites/city_tiles.png" not in atlas_paths,
+			"Summer city atlas visible during the drop: %s"
+			% str(atlas_paths))
+		_check(instance.get_node_or_null("WinterMapDecor") != null,
+			"Winter decor must exist before landing")
+	tree.paused = false
+	game.queue_free()
+	await process_frame
+	GameState.current_mode = previous_mode
+	GameState.current_level = previous_level
 	WinterTheme.force_override = -1
 
 
