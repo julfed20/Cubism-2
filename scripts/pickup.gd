@@ -4,6 +4,10 @@ class_name GamePickup
 @export var item_id: String = "medkit"
 @export var amount: int = 1
 @export var pickup_id: String = ""
+## Seconds before the drop fades away; 0 = permanent (chest loot,
+## dropped inventory). Renewable zombie/supply drops expire so an
+## endless run does not carpet the map with stale loot.
+@export var lifetime_seconds: float = 0.0
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var pickup_audio: AudioStreamPlayer2D = $PickupAudio
@@ -56,12 +60,21 @@ func _process(delta: float) -> void:
 	if _collected:
 		return
 	_age += delta
+	if lifetime_seconds > 0.0:
+		if _age >= lifetime_seconds:
+			queue_free()
+			return
+		# Blink-fade over the last 5 s: "grab me now or lose me".
+		var remaining: float = lifetime_seconds - _age
+		if remaining < 5.0:
+			modulate.a = clampf(remaining / 5.0, 0.15, 1.0) \
+					* (0.75 + 0.25 * sin(_age * 10.0))
 	if _is_coin():
 		var pulse: float = 1.0 + 0.10 * sin(_age * 6.0)
 		# 50 px coin art at full size dwarfs the hero; 0.55 reads as loot.
 		sprite.scale = Vector2.ONE * 0.55 * _pop * pulse
 		sprite.position.y = sin(_age * 4.0) * 3.0
-	elif item_id in ["pistol", "smg", "shotgun", "rifle"] \
+	elif item_id in ["pistol", "smg", "shotgun", "rifle", "medkit"] \
 			or str(ItemDB.get_item(item_id).get("type", "")) in ["ammo", "armor"]:
 		# Weapon/ammo/armor loot gently bobs so it reads as "take me" on grass.
 		var pulse: float = 1.0 + 0.06 * sin(_age * 5.0)
@@ -175,7 +188,7 @@ func play_collected() -> void:
 	if _is_coin():
 		_spawn_coin_label()
 	elif str(ItemDB.get_item(item_id).get("type", "")) in ["ammo", "armor"] \
-			or item_id in ["pistol", "smg", "shotgun", "rifle"]:
+			or item_id in ["pistol", "smg", "shotgun", "rifle", "medkit"]:
 		_spawn_loot_label()
 	queue_free()
 
