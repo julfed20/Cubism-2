@@ -1,8 +1,8 @@
 extends Node
 ## Zombie boss play-test harness: loads the real Game scene
 ## (classic, mobile controls), spawns the boss next to the hero and
-## captures the stone throw (ring + stone in flight, boss HP bar)
-## and the raised-bat windup.
+## captures it walking toward the hero (leg cycle), the stone throw
+## (ring + stone in flight, boss HP bar) and the raised-bat windup.
 ## Usage: godot --resolution 2400x1080 res://tools/boss_shot.tscn -- \
 ##   out_dir=/abs/dir
 
@@ -40,6 +40,12 @@ func _ready() -> void:
 			inst.boss_hp(5, false), inst.boss_speed(), false,
 			inst.boss_bat_damage(5), true)
 	entities.add_child(boss, true)
+	# Walking toward the hero: four shots across the leg cycle.
+	boss.set("_throw_cooldown", 99.0)
+	for i: int in 4:
+		await get_tree().create_timer(0.31).timeout
+		await _shot("boss-walk-%d-2400x1080.png" % i)
+	boss.global_position = player.global_position + Vector2(380, -20)
 	boss.speed = 0.0
 	boss.set("_throw_cooldown", 0.15)
 	# Stone in flight over its landing ring.

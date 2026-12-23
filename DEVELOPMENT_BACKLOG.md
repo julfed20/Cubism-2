@@ -32,6 +32,21 @@ Rules agreed with the owner (2026-12-22):
   hidden_files/baked-obstacle-outlines/screenshots/. Not published
   yet; ships in the next morning build.
 
+- Zombie boss legs actually step (owner playtest video 2026-12-23
+  23:07, "зомби босс не двигает нормально ногами"): the Creative
+  Studio sheet's four walk poses were near-identical crossed
+  strides, so the boss glided. tools/generate_boss_walk.py keeps
+  the approved upper body (summer + winter Santa-hat sheets, each
+  from its own frame 0 so the cartoon palette survives) and draws
+  an 8-frame lumbering cycle underneath -- contact, recoil,
+  passing with lifted knee, push-off, mirrored, with body bob and
+  weight shift; walk plays at 8 fps and enrage speeds the steps
+  1.35x with the movement. zombie_boss_test guards the 8 frames
+  and leg-zone differences between opposite poses in both sheets;
+  run_all ALL TESTS PASS. Screenshots hidden_files/boss-walk-legs/
+  screenshots/ (strip, GIF, in-game boss-walk-0..3), harness
+  tools/boss_shot walk phase. Not published yet; ships in the next
+  morning build.
 - Owner playtest fixes 2026-12-23 (video 22:47): (1) HUD panel
   stacks now form one visual rectangle -- match/boss/portal plates
   share exact left/right edges (were 560-clamped / 720 / fixed-600
