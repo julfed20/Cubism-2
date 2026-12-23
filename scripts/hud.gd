@@ -1132,15 +1132,14 @@ func _build_opening_action() -> void:
 		var holder := Control.new()
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.custom_minimum_size = Vector2(0, font_size * 1.08)
-		# Juicy candy text (owner: not flat yellow with a black
-		# outline): stacked layers give it depth -- deep red base,
-		# orange body, sunny top with a warm outline, white gloss
-		# shifted up-left.
+		# Juicy black-and-white text in the game's own style (owner
+		# 2026-12-23): stacked monochrome layers give it depth --
+		# black base, graphite body, white top, gloss shifted up.
 		var layers: Array = [
-			[18.0, Color(0.45, 0.08, 0.05), Color(0.45, 0.08, 0.05), 30],
-			[10.0, Color(0.85, 0.25, 0.08), Color(0.85, 0.25, 0.08), 30],
-			[0.0, Color(1.0, 0.78, 0.18), Color(0.72, 0.22, 0.06), 24],
-			[-5.0, Color(1.0, 0.95, 0.62, 0.85), Color(0, 0, 0, 0), 0],
+			[18.0, Color(0.02, 0.02, 0.03), Color(0.02, 0.02, 0.03), 30],
+			[10.0, Color(0.23, 0.24, 0.27), Color(0.23, 0.24, 0.27), 30],
+			[0.0, Color(0.97, 0.98, 1.0), Color(0.05, 0.05, 0.07), 24],
+			[-5.0, Color(1.0, 1.0, 1.0, 0.9), Color(0, 0, 0, 0), 0],
 		]
 		for layer: Array in layers:
 			var label := Label.new()
