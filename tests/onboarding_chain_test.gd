@@ -78,6 +78,20 @@ func _run() -> void:
 	_check(not hud.get_node("HUDRoot/DashButton").visible
 			and not hud.get_node("HUDRoot/VirtualJoystick").visible,
 			"chain: controls wait until the FIGHT text leaves")
+	# The ring is staged inside a classic match, but classic's paired
+	# portals must not leak in: no "portals in N s" toast over the
+	# fight (owner playtest 2026-12-23) and no teleport out of the ring.
+	_check((game.get("_portal_pairs") as Dictionary).is_empty(),
+			"chain: no portal pairs run in the ring")
+	_check(not bool((game.call("get_portal_hud_state") as Dictionary)
+			.get("available", true)),
+			"chain: portal HUD state unavailable in the ring")
+	game.set("match_elapsed", 9.0)
+	await process_frame
+	await process_frame
+	_check(not hud.get_node("HUDRoot/PortalToast").visible,
+			"chain: portal toast never shows in the ring")
+	game.set("match_elapsed", 0.0)
 	var panel: Node = game.get_node("UI/DeathPanel")
 	panel.call("show_death", 5.0)
 	var subtitle: Label = panel.get_node_or_null("SubtitleLabel") as Label
@@ -108,6 +122,8 @@ func _run() -> void:
 	await process_frame
 	_check(bool(tut_game.get("tutorial_active")),
 			"chain: safe tutorial staged")
+	_check((tut_game.get("_portal_pairs") as Dictionary).is_empty(),
+			"chain: no portal pairs run in the safe tutorial")
 	var tut_hud: Node = tut_game.get_node("HUD")
 	_check(bool(tut_hud.call("is_tutorial_active")),
 			"chain: tutorial tasks started")
