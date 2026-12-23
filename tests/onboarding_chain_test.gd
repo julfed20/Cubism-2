@@ -58,6 +58,18 @@ func _run() -> void:
 	var hud: Node = game.get_node("HUD")
 	_check(not bool(hud.call("is_tutorial_active")),
 			"chain: no tutorial before losing")
+	await process_frame
+	_check(bool(hud.call("is_ring_minimal")),
+			"chain: ring HUD is minimal")
+	_check(bool(hud.call("is_fight_label_visible")),
+			"chain: huge FIGHT text at ring start")
+	_check(not hud.get_node("HUDRoot/HealthBackground").visible
+			and not hud.get_node("HUDRoot/CoinsPanel").visible
+			and not hud.get_node("HUDRoot/SlotContainer").visible
+			and not hud.get_node("HUDRoot/MatchPanel/MatchZone").visible,
+			"chain: ring hides health/coins/slots/status plates")
+	_check(hud.get_node("HUDRoot/MatchPanel/MatchTime").visible,
+			"chain: only the time stays at the top")
 	var panel: Node = game.get_node("UI/DeathPanel")
 	panel.call("show_death", 5.0)
 	var subtitle: Label = panel.get_node_or_null("SubtitleLabel") as Label

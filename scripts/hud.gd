@@ -74,6 +74,9 @@ var _opening_panel: Panel
 var _opening_objective_label: Label
 var _opening_controls_label: Label
 var _opening_menu_button: Button
+var _fight_label: Label
+var _ring_minimal: bool = false
+var _ring_elapsed: float = 0.0
 const TUTORIAL_STEPS: Array[String] = ["move", "aim", "dash", "reload"]
 var _tutorial_overlay: TutorialOverlay
 var _tutorial_title: Label
@@ -597,6 +600,7 @@ func _process(_delta: float) -> void:
 		if match_panel.modulate != tint:
 			match_panel.modulate = tint
 	if not is_instance_valid(player):
+		_apply_ring_minimal()
 		return
 	_bind_player_if_needed()
 	if is_instance_valid(player.health):
@@ -625,6 +629,7 @@ func _process(_delta: float) -> void:
 		weapon_label.visible = false
 		reload_button.disabled = true
 		_update_action_button()
+		_apply_ring_minimal()
 		return
 	var weapon_id: String = str(weapon.get("id", ""))
 	var loaded: int = int(player.magazine.get(weapon_id, 0))
@@ -633,6 +638,7 @@ func _process(_delta: float) -> void:
 	_set_text(weapon_label, "%s   %d / %d" % [tr(str(weapon.get("name", weapon_id))), loaded, reserve])
 	reload_button.disabled = loaded >= int(weapon.get("magazine_size", 0)) or reserve <= 0
 	_update_action_button()
+	_apply_ring_minimal()
 
 
 func _load_action_icons() -> void:
@@ -1110,16 +1116,78 @@ func _build_opening_action() -> void:
 	_opening_menu_button.visible = false
 	_opening_menu_button.pressed.connect(_on_opening_menu_pressed)
 	hud_root.add_child(_opening_menu_button)
+	# The one loud thing in the ring (owner request 2026-12-23):
+	# huge bold FIGHT across the screen, then it fades and only the
+	# timer and the controls remain.
+	_fight_label = Label.new()
+	_fight_label.name = "FightLabel"
+	_fight_label.text = tr("COME ON!\nFIGHT!")
+	_fight_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fight_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_fight_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fight_label.set_anchors_preset(Control.PRESET_FULL_RECT, false)
+	_fight_label.offset_top = 30.0
+	_fight_label.offset_bottom = 30.0
+	_fight_label.add_theme_font_size_override("font_size", 190)
+	_fight_label.add_theme_color_override("font_color",
+			Color(1.0, 0.82, 0.2))
+	_fight_label.add_theme_color_override("font_outline_color",
+			Color(0.05, 0.02, 0.0))
+	_fight_label.add_theme_constant_override("outline_size", 26)
+	_fight_label.visible = false
+	hud_root.add_child(_fight_label)
 
 
 func _update_opening_action(game: Node) -> void:
 	if _opening_panel == null:
 		return
-	# Veteran test: the ring fight gives NO help -- no tutorial, no
-	# controls banner, no menu button. Win and it is the menu; lose
-	# and the safe tutorial teaches with tasks, then the menu.
+	# Veteran test: the ring fight gives NO help and almost no
+	# interface (owner request 2026-12-23) -- only the time at the
+	# top, the controls, and one huge FIGHT across the screen at
+	# the start. No health/coins/shop/slots/ammo/pause plates.
 	_opening_panel.visible = false
 	_opening_menu_button.visible = false
+	_ring_minimal = game != null \
+			and game.get("opening_action_active") == true \
+			and game.get("match_finished") != true \
+			and _tutorial_step < 0
+	_ring_elapsed = float(game.get("match_elapsed")) \
+			if game != null and game.get("match_elapsed") != null else 0.0
+
+
+## Re-applied at the end of _process: the regular HUD updaters keep
+## re-showing their plates, and in the ring they must stay gone.
+func _apply_ring_minimal() -> void:
+	if not _ring_minimal:
+		if _fight_label != null:
+			_fight_label.visible = false
+		return
+	for node: CanvasItem in [health_background, coins_panel,
+			slot_container, selected_item_label, weapon_label,
+			match_zone_label, _pause_button, _shop_button,
+			armor_panel, boss_panel, _low_hp_label]:
+		if node != null:
+			node.visible = false
+	# Only the time stays at the top.
+	match_panel.offset_bottom = 66.0
+	if _fight_label != null:
+		var t: float = _ring_elapsed
+		_fight_label.visible = t < 2.6
+		if _fight_label.visible:
+			var alpha: float = 1.0 if t < 2.0 else \
+					clampf((2.6 - t) / 0.6, 0.0, 1.0)
+			_fight_label.modulate = Color(1, 1, 1, alpha)
+			var pop: float = 1.0 + 0.05 * sin(minf(t, 1.0) * PI)
+			_fight_label.pivot_offset = _fight_label.size * 0.5
+			_fight_label.scale = Vector2(pop, pop)
+
+
+func is_ring_minimal() -> bool:
+	return _ring_minimal
+
+
+func is_fight_label_visible() -> bool:
+	return _fight_label != null and _fight_label.visible
 
 
 func is_opening_action_visible() -> bool:
