@@ -99,6 +99,7 @@ var _wave_spawn_timer: float = 0.0
 var _wave_intermission_timer: float = -1.0
 var _next_wave_zombie_id: int = 1
 var _runners_this_wave: int = 0
+var _boss_spawned_wave: int = 0
 var _runner_hint_shown: bool = false
 var _pending_portal_transfers: Dictionary = {}
 var _portal_effect_revisions: Dictionary = {}
@@ -590,6 +591,60 @@ static func runner_hp(base_hp: float) -> float:
 	return base_hp * 0.65
 
 
+## Zombie boss cadence: every 5th classic wave (5, 10, 15...) and
+## the Battle Royale final wave. Pure, unit-tested.
+static func wave_has_boss(wave: int, battle_royale: bool) -> bool:
+	if battle_royale:
+		return wave == BR_FINAL_WAVE
+	return wave >= 5 and wave % 5 == 0
+
+
+## Boss stats: a wall of HP (pistol does 20 a shot), slow feet,
+## bat hits ~1.8x a normal bite, stones a little softer than the
+## bat because the ring can be dodged. Pure, unit-tested.
+static func boss_hp(wave: int, battle_royale: bool) -> float:
+	if battle_royale:
+		return 500.0
+	return 480.0 + float(maxi(wave, 5)) * 14.0
+
+
+static func boss_speed() -> float:
+	return 62.0
+
+
+static func boss_bat_damage(wave: int) -> float:
+	return wave_zombie_damage(wave) * 1.8
+
+
+static func boss_stone_damage(wave: int) -> float:
+	return wave_zombie_damage(wave) * 1.45
+
+
+func _boss_alive() -> bool:
+	for node: Node in entities.get_children():
+		if node is GameZombie and (node as GameZombie).is_boss \
+				and not (node as GameZombie).dead:
+			return true
+	return false
+
+
+## HUD boss bar state: visible while a boss lives in this match.
+func get_boss_hud_state() -> Dictionary:
+	for node: Node in entities.get_children():
+		if node is GameZombie and (node as GameZombie).is_boss \
+				and not (node as GameZombie).dead:
+			var boss := node as GameZombie
+			return {"visible": true, "ratio": boss.boss_hp_ratio(),
+					"hp": int(ceil(boss.hp)), "max_hp": int(boss.max_hp),
+					"enraged": boss.boss_enraged}
+	return {"visible": false}
+
+
+func on_boss_defeated() -> void:
+	if not match_finished:
+		match_status = "Boss defeated! Grab the coins!"
+
+
 ## Kill quota that clears a wave. Wave 1 is the map-placed zombies:
 ## the quota is wave_size(1) of them (6 of Island's 9), so the match
 ## flows into wave 2 without a map-wide straggler hunt; a map with
@@ -657,10 +712,20 @@ func _tick_waves(delta: float) -> void:
 			_wave_pending_spawns = wave_size(wave_number)
 			_wave_spawn_timer = 0.0
 			match_status = "Wave %d!" % wave_number
+			if wave_has_boss(wave_number, is_battle_royale_mode()) \
+					and _boss_spawned_wave != wave_number:
+				_boss_spawned_wave = wave_number
+				_spawn_boss()
+				match_status = "BOSS! Wave %d — dodge the stones!" % wave_number
 		return
 	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
-	if wave_is_cleared(_wave_pending_spawns, _remaining_enemies(),
-			kills_this_wave, _wave_kill_quota):
+	if _boss_alive() and _wave_pending_spawns <= 0 \
+			and kills_this_wave >= _wave_kill_quota \
+			and not match_status.begins_with("BOSS!") \
+			and match_status != "Defeat the boss to clear the wave!":
+		match_status = "Defeat the boss to clear the wave!"
+	if not _boss_alive() and wave_is_cleared(_wave_pending_spawns,
+			_remaining_enemies(), kills_this_wave, _wave_kill_quota):
 		if is_battle_royale_mode() and wave_number >= BR_FINAL_WAVE:
 			# No wave 4: the old code incremented past the cap during
 			# the intermission and kept spawning, so solo BR could
@@ -760,7 +825,8 @@ func _wave_spawn_position() -> Vector2:
 
 
 func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
-		is_runner: bool = false, damage: float = 10.0) -> GameZombie:
+		is_runner: bool = false, damage: float = 10.0,
+		is_boss: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -768,6 +834,9 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.speed = speed
 	zombie.attack_damage = damage
 	zombie.is_runner = is_runner
+	zombie.is_boss = is_boss
+	if is_boss:
+		zombie.boss_stone_damage = boss_stone_damage(wave_number)
 	zombie.hunts_always = true
 	var health: Node = zombie.get_node_or_null("Health")
 	if health != null:
@@ -802,10 +871,27 @@ func _spawn_wave_zombie() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
-		is_runner: bool = false, damage: float = 10.0) -> void:
+		is_runner: bool = false, damage: float = 10.0,
+		is_boss: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed, is_runner, damage), true)
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
+			is_runner, damage, is_boss), true)
+
+
+## The boss joins the wave on top of the normal quota; the wave
+## cannot clear while it lives (see _tick_waves).
+func _spawn_boss() -> void:
+	var zombie_id: String = "boss_wave%d" % wave_number
+	var at: Vector2 = _wave_spawn_position()
+	var hp: float = boss_hp(wave_number, is_battle_royale_mode())
+	var damage: float = boss_bat_damage(wave_number)
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, boss_speed(),
+			false, damage, true), true)
+	if NetworkManager.is_host:
+		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
+		sync_wave_zombie.rpc(zombie_id, at, hp, boss_speed(), false,
+				damage, true)
 
 
 func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
@@ -842,6 +928,12 @@ func get_match_time_text() -> String:
 ## Dynamic wave announcements carry numbers, so exact-match tr()
 ## misses them; translate the pattern and refill the numbers.
 static func translate_match_status(status: String) -> String:
+	if status.begins_with("BOSS! Wave ") \
+			and status.ends_with(" — dodge the stones!"):
+		return TranslationServer.translate(
+				"BOSS! Wave %d — dodge the stones!") \
+				% int(status.trim_prefix("BOSS! Wave ")
+					.trim_suffix(" — dodge the stones!"))
 	if status.begins_with("Wave ") and status.ends_with(" cleared — bonus life!"):
 		return TranslationServer.translate("Wave %d cleared — bonus life!") \
 			% int(status.trim_prefix("Wave ").trim_suffix(" cleared — bonus life!"))

@@ -33,6 +33,11 @@ var slot_amounts: Array[Label] = []
 var slot_badges: Array[Label] = []
 var armor_panel: Panel
 var armor_label: Label
+var boss_panel: Panel
+var boss_label: Label
+var boss_bar_background: Panel
+var boss_bar_fill: Panel
+var boss_hp_label: Label
 var _last_armor_reduction: float = -1.0
 var _normal_style: StyleBoxFlat
 var _selected_style: StyleBoxFlat
@@ -65,6 +70,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_low_hp_warning()
 	_build_armor_panel()
+	_build_boss_panel()
 	_build_zone_warning()
 	_build_pause_overlay()
 	_build_pause_button()
@@ -177,6 +183,88 @@ func _build_armor_panel() -> void:
 	hud_root.add_child(armor_panel)
 
 
+## Boss health plate under the match panel: name, big red bar and
+## exact HP, only while a zombie boss is alive in the match.
+func _build_boss_panel() -> void:
+	boss_panel = Panel.new()
+	boss_panel.name = "BossPanel"
+	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_panel.add_theme_stylebox_override("panel",
+			_make_panel_style(Color(0.16, 0.05, 0.08, 0.94),
+					Color(1.0, 0.42, 0.22, 1.0), 3))
+	boss_label = Label.new()
+	boss_label.name = "BossLabel"
+	boss_label.text = "🧟 " + tr("ZOMBIE BOSS")
+	boss_label.position = Vector2(16, 2)
+	boss_label.size = Vector2(420, 34)
+	boss_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_label.add_theme_font_size_override("font_size", 28)
+	boss_label.add_theme_color_override("font_color", Color(1.0, 0.62, 0.4))
+	boss_label.add_theme_color_override("font_outline_color",
+			Color(0.08, 0.02, 0.04))
+	boss_label.add_theme_constant_override("outline_size", 7)
+	boss_panel.add_child(boss_label)
+	boss_hp_label = Label.new()
+	boss_hp_label.name = "BossHpLabel"
+	boss_hp_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	boss_hp_label.offset_left = -220.0
+	boss_hp_label.offset_right = -16.0
+	boss_hp_label.offset_top = 2.0
+	boss_hp_label.offset_bottom = 36.0
+	boss_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	boss_hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_hp_label.add_theme_font_size_override("font_size", 28)
+	boss_hp_label.add_theme_color_override("font_color", Color.WHITE)
+	boss_hp_label.add_theme_color_override("font_outline_color",
+			Color(0.08, 0.02, 0.04))
+	boss_hp_label.add_theme_constant_override("outline_size", 7)
+	boss_panel.add_child(boss_hp_label)
+	boss_bar_background = Panel.new()
+	boss_bar_background.name = "BossBarBackground"
+	boss_bar_background.position = Vector2(16, 38)
+	boss_bar_background.size = Vector2(688, 18)
+	boss_bar_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_background.add_theme_stylebox_override("panel",
+			_make_panel_style(Color(0.08, 0.02, 0.04, 0.95),
+					Color(0.45, 0.12, 0.1, 1.0), 2))
+	boss_panel.add_child(boss_bar_background)
+	boss_bar_fill = Panel.new()
+	boss_bar_fill.name = "BossBarFill"
+	boss_bar_fill.position = Vector2(2, 2)
+	boss_bar_fill.size = Vector2(684, 14)
+	boss_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_fill.add_theme_stylebox_override("panel",
+			_make_panel_style(Color(0.92, 0.24, 0.16, 1.0),
+					Color(0.92, 0.24, 0.16, 1.0), 0))
+	boss_bar_background.add_child(boss_bar_fill)
+	boss_panel.visible = false
+	hud_root.add_child(boss_panel)
+
+
+func _update_boss_panel(game: Node) -> void:
+	if boss_panel == null:
+		return
+	if game == null or not game.has_method("get_boss_hud_state"):
+		boss_panel.visible = false
+		return
+	var state: Dictionary = game.call("get_boss_hud_state") as Dictionary
+	var show: bool = bool(state.get("visible", false)) and not _drop_mode
+	boss_panel.visible = show
+	# The portal toast shares this slot; the boss bar wins it.
+	portal_toast.offset_top = 190.0 if show else 120.0
+	portal_toast.offset_bottom = 246.0 if show else 176.0
+	if not show:
+		return
+	var ratio: float = clampf(float(state.get("ratio", 1.0)), 0.0, 1.0)
+	var inner_width: float = maxf(boss_bar_background.size.x - 4.0, 1.0)
+	boss_bar_fill.size.x = inner_width * ratio
+	_set_text(boss_hp_label, "%d / %d" % [int(state.get("hp", 0)),
+			int(state.get("max_hp", 0))])
+	var enraged: bool = bool(state.get("enraged", false))
+	_set_text(boss_label, "🧟 " + tr("ZOMBIE BOSS") + (" 🔥" if enraged else ""))
+	boss_panel.modulate = Color(1.25, 0.85, 0.8) if enraged else Color.WHITE
+
+
 func _update_armor_panel() -> void:
 	if armor_panel == null or not is_instance_valid(player):
 		return
@@ -268,6 +356,14 @@ func _layout_hud() -> void:
 	match_zone_label.offset_right = panel_width - 12.0
 	match_zone_label.offset_bottom = 92.0
 	match_zone_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if boss_panel != null:
+		var boss_width: float = clampf(viewport_size.x - 48.0, 320.0, 720.0)
+		var boss_left: float = (viewport_size.x - boss_width) * 0.5
+		boss_panel.offset_left = boss_left
+		boss_panel.offset_right = boss_left + boss_width
+		boss_panel.offset_top = 118.0
+		boss_panel.offset_bottom = 182.0
+		boss_bar_background.offset_right = boss_width - 16.0
 
 	var mobile: bool = SettingsManager.mobile_controls_enabled()
 	var margin: float = 24.0
@@ -370,6 +466,7 @@ func _process(_delta: float) -> void:
 			_debug_update_timer = 0.25
 			_update_debug_info()
 	_update_portal_hint(game)
+	_update_boss_panel(game)
 	if game != null and game.has_method("get_match_time_text"):
 		_set_text(match_time_label, str(game.call("get_match_time_text")))
 		var source_status: String = str(game.get("match_status"))

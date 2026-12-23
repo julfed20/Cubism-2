@@ -15,6 +15,241 @@ const AGGRO_RADIUS: float = 950.0
 const RUNNER_TINT := Color(1.4, 0.72, 0.42)
 const NAV_TARGET_REFRESH_INTERVAL: float = 0.15
 const PLAYER_TARGET_REFRESH_INTERVAL: float = 0.2
+# Zombie boss (owner request 2026-12-23): a huge zombie with a
+# backpack full of stones. Up close it swings a bat; at mid range it
+# pulls a stone out of the backpack and lobs it in an arc onto a
+# marked ring the hero can dash out of. Below 35% HP it enrages:
+# faster, and throws three stones at once.
+const BOSS_SCALE: float = 2.4
+const BOSS_TINT := Color(1.18, 0.84, 0.74)
+const BOSS_BAT_RANGE: float = 168.0
+const BOSS_BAT_STRIKE_RANGE: float = 196.0
+const BOSS_BAT_WINDUP: float = 0.55
+const BOSS_THROW_MIN_RANGE: float = 270.0
+const BOSS_THROW_MAX_RANGE: float = 800.0
+const BOSS_THROW_WINDUP: float = 0.65
+const BOSS_STONE_RADIUS: float = 88.0
+const BOSS_STONE_FLIGHT: float = 0.8
+const BOSS_ENRAGE_RATIO: float = 0.35
+const BOSS_ACTION_NONE: int = 0
+const BOSS_ACTION_BAT_WINDUP: int = 1
+const BOSS_ACTION_THROW_WINDUP: int = 2
+const BOSS_ACTION_BAT_SWING: int = 3
+
+
+## Procedural boss gear: backpack stuffed with stones and grass
+## blocks, a spiked headband, and the bat. Drawn in facing space
+## (x = forward) and mirrored by facing_left, so it tracks the
+## sprite flip. One boss on screen, so a redraw per frame is cheap.
+class BossGear:
+	extends Node2D
+	var facing_left: bool = false
+	var action_code: int = 0
+	var action_progress: float = 0.0
+	var enraged: bool = false
+	var _time: float = 0.0
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _p(x: float, y: float) -> Vector2:
+		return Vector2(-x if facing_left else x, y)
+
+	func _poly(points: Array, color: Color) -> void:
+		var packed := PackedVector2Array()
+		for point: Vector2 in points:
+			packed.append(_p(point.x, point.y))
+		draw_colored_polygon(packed, color)
+
+	func _ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
+		var points := PackedVector2Array()
+		for i: int in 28:
+			var a: float = TAU * float(i) / 28.0
+			points.append(_p(center.x + cos(a) * radii.x,
+					center.y + sin(a) * radii.y))
+		draw_colored_polygon(points, color)
+
+	func _stone(center: Vector2, radius: float, spin: float) -> void:
+		var points: Array = []
+		for i: int in 7:
+			var a: float = spin + TAU * float(i) / 7.0
+			var r: float = radius * (0.82 + 0.18 * sin(float(i) * 2.7))
+			points.append(center + Vector2(cos(a), sin(a)) * r)
+		_poly(points, Color(0.42, 0.45, 0.52))
+		_poly([center + Vector2(-radius * 0.4, -radius * 0.5),
+				center + Vector2(radius * 0.25, -radius * 0.65),
+				center + Vector2(radius * 0.1, -radius * 0.05),
+				center + Vector2(-radius * 0.45, radius * 0.1)],
+				Color(0.62, 0.66, 0.74))
+
+	func _draw() -> void:
+		_ellipse(Vector2(0, 74), Vector2(86, 20), Color(0, 0, 0, 0.28))
+		if enraged:
+			var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+			draw_arc(Vector2(0, 74), 92.0 + pulse * 10.0, 0.0, TAU, 48,
+					Color(1.0, 0.3, 0.15, 0.35 + 0.3 * pulse), 7.0, true)
+		_stone(Vector2(-66, -62), 21.0, 0.4)
+		_stone(Vector2(-46, -70), 16.0, 1.7)
+		_poly([Vector2(-92, -50), Vector2(-68, -50), Vector2(-68, -30),
+				Vector2(-92, -30)], Color(0.36, 0.62, 0.28))
+		_poly([Vector2(-92, -50), Vector2(-68, -50), Vector2(-68, -41),
+				Vector2(-92, -41)], Color(0.5, 0.85, 0.34))
+		_poly([Vector2(-94, -42), Vector2(-42, -48), Vector2(-36, 30),
+				Vector2(-46, 48), Vector2(-86, 48), Vector2(-98, 26)],
+				Color(0.5, 0.3, 0.14))
+		_poly([Vector2(-90, -38), Vector2(-46, -43), Vector2(-42, 26),
+				Vector2(-50, 42), Vector2(-82, 42), Vector2(-92, 22)],
+				Color(0.64, 0.4, 0.19))
+		_poly([Vector2(-90, -38), Vector2(-46, -43), Vector2(-44, -16),
+				Vector2(-88, -12)], Color(0.76, 0.5, 0.24))
+		_poly([Vector2(-82, 4), Vector2(-54, 1), Vector2(-52, 32),
+				Vector2(-79, 34)], Color(0.44, 0.27, 0.13))
+		draw_line(_p(-68, -44), _p(-66, 44), Color(0.3, 0.18, 0.08), 6.0)
+		draw_circle(_p(-67, -15), 7.0, Color(1.0, 0.78, 0.2))
+		_poly([Vector2(-34, -64), Vector2(34, -64), Vector2(36, -48),
+				Vector2(-36, -48)], Color(0.82, 0.2, 0.18))
+		for spike_x: float in [-26.0, -9.0, 9.0, 26.0]:
+			_poly([Vector2(spike_x - 7, -62), Vector2(spike_x + 7, -62),
+					Vector2(spike_x, -84)], Color(0.85, 0.88, 0.92))
+		var hand := Vector2(52, -8)
+		var angle: float = -1.95 + sin(_time * 2.0) * 0.06
+		if action_code == 1:
+			angle = lerpf(-1.95, -2.75, action_progress)
+		elif action_code == 3:
+			angle = lerpf(-2.75, 0.55, action_progress)
+		elif action_code == 2:
+			angle = -2.2
+		var dir_vec := Vector2(cos(angle), sin(angle))
+		var tip: Vector2 = hand + dir_vec * 114.0
+		var side := Vector2(-dir_vec.y, dir_vec.x)
+		if action_code == 3:
+			for i: int in 5:
+				var a: float = lerpf(-2.6, angle, float(i) / 4.0)
+				var from: Vector2 = hand + Vector2(cos(a), sin(a)) * 52.0
+				var to: Vector2 = hand + Vector2(cos(a), sin(a)) * 132.0
+				draw_line(_p(from.x, from.y), _p(to.x, to.y),
+						Color(1, 1, 1, 0.10 + 0.05 * float(i)), 10.0)
+		_poly([hand + side * 5.0, tip + side * 11.0, tip - side * 11.0,
+				hand - side * 5.0], Color(0.82, 0.62, 0.36))
+		_poly([hand + dir_vec * 72.0 + side * 9.0, tip + side * 11.0,
+				tip - side * 11.0, hand + dir_vec * 72.0 - side * 9.0],
+				Color(0.68, 0.47, 0.24))
+		draw_line(_p(hand.x, hand.y), _p(tip.x, tip.y),
+				Color(0.55, 0.36, 0.17, 0.55), 3.0)
+		draw_circle(_p(hand.x, hand.y), 10.0, Color(0.45, 0.72, 0.4))
+		if action_code == 2:
+			var lift: float = action_progress
+			var stone_pos := Vector2(lerpf(-44.0, 30.0, lift),
+					lerpf(-70.0, -118.0, lift))
+			_stone(stone_pos, lerpf(14.0, 27.0, lift), _time * 3.0)
+			draw_circle(_p(30, -92), 12.0, Color(0.45, 0.72, 0.4))
+
+
+## A stone lobbed by the boss: arcs from the backpack to a marked
+## ring, then lands with a crater. Damage is host/single only;
+## clients spawn the same visual from an RPC.
+class BossStone:
+	extends Node2D
+	var from_pos: Vector2
+	var to_pos: Vector2
+	var damage: float = 18.0
+	var authoritative: bool = false
+	var _elapsed: float = 0.0
+
+	func _ready() -> void:
+		z_index = 6
+		global_position = from_pos
+
+	func _process(delta: float) -> void:
+		_elapsed += delta
+		var t: float = clampf(_elapsed / 0.8, 0.0, 1.0)
+		global_position = from_pos.lerp(to_pos, t)
+		if t >= 1.0:
+			_land()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(_elapsed / 0.8, 0.0, 1.0)
+		var ring_center: Vector2 = to_pos - global_position
+		var pulse: float = 0.5 + 0.5 * sin(_elapsed * 18.0)
+		draw_circle(ring_center, 88.0, Color(1.0, 0.25, 0.12, 0.16))
+		draw_arc(ring_center, 88.0, 0.0, TAU, 56,
+				Color(1.0, 0.35, 0.15, 0.65 + 0.35 * pulse), 6.0, true)
+		draw_arc(ring_center, 88.0 * (1.0 - t) + 10.0, 0.0, TAU, 48,
+				Color(1.0, 0.85, 0.3, 0.9), 5.0, true)
+		var height: float = sin(PI * t) * 88.0
+		var shadow_scale: float = lerpf(0.45, 1.0, t)
+		draw_circle(Vector2.ZERO, 26.0 * shadow_scale, Color(0, 0, 0, 0.3))
+		var stone_center := Vector2(0, -height)
+		for i: int in 3:
+			var back_t: float = maxf(t - 0.05 * float(i + 1), 0.0)
+			var back_pos: Vector2 = from_pos.lerp(to_pos, back_t) \
+					- global_position + Vector2(0, -sin(PI * back_t) * 88.0)
+			draw_circle(back_pos, 16.0 - float(i) * 4.0,
+					Color(0.7, 0.72, 0.78, 0.22 - 0.06 * float(i)))
+		var points := PackedVector2Array()
+		for i: int in 8:
+			var a: float = _elapsed * 9.0 + TAU * float(i) / 8.0
+			var r: float = 30.0 * (0.85 + 0.15 * sin(float(i) * 2.3))
+			points.append(stone_center + Vector2(cos(a), sin(a)) * r)
+		draw_colored_polygon(points, Color(0.42, 0.45, 0.52))
+		draw_circle(stone_center + Vector2(-9, -10), 11.0,
+				Color(0.64, 0.68, 0.76))
+
+	func _land() -> void:
+		var parent: Node = get_parent()
+		if parent != null:
+			var crater := BossCrater.new()
+			parent.add_child(crater)
+			crater.global_position = to_pos
+		UISoundManager.play_ui_sound("hit.wav")
+		if authoritative:
+			for node: Node in get_tree().get_nodes_in_group("player"):
+				if not node is GamePlayer:
+					continue
+				var hero := node as GamePlayer
+				if hero.visible and not hero.is_hidden \
+						and not hero.is_airborne and hero.hp > 0.0 \
+						and hero.global_position.distance_to(to_pos) <= 88.0:
+					hero.take_contact_damage(damage, to_pos, 340.0)
+		queue_free()
+
+
+## Fading crater + dust ring where a boss stone landed.
+class BossCrater:
+	extends Node2D
+	var _age: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= 2.6:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var fade: float = 1.0 - clampf(_age / 2.6, 0.0, 1.0)
+		var points := PackedVector2Array()
+		for i: int in 28:
+			var a: float = TAU * float(i) / 28.0
+			var r: float = 62.0 * (0.85 + 0.15 * sin(float(i) * 3.1))
+			points.append(Vector2(cos(a) * r, sin(a) * r * 0.55))
+		draw_colored_polygon(points, Color(0.16, 0.12, 0.09, 0.55 * fade))
+		for i: int in 6:
+			var a: float = TAU * float(i) / 6.0 + 0.4
+			draw_line(Vector2(cos(a) * 18.0, sin(a) * 10.0),
+					Vector2(cos(a) * 74.0, sin(a) * 40.0),
+					Color(0.1, 0.08, 0.06, 0.6 * fade), 5.0)
+		var dust_radius: float = 30.0 + _age * 130.0
+		if dust_radius < 150.0:
+			draw_arc(Vector2.ZERO, dust_radius, 0.0, TAU, 48,
+					Color(0.78, 0.7, 0.58, 0.5 * (1.0 - dust_radius / 150.0)),
+					12.0, true)
 
 @export var speed: float = 80.0
 @export var attack_range: float = 72.0
@@ -38,6 +273,15 @@ var network_alive: bool = true
 var is_attacking: bool = false
 var is_winding_up: bool = false
 var is_runner: bool = false
+var is_boss: bool = false
+## Replicated so clients animate the bat / held stone too.
+var boss_action_code: int = BOSS_ACTION_NONE
+var boss_stone_damage: float = 18.0
+var boss_enraged: bool = false
+var _boss_gear: BossGear
+var _boss_base_speed: float = 0.0
+var _throw_cooldown: float = 1.2
+var _boss_windup_duration: float = BOSS_BAT_WINDUP
 ## Wave zombies hunt across the whole map; map-placed zombies wait
 ## until a hero comes inside AGGRO_RADIUS or hurts them.
 var hunts_always: bool = false
@@ -74,7 +318,9 @@ func _ready() -> void:
 	navigation_agent.avoidance_enabled = true
 	if not navigation_agent.velocity_computed.is_connected(_on_safe_velocity_computed):
 		navigation_agent.velocity_computed.connect(_on_safe_velocity_computed)
-	if is_runner:
+	if is_boss:
+		_apply_boss_look()
+	elif is_runner:
 		_apply_runner_look()
 	if network_position == Vector2.ZERO:
 		network_position = global_position
@@ -92,6 +338,7 @@ func _physics_process(delta: float) -> void:
 	_nav_target_refresh_timer = maxf(0.0, _nav_target_refresh_timer - delta)
 	_player_target_refresh_timer = maxf(0.0, _player_target_refresh_timer - delta)
 	_process_hurt(delta)
+	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
 	if knockback_velocity.length_squared() > 1.0:
 		velocity = knockback_velocity
 		move_and_slide()
@@ -103,7 +350,17 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if dead:
 		return
+	if is_boss and _boss_gear == null:
+		_apply_boss_look()
 	_update_telegraph_visual(delta)
+	if _boss_gear != null:
+		_boss_gear.facing_left = facing_left
+		_boss_gear.action_code = boss_action_code
+		_boss_gear.enraged = boss_enraged
+		_boss_gear.action_progress = clampf(
+				_windup_time / maxf(_boss_windup_duration, 0.01), 0.0, 1.0) \
+				if is_winding_up else (1.0 if boss_action_code \
+				== BOSS_ACTION_BAT_SWING else 0.0)
 	if NetworkManager.is_client:
 		_process_hurt(delta)
 	if not NetworkManager.is_client:
@@ -170,13 +427,26 @@ func _process_authoritative_ai() -> void:
 		_update_animation(false)
 		return
 	var offset: Vector2 = target.global_position - global_position
+	if is_boss and _can_attack:
+		if offset.length() <= BOSS_BAT_RANGE:
+			velocity = Vector2.ZERO
+			_boss_bat_attack(target)
+			_update_animation(false)
+			return
+		if _throw_cooldown <= 0.0 and offset.length() >= BOSS_THROW_MIN_RANGE \
+				and offset.length() <= BOSS_THROW_MAX_RANGE:
+			velocity = Vector2.ZERO
+			_boss_throw_attack(target)
+			_update_animation(false)
+			return
 	if offset.length() <= attack_range:
 		velocity = Vector2.ZERO
 		if _can_attack:
 			_attack(target)
 		_update_animation(false)
 		return
-	_move_toward_position(target.global_position, attack_range * 0.75)
+	_move_toward_position(target.global_position,
+			BOSS_BAT_RANGE * 0.8 if is_boss else attack_range * 0.75)
 
 
 func hear_noise_lure(lure: NoiseLure) -> void:
@@ -275,7 +545,9 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 	_hurt_flash_timer = 0.15
 	if not _alerted:
 		_alert()
-	if is_winding_up and knockback_force >= 200.0:
+	if is_boss:
+		knockback_force *= 0.15
+	if is_winding_up and knockback_force >= (450.0 if is_boss else 200.0):
 		# A solid melee shove interrupts the windup: counterplay.
 		_windup_interrupted = true
 	if knockback_force > 0.0 and source_pos != Vector2.ZERO:
@@ -287,6 +559,7 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 	_last_network_health = network_health
 	UISoundManager.play_ui_sound("zombie_hit.wav")
 	_spawn_damage_number(amount, hp <= 0.0)
+	_update_boss_enrage()
 	if hp <= 0.0:
 		_on_death(source_pos)
 
@@ -305,9 +578,9 @@ func _spawn_damage_number(amount: float, killing_blow: bool) -> void:
 	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
 	label.add_theme_constant_override("outline_size", 8)
 	label.z_index = 10
-	label.position = global_position + Vector2(randf_range(-14.0, 14.0), -52.0)
+	label.position = global_position + Vector2(randf_range(-14.0, 14.0), -118.0 if is_boss else -52.0)
 	parent.add_child(label)
-	label.global_position = global_position + Vector2(randf_range(-14.0, 14.0), -52.0)
+	label.global_position = global_position + Vector2(randf_range(-14.0, 14.0), -118.0 if is_boss else -52.0)
 	label.pivot_offset = label.size * 0.5
 	label.scale = Vector2(0.6, 0.6)
 	var tween: Tween = label.create_tween()
@@ -336,7 +609,10 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	# the game drops the coin reward so it replicates via the spawner.
 	var game: Node = get_tree().current_scene
 	if game != null and game.has_method("drop_zombie_coins"):
-		game.call("drop_zombie_coins", global_position, 4 if is_runner else 0)
+		game.call("drop_zombie_coins", global_position,
+				70 if is_boss else (4 if is_runner else 0))
+	if is_boss and game != null and game.has_method("on_boss_defeated"):
+		game.call("on_boss_defeated")
 	if NetworkManager.is_single:
 		_die()
 	else:
@@ -352,6 +628,9 @@ func _die() -> void:
 	if dead:
 		return
 	dead = true
+	boss_action_code = BOSS_ACTION_NONE
+	if _boss_gear != null:
+		_boss_gear.visible = false
 	_noise_lures.clear()
 	network_alive = false
 	hp = 0.0
@@ -379,6 +658,7 @@ func _apply_network_state() -> void:
 		if was_hurt and hp > 0.0:
 			_hurt_flash_timer = 0.15
 			_spawn_damage_number(damage_amount, false)
+		_update_boss_enrage()
 	if not network_alive:
 		_die()
 
@@ -467,10 +747,10 @@ func _show_alert_label() -> void:
 	label.add_theme_constant_override("outline_size", 10)
 	label.z_index = 11
 	add_child(label)
-	label.position = Vector2(-10.0, -86.0)
+	label.position = Vector2(-10.0, -168.0 if is_boss else -86.0)
 	var tween: Tween = label.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(label, "position:y", -112.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "position:y", -196.0 if is_boss else -112.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "modulate:a", 0.0, 0.35).set_delay(0.4)
 	tween.chain().tween_callback(label.queue_free)
 
@@ -480,7 +760,8 @@ func _update_animation(moving: bool) -> void:
 	# Attack frames are timed to the windup/strike/cooldown clock
 	# (ZombieFrames.tres), so they always play at 1x -- the runner's
 	# 1.45x cycle speed would land the swipe before the damage does.
-	animated_sprite.speed_scale = 1.0 if is_attacking else (1.45 if is_runner else 1.0)
+	animated_sprite.speed_scale = 1.0 if is_attacking else \
+			(1.45 if is_runner else (0.72 if is_boss else 1.0))
 	if is_attacking and animated_sprite.sprite_frames.has_animation("attack"):
 		if animated_sprite.animation != "attack":
 			animated_sprite.play("attack")
@@ -489,3 +770,147 @@ func _update_animation(moving: bool) -> void:
 			animated_sprite.play("walk")
 	elif animated_sprite.sprite_frames.has_animation("idle") and animated_sprite.animation != "idle":
 		animated_sprite.play("idle")
+
+
+## Huge boss look: 2.4x sprite, fat collision, backpack + bat gear,
+## and a name plate. Idempotent; safe on host, single and clients.
+func _apply_boss_look() -> void:
+	if _boss_gear != null:
+		return
+	_base_modulate = BOSS_TINT
+	_base_sprite_scale = BOSS_SCALE
+	modulate = _base_modulate
+	attack_range = BOSS_BAT_RANGE
+	if _boss_base_speed <= 0.0:
+		_boss_base_speed = speed
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * BOSS_SCALE
+	if collision_shape != null:
+		collision_shape.scale = Vector2(2.1, 2.1)
+	if navigation_agent != null:
+		navigation_agent.radius = 46.0
+		navigation_agent.target_desired_distance = BOSS_BAT_RANGE * 0.8
+	_boss_gear = BossGear.new()
+	_boss_gear.name = "BossGear"
+	_boss_gear.z_index = 2
+	add_child(_boss_gear)
+	var plate := Label.new()
+	plate.name = "BossPlate"
+	plate.text = tr("ZOMBIE BOSS")
+	plate.add_theme_font_size_override("font_size", 27)
+	plate.add_theme_color_override("font_color", Color(1.0, 0.45, 0.25))
+	plate.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	plate.add_theme_constant_override("outline_size", 9)
+	plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	plate.size = Vector2(280, 48)
+	plate.position = Vector2(-140, -146)
+	plate.z_index = 11
+	add_child(plate)
+
+
+func boss_hp_ratio() -> float:
+	return clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
+
+
+func _update_boss_enrage() -> void:
+	if not is_boss or boss_enraged or dead or hp <= 0.0:
+		return
+	if boss_hp_ratio() > BOSS_ENRAGE_RATIO:
+		return
+	boss_enraged = true
+	_base_modulate = Color(1.45, 0.62, 0.5)
+	if _boss_base_speed > 0.0 and not NetworkManager.is_client:
+		speed = _boss_base_speed * 1.35
+	_show_alert_label()
+	UISoundManager.play_ui_sound("zombie_death.wav")
+
+
+## Bat swing: long raised-bat telegraph, then a heavy arc hit with
+## big knockback. Stepping/dashing out of BOSS_BAT_STRIKE_RANGE
+## makes it whiff, same fairness rule as the normal zombie bite.
+func _boss_bat_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	boss_action_code = BOSS_ACTION_BAT_WINDUP
+	_boss_windup_duration = BOSS_BAT_WINDUP
+	facing_left = target.global_position.x < global_position.x
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	await get_tree().create_timer(BOSS_BAT_WINDUP).timeout
+	is_winding_up = false
+	boss_action_code = BOSS_ACTION_BAT_SWING
+	UISoundManager.play_ui_sound("weapon_swing.wav")
+	if is_instance_valid(self) and not dead and not _windup_interrupted \
+			and is_instance_valid(target) and target.hp > 0.0 \
+			and not target.is_airborne and not target.is_hidden \
+			and global_position.distance_to(target.global_position) \
+				<= BOSS_BAT_STRIKE_RANGE:
+		target.take_contact_damage(attack_damage, global_position, 430.0)
+	await get_tree().create_timer(0.32).timeout
+	boss_action_code = BOSS_ACTION_NONE
+	await get_tree().create_timer(0.85).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+## Stone throw: pull a stone from the backpack (visible windup),
+## lob it at where the hero is heading; the landing ring is the
+## exact damage radius. Enraged: three stones in a fan.
+func _boss_throw_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	boss_action_code = BOSS_ACTION_THROW_WINDUP
+	_boss_windup_duration = BOSS_THROW_WINDUP
+	facing_left = target.global_position.x < global_position.x
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	# Aim locks when the windup starts: moving during the windup or
+	# the flight both dodge the ring. Re-aiming at launch would
+	# punish exactly the dodge the telegraph asks for.
+	var aim: Vector2 = target.global_position + target.velocity * 0.32
+	await get_tree().create_timer(BOSS_THROW_WINDUP).timeout
+	is_winding_up = false
+	boss_action_code = BOSS_ACTION_NONE
+	_throw_cooldown = 1.7 if boss_enraged else 2.7
+	if is_instance_valid(self) and not dead and not _windup_interrupted \
+			and is_instance_valid(target) and target.hp > 0.0:
+		var offsets: Array[Vector2] = [Vector2.ZERO]
+		if boss_enraged:
+			var side: Vector2 = (aim - global_position).normalized().orthogonal()
+			offsets = [Vector2.ZERO, side * 145.0, -side * 145.0]
+		for offset: Vector2 in offsets:
+			_launch_boss_stone(aim + offset)
+	await get_tree().create_timer(0.55).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+func _launch_boss_stone(to_pos: Vector2) -> void:
+	var from_pos: Vector2 = global_position + Vector2(0, -96)
+	_spawn_boss_stone(from_pos, to_pos, true)
+	if NetworkManager.is_host:
+		sync_boss_stone.rpc(from_pos, to_pos)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_boss_stone(from_pos: Vector2, to_pos: Vector2) -> void:
+	_spawn_boss_stone(from_pos, to_pos, false)
+
+
+func _spawn_boss_stone(from_pos: Vector2, to_pos: Vector2,
+		authoritative: bool) -> void:
+	var parent: Node = get_parent()
+	if parent == null:
+		return
+	var stone := BossStone.new()
+	stone.from_pos = from_pos
+	stone.to_pos = to_pos
+	stone.damage = boss_stone_damage
+	stone.authoritative = authoritative and not NetworkManager.is_client
+	parent.add_child(stone)

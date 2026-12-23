@@ -16,6 +16,23 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Zombie boss 2026-12-23 (owner request): a huge (2.4x) zombie with a
+  backpack stuffed with stones/grass blocks, a spiked headband and a
+  bat. Spawns on every 5th classic wave (5, 10, 15...) and the BR
+  final wave, on top of the normal quota; the wave cannot clear
+  while it lives. Up close: raised-bat telegraph (0.55 s) then a
+  heavy swing (1.8x bite damage, big knockback, whiffs if the hero
+  steps out). At mid range it pulls a stone from the backpack and
+  lobs it in an arc onto a marked ring (exact 88 px damage radius,
+  aim locks at windup start so dodging works), leaving a crater.
+  550 HP at wave 5 growing with the wave, slow feet, knockback
+  resistant; below 35% HP it enrages (faster, triple stone fan).
+  Boss HP bar + name in the HUD, RU/SAH announcements, +70 coin
+  bonus. Host-authoritative damage, boss look/action/stones sync to
+  clients. tests/zombie_boss_test.gd in run_all; harness
+  tools/boss_shot.tscn, screenshots in goal
+  hidden_files/zombie-boss/screenshots.
+
 - QA sweep + wave spawn validation 2026-12-23 (hourly sprint, backlog
   #6 + two known bugs): four existing tests (wave_system, tap_shoot,
   audio_assets, publisher_readiness — the latter also covers version
