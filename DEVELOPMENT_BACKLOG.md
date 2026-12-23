@@ -1246,6 +1246,14 @@ Rules agreed with the owner (2026-12-22):
 
 ## Next Tasks (priority order)
 
+4. [Analytics] Lightweight anonymous in-game analytics (owner request
+   2026-12-23): track where players get stuck, get bored and quit, die
+   (wave/mode/map/cause), session length, first-launch ring outcome,
+   tutorial completion, boss reached, shop opened, day-2 return.
+   Game events only, no personal data; privacy-safe. Purpose: fix the
+   exact places players leave, and show retention numbers to Apollo
+   Publishing. Design the event list + storage/endpoint first, then
+   instrument the core loop, with a regression test.
 5. [Optimization, remainder] One sync channel instead of snapshot RPC +
    synchronizers. (Assets, export excludes, max_fps, cached group
    lookups, HUD label caching, sentry/noise-lure scan throttling,
