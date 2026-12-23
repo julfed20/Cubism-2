@@ -70,6 +70,10 @@ var _pause_title: Label
 var _pause_resume_button: Button
 var _pause_exit_button: Button
 var _pause_button: Button
+var _opening_panel: Panel
+var _opening_objective_label: Label
+var _opening_controls_label: Label
+var _opening_menu_button: Button
 var _shop_button: Button
 var _shop_overlay: Control
 var _shop_open: bool = false
@@ -102,6 +106,7 @@ func _ready() -> void:
 	_build_zone_warning()
 	_build_pause_overlay()
 	_build_pause_button()
+	_build_opening_action()
 	_build_shop_button()
 	_build_shop_overlay()
 	_apply_control_mode()
@@ -425,6 +430,20 @@ func _layout_hud() -> void:
 		_pause_button.offset_right = -margin
 		_pause_button.offset_top = 16.0
 		_pause_button.offset_bottom = 104.0
+	if _opening_menu_button != null:
+		_opening_menu_button.offset_left = -(margin + 88.0 + gap + 150.0)
+		_opening_menu_button.offset_right = -(margin + 88.0 + gap)
+		_opening_menu_button.offset_top = 16.0
+		_opening_menu_button.offset_bottom = 104.0
+	if _opening_panel != null:
+		var opening_width: float = clampf(viewport_size.x - 32.0, 320.0, 900.0)
+		var opening_left: float = (viewport_size.x - opening_width) * 0.5
+		_opening_panel.offset_left = opening_left
+		_opening_panel.offset_right = opening_left + opening_width
+		_opening_panel.offset_top = 118.0
+		_opening_panel.offset_bottom = 202.0
+		_opening_objective_label.offset_right = opening_width - 16.0
+		_opening_controls_label.offset_right = opening_width - 16.0
 
 	var slots_width: float = 9.0 * 80.0 + 8.0 * 6.0
 	var slots_left: float = (viewport_size.x - slots_width) * 0.5
@@ -498,6 +517,7 @@ func _process(_delta: float) -> void:
 		# HUD is a child of the Game scene; current_scene can lag in tests.
 		game = get_parent()
 	_update_zone_warning(game)
+	_update_opening_action(game)
 	if debug_panel.visible:
 		_debug_update_timer -= _delta
 		if _debug_update_timer <= 0.0:
@@ -956,6 +976,94 @@ func is_pause_open() -> bool:
 
 func is_exit_confirm_open() -> bool:
 	return _pause_open and _exit_confirm_armed
+
+
+## Opening action scene (owner request 2026-12-23): the game opens
+## mid-fight, so the first seconds teach the controls inside the
+## fight instead of in a menu. The banner never blocks tap-to-fire
+## (mouse filter IGNORE); the MENU button is the returning player's
+## one-tap way to modes/shop/online, and both vanish after the
+## opening seconds (pause -> exit stays available after that).
+func _build_opening_action() -> void:
+	_opening_panel = Panel.new()
+	_opening_panel.name = "OpeningActionPanel"
+	_opening_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_opening_panel.add_theme_stylebox_override("panel",
+			_make_panel_style(Color(0.05, 0.13, 0.26, 0.92),
+					Color(1.0, 0.72, 0.15, 1.0), 3))
+	_opening_panel.visible = false
+	hud_root.add_child(_opening_panel)
+	_opening_objective_label = Label.new()
+	_opening_objective_label.name = "OpeningObjectiveLabel"
+	_opening_objective_label.position = Vector2(16, 6)
+	_opening_objective_label.size = Vector2(868, 38)
+	_opening_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_opening_objective_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_opening_objective_label.add_theme_font_size_override("font_size", 32)
+	_opening_objective_label.add_theme_color_override("font_color",
+			Color(1.0, 0.85, 0.35))
+	_opening_objective_label.add_theme_color_override("font_outline_color",
+			Color(0.016, 0.043, 0.098))
+	_opening_objective_label.add_theme_constant_override("outline_size", 7)
+	_opening_panel.add_child(_opening_objective_label)
+	_opening_controls_label = Label.new()
+	_opening_controls_label.name = "OpeningControlsLabel"
+	_opening_controls_label.position = Vector2(16, 44)
+	_opening_controls_label.size = Vector2(868, 36)
+	_opening_controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_opening_controls_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_opening_controls_label.add_theme_font_size_override("font_size", 28)
+	_opening_controls_label.add_theme_color_override("font_color", Color.WHITE)
+	_opening_controls_label.add_theme_color_override("font_outline_color",
+			Color(0.016, 0.043, 0.098))
+	_opening_controls_label.add_theme_constant_override("outline_size", 7)
+	_opening_panel.add_child(_opening_controls_label)
+	_opening_menu_button = Button.new()
+	_opening_menu_button.name = "OpeningMenuButton"
+	_opening_menu_button.text = tr("MENU")
+	_opening_menu_button.tooltip_text = tr("Exit to menu")
+	_opening_menu_button.focus_mode = Control.FOCUS_NONE
+	_opening_menu_button.anchor_left = 1.0
+	_opening_menu_button.anchor_right = 1.0
+	_opening_menu_button.offset_left = -274.0
+	_opening_menu_button.offset_top = 16.0
+	_opening_menu_button.offset_right = -124.0
+	_opening_menu_button.offset_bottom = 104.0
+	_opening_menu_button.add_theme_font_size_override("font_size", 30)
+	_style_round_button(_opening_menu_button, Color("1d3a52"),
+			Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 22)
+	_opening_menu_button.visible = false
+	_opening_menu_button.pressed.connect(_on_opening_menu_pressed)
+	hud_root.add_child(_opening_menu_button)
+
+
+func _update_opening_action(game: Node) -> void:
+	if _opening_panel == null:
+		return
+	var active: bool = game != null and game.has_method("is_opening_action") \
+			and bool(game.call("is_opening_action")) and not _pause_open
+	_opening_panel.visible = active
+	_opening_menu_button.visible = active
+	if not active:
+		return
+	_set_text(_opening_objective_label,
+			tr("Break the ring — then loot, upgrade and survive!"))
+	if SettingsManager.mobile_controls_enabled():
+		_set_text(_opening_controls_label,
+				tr("Move: joystick  •  Shoot: hold a tap  •  Dash: button"))
+	else:
+		_set_text(_opening_controls_label,
+				tr("Move: WASD  •  Shoot: mouse  •  Dash: Shift / Space"))
+
+
+func is_opening_action_visible() -> bool:
+	return _opening_panel != null and _opening_panel.visible \
+			and _opening_menu_button != null and _opening_menu_button.visible
+
+
+func _on_opening_menu_pressed() -> void:
+	get_node("/root/NetworkManager").leave_game()
+	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
 
 ## On-screen pause button (top-right, 88x88 thumb target): pause used

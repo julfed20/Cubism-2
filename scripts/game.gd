@@ -100,15 +100,19 @@ var _portal_pairs: Dictionary = {}
 const WAVE_INTERMISSION: float = 7.0
 const WAVE_SPAWN_INTERVAL: float = 0.8
 const BR_FINAL_WAVE: int = 3
-# Instant-action hook (owner request 2026-12-23): the first launches
-# skip the menu and open mid-fight -- a full ring of zombies already
+# Instant-action hook (owner request 2026-12-23): every launch skips
+# the menu and opens mid-fight -- a full ring of zombies already
 # closing in, exactly the moment the page screenshots promise. Wave 3
 # stats, an SMG in hand and a 2 s shield keep it hot but fair: the
-# ring is visible on screen, not on top of the hero.
+# ring is visible on screen, not on top of the hero. For the first
+# seconds the HUD teaches the controls inside the fight and shows a
+# MENU button, so a returning player is never trapped in the scene.
 const HOOK_RING_ZOMBIES: int = 14
 const HOOK_RING_WAVE: int = 3
 const HOOK_RING_RADIUS: float = 290.0
 const HOOK_SHIELD_SECONDS: float = 2.0
+const OPENING_ACTION_SECONDS: float = 7.0
+var opening_action_active: bool = false
 # Supply economy (owner playtest 2026-12-23: "ammo ends by wave 9,
 # resources should appear and coins should be spendable"). Endless
 # zombie HP scales forever, so ammo sources must renew: zombie field
@@ -446,6 +450,7 @@ func _hook_ring_position(center: Vector2, offset: Vector2) -> Vector2:
 ## Clearing it flows into wave 4 and the wave-5 boss, so the first
 ## minute keeps escalating instead of peaking at second one.
 func _stage_instant_action(player: GamePlayer) -> void:
+	opening_action_active = true
 	wave_number = HOOK_RING_WAVE
 	_wave_kill_quota = wave_size(wave_number)
 	_wave_kills_baseline = zombies_defeated
@@ -475,6 +480,13 @@ func _stage_instant_action(player: GamePlayer) -> void:
 			"hook_ring_%d" % i, at, hp, speed, is_runner,
 			wave_zombie_damage(wave_number)), true)
 	match_status = "SURROUNDED! Break the ring!"
+
+
+## True only while the opening scene is teaching: the HUD banner and
+## MENU button live exactly this long, then the fight is just the game.
+func is_opening_action() -> bool:
+	return opening_action_active and not match_finished \
+		and match_elapsed < OPENING_ACTION_SECONDS
 
 
 func _process(delta: float) -> void:

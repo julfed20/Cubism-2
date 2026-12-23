@@ -10,10 +10,12 @@ const CONTRACT_DEFINITIONS: Array[Dictionary] = [
 
 ## Hook chain (owner request 2026-12-23): title -> description ->
 ## screenshots -> the game itself must hook in its first seconds.
-## The first launches skip the menu entirely and drop the hero into a
-## zombie ring already closing in; only after many returns does the
-## menu become the front door.
-const INSTANT_ACTION_LAUNCHES: int = 5
+## EVERY launch skips the menu and drops the hero into a zombie ring
+## already closing in. The earlier "first 5 launches, then menu" rule
+## hid the hook from returning players (and from the owner testing
+## with a veteran save), so the menu is no longer the front door at
+## all: it is one tap away inside the opening scene (MENU button,
+## then pause -> exit), never a wait before the action.
 
 var nickname: String = ""
 var current_level: int = 0
@@ -60,10 +62,6 @@ func load_settings() -> void:
 		classic_best_seconds = maxi(0, int(config.get_value("progress", "classic_best_seconds", 0)))
 		if config.has_section_key("progress", "launches"):
 			launch_count = maxi(0, int(config.get_value("progress", "launches", 0)))
-		elif matches_played > 0 or coins > 0 or wins > 0 or classic_best_wave > 0:
-			# A save from before instant action existed belongs to a
-			# returning player: the menu stays their front door.
-			launch_count = INSTANT_ACTION_LAUNCHES
 		contracts_last_reset_date = maxi(0, int(config.get_value("contracts", "last_reset_date", 0)))
 		for definition: Dictionary in UPGRADE_DEFINITIONS:
 			var upgrade_id: String = definition["id"]
@@ -83,10 +81,10 @@ func load_settings() -> void:
 		nickname = "Player"
 	refresh_contracts()
 
-## Pure rule, unit-tested: the first INSTANT_ACTION_LAUNCHES launches
-## open straight into the action; from the next return on, the menu.
+## Pure rule, unit-tested: every real launch opens straight into
+## the action scene, first visit and fiftieth alike.
 static func should_instant_start(launches: int) -> bool:
-	return launches >= 1 and launches <= INSTANT_ACTION_LAUNCHES
+	return launches >= 1
 
 
 ## Called once by the Boot scene. Counts this launch, persists it and

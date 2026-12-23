@@ -1,7 +1,8 @@
 extends SceneTree
-# Regression: hook chain (owner request 2026-12-23). The first
-# launches skip the menu and open mid-fight inside a zombie ring;
-# after many returns the menu is the front door again.
+# Regression: hook chain (owner request 2026-12-23). EVERY launch
+# skips the menu and opens mid-fight inside a zombie ring -- the old
+# "first 5 launches, then menu" rule hid the hook from returning
+# players, so the menu is now one tap inside the opening scene.
 
 var failures: int = 0
 
@@ -17,17 +18,12 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run() -> void:
-	# Launch rule: launches 1..5 instant, 6th return gets the menu.
+	# Launch rule: every launch is the action scene, veteran included.
 	_check(not GameState.should_instant_start(0),
 		"hook: launch 0 is not a launch")
-	for launch: int in range(1, GameState.INSTANT_ACTION_LAUNCHES + 1):
+	for launch: int in [1, 2, 5, 6, 50, 500]:
 		_check(GameState.should_instant_start(launch),
 			"hook: launch %d must skip the menu" % launch)
-	_check(not GameState.should_instant_start(
-		GameState.INSTANT_ACTION_LAUNCHES + 1),
-		"hook: after many returns the menu must come back")
-	_check(not GameState.should_instant_start(50),
-		"hook: a veteran must keep the menu")
 
 	# Boot is the front door, and it is not the menu.
 	_check(str(ProjectSettings.get_setting("application/run/main_scene"))
@@ -81,6 +77,24 @@ func _run() -> void:
 	_check(str(game.match_status) == "SURROUNDED! Break the ring!",
 		"hook: opening status must announce the ring, got %s"
 		% game.match_status)
+	_check(bool(game.call("is_opening_action")),
+		"hook: opening scene must be teaching at second zero")
+	var hud: Node = game.get_node_or_null("HUD")
+	_check(hud != null, "hook: HUD must exist in the game scene")
+	if hud != null:
+		hud.call("_update_opening_action", game)
+		_check(bool(hud.call("is_opening_action_visible")),
+			"hook: controls banner + MENU button must show in the fight")
+		var menu_button: Button = hud.get_node_or_null(
+			"HUDRoot/OpeningMenuButton") as Button
+		_check(menu_button != null and menu_button.size.x >= 120.0
+			and menu_button.size.y >= 80.0,
+			"hook: MENU button must be a thumb-sized way out")
+		var panel: Control = hud.get_node_or_null(
+			"HUDRoot/OpeningActionPanel") as Control
+		_check(panel != null
+			and panel.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"hook: banner must never block tap-to-fire")
 	var ring_zombies: int = 0
 	var player: GamePlayer = null
 	for node: Node in game.get_node("MapContainer/Entities").get_children():

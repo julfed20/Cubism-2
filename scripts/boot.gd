@@ -1,8 +1,9 @@
 extends Control
 ## Front door with no door: the player already waited for the browser
-## build to load, so a menu would be a second wait. The first launches
-## go straight into the action (classic Island, zombie ring closing
-## in -- staged by game.gd); after many returns the menu takes over.
+## build to load, so a menu would be a second wait. Every launch goes
+## straight into the action scene (classic Island, zombie ring closing
+## in -- staged by game.gd, controls taught in the fight by hud.gd).
+## The menu is one tap away inside that scene, not before it.
 ## This scene draws nothing and lives for one frame.
 
 const GAME_SCENE: String = "res://scenes/Game.tscn"
