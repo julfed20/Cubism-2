@@ -16,6 +16,37 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Online movement validation + scan throttling 2026-12-23 (hourly
+  sprint, backlog #5 remainder + known bug): request_move accepted
+  any client position, so a modified client could teleport across
+  the map. The host now gives each peer a movement budget (token
+  bucket: refills 1500 px/s, burst cap 192 px, accepted moves spend
+  the distance travelled) -- above the fastest legitimate motion
+  (dash 713 px/s + 560 px/s bomb knockback), so honest dash,
+  knockback, parachute and plane flight never starve, lag spikes
+  only rubber-band the host copy briefly, and teleport/speed cheats
+  are capped at the refill rate however many packets they send.
+  Portal/respawn transfers move the host copy themselves and need
+  no budget; the one legitimate teleport, the BR drop start snap
+  from spawn onto the plane path, is allowed once per match and
+  only inside the drop area around the zone centre.
+  network_position_q now carries the accepted (clamped) position,
+  not the claimed one. Sentry tower target scans (enemy group +
+  raycast per zombie) and noise-lure emits dropped from every
+  physics frame to 10 Hz: the sentry tracks its cached target
+  between scans and re-checks line of sight at the fire moment so
+  it never shoots through a wall the target just stepped behind;
+  zombies already re-check the lure radius themselves. HUD action
+  button info (Dictionary + item lookup + translations) refreshes
+  at 20 Hz instead of every rendered frame, immediately on
+  inventory/health changes, and icon/disabled/tooltip are only
+  assigned on change; the press handler still re-checks freshness
+  in the player. tests/online_fairness_perf_test.gd in run_all
+  (budget math, sustained-cheat cap, dash+knockback never clamped,
+  sentry cached-target tracking/rescan, lure emit timing); 55
+  tests pass. Remaining #5: merge sync channels (snapshot RPC +
+  synchronizers), ETC2/ASTC for remaining large textures.
+
 - New Year / winter event 2026-12-23 (owner: prepare the game for
   New Year, everything winter, menu included, for a winter sale /
   festival slot). Date-driven: December-January winter, summer the
@@ -880,10 +911,10 @@ Rules agreed with the owner (2026-12-22):
 ## Next Tasks (priority order)
 
 5. [Optimization, remainder] One sync channel instead of snapshot RPC +
-   synchronizers; ETC2/ASTC for remaining large textures; sentry tower
-   and noise lure target scans throttled; HUD action-info Dictionary
-   built per frame. (Assets, export excludes, max_fps, cached group
-   lookups and HUD label caching done 2026-12-23, see Completed.)
+   synchronizers; ETC2/ASTC for remaining large textures. (Assets,
+   export excludes, max_fps, cached group lookups, HUD label caching,
+   sentry/noise-lure scan throttling and HUD action-info throttling
+   done 2026-12-23, see Completed.)
 7. [Environment] More maps after City proves the pipeline: desert ruins,
    snow, night with lamps. Each map: preview image, chests, portals, bushes.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
@@ -902,7 +933,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
-- `request_move` does not validate client speed/teleports.
 - Merge ui-big-readable -> main 2026-12-23: conflicts (HUD.tscn,
   hud.gd, LevelSelect, Lobby, Settings, run_all, backlog) resolved
   keeping both mobile layout and big-readable minimums: unified

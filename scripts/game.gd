@@ -32,6 +32,11 @@ var _next_noise_lure_id: int = 1
 var _next_placed_item_id: int = 1
 var _next_bomb_explosion_id: int = 1
 var _server_fire_at: Dictionary = {}
+## Host-side client movement budget (see request_move): peer id ->
+## movement credit in px / last packet time in msec / drop snap used.
+var _client_move_credit: Dictionary = {}
+var _client_move_at_msec: Dictionary = {}
+var _client_drop_snapped: Dictionary = {}
 var sync_timer: float = 0.0
 const SYNC_INTERVAL: float = 0.033
 
@@ -2011,17 +2016,89 @@ func sync_pickup_snapshot(data: Dictionary) -> void:
 		entities.call_deferred("add_child", _spawn_pickup(data), true)
 
 
+## Client movement is client-authoritative (the owner simulates its own
+## hero), but the host no longer accepts teleports: each peer has a
+## movement budget that refills at CLIENT_MOVE_MAX_SPEED px/s up to a
+## CLIENT_MOVE_BURST px cap, and every accepted move spends the distance
+## it travelled. The cap sits above the fastest legitimate motion
+## (dash 200*1.15*3.1 = 713 px/s plus a 560 px/s bomb knockback), so
+## honest play -- dash, knockback, parachute steering, plane flight --
+## never starves, jitter and lag spikes only rubber-band the host copy
+## briefly, and a speed/teleport cheat is capped at the refill rate no
+## matter how many packets it sends. Portal and respawn transfers move
+## the host copy themselves, so they need no budget. The one legitimate
+## teleport is the BR drop start (spawn -> plane path): the first
+## airborne packet of the match may snap, but only inside the drop
+## area around the zone centre.
+const CLIENT_MOVE_MAX_SPEED: float = 1500.0
+const CLIENT_MOVE_BURST: float = 192.0
+
+
+static func refill_client_move_credit(credit: float, dt_seconds: float) -> float:
+	if not is_finite(credit):
+		credit = 0.0
+	return clampf(
+		credit + CLIENT_MOVE_MAX_SPEED * maxf(dt_seconds, 0.0),
+		0.0,
+		CLIENT_MOVE_BURST
+	)
+
+
+## Move from `from_pos` toward `to_pos` spending at most `credit` px.
+static func clamp_client_move(from_pos: Vector2, to_pos: Vector2, credit: float) -> Vector2:
+	if not to_pos.is_finite() or not from_pos.is_finite():
+		return from_pos
+	var delta: Vector2 = to_pos - from_pos
+	var distance: float = delta.length()
+	var allowed: float = maxf(credit, 0.0)
+	if distance <= allowed:
+		return to_pos
+	if allowed <= 0.0:
+		return from_pos
+	return from_pos + delta * (allowed / distance)
+
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func request_move(position_q: Vector2i, movement_revision: int = 0) -> void:
 	if not NetworkManager.is_host:
 		return
-	var player: GamePlayer = _find_player(multiplayer.get_remote_sender_id())
-	if player != null and player.accepts_client_movement(movement_revision):
-		player.global_position = Vector2(
-			NetworkManager.dequantize(position_q.x),
-			NetworkManager.dequantize(position_q.y)
-		)
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	var player: GamePlayer = _find_player(peer_id)
+	if player == null or not player.accepts_client_movement(movement_revision):
+		return
+	var desired: Vector2 = Vector2(
+		NetworkManager.dequantize(position_q.x),
+		NetworkManager.dequantize(position_q.y)
+	)
+	if not desired.is_finite():
+		return
+	var now_msec: int = Time.get_ticks_msec()
+	if player.is_airborne and is_battle_royale_mode() \
+			and not _client_drop_snapped.has(peer_id) \
+			and not _landing_shield_granted.has(peer_id) \
+			and desired.distance_to(zone_center) \
+				<= drop_radius_for(zone_start_radius) + 256.0:
+		# BR drop start: the hero snaps from spawn onto the plane path.
+		_client_drop_snapped[peer_id] = true
+		_client_move_credit[peer_id] = CLIENT_MOVE_BURST
+		_client_move_at_msec[peer_id] = now_msec
+		player.global_position = desired
 		player.network_position_q = position_q
+		return
+	var last_msec: int = int(_client_move_at_msec.get(peer_id, now_msec))
+	var credit: float = refill_client_move_credit(
+		float(_client_move_credit.get(peer_id, CLIENT_MOVE_BURST)),
+		float(now_msec - last_msec) / 1000.0
+	)
+	var accepted: Vector2 = clamp_client_move(player.global_position, desired, credit)
+	credit -= player.global_position.distance_to(accepted)
+	_client_move_credit[peer_id] = maxf(credit, 0.0)
+	_client_move_at_msec[peer_id] = now_msec
+	player.global_position = accepted
+	player.network_position_q = Vector2i(
+		NetworkManager.quantize(accepted.x),
+		NetworkManager.quantize(accepted.y)
+	)
 
 
 func request_shoot_for_player(owner_id: int, direction: Vector2) -> void:

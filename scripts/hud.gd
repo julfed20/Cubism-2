@@ -52,6 +52,16 @@ var _debug_update_timer: float = 0.0
 # immediately so wave/victory announcements never lag.
 var _match_text_timer: float = 0.0
 var _last_match_status: String = "\u0001"
+# The action button used to rebuild its info Dictionary (item lookup,
+# translations, inventory scans) every rendered frame. 20 Hz is
+# invisible for a button state, inventory/health changes refresh it
+# immediately, and the press handler re-checks freshness in the
+# player, so nothing can fire on stale state.
+const ACTION_BUTTON_INTERVAL: float = 0.05
+var _action_button_timer: float = 0.0
+var _last_action_icon: String = "\u0001"
+var _last_action_label: String = "\u0001"
+var _last_action_enabled: bool = false
 var _action_icons: Dictionary = {}
 var _pause_overlay: Control
 var _pause_open: bool = false
@@ -476,6 +486,7 @@ static func _set_text(label: Label, value: String) -> void:
 
 
 func _process(_delta: float) -> void:
+	_action_button_timer = maxf(0.0, _action_button_timer - _delta)
 	# Self-sync with the hero's airborne state so the HUD hides for
 	# the whole drop (single + online) and returns on landing even
 	# if a caller forgets set_drop_mode().
@@ -619,14 +630,27 @@ func _style_round_button(button: Button, normal_color: Color, normal_border: Col
 	button.add_theme_constant_override("h_separation", 0)
 
 
-func _update_action_button() -> void:
+## Throttled entry point for the per-frame HUD tick; pass force=true
+## from inventory/health change handlers for an immediate refresh.
+func _update_action_button(force: bool = false) -> void:
+	if not force and _action_button_timer > 0.0:
+		return
+	_action_button_timer = ACTION_BUTTON_INTERVAL
 	if not is_instance_valid(player):
 		return
 	var info: Dictionary = player.get_selected_action_info()
 	var icon_name: String = str(info.get("icon", "generic"))
-	action_button.icon = _get_action_icon(icon_name)
-	action_button.disabled = not bool(info.get("enabled", false))
-	action_button.tooltip_text = str(info.get("label", tr("USE")))
+	if icon_name != _last_action_icon:
+		_last_action_icon = icon_name
+		action_button.icon = _get_action_icon(icon_name)
+	var enabled: bool = bool(info.get("enabled", false))
+	if enabled != _last_action_enabled:
+		_last_action_enabled = enabled
+		action_button.disabled = not enabled
+	var label: String = str(info.get("label", tr("USE")))
+	if label != _last_action_label:
+		_last_action_label = label
+		action_button.tooltip_text = label
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -770,6 +794,7 @@ func _on_inventory_changed() -> void:
 		slot_panels[i].scale = Vector2.ONE * (1.08 if is_selected else 1.0)
 		slot_panels[i].z_index = 2 if is_selected else 0
 	_update_selected_item_label()
+	_update_action_button(true)
 	_last_armor_reduction = -1.0
 	_update_armor_panel()
 	if _shop_open:
@@ -829,6 +854,8 @@ func _on_health_changed(value: float) -> void:
 		create_tween().tween_property(health_background, "modulate", Color.WHITE, 0.32)
 	_prev_health_ratio = ratio
 	update_low_hp(ratio)
+	# Medkit/death change what the action button offers.
+	_update_action_button(true)
 	health_fill.offset_right = 340.0 * ratio
 	if is_instance_valid(health_label):
 		health_label.text = str(maxi(0, int(ceil(value))))

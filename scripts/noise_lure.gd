@@ -6,8 +6,16 @@ class_name NoiseLure
 @export var duration: float = 7.0
 @export var attraction_radius: float = 360.0
 
+## Zombies only need to hear the lure once -- they keep checking the
+## radius themselves -- so re-scanning the whole enemy group every
+## physics frame was pure waste. Emit at 10 Hz (the activation emit
+## in _ready stays immediate); a zombie crossing the edge hears it at
+## most 0.1 s late, about 16 px at runner speed.
+const EMIT_INTERVAL: float = 0.1
+
 var _remaining: float = 0.0
 var _age: float = 0.0
+var _emit_timer: float = EMIT_INTERVAL
 var _affected: Dictionary = {}
 
 
@@ -40,7 +48,10 @@ func _physics_process(delta: float) -> void:
 	if not is_active():
 		queue_free()
 		return
-	_emit_noise()
+	_emit_timer -= delta
+	if _emit_timer <= 0.0:
+		_emit_timer = EMIT_INTERVAL
+		_emit_noise()
 
 
 func _emit_noise() -> void:
