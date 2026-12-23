@@ -16,6 +16,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Winter plane cutscene + parachute joystick 2026-12-24 (owner
+  playtest video 01:47): the BR plane cutscene still flew over a
+  green summer hill during the winter event, and the parachute
+  descent had no visible control on the phone. Causes: the
+  cutscene ground/sky were hardcoded summer and _draw() plane
+  textures never got the winter swap; the HUD joystick hides with
+  the whole HUD during the drop and steering was an invisible
+  drag-from-screen-centre (a finger held over from pressing JUMP
+  was ignored entirely). Now the winter cutscene is twilight
+  sky, moon/stars, snow hill with firs/snowman/drifts, snowfall
+  and the frosted winter plane sprites (side + top); summer is
+  unchanged. Under the parachute there is one big visible
+  steering joystick (radius 92, same spot/look as the combat
+  stick, floating base where the thumb lands, direction ticks
+  idle, canopy glyph on the knob; WASD/arrows still steer and
+  move the knob; a drag held over from the JUMP press is
+  adopted). br_drop_test covers snow ground, winter plane
+  selection, joystick vector/deadzone/press-drag-release and
+  the held-over drag; run_all ALL TESTS PASS, no script errors.
+  Screenshots hidden_files/winter-plane-controls/screenshots/
+  (winter cutscene + parachute joystick, 2400x1080). Not
+  published yet; ships in the next morning build.
+
 - Analytics upload live in code 2026-12-24 (hourly sprint, backlog #4
   remainder; owner decision: analytics goes to Muse, PostHog EU
   project "Cubism 2" created same day): flush() batch-uploads the

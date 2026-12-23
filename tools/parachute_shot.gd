@@ -1,7 +1,10 @@
 extends Node
 ## Play-test harness: BR match -> skip cutscene -> JUMP -> steer hard
-## right under the parachute, then screenshot and print the hero's
-## screen position (must stay at screen centre; camera-drift bug).
+## right under the parachute with the on-screen joystick, then
+## screenshot and print the hero's screen position (must stay at
+## screen centre; camera-drift bug). shot=cutscene stops in the
+## plane cutscene instead (winter ground check, pass
+## --winter-event to force the season).
 ## Usage: godot --resolution 2400x1080 res://tools/parachute_shot.tscn -- out=/abs/shot.png
 
 func _ready() -> void:
@@ -21,12 +24,26 @@ func _ready() -> void:
 		print("SHOT ERROR: BrDrop not found")
 		get_tree().quit(1)
 		return
-	drop._to_flight()
-	await get_tree().create_timer(0.5).timeout
-	drop.jump()
-	Input.action_press("ui_right")
-	await get_tree().create_timer(1.6).timeout
-	Input.action_release("ui_right")
+	if str(args.get("shot", "parachute")) == "cutscene":
+		await get_tree().create_timer(0.7).timeout
+	else:
+		drop._to_flight()
+		await get_tree().create_timer(0.5).timeout
+		drop.jump()
+		# Plant the steering joystick bottom-left and hold it right,
+		# exactly like a thumb on the phone.
+		var vp0: Vector2 = get_viewport().get_visible_rect().size
+		var press := InputEventScreenTouch.new()
+		press.index = 0
+		press.pressed = true
+		press.position = Vector2(vp0.x * 0.16 + 12.0, vp0.y * 0.775 - 12.0)
+		drop._input(press)
+		var drag := InputEventScreenDrag.new()
+		drag.index = 0
+		drag.position = press.position + Vector2(BrDrop.JOYSTICK_RADIUS, 0)
+		drop._input(drag)
+		print("SHOT stick_dir=", drop._touch_dir, " base=", drop._stick_base)
+		await get_tree().create_timer(1.6).timeout
 	await RenderingServer.frame_post_draw
 	var player: GamePlayer = drop._player
 	var screen_pos: Vector2 = get_viewport().get_canvas_transform() * player.global_position
