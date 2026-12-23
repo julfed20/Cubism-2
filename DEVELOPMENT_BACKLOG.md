@@ -16,6 +16,16 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Release 1.0.36 published 2026-12-24 morning build (08f08d3):
+  Web/APK/Windows on itch.io, devlog
+  https://j-u-l-f-e-d.itch.io/cubism-2/devlog/1901115/cubism-2-version-1036-perks-daily-challenge-elite-exploder-desert-ruins
+  Run game verified (menu "Cubism Two 1.0.36"). Ships everything
+  since 1.0.35: onboarding+tips, cartoon palette, silhouette
+  outlines, Desert Ruins + Desert Royale, clean death screen,
+  meta x2, cube-head boss, in-run perks, PostHog analytics upload
+  + opt-out, daily challenge, elite exploder, winter plane/
+  parachute + shop-fit fixes, optimization passes.
+
 - Elite exploder, first elite behaviour 2026-12-24 (hourly sprint,
   backlog #2, roadmap volume layer): a red, bigger zombie (ember
   ring at its feet) from classic wave 6 (every 8th spawn slot,
