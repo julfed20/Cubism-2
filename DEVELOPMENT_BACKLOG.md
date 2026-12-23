@@ -32,6 +32,24 @@ Rules agreed with the owner (2026-12-22):
   run_all; all tests pass. Screenshot in goal
   hidden_files/music-variety/screenshots.
 
+
+- Zombie pathfinding 2026-12-23 (owner playtest: zombies stuck on
+  blocks). Root cause reproduced headless: the baked navmesh keeps
+  exactly the body's half-width from walls, so the square body
+  caught a City building corner and slid at 0.05 px/s forever.
+  Hybrid steering per the owner's rule: free line to the hero ->
+  smooth direct movement; blocked or stuck (tried to move, barely
+  moved) -> square + diagonal AStarGrid2D route through tile-cell
+  centres, no corner cutting, string-pulled when the line is clear;
+  inside a solid block -> escape to the nearest free cell. Body is
+  a circle now so corners slide. The boss routes only through gaps
+  its 84 px body fits (clearance-shifted waypoints; it used to wedge
+  in a street pinched between a building and a prop). Navmesh stays
+  as fallback + RVO avoidance. tests/zombie_pathfinding_test.gd in
+  run_all (crowd around a building, inside-block escape, boss
+  route, open-ground direct); harness tools/zombie_path_shot.tscn,
+  screenshots in goal hidden_files/zombie-pathfinding/screenshots.
+  All 43 tests pass.
 - Buff zombie boss redesign 2026-12-23 (owner feedback: the first
   sprite boss looked childish/cringe, wants masculine and pumped).
   Proportions rebuilt anti-chibi in tools/generate_boss_sprites.py:
@@ -42,6 +60,21 @@ Rules agreed with the owner (2026-12-22):
   and hands, heavier spiky crown, darker skin. Same sheets/frame
   timings; all tests pass; screenshots refreshed in goal
   hidden_files/zombie-boss/screenshots.
+
+- Last Stand mercy made fully hidden 2026-12-23 (owner playtest:
+  "зачем ты пишешь последний шанс готов... нельзя это говорить, тогда
+  люди будут думать, что это игра их спасает, а не потому что они
+  крутые"). The mechanic stays exactly as before (once per match a
+  lethal hit leaves 1 HP + 1.5 s golden shield, low-HP damage x0.75),
+  but every announcement is gone: HUD low-HP warning is now just
+  "Low health!" / "Мало здоровья!" (no "last stand ready" hint), the
+  floating "LAST STAND!" / "НА ГРАНИ!" label and the heal sting are
+  removed, and the RU/SAH strings are deleted from LanguageManager.
+  Only wordless feedback remains (golden pulse, shield tint, camera
+  shake), so a 1-HP comeback feels like the player's own clutch.
+  last_stand_test now guards the silence (no label node, no hint
+  strings) as well as the mechanic. NOTE for devlogs/shorts: do not
+  describe this mercy publicly either.
 
 - Zombie boss sprite sheets 2026-12-23 (owner feedback: the vector
   bat/backpack/crown glued over the normal zombie looked cheap).
