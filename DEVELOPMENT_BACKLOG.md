@@ -16,6 +16,18 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Veteran-or-newcomer test 2026-12-23 (owner design, final form,
+  supersedes every-launch hook + tutorial-at-opening): first launch
+  is the ring action scene with NO help (no banner, no tutorial, no
+  menu button). Win (kill all 14) -> VICTORY fades smoothly to the
+  menu, every later launch is the menu. Die -> "You died" countdown,
+  then the safe task tutorial (live, shielded, no waves): move,
+  enemy appears -- shoot it, bullet flies -- dash away, reload;
+  then the menu. Stage persists in the save
+  (GameState.onboarding_stage); quitting mid-stage retries it.
+  onboarding_chain_test in run_all, all tests PASS; screenshots
+  hidden_files/onboarding-chain/screenshots/. Not published yet
+  (platforms still 1.0.35).
 - Spotlight tutorial in the opening action scene 2026-12-23 (owner
   request: dim the screen except the button to learn, pause the
   game, arrow pointing at it; big centre text "aim, tap the screen
