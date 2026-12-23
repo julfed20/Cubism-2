@@ -562,6 +562,11 @@ BOSS_SWAY = {
     "throw": [0.2, -1.2, -2.8, 3.0, 0.8],
     "death": [0.0, 1.6, 2.4, 0.0, 0.0],
 }
+# Studio-regenerated throw frames: the head leaves the anchor
+# region (extended arm contaminates it in frame 2, the follow-
+# through head sits low/right in frame 3), so pin (cx, head top).
+BOSS_HEAD_OVERRIDE = {("throw", 2): (48.0, 14.0),
+                      ("throw", 3): (90.0, 20.0)}
 
 
 def _restore_bat(frame, original):
@@ -599,7 +604,9 @@ def boss_sheets():
                 frame, (45, 4, 88, 26),
                 lambda r, g, b: r > 95 and g > 115 and g > r + 5
                 and b < 120)
-            if anim == "death" and i >= 2:
+            if (anim, i) in BOSS_HEAD_OVERRIDE:
+                cx, y0 = BOSS_HEAD_OVERRIDE[(anim, i)]
+            elif anim == "death" and i >= 2:
                 # Head has collapsed far below the anchor region.
                 cx, y0 = 64.0, [0, 0, 49, 78][i]
             elif anchor is None:

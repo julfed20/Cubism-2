@@ -82,7 +82,21 @@ Rules agreed with the owner (2026-12-22):
   knee/hip creases and stitched cuffs, a textured pelvis with
   waistband/seam/pockets covering the hip joints (no cut line
   under the bat), and the original generated boot cut out and
-  re-posed per frame instead of a flat shoe. Not published yet;
+  re-posed per frame instead of a flat shoe. Then, owner 23:44
+  "полностью перегенерируй через Creative Studio": the walk sheet
+  is now a full Creative Studio regeneration (image_edit, conv
+  99e75ef9, source tools/boss_walk_studio_source.jpg sliced by
+  tools/slice_boss_walk_studio.py; winter hat painted by the
+  winter generator's boss_sheets, other winter boss sheets
+  restored unchanged). Iterations: v1 legs near-identical again,
+  v2 distinct poses but 12 frames/clipped feet, v3 heads/boots
+  clipped, v4 clean 4x2 with wide stride/lift/high-knee/reach
+  poses. Idle/bat/throw sheets regenerated in the same design
+  (boss_idle_throw_studio_source.jpg idle+throw rows,
+  boss_actions_studio_source.jpg bat row; death re-derived from
+  the new idle), winter hats painted into all of them (throw
+  head-anchor overrides in the winter generator). Code-drawn leg
+  generator removed. Not published yet;
   ships in the next morning build.
 - Owner playtest fixes 2026-12-23 (video 22:47): (1) HUD panel
   stacks now form one visual rectangle -- match/boss/portal plates
