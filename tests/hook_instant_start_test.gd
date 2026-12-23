@@ -102,7 +102,7 @@ func _run() -> void:
 			if player != null:
 				var distance: float = (node as Node2D).global_position \
 					.distance_to(player.global_position)
-				_check(distance > 180.0 and distance < 520.0,
+				_check(distance > 340.0 and distance < 760.0,
 					"hook: ring zombie at unfair distance %f" % distance)
 	_check(ring_zombies == 24,
 		"hook: exactly 24 ring zombies must spawn, got %d" % ring_zombies)

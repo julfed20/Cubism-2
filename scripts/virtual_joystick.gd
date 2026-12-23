@@ -59,6 +59,12 @@ func _notification(what: int) -> void:
 ## Idle ghost: a faint base+knob at the zone centre shows where the
 ## movement thumb goes before the first touch (it used to be invisible
 ## until touched, so new players tapped the playfield and only fired).
+## Real on-screen centre of the idle ghost base, for the tutorial
+## spotlight hole (a viewport-ratio guess landed beside it on phones).
+func ghost_center_global() -> Vector2:
+	return global_position + _zone_rect().get_center()
+
+
 func is_ghost_visible() -> bool:
 	return visible and not is_input_active() and SettingsManager.mobile_controls_enabled()
 

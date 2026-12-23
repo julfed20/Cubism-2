@@ -26,6 +26,11 @@ var launch_count: int = 0
 ## Spotlight tutorial (joystick -> aim -> dash -> reload) shows once,
 ## after the first death, then never again.
 var tutorial_done: bool = false
+## Contextual lessons (owner design 2026-12-23): teaching arrives by
+## situation, not all at once -- dash when a runner/spitter/boss is
+## about to hit, reload on an empty magazine, chest, zone, low HP.
+## Each tip shows once ever, in any mode including online.
+var context_tips_done: Dictionary = {}
 var onboarding_stage: int = STAGE_RING
 var _launch_registered: bool = false
 var _instant_action_pending: bool = false
@@ -76,6 +81,9 @@ func load_settings() -> void:
 		if config.has_section_key("progress", "launches"):
 			launch_count = maxi(0, int(config.get_value("progress", "launches", 0)))
 		tutorial_done = bool(config.get_value("progress", "tutorial_done", false))
+		for tip_id: String in str(config.get_value(
+				"progress", "context_tips", "")).split(",", false):
+			context_tips_done[tip_id] = true
 		onboarding_stage = clampi(int(config.get_value(
 				"progress", "onboarding_stage", STAGE_RING)),
 				STAGE_RING, STAGE_DONE)
@@ -164,6 +172,17 @@ func mark_tutorial_done() -> void:
 	if tutorial_done:
 		return
 	tutorial_done = true
+	_save_progress()
+
+
+func context_tip_done(tip_id: String) -> bool:
+	return bool(context_tips_done.get(tip_id, false))
+
+
+func mark_context_tip_done(tip_id: String) -> void:
+	if context_tip_done(tip_id):
+		return
+	context_tips_done[tip_id] = true
 	_save_progress()
 
 
@@ -366,6 +385,8 @@ func _save_progress() -> Error:
 	config.set_value("progress", "classic_best_seconds", classic_best_seconds)
 	config.set_value("progress", "launches", launch_count)
 	config.set_value("progress", "tutorial_done", tutorial_done)
+	config.set_value("progress", "context_tips",
+			",".join(PackedStringArray(context_tips_done.keys())))
 	config.set_value("progress", "onboarding_stage", onboarding_stage)
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
 	for definition: Dictionary in UPGRADE_DEFINITIONS:

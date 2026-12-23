@@ -540,6 +540,10 @@ var _boss_windup_duration: float = BOSS_BAT_WINDUP
 ## Wave zombies hunt across the whole map; map-placed zombies wait
 ## until a hero comes inside AGGRO_RADIUS or hurts them.
 var hunts_always: bool = false
+## Opening ring: zombies hold their ground while the FIGHT text is
+## up, then close in as it fades (owner playtest: they attacked
+## before the text had even disappeared).
+var hold_seconds: float = 0.0
 var facing_left: bool = false
 var dead: bool = false
 var _can_attack: bool = true
@@ -645,6 +649,10 @@ func _physics_process(delta: float) -> void:
 		velocity = knockback_velocity
 		move_and_slide()
 		network_position = global_position
+		return
+	if hold_seconds > 0.0:
+		hold_seconds -= delta
+		velocity = Vector2.ZERO
 		return
 	_process_authoritative_ai()
 

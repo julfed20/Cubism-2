@@ -84,6 +84,10 @@ var _tutorial_skip_button: Button
 var _tutorial_step: int = -1
 var _tutorial_started: bool = false
 var _tutorial_safe_tasks: bool = false
+var _tip_id: String = ""
+var _tip_action: String = ""
+var _tip_deadline_msec: int = 0
+var _tip_cooldown_until_msec: int = 0
 var _shop_button: Button
 var _shop_overlay: Control
 var _shop_open: bool = false
@@ -1302,6 +1306,8 @@ func start_tutorial(_after_death: bool = false,
 	_tutorial_safe_tasks = safe_tasks
 	_tutorial_step = 0
 	_tutorial_overlay.visible = true
+	_tutorial_overlay.dim_alpha = 0.74
+	_tutorial_skip_button.visible = true
 	# Above every other HUD plate/button: the dim must cover them all
 	# except the spotlight hole.
 	hud_root.move_child(_tutorial_overlay, -1)
@@ -1334,11 +1340,65 @@ func is_tutorial_active() -> bool:
 	return _tutorial_step >= 0
 
 
+## Contextual lesson (owner design 2026-12-23): one situation, one
+## tip, never a dump. No pause -- it must work online too -- lighter
+## dim, spotlight on the control (or the thing itself), gone on the
+## real action or after a few seconds. Once ever per tip id.
+func show_context_tip(tip_id: String, text: String,
+		hole_global: Rect2, action: String) -> bool:
+	if _tutorial_step >= 0 or _tip_id != "" \
+			or Time.get_ticks_msec() < _tip_cooldown_until_msec \
+			or GameState.context_tip_done(tip_id):
+		return false
+	_tip_id = tip_id
+	_tip_action = action
+	_tip_deadline_msec = Time.get_ticks_msec() + 7000
+	_tutorial_overlay.visible = true
+	_tutorial_overlay.dim_alpha = 0.45
+	_tutorial_skip_button.visible = false
+	hud_root.move_child(_tutorial_overlay, -1)
+	if action == "reload":
+		reload_button.visible = true
+	dash_button.modulate = Color(1.35, 1.35, 1.35) if action == "dash" \
+			else Color.WHITE
+	reload_button.modulate = Color(1.45, 1.45, 1.45) \
+			if action == "reload" else Color.WHITE
+	_set_text(_tutorial_title, text)
+	var hole: Rect2 = hole_global
+	if hole.size == Vector2.ZERO:
+		hole = _tutorial_hole(action)
+	hole.position -= _tutorial_overlay.global_position
+	_tutorial_overlay.set_hole(hole, false)
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	_tutorial_overlay.arrow_from = Vector2(viewport_size.x * 0.5, 300.0) \
+			- _tutorial_overlay.global_position
+	return true
+
+
+func context_tip_active() -> bool:
+	return _tip_id != ""
+
+
+func _finish_context_tip() -> void:
+	if _tip_id == "":
+		return
+	GameState.mark_context_tip_done(_tip_id)
+	_tip_id = ""
+	_tip_action = ""
+	_tip_cooldown_until_msec = Time.get_ticks_msec() + 20000
+	_tutorial_overlay.visible = false
+	dash_button.modulate = Color.WHITE
+	reload_button.modulate = Color.WHITE
+	_apply_control_mode()
+
+
 func tutorial_step_name() -> String:
 	return TUTORIAL_STEPS[_tutorial_step] if _tutorial_step >= 0 else ""
 
 
 func _tutorial_action_done(action: String) -> void:
+	if _tip_id != "" and _tip_action == action:
+		_finish_context_tip()
 	if _tutorial_step < 0 or TUTORIAL_STEPS[_tutorial_step] != action:
 		return
 	_tutorial_step += 1
@@ -1358,6 +1418,8 @@ func _begin_tutorial_task() -> void:
 
 
 func _update_tutorial() -> void:
+	if _tip_id != "" and Time.get_ticks_msec() >= _tip_deadline_msec:
+		_finish_context_tip()
 	if _tutorial_step < 0:
 		return
 	# Joystick step completes on a real drag, not a bare touch.
@@ -1403,12 +1465,15 @@ func _tutorial_hole(step: String) -> Rect2:
 	match step:
 		"move":
 			if mobile:
-				# Joystick ghost centre: its touch zone is the left
-				# 32% x bottom 45% (see virtual_joystick._zone_rect).
-				var center := Vector2(
-						24.0 + viewport_size.x * 0.16,
-						viewport_size.y - 24.0 - viewport_size.y * 0.225)
-				return Rect2(center - Vector2(125, 125), Vector2(250, 250))
+				# Exactly over the joystick ghost base, wherever the
+				# safe-area inset put it (owner playtest: the hole
+				# landed beside the joystick).
+				var center: Vector2 = virtual_joystick.call(
+						"ghost_center_global")
+				var hole_radius: float = float(
+						virtual_joystick.get("radius")) + 34.0
+				return Rect2(center - Vector2(hole_radius, hole_radius),
+						Vector2(hole_radius, hole_radius) * 2.0)
 			var hero := Vector2(viewport_size.x * 0.5,
 					viewport_size.y * 0.55)
 			return Rect2(hero - Vector2(115, 115), Vector2(230, 230))
