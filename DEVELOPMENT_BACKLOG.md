@@ -16,6 +16,34 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Analytics upload live in code 2026-12-24 (hourly sprint, backlog #4
+  remainder; owner decision: analytics goes to Muse, PostHog EU
+  project "Cubism 2" created same day): flush() batch-uploads the
+  local queue to https://eu.i.posthog.com/batch/ asynchronously at
+  session start and match end (session end tries too; whatever does
+  not get out goes at next launch), gameplay never blocks, and the
+  queue is cleared only for events the server accepted -- matched by
+  line content, so events recorded mid-flight survive; offline
+  sessions retry next launch. Events carry
+  "$process_person_profile": false, "$geoip_disable": true,
+  "$ip": null (project also discards client IPs): no person profile,
+  location or IP stored; the write-only project token ships in the
+  client by design. Settings gained the opt-out toggle (88 px
+  CheckButton, RU/EN/SAH) with the player-facing privacy text
+  ("anonymous gameplay statistics help us fix the game, no names or
+  personal data, turn off here anytime"); opting out stops recording,
+  deletes the unsent queue and cancels an upload in flight. Editor /
+  headless runs never upload (allow_upload only in exported builds;
+  tests opt in against an unreachable local endpoint with simulated
+  completion). analytics_test extended (endpoint/token guard, batch
+  shape personless/no-IP, flush guards, failure keeps queue, success
+  clears exactly the sent lines, opt-out clears + blocks); run_all
+  ALL TESTS PASS. Screenshot hidden_files/analytics-upload/
+  screenshots/settings-analytics-ru-2400x1080.png, harness
+  tools/settings_shot. Not published yet; ships in the next morning
+  build, devlog line once upload is actually live in players' hands.
+  Remainder in Next #4: Muse's read access + first retention report.
+
 - In-run perk builds, first playable slice 2026-12-24 (hourly sprint,
   backlog #1, roadmap height layer; Game Designer subagent pool,
   spec hidden_files/perks/SPEC.md): at wave milestones (classic
@@ -1417,36 +1445,14 @@ next game.
    collection tracking so discoveries persist between sessions.
    Leaderboards only after a backend + privacy decision (same gate as
    analytics upload, #4); local records first.
-4. [Analytics, remainder] Event list + core-loop instrumentation done
-   2026-12-23 (see Completed). Owner decision 2026-12-24: "send the
-   analytics to yourself" -- Muse is the recipient/operator: Muse picks
-   and runs the pipeline, reads the data and reports retention/death-wave
-   findings to the owner (and prepares the Apollo numbers); the owner
-   does not operate a dashboard. Muse's checked recommendation:
-   PostHog EU Cloud (free 1M events/month, no card; write-only project
-   token is safe to ship in the client; plain HTTPS batch capture from
-   Godot, no SDK; Muse can query raw events via personal API key/HogQL
-   for retention and funnels). Rejected: GameAnalytics (free and
-   game-specific, but raw export/API is locked behind PipelineIQ and
-   design events pack properties into colon IDs, so Muse cannot read
-   the data properly) and Supabase (raw SQL, but free projects pause
-   after a week idle -- exactly our current traffic level -- and we
-   would maintain schema/reports ourselves). Project created 2026-12-24
-   with owner approval: PostHog EU Cloud, org Julfed, project "Cubism 2"
-   (ID 414838), free plan, no payment method, GitHub julfed20 sign-in
-   (user:email only). "Discard client IP data" verified ON; Session
-   Replay declined, autocapture/pageviews off. No project-level
-   personless setting exists, so events carry
-   "$process_person_profile": false from the client. Write-only project
-   token + details: ~/workspace/goals/cubism-2-10/hidden_files/
-   posthog-project.md (token ships in the client by design; personal
-   API key not created yet, secure storage only when read access is set
-   up). Remaining implementation: flush() batch upload of the local
-   queue (match end + session end, retry next launch, clear only after
-   success, never block gameplay), Settings opt-out toggle wired to
-   set_opt_out, player-facing privacy text RU/EN/SAH ("anonymous
-   gameplay statistics, no personal data, can be turned off in
-   Settings"), tests with a mock endpoint.
+4. [Analytics, reading remainder] Upload implemented 2026-12-24
+   (see Completed). Remaining: Muse creates a PostHog personal API
+   key for read access (secure storage only, never in repo/chat),
+   then once the morning build with upload is in players' hands,
+   reports next-day return, session length, death wave, boss/shop
+   reach and perk pick rates (perk_offered/perk_chosen) to the owner
+   and prepares the Apollo retention numbers. This is the roadmap
+   gate for judging layer #1 before building layer #2.
 5. [Optimization, remainder] One sync channel instead of snapshot RPC +
    synchronizers. (Assets, export excludes, max_fps, cached group
    lookups, HUD label caching, sentry/noise-lure scan throttling,

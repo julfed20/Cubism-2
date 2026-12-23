@@ -1,8 +1,12 @@
 extends SceneTree
-## Regression: anonymous analytics (owner request 2026-12-23). Only
-## whitelisted game events with slug/number props may be recorded; names
-## and free text are dropped, the queue is capped, opt-out stops
-## recording, and nothing is uploaded while ENDPOINT is empty.
+## Regression: anonymous analytics (owner request 2026-12-23, upload to
+## the owner's PostHog EU project approved 2026-12-24). Only whitelisted
+## game events with slug/number props may be recorded; names and free
+## text are dropped, the queue is capped, opt-out stops recording and
+## deletes the unsent queue, the batch payload is personless with no
+## IP/geo, and the queue is cleared only for server-accepted events.
+## No real network here: upload is pointed at an unreachable local
+## endpoint and completion is simulated.
 
 var failures: int = 0
 
@@ -19,8 +23,11 @@ func _check(condition: bool, message: String) -> void:
 
 func _run() -> void:
 	var script: GDScript = load("res://autoloads/Analytics.gd")
-	_check(script.ENDPOINT.is_empty(),
-		"analytics: no upload endpoint may ship before owner approval")
+	_check(script.ENDPOINT == "https://eu.i.posthog.com/batch/",
+		"analytics: upload must go to the owner's PostHog EU project")
+	_check(script.PROJECT_TOKEN.begins_with("phc_")
+			and script.PROJECT_TOKEN.length() > 20,
+		"analytics: write-only project token must ship in the client")
 	_check(script.is_slug("battle_royale") and script.is_slug("1.0.35"),
 		"analytics: enum slugs must pass")
 	_check(not script.is_slug("Player Name") and not script.is_slug("")
@@ -37,6 +44,7 @@ func _run() -> void:
 	node.state_path = dir + "/state.cfg"
 	node.queue_path = dir + "/events.jsonl"
 	node.force_enabled = true
+	node.endpoint = ""  # no network in tests unless a case opts in
 	root.add_child(node)
 	await process_frame
 
@@ -66,16 +74,57 @@ func _run() -> void:
 			and not props.has("player_name") and not props.has("mode"),
 		"analytics: props must be whitelisted/slugged: %s" % str(props))
 
-	# Opt-out stops recording; payload is local-only, flush is a no-op.
-	node.set_opt_out(true)
+	# Batch payload: personless, no IP/geo, whitelisted props only.
+	var payload: Dictionary = node.build_batch_payload(node.queued_events())
+	var batch: Array = payload.get("batch", [])
+	_check(str(payload.get("api_key", "")) == script.PROJECT_TOKEN
+			and batch.size() == 2,
+		"analytics: batch must carry api_key and the queued events")
+	var sent_props: Dictionary = (batch[1] as Dictionary).get("properties", {})
+	_check(sent_props.get("$process_person_profile") == false
+			and sent_props.get("$geoip_disable") == true
+			and sent_props.has("$ip") and sent_props["$ip"] == null
+			and not sent_props.has("player_name"),
+		"analytics: batch must be personless, no IP/geo: %s" % str(sent_props))
+	_check(str((batch[1] as Dictionary).get("distinct_id", "")).length() == 16
+			and str((batch[1] as Dictionary).get("timestamp", "")).ends_with("Z"),
+		"analytics: batch event needs install id + UTC timestamp")
+
+	# Flush guards: no endpoint / uploads not allowed -> nothing starts.
+	_check(not node.flush(), "analytics: flush without endpoint must not start")
+	node.endpoint = "http://127.0.0.1:9/batch/"
+	_check(not node.flush(),
+		"analytics: flush must not start until uploads are allowed")
+
+	# Failure keeps the queue; success clears exactly the sent events,
+	# including keeping one recorded while the request was in flight.
+	node.allow_upload = true
+	_check(node.flush(), "analytics: flush must start a request")
+	_check(not node.flush(), "analytics: second flush while in flight")
 	node.track("shop_opened", {})
-	_check(node.queued_events().size() == 2,
-		"analytics: opt-out must stop recording")
+	node._on_flush_completed(HTTPRequest.RESULT_CANT_CONNECT, 0,
+		PackedStringArray(), PackedByteArray())
+	node._http.cancel_request()  # the real request never leaves the box
+	_check(node.queued_events().size() == 3,
+		"analytics: failed upload must keep the whole queue")
+	_check(node.flush(), "analytics: flush must retry after a failure")
+	node.track("wave_reached", {"wave": 8})
+	node._on_flush_completed(HTTPRequest.RESULT_SUCCESS, 200,
+		PackedStringArray(), PackedByteArray())
+	node._http.cancel_request()
+	events = node.queued_events()
+	_check(events.size() == 1
+			and str(events[0].get("event", "")) == "wave_reached",
+		"analytics: success clears sent events, keeps in-flight ones")
+
+	# Opt-out stops recording, deletes the unsent queue, blocks flush.
+	node.set_opt_out(true)
+	_check(node.is_opted_out() and node.queued_events().is_empty(),
+		"analytics: opt-out must delete the unsent queue")
+	node.track("shop_opened", {})
+	_check(node.queued_events().is_empty() and not node.flush(),
+		"analytics: opt-out must stop recording and uploading")
 	node.set_opt_out(false)
-	_check(not node.flush(), "analytics: flush must not claim an upload")
-	var payload: Dictionary = node.build_payload()
-	_check((payload.get("events", []) as Array).size() == 2,
-		"analytics: payload must carry the queued events")
 
 	# Queue cap: oldest events drop, newest survive.
 	for i: int in script.MAX_QUEUED_EVENTS + 5:
