@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Perk card icons 2026-12-24 (hourly sprint, backlog #1 remainder):
+  cards were colour + tag + text only, so under the online 20 s
+  deadline a player had to read three descriptions to tell them
+  apart. Every perk and filler reward now has a chunky 128 px icon
+  (tools/generate_perk_icons.py -> sprites/ui/perks/, ink outline +
+  warm cartoon palette + grain, same family as the weapon sprites):
+  resin puddle with dash streaks, second-wind arrow + bolt, portal
+  with blast star, portal with speed arrow, ricochet path into a
+  cube-head zombie, magnet pulling coins, echo beacon, shield in a
+  nova, price tag with coin, medkit, coin stack, supply crate with
+  tar bomb. Card header is icon-left + tag/name-right (name wraps,
+  desc 24) so the longest RU description still fits the card at
+  2400x1080 and 1366x768 -- first top-icon layout overflowed the
+  card, screenshot caught it. perks_test guards every icon loading
+  big + the HUD card showing one; run_all ALL TESTS PASS.
+  Screenshots hidden_files/perk-icons/screenshots/. Not published
+  yet; ships in the next morning build + devlog ("perk cards you
+  can read at a glance"). Remainder in Next #1: balance by analytics.
+
 - BR event perk milestone 2026-12-24 (hourly sprint, backlog #1
   remainder): Battle Royale granted perks only after waves 1-2, so
   the final circle was fought on the same two picks. A third,
@@ -1594,9 +1613,9 @@ next game.
 1. [Height: in-run builds, remainder] Playable slice done 2026-12-24
    (see Completed). Remainder: balance pass from perk_offered/
    perk_chosen analytics (pick rates, death-wave shift, auto-pick
-   share) once upload is on (#4); BR event milestone done
-   2026-12-24 (see Completed); perk icons on cards (today colour +
-   tag + text); maybe a second pool wave once combinations prove out. Do not add flat
+   share) once upload is on (#4); BR event milestone and perk card
+   icons done 2026-12-24 (see Completed); maybe a second pool wave
+   once combinations prove out. Do not add flat
    +damage perks -- combinations carry the run.
 2. [Volume: situations, not content] Elite exploder done 2026-12-24
    (see Completed). Remainder, one at a time, each built for a

@@ -2494,21 +2494,43 @@ func _build_perk_card(perk_id: String) -> Button:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 22)
+		margin.add_theme_constant_override("margin_" + side, 16)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(margin)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
+	content.add_theme_constant_override("separation", 6)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(content)
+	# Icon left, tag + name right: the card reads by silhouette first
+	# (online deadline), and the header costs no extra vertical room
+	# the longest description needs.
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(header)
+	var icon := TextureRect.new()
+	icon.name = "PerkIcon"
+	icon.texture = load(Perks.perk_icon_path(perk_id)) as Texture2D
+	icon.custom_minimum_size = Vector2(88, 88)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(icon)
+	var header_text := VBoxContainer.new()
+	header_text.add_theme_constant_override("separation", 2)
+	header_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(header_text)
 	var tag := _shop_label(tr(Perks.perk_tag(perk_id)), 24,
 			Color(1.0, 0.95, 0.75), false)
-	content.add_child(tag)
-	var name_label := _shop_label(tr(Perks.perk_name(perk_id)), 40,
-			Color.WHITE, false)
-	name_label.custom_minimum_size.y = 64
-	content.add_child(name_label)
-	var desc := _shop_label(tr(Perks.perk_desc(perk_id)), 26,
+	header_text.add_child(tag)
+	# Wrap: the icon narrows the header, long names ("Портальный
+	# импульс") must fold to two lines instead of leaving the card.
+	var name_label := _shop_label(tr(Perks.perk_name(perk_id)), 36,
+			Color.WHITE)
+	name_label.custom_minimum_size.y = 50
+	header_text.add_child(name_label)
+	var desc := _shop_label(tr(Perks.perk_desc(perk_id)), 24,
 			Color(0.95, 0.98, 1.0))
 	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(desc)

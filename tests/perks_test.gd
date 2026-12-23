@@ -75,6 +75,13 @@ func _run() -> void:
 				"perks: card data missing for %s" % perk_id)
 
 	# Online deadline auto-pick: always one of the offered cards.
+	# Every perk and filler reward has a big card icon that loads:
+	# the cards must read at a glance under the online deadline.
+	for perk_id: String in Perks.ALL_IDS + Perks.FILLER_IDS:
+		var icon: Texture2D = load(Perks.perk_icon_path(perk_id))
+		_check(icon != null and icon.get_width() >= 96
+				and icon.get_height() >= 96,
+				"perks: card icon must load big for " + perk_id)
 	_check(Perks.ONLINE_CHOICE_DEADLINE >= 10.0,
 			"perks: online deadline must leave time to read cards")
 	for i: int in range(30):
@@ -251,6 +258,11 @@ func _run() -> void:
 				_check(timer_label != null and timer_label.visible
 						and "14" in timer_label.text,
 						"perks: HUD must show the online countdown")
+				var card_icon: TextureRect = hud.get_node_or_null(
+						"PerkOverlay") 						.find_child("PerkIcon", true, false) 						as TextureRect
+				_check(card_icon != null and card_icon.texture != null
+						and card_icon.custom_minimum_size.y >= 80.0,
+						"perks: HUD card must show a big perk icon")
 				hud.call("_tick_perk_timer", 10.0)
 				_check("4" in timer_label.text,
 						"perks: HUD countdown must tick down")

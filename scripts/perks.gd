@@ -138,6 +138,13 @@ static func perk_color(perk_id: String) -> Color:
 	return DATA.get(perk_id, {}).get("color", Color.WHITE)
 
 
+## Big card icon (tools/generate_perk_icons.py): one silhouette per
+## perk so the three cards read at a glance under the online 20 s
+## deadline, before any description is read.
+static func perk_icon_path(perk_id: String) -> String:
+	return "res://sprites/ui/perks/" + perk_id + ".png"
+
+
 ## Milestone waves: classic 3/6/9/12/15 then every 5th (first pick
 ## before the wave-5 boss, 2-3 perks by mid-run); Battle Royale after
 ## waves 1 and 2 (wave 3 is the final wave, clearing it ends the match).
