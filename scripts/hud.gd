@@ -284,6 +284,13 @@ func get_safe_insets() -> Vector4:
 	return _safe_insets
 
 
+static func _set_text(label: Label, value: String) -> void:
+	# Assigning Label.text re-shapes and re-layouts even when the
+	# string is identical; HUD labels change at most once a second.
+	if label.text != value:
+		label.text = value
+
+
 func _process(_delta: float) -> void:
 	# Self-sync with the hero's airborne state so the HUD hides for
 	# the whole drop (single + online) and returns on landing even
@@ -303,30 +310,31 @@ func _process(_delta: float) -> void:
 			_update_debug_info()
 	_update_portal_hint(game)
 	if game != null and game.has_method("get_match_time_text"):
-		match_time_label.text = str(game.call("get_match_time_text"))
+		_set_text(match_time_label, str(game.call("get_match_time_text")))
 		var source_status: String = str(game.get("match_status"))
 		# The mode name is not shown permanently (the player just picked
 		# it); the counters line only gives way to real match events
 		# (wave cleared, victory, defeat).
 		if source_status in ["Classic battle", "Battle Royale", "Match starting"]:
-			match_zone_label.text = str(game.call("get_zone_text"))
+			_set_text(match_zone_label, str(game.call("get_zone_text")))
 		else:
-			match_zone_label.text = str(game.call("get_match_status_text"))
+			_set_text(match_zone_label, str(game.call("get_match_status_text")))
 		match_zone_label.visible = not match_zone_label.text.is_empty()
+		var tint := Color.WHITE
 		if source_status.begins_with("DEFEAT — "):
-			match_panel.modulate = Color(1.0, 0.55, 0.45)
+			tint = Color(1.0, 0.55, 0.45)
 		elif source_status.begins_with("VICTORY — "):
-			match_panel.modulate = Color(0.65, 1.0, 0.55)
+			tint = Color(0.65, 1.0, 0.55)
 		elif source_status.begins_with("DRAW — "):
-			match_panel.modulate = Color(1.0, 0.85, 0.45)
-		else:
-			match_panel.modulate = Color.WHITE
+			tint = Color(1.0, 0.85, 0.45)
+		if match_panel.modulate != tint:
+			match_panel.modulate = tint
 	if not is_instance_valid(player):
 		return
 	_bind_player_if_needed()
 	if is_instance_valid(player.health):
 		update_low_hp(clampf(float(player.health.current_health) / maxf(float(player.health.max_health), 1.0), 0.0, 1.0))
-	coins_label.text = str(player.coins)
+	_set_text(coins_label, str(player.coins))
 	if player.coins > _last_coins and _last_coins >= 0:
 		# A coin landed: pulse the plate so the reward registers.
 		coins_panel.pivot_offset = coins_panel.size * 0.5
@@ -354,7 +362,7 @@ func _process(_delta: float) -> void:
 	var loaded: int = int(player.magazine.get(weapon_id, 0))
 	var reserve: int = int(player.ammo_reserve.get(weapon_id, 0))
 	weapon_label.visible = true
-	weapon_label.text = "%s   %d / %d" % [tr(str(weapon.get("name", weapon_id))), loaded, reserve]
+	_set_text(weapon_label, "%s   %d / %d" % [tr(str(weapon.get("name", weapon_id))), loaded, reserve])
 	reload_button.disabled = loaded >= int(weapon.get("magazine_size", 0)) or reserve <= 0
 	_update_action_button()
 
@@ -390,16 +398,20 @@ func _style_round_button(button: Button, normal_color: Color, normal_border: Col
 	var hover: StyleBoxFlat = _make_panel_style(hover_color, hover_border, 5)
 	var pressed: StyleBoxFlat = _make_panel_style(normal_color.darkened(0.25), hover_border, 5)
 	var disabled: StyleBoxFlat = _make_panel_style(Color("25282d"), Color("3c4249"), 3)
+	normal.corner_detail = 6
+	hover.corner_detail = 6
+	pressed.corner_detail = 6
+	disabled.corner_detail = 6
 	normal.set_corner_radius_all(radius)
 	hover.set_corner_radius_all(radius)
 	pressed.set_corner_radius_all(radius)
 	disabled.set_corner_radius_all(radius)
 	normal.shadow_color = Color(normal_color, 0.55)
-	normal.shadow_size = 12
+	normal.shadow_size = 4
 	hover.shadow_color = Color(hover_color, 0.65)
-	hover.shadow_size = 14
+	hover.shadow_size = 5
 	pressed.shadow_color = Color(normal_color, 0.4)
-	pressed.shadow_size = 6
+	pressed.shadow_size = 2
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", pressed)
@@ -630,7 +642,9 @@ func _make_panel_style(background: Color, border: Color, border_width: int) -> S
 		style.border_width_bottom = border_width + 3
 	style.set_corner_radius_all(16)
 	style.shadow_color = Color(0, 0, 0, 0.5)
-	style.shadow_size = 7
+	style.shadow_size = 3
+	style.corner_detail = 4
+	style.anti_aliasing = false
 	style.shadow_offset = Vector2(0, 5)
 	return style
 

@@ -8,8 +8,15 @@ var danger_alpha: float = 0.0
 
 
 func configure(center: Vector2, radius: float, enabled: bool) -> void:
+	# Called every frame while the zone shrinks; the ring moves
+	# ~7 px/s, so redraw only on a visible (>=1 px) change instead
+	# of rebuilding two 96-segment arcs 60 times a second.
+	var new_radius := maxf(radius, 64.0)
+	if enabled == zone_enabled and center.is_equal_approx(zone_center) \
+			and absf(new_radius - zone_radius) < 1.0:
+		return
 	zone_center = center
-	zone_radius = maxf(radius, 64.0)
+	zone_radius = new_radius
 	zone_enabled = enabled
 	queue_redraw()
 

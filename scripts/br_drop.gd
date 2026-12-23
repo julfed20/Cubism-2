@@ -14,7 +14,7 @@ signal landed
 enum Phase { CUTSCENE, FLIGHT, PARACHUTE, DONE }
 
 const CUTSCENE_SECONDS := 3.2
-const FLIGHT_SECONDS := 14.0
+const FLIGHT_SECONDS := 11.0
 const PARACHUTE_SECONDS := 6.0
 const MAP_ZOOM := 0.38
 const STEER_SPEED := 270.0
@@ -136,8 +136,14 @@ func start(player: GamePlayer, center: Vector2, online: bool = false,
 	_base_zoom = player.camera.zoom
 	_base_smoothing_enabled = player.camera.position_smoothing_enabled
 	_base_smoothing_speed = player.camera.position_smoothing_speed
-	_path_from = center + Vector2(-880, -300)
-	_path_to = center + Vector2(880, 300)
+	# Wider route on huge maps (City): the old +-880 span at 14 s
+	# scrolled the ground at ~48 screen px/s and read as lag.
+	# 1300 keeps map borders out of frame at MAP_ZOOM on a phone
+	# (city_map_test guards the geometry) and stays inside the
+	# landing clamp, so auto-jump never snaps.
+	var half_span := 1300.0 if _drop_radius > 1300.0 else 880.0
+	_path_from = center + Vector2(-half_span, -half_span * 0.34)
+	_path_to = center + Vector2(half_span, half_span * 0.34)
 	phase = Phase.CUTSCENE
 	_elapsed = 0.0
 	_player.drop_phase = 1

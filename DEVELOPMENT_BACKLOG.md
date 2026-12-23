@@ -75,6 +75,31 @@ Rules agreed with the owner (2026-12-22):
   pulse_beacon timing flake under load, green on rerun).
   Screenshot ammo-loot-2400x1080.png (goal hidden_files), harness
   tools/ammo_shot.tscn.
+- Lag in flight + City streets fixed 2026-12-23 (owner watching the
+  vertical clips: "why does the plane lag, why does walking in the
+  city lag"). Clips themselves are clean 60 fps (--write-movie
+  --fixed-fps 60, no duplicate frames by mpdecimate); the lag was
+  real + perceptual. Measured 1366x768 Xvfb software rendering
+  (absolute ms not phone-representative; draw calls/primitives are):
+  menu 320 calls/8426 prim, flight 71/13274, parachute 77/18240,
+  City street 66/12648. Causes: (1) City TileMapLayer
+  rendering_quadrant_size=64 drew whole 3200px chunks off-screen ->
+  16; (2) HUD panels were ~9.1k of the street's 12.6k primitives
+  (StyleBoxFlat shadow blur + corner tessellation + AA on 9 slots,
+  buttons, plates) -> shadow 12/14/7 -> 4/5/3, corner_detail 4-6,
+  anti_aliasing off, HUD label text only assigned on change;
+  (3) zone ring rebuilt two 96-segment arcs every frame ->
+  redraw only on >=1px change; (4) plane route +-880 over 14 s
+  scrolled ground at ~48 screen px/s and read as lag -> +-1300
+  over 11 s on huge maps (~95 px/s, borders still hidden, inside
+  landing clamp). After: street 5844 prim, flight 5152 prim/36
+  calls at the same probe point. tests/perf_city_flight_test.gd
+  guards quadrant/flight speed/zone guard/HUD text guard; harness
+  tools/perf_scenes.tscn (phase=menu|flight|parachute|street,
+  hide=hud|map|entities|panels|...). Screenshots
+  perf-street-hud-2400x1080.png, perf-flight-2400x1080.png.
+  Menu background (320 calls) is the ui-perf-60fps branch's job.
+  Real-device FPS still needs the owner's phone/Windows check.
 
 - Threat tuning 2026-12-23 (hourly sprint, backlog #4): zombies were
   55 px/s vs the hero's 200 (kiting free, waves took 12-24 s to

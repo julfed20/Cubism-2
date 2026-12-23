@@ -47,12 +47,12 @@ func _run() -> void:
 
 		# Plane-flight visibility: at MAP_ZOOM on a 2400x1080 phone
 		# (viewport 1707x768) the visible world is ~4492x2021 px and the
-		# route runs +-880x+-300 around the centre, so the map must
-		# extend past 880+2246 horizontally and 300+1011 vertically.
+		# route runs +-1300x+-442 around the centre, so the map must
+		# extend past 1300+2246 horizontally and 442+1011 vertically.
 		var visible := Vector2(1707, 768) / BrDrop.MAP_ZOOM
-		_check(7200.0 > 2.0 * (880.0 + visible.x * 0.5),
+		_check(7200.0 > 2.0 * (1300.0 + visible.x * 0.5),
 				"City too narrow: borders would show from the plane")
-		_check(3400.0 > 2.0 * (300.0 + visible.y * 0.5),
+		_check(3400.0 > 2.0 * (442.0 + visible.y * 0.5),
 				"City too short: borders would show from the plane")
 
 		var road := 0
