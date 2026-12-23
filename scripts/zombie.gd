@@ -411,7 +411,9 @@ func _attack(target: GamePlayer) -> void:
 
 
 func _apply_runner_look() -> void:
-	attack_damage = 8.0
+	# Runners bite softer than the wave's normal zombie (10 -> 8 at
+	# wave 1) at every wave, instead of a flat 8 forever.
+	attack_damage *= 0.8
 	_base_modulate = RUNNER_TINT
 	_base_sprite_scale = 0.92
 	modulate = _base_modulate

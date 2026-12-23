@@ -1,6 +1,6 @@
 extends SceneTree
 # Regression: honest match-end rules (backlog task 2). BR victory depends
-# on players, classic needs its zombie objective, timer alone never wins.
+# on players; classic is endless and ends only when lives run out.
 
 var failures: int = 0
 
@@ -38,12 +38,16 @@ func _run() -> void:
 	_check(bool(v.get("won", false)), "BR solo: final wave cleared wins")
 	v = game_script.evaluate_match_end(true, 1, 1, true, 4, false, 0.0, 9)
 	_check(bool(v.get("draw", false)) and not bool(v.get("won", true)), "BR solo: timer alone is not a win")
-	# Classic: objective of 15 defeated zombies; timer short of it loses.
-	v = game_script.evaluate_match_end(false, 1, 1, true, 3, false, 0.0, 14)
-	_check(bool(v.get("finished", false)) and not bool(v.get("won", true)), "Classic: 14/15 at timer loses")
-	v = game_script.evaluate_match_end(false, 1, 1, true, 3, false, 40.0, 15)
-	_check(bool(v.get("won", false)), "Classic: reaching 15 wins immediately")
-	v = game_script.evaluate_match_end(false, 1, 1, true, 3, false, 40.0, 3)
-	_check(not bool(v.get("finished", true)), "Classic: mid-match keeps playing")
+	# Classic endless: kills and the clock never end the run; only
+	# running out of lives does.
+	v = game_script.evaluate_match_end(false, 1, 1, true, 3, false, 0.0, 500, 2)
+	_check(not bool(v.get("finished", true)), "Classic: 500 kills, no time left, lives remain -> still playing")
+	v = game_script.evaluate_match_end(false, 0, 1, false, 3, false, 0.0, 500, 0)
+	_check(bool(v.get("finished", false)) and not bool(v.get("won", true))
+		and str(v.get("reason", "")) == "Out of lives", "Classic: out of lives loses")
+	v = game_script.evaluate_match_end(false, 0, 1, false, 3, false, 40.0, 3, 1)
+	_check(not bool(v.get("finished", true)), "Classic: dead but a life remains -> respawn, not defeat")
+	v = game_script.evaluate_match_end(false, 0, 0, false, 3, false, 40.0, 3, 0)
+	_check(not bool(v.get("finished", true)), "Classic: empty arena never ends the match")
 	print("match_rules_test failures: %d" % failures)
 	quit(0 if failures == 0 else 1)
