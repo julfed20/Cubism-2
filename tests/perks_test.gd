@@ -1,0 +1,168 @@
+extends SceneTree
+## Regression: in-run perk builds (backlog #1). Milestone waves, the
+## 1-of-3 draft (distinct, unowned, fillers when the pool runs dry),
+## unique application, host validation of picks, and the pure effect
+## math (magnet radius, armor cap, bargain pricing, kill recharge).
+
+var failures: int = 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(message)
+
+
+func _run() -> void:
+	# Milestones: classic 3/6/9/12/15 then every 5th; BR waves 1-2.
+	for wave: int in [3, 6, 9, 12, 15, 20, 25, 40]:
+		_check(Perks.is_milestone_wave(wave, false),
+				"perks: classic wave %d must be a milestone" % wave)
+	for wave: int in [1, 2, 4, 5, 7, 10, 16, 18, 21]:
+		_check(not Perks.is_milestone_wave(wave, false),
+				"perks: classic wave %d must not be a milestone" % wave)
+	_check(Perks.is_milestone_wave(1, true)
+			and Perks.is_milestone_wave(2, true)
+			and not Perks.is_milestone_wave(3, true),
+			"perks: BR milestones are waves 1 and 2 only")
+
+	# Draft: 3 distinct unowned perks; fillers only when pool is dry.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var offer: Array[String] = Perks.draft([], rng)
+	_check(offer.size() == 3, "perks: offer must have 3 cards")
+	var seen: Dictionary = {}
+	for perk_id: String in offer:
+		_check(Perks.is_perk(perk_id), "perks: fresh offer is real perks")
+		_check(not seen.has(perk_id), "perks: offer cards are distinct")
+		seen[perk_id] = true
+	var almost_all: Array = Perks.ALL_IDS.duplicate()
+	almost_all.erase("ricochet")
+	var late_offer: Array[String] = Perks.draft(almost_all, rng)
+	_check(late_offer.size() == 3 and "ricochet" in late_offer,
+			"perks: last unowned perk must be offered: %s" % str(late_offer))
+	var filler_count: int = 0
+	for perk_id: String in late_offer:
+		if perk_id in Perks.FILLER_IDS:
+			filler_count += 1
+	_check(filler_count == 2, "perks: dry pool fills with 2 rewards")
+	var full_offer: Array[String] = Perks.draft(
+			Perks.ALL_IDS.duplicate(), rng)
+	_check(full_offer.size() == 3
+			and full_offer[0] in Perks.FILLER_IDS,
+			"perks: exhausted pool offers only rewards")
+
+	# Every perk/filler has card data (name/desc/tag) for the HUD.
+	for perk_id: String in Perks.ALL_IDS + Perks.FILLER_IDS:
+		_check(not Perks.perk_name(perk_id).is_empty()
+				and not Perks.perk_desc(perk_id).is_empty()
+				and not Perks.perk_tag(perk_id).is_empty(),
+				"perks: card data missing for %s" % perk_id)
+
+	# Bargain pricing: -25%, first-after-milestone another -50%, floor 10.
+	_check(Perks.bargain_price(100, false, true) == 100,
+			"perks: no bargain perk, no discount")
+	_check(Perks.bargain_price(100, true, false) == 75,
+			"perks: bargain -25% wrong")
+	_check(Perks.bargain_price(100, true, true) == 38,
+			"perks: bargain first-buy stacking wrong")
+	_check(Perks.bargain_price(12, true, true) == 10,
+			"perks: bargain price floor is 10")
+
+	# Player-side application and effect math on a real hero node.
+	var player_scene: PackedScene = load("res://scenes/objects/Player.tscn")
+	var player: GamePlayer = player_scene.instantiate()
+	root.add_child(player)
+	await process_frame
+	_check(player.perk_ids().is_empty(), "perks: hero starts perkless")
+	_check(player.apply_perk("magnet_greed"), "perks: apply works")
+	_check(not player.apply_perk("magnet_greed"),
+			"perks: perks are unique, no stacking")
+	_check(not player.apply_perk("filler_coins"),
+			"perks: fillers are not perks")
+	_check(is_equal_approx(player.coin_magnet_radius(), 175.0 * 1.6),
+			"perks: greedy magnet radius +60%% wrong: %f"
+			% player.coin_magnet_radius())
+
+	# Armor Shatter: +10% but the 45% cap holds.
+	player.apply_perk("armor_nova")
+	_check(player.get_armor_reduction() == 0.0,
+			"perks: armor bonus needs worn armor")
+	player.equipped_armor = {"head": "combat_helmet",
+			"chest": "steel_chestplate"}
+	_check(player.get_armor_reduction() <= 0.45 + 0.0001,
+			"perks: armor cap 45%% must hold, got %f"
+			% player.get_armor_reduction())
+
+	# Second Wind: kill cuts 0.5 s, floor 0.6, boss resets fully.
+	player.apply_perk("kill_recharge")
+	player._dash_cooldown_timer = 2.0
+	player.on_perk_kill(false)
+	_check(is_equal_approx(player._dash_cooldown_timer, 1.5),
+			"perks: kill must cut dash cooldown by 0.5")
+	player.on_perk_kill(false)
+	_check(is_equal_approx(player._dash_cooldown_timer, 1.5),
+			"perks: kill cut is rate-limited")
+	player._perk_kill_cut_cooldown = 0.0
+	player._dash_cooldown_timer = 0.7
+	player.on_perk_kill(false)
+	_check(is_equal_approx(player._dash_cooldown_timer, 0.6),
+			"perks: kill cut floor is 0.6 s")
+	player._dash_cooldown_timer = 2.0
+	player.on_perk_kill(true)
+	_check(player._dash_cooldown_timer == 0.0,
+			"perks: boss kill resets dash fully")
+
+	# Portal Surge: reset + speed burst, reset rate-limited.
+	player.apply_perk("portal_dash")
+	player._dash_cooldown_timer = 2.0
+	player.on_portal_exit_perks()
+	_check(player._dash_cooldown_timer == 0.0
+			and is_equal_approx(player.perk_speed_multiplier(), 1.25),
+			"perks: portal surge resets dash and speeds up")
+	player._dash_cooldown_timer = 2.0
+	player.on_portal_exit_perks()
+	_check(player._dash_cooldown_timer == 2.0,
+			"perks: portal dash reset is rate-limited")
+
+	# Greedy Magnet coin heal: 25 coins -> +2 HP.
+	player.hp = 50.0
+	player.health.set("current_health", 50.0)
+	player.collect_item("coin", 25)
+	_check(float(player.health.get("current_health")) >= 52.0,
+			"perks: 25 coins must heal 2 HP")
+	player.queue_free()
+	await process_frame
+
+	# Host validation: only offered ids apply, exactly once.
+	var game_scene: PackedScene = load("res://scenes/Game.tscn")
+	if game_scene != null:
+		var game: Node = game_scene.instantiate()
+		root.add_child(game)
+		await process_frame
+		await process_frame
+		var heroes: Array = game.call("_all_players")
+		if not heroes.is_empty():
+			var hero: GamePlayer = heroes[0]
+			var peer_id: int = int(hero.peer_id)
+			game.set("_perk_offers", {peer_id: ["ricochet", "tar_trail",
+					"echo_amp"]})
+			_check(not bool(game.call("_apply_perk_choice", peer_id,
+					"armor_nova")),
+					"perks: unoffered pick must be rejected")
+			_check(bool(game.call("_apply_perk_choice", peer_id,
+					"ricochet")), "perks: offered pick must apply")
+			_check(hero.has_perk("ricochet"),
+					"perks: applied perk must land on the hero")
+			_check(not bool(game.call("_apply_perk_choice", peer_id,
+					"tar_trail")),
+					"perks: one pick per milestone only")
+		game.queue_free()
+		await process_frame
+
+	print("perks_test failures: %d" % failures)
+	quit(0 if failures == 0 else 1)

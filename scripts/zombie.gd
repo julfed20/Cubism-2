@@ -701,6 +701,22 @@ func is_echo_stunned() -> bool:
 	return _echo_stun_timer > 0.0
 
 
+func echo_stun_remaining() -> float:
+	return maxf(0.0, _echo_stun_timer)
+
+
+## Standing in resin (tar bomb or Tar Trail): Ricochet pays full
+## damage into slowed targets.
+func is_slowed() -> bool:
+	return not _resin_slows.is_empty()
+
+
+## Peer id of the hero who last hurt this zombie (0 = nobody / world).
+## Set by bullets, melee and perk effects; game.on_zombie_killed uses
+## it for kill-credit perks (Second Wind, Resonance).
+var last_attacker_id: int = 0
+
+
 ## Echo Beacon pulse caught this zombie: freeze it in place and cancel
 ## a bite that was already winding up. Host/single only; clients get
 ## the visual through show_echo_stun. Returns true when applied.
@@ -1443,6 +1459,9 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 				70 if is_boss else (6 if is_spitter else (4 if is_runner else 0)))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated")
+	if game != null and game.has_method("on_zombie_killed"):
+		game.call("on_zombie_killed", last_attacker_id, global_position,
+				is_boss, is_echo_stunned())
 	if NetworkManager.is_single:
 		_die()
 	else:

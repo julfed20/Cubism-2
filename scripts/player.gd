@@ -113,6 +113,18 @@ var coins: int = 0
 var upgrade_levels: Dictionary = {"vitality": 0, "power": 0, "speed": 0,
 		"dash": 0, "magnet": 0, "toughness": 0}
 var damage_multiplier: float = 1.0
+# In-run perks (scripts/perks.gd): chosen 1-of-3 at wave milestones,
+# unique, reset every match because the player node is recreated.
+# Host/single applies the choice, game.sync_perks replicates the list
+# so every copy agrees on magnet radius, armor and dash effects.
+var perks: Dictionary = {}
+var _perk_speed_timer: float = 0.0
+var _perk_portal_reset_cooldown: float = 0.0
+var _perk_portal_blast_cooldown: float = 0.0
+var _perk_kill_cut_cooldown: float = 0.0
+var _perk_nova_cooldown: float = 0.0
+var _perk_tar_trail_timer: float = 0.0
+var _perk_coins_since_heal: int = 0
 var _base_speed: float = 0.0
 var _base_max_health: float = 100.0
 var hp: float = 100.0
@@ -311,9 +323,94 @@ func dash_cooldown_total() -> float:
 	return DASH_COOLDOWN * pow(0.92, float(upgrade_levels.get("dash", 0)))
 
 
-## How far coins start flying to this hero (Magnet upgrade).
+## How far coins start flying to this hero (Magnet upgrade, plus the
+## Greedy Magnet perk's +60%).
 func coin_magnet_radius() -> float:
-	return 175.0 * pow(1.12, float(upgrade_levels.get("magnet", 0)))
+	var radius: float = 175.0 * pow(1.12, float(upgrade_levels.get("magnet", 0)))
+	if has_perk("magnet_greed"):
+		radius *= 1.6
+	return radius
+
+
+## --- In-run perks -----------------------------------------------------
+func has_perk(perk_id: String) -> bool:
+	return bool(perks.get(perk_id, false))
+
+
+func perk_ids() -> Array:
+	var ids: Array = []
+	for perk_id: String in Perks.ALL_IDS:
+		if has_perk(perk_id):
+			ids.append(perk_id)
+	return ids
+
+
+## Apply one perk (host/single choice or host sync). Unique: taking
+## the same perk twice is a no-op. Returns true when newly applied.
+func apply_perk(perk_id: String) -> bool:
+	if not Perks.is_perk(perk_id) or has_perk(perk_id):
+		return false
+	perks[perk_id] = true
+	return true
+
+
+## Replace the whole perk set from the host's authoritative list.
+func set_perks(ids: Array) -> void:
+	perks.clear()
+	for perk_id: Variant in ids:
+		if Perks.is_perk(str(perk_id)):
+			perks[str(perk_id)] = true
+
+
+## Kill credit from game.on_zombie_killed (host/single): Second Wind
+## cuts the dash cooldown, capped so a dense horde cannot chain
+## dashes forever; a boss kill resets it fully.
+func on_perk_kill(is_boss: bool) -> void:
+	if not has_perk("kill_recharge") or _dead:
+		return
+	if is_boss:
+		_dash_cooldown_timer = 0.0
+		return
+	if _perk_kill_cut_cooldown > 0.0:
+		return
+	_perk_kill_cut_cooldown = 0.8
+	_dash_cooldown_timer = maxf(0.6, _dash_cooldown_timer - 0.5) \
+			if _dash_cooldown_timer > 0.6 else _dash_cooldown_timer
+
+
+## Portal exit perks (host/single calls this from the teleport hook;
+## the blast itself is game-side). Portal Surge: dash reset at most
+## once per 8 s plus a 2 s speed burst.
+func on_portal_exit_perks() -> void:
+	if has_perk("portal_dash"):
+		_perk_speed_timer = 2.0
+		if _perk_portal_reset_cooldown <= 0.0:
+			_perk_portal_reset_cooldown = 8.0
+			_dash_cooldown_timer = 0.0
+
+
+## Blast Exit readiness + arming (game triggers the actual wave).
+func portal_blast_ready() -> bool:
+	return has_perk("portal_blast") and _perk_portal_blast_cooldown <= 0.0
+
+
+func arm_portal_blast_cooldown() -> void:
+	_perk_portal_blast_cooldown = 6.0
+
+
+## Movement speed factor from Portal Surge (1.0 normally).
+func perk_speed_multiplier() -> float:
+	return 1.25 if _perk_speed_timer > 0.0 else 1.0
+
+
+## Greedy Magnet: every 25 coins collected heal 2 HP.
+func _perk_coin_collected(amount: int) -> void:
+	if not has_perk("magnet_greed") or amount <= 0 or _dead:
+		return
+	_perk_coins_since_heal += amount
+	while _perk_coins_since_heal >= 25:
+		_perk_coins_since_heal -= 25
+		heal(2.0)
 
 
 ## Incoming-damage factor from the Toughness upgrade alone.
@@ -370,7 +467,8 @@ func _physics_process(delta: float) -> void:
 	if _dash_timer > 0.0:
 		velocity = _dash_direction * speed * DASH_SPEED_MULTIPLIER + knockback_velocity
 	else:
-		velocity = direction * speed * _resin_speed_multiplier() + knockback_velocity
+		velocity = direction * speed * perk_speed_multiplier() \
+				* _resin_speed_multiplier() + knockback_velocity
 	move_and_slide()
 	_process_hurt(delta)
 	network_position_q = Vector2i(
@@ -458,6 +556,11 @@ func sync_dash(direction: Vector2) -> void:
 
 func _update_dash(delta: float) -> void:
 	_dash_cooldown_timer = maxf(0.0, _dash_cooldown_timer - delta)
+	_perk_speed_timer = maxf(0.0, _perk_speed_timer - delta)
+	_perk_portal_reset_cooldown = maxf(0.0, _perk_portal_reset_cooldown - delta)
+	_perk_portal_blast_cooldown = maxf(0.0, _perk_portal_blast_cooldown - delta)
+	_perk_kill_cut_cooldown = maxf(0.0, _perk_kill_cut_cooldown - delta)
+	_perk_nova_cooldown = maxf(0.0, _perk_nova_cooldown - delta)
 	if _dash_timer <= 0.0:
 		return
 	_dash_timer = maxf(0.0, _dash_timer - delta)
@@ -465,6 +568,17 @@ func _update_dash(delta: float) -> void:
 	if _dash_ghost_timer <= 0.0:
 		_dash_ghost_timer = DASH_GHOST_INTERVAL
 		_spawn_dash_ghost()
+	# Tar Trail: the dash paints sticky resin behind the hero. Host/
+	# single only -- the host copy dashes via sync_dash, so clients
+	# see the puddles through the same path as tar-bomb resin sync.
+	# Trail resin is weaker than the bomb's (x0.6 vs x0.55 slow).
+	if has_perk("tar_trail") and not NetworkManager.is_client:
+		_perk_tar_trail_timer -= delta
+		if _perk_tar_trail_timer <= 0.0:
+			_perk_tar_trail_timer = 0.07
+			var game: Node = get_tree().current_scene
+			if game != null and game.has_method("spawn_tar_trail_patch"):
+				game.call("spawn_tar_trail_patch", global_position)
 
 
 func _spawn_dash_ghost() -> void:
@@ -991,6 +1105,7 @@ func use_item(slot_index: int, action_direction: Vector2 = Vector2.ZERO) -> void
 	elif str(data.get("type", "")) == "currency":
 		var coin_amount: int = int(item.get("amount", 0))
 		coins += coin_amount
+		_perk_coin_collected(coin_amount)
 		inventory.remove_item(item_id, coin_amount)
 		return
 	elif use_action == "throw" or str(data.get("type", "")) == "throwable":
@@ -1025,6 +1140,7 @@ func collect_item(item_id: String, amount: int = 1) -> bool:
 		return false
 	if item_id == "coin":
 		coins += amount
+		_perk_coin_collected(amount)
 		return true
 	if _is_armor_id(item_id):
 		# A second copy of the same piece is dead loot: leave it on
@@ -1678,7 +1794,24 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 		_trigger_last_stand()
 	elif hp <= 0.0:
 		_on_death(source_pos)
+	# Armor Shatter nova: a heavy hit (>=15% max HP before reductions,
+	# armor actually worn) shoves every zombie around the hero back.
+	if hp > 0.0 and has_perk("armor_nova") and _perk_nova_cooldown <= 0.0 \
+			and amount >= max_hp * 0.15 and get_armor_reduction() > 0.0:
+		_perk_nova_cooldown = 10.0
+		_trigger_armor_nova()
 	return hp < previous_hp or last_stand
+
+
+func _trigger_armor_nova() -> void:
+	UISoundManager.play_ui_sound("dash.wav")
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node is GameZombie and not (node as GameZombie).dead:
+			var zombie := node as GameZombie
+			if global_position.distance_to(zombie.global_position) <= 180.0:
+				zombie.knockback_velocity = (zombie.global_position \
+						- global_position).normalized() * 620.0
+				zombie.last_attacker_id = int(peer_id)
 
 
 ## Quiet low-HP softening: at or below the threshold (same 30% the HUD
@@ -1919,11 +2052,15 @@ func is_armor_equipped(item_id: String) -> bool:
 
 
 ## Total incoming-damage reduction from both worn pieces (0..0.45).
+## Armor Shatter adds +10% but never breaks the 45% cap.
 func get_armor_reduction() -> float:
 	var remaining: float = 1.0
 	for slot_name: String in ARMOR_SLOTS:
 		remaining *= 1.0 - armor_defense_of(str(equipped_armor.get(slot_name, "")))
-	return minf(1.0 - remaining, MAX_ARMOR_REDUCTION)
+	var reduction: float = 1.0 - remaining
+	if has_perk("armor_nova") and reduction > 0.0:
+		reduction += 0.10
+	return minf(reduction, MAX_ARMOR_REDUCTION)
 
 
 func armor_damage_multiplier() -> float:

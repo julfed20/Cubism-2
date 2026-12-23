@@ -29,12 +29,12 @@ const MAX_QUEUED_EVENTS: int = 500
 const EVENTS: Array[String] = [
 	"session_start", "session_end", "match_start", "match_end",
 	"wave_reached", "boss_reached", "boss_defeated", "player_death",
-	"shop_opened", "upgrade_bought",
+	"shop_opened", "upgrade_bought", "perk_offered", "perk_chosen",
 ]
 const PROP_KEYS: Array[String] = [
 	"mode", "map", "level", "online", "opening", "tutorial", "won",
 	"reason", "wave", "kills", "duration_s", "lives_left", "upgrade",
-	"days_since_install", "returned_next_day", "session_number",
+	"days_since_install", "returned_next_day", "session_number", "perk",
 	"platform", "version", "language",
 ]
 

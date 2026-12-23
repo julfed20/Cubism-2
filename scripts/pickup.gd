@@ -62,6 +62,12 @@ func _is_coin() -> bool:
 	return item_id == "coin"
 
 
+## Coins always magnet-fly; ammo packs and medkits only for the
+## Greedy Magnet perk (checked per hero in _nearest_magnet_target).
+func _is_magnet_pullable() -> bool:
+	return _is_coin() or item_id == "medkit" or item_id.begins_with("ammo_")
+
+
 func _ready() -> void:
 	add_to_group("pickup")
 	if pickup_id.is_empty():
@@ -74,8 +80,9 @@ func _ready() -> void:
 	elif flying:
 		set_deferred("monitoring", false)
 		$CollisionShape2D.set_deferred("disabled", true)
-	if _is_coin():
+	if _is_magnet_pullable():
 		_magnet_scan_timer = float(absi(hash(pickup_id)) % 6) / 60.0
+	if _is_coin():
 		z_index = 5
 		_pop = 0.0
 		var tween: Tween = create_tween()
@@ -122,7 +129,7 @@ func _physics_process(delta: float) -> void:
 			set_deferred("monitoring", true)
 			$CollisionShape2D.set_deferred("disabled", false)
 		return
-	if _collected or not _is_coin() or NetworkManager.is_client:
+	if _collected or not _is_magnet_pullable() or NetworkManager.is_client:
 		# Clients only watch: the host moves the coin and its position
 		# replicates on change, so every peer sees the same flight.
 		return
@@ -153,6 +160,10 @@ func _nearest_magnet_target() -> GamePlayer:
 		var candidate := node as GamePlayer
 		if not candidate.visible or candidate.is_hidden \
 				or candidate.is_airborne or candidate.hp <= 0.0:
+			continue
+		# Greedy Magnet perk: ammo/medkit pickups only fly to heroes
+		# who took it; coins fly to everyone as before.
+		if not _is_coin() and not candidate.has_perk("magnet_greed"):
 			continue
 		var distance: float = global_position.distance_to(candidate.global_position)
 		if distance <= candidate.coin_magnet_radius() \

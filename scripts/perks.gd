@@ -1,0 +1,175 @@
+extends RefCounted
+class_name Perks
+
+## In-run perk builds (owner roadmap 2026-12-24, backlog #1): at wave
+## milestones the hero picks 1 of 3 perks that last only for this run
+## and reset next match -- separate from the permanent coin tree.
+## Every perk strengthens a combination of existing systems (dash,
+## portals, tar, magnet, echo, armor, field shop) instead of flat
+## +damage, so combinations carry the run. Perks are unique: no
+## stacking, which keeps the pool readable and balanceable.
+## Spec: goal hidden_files/perks/SPEC.md. Pure data + draft logic here;
+## effects live in player.gd / game.gd / bullet.gd / pickup.gd.
+
+const ALL_IDS: Array[String] = [
+	"tar_trail", "kill_recharge", "portal_blast", "portal_dash",
+	"ricochet", "magnet_greed", "echo_amp", "armor_nova",
+	"field_bargain",
+]
+## When fewer than 3 perks remain unowned (long endless run), filler
+## rewards fill the empty slots so a milestone is never a dead choice.
+const FILLER_IDS: Array[String] = [
+	"filler_heal", "filler_coins", "filler_supply",
+]
+const OFFER_SIZE: int = 3
+
+## Card data: EN name/description are translation keys (RU/SAH in
+## LanguageManager), color is the card accent, tag names the synergy.
+const DATA: Dictionary = {
+	"tar_trail": {
+		"name": "Tar Trail",
+		"desc": "Your dash leaves sticky tar for 2.5 s. Zombies in it crawl.",
+		"tag": "DASH + TAR",
+		"color": Color(0.45, 0.32, 0.20),
+	},
+	"kill_recharge": {
+		"name": "Second Wind",
+		"desc": "Every kill cuts your dash cooldown. A boss kill resets it fully.",
+		"tag": "DASH + AGGRESSION",
+		"color": Color(0.35, 0.75, 0.85),
+	},
+	"portal_blast": {
+		"name": "Blast Exit",
+		"desc": "Leaving a portal blasts zombies away and stuns them.",
+		"tag": "PORTALS + ECHO",
+		"color": Color(0.65, 0.45, 0.95),
+	},
+	"portal_dash": {
+		"name": "Portal Surge",
+		"desc": "A portal resets your dash and speeds you up for 2 s.",
+		"tag": "PORTALS + DASH",
+		"color": Color(0.45, 0.55, 1.0),
+	},
+	"ricochet": {
+		"name": "Ricochet",
+		"desc": "Bullets bounce to a nearby zombie. Full damage into slowed or stunned ones.",
+		"tag": "SHOOTING + CONTROL",
+		"color": Color(0.95, 0.65, 0.25),
+	},
+	"magnet_greed": {
+		"name": "Greedy Magnet",
+		"desc": "Bigger magnet that also pulls ammo and medkits. Coins heal you.",
+		"tag": "MAGNET + ECONOMY",
+		"color": Color(0.95, 0.80, 0.30),
+	},
+	"echo_amp": {
+		"name": "Resonance",
+		"desc": "Echo-stunned zombies take +35% bullet damage; their death spreads the stun.",
+		"tag": "ECHO + CONTROL",
+		"color": Color(0.30, 0.85, 0.80),
+	},
+	"armor_nova": {
+		"name": "Armor Shatter",
+		"desc": "Armor protects more. A heavy hit knocks every zombie around you back.",
+		"tag": "ARMOR + TANK",
+		"color": Color(0.75, 0.78, 0.85),
+	},
+	"field_bargain": {
+		"name": "Field Bargain",
+		"desc": "Field shop prices -25%. First buy after each milestone is half price again.",
+		"tag": "SHOP + ECONOMY",
+		"color": Color(0.55, 0.85, 0.45),
+	},
+	"filler_heal": {
+		"name": "Second Breath",
+		"desc": "Heal 30% of your max health right now.",
+		"tag": "REWARD",
+		"color": Color(0.90, 0.45, 0.50),
+	},
+	"filler_coins": {
+		"name": "Coin Cache",
+		"desc": "+75 coins right now.",
+		"tag": "REWARD",
+		"color": Color(0.95, 0.80, 0.30),
+	},
+	"filler_supply": {
+		"name": "Supply Drop",
+		"desc": "A tar bomb and an echo beacon, free.",
+		"tag": "REWARD",
+		"color": Color(0.55, 0.85, 0.45),
+	},
+}
+
+
+static func is_perk(perk_id: String) -> bool:
+	return perk_id in ALL_IDS
+
+
+static func is_offerable(perk_id: String) -> bool:
+	return DATA.has(perk_id)
+
+
+static func perk_name(perk_id: String) -> String:
+	return str(DATA.get(perk_id, {}).get("name", perk_id))
+
+
+static func perk_desc(perk_id: String) -> String:
+	return str(DATA.get(perk_id, {}).get("desc", ""))
+
+
+static func perk_tag(perk_id: String) -> String:
+	return str(DATA.get(perk_id, {}).get("tag", ""))
+
+
+static func perk_color(perk_id: String) -> Color:
+	return DATA.get(perk_id, {}).get("color", Color.WHITE)
+
+
+## Milestone waves: classic 3/6/9/12/15 then every 5th (first pick
+## before the wave-5 boss, 2-3 perks by mid-run); Battle Royale after
+## waves 1 and 2 (wave 3 is the final wave, clearing it ends the match).
+static func is_milestone_wave(wave: int, is_battle_royale: bool) -> bool:
+	if wave <= 0:
+		return false
+	if is_battle_royale:
+		return wave == 1 or wave == 2
+	if wave <= 15:
+		return wave % 3 == 0
+	return wave % 5 == 0
+
+
+## Draft 3 distinct offers for a hero: unowned perks shuffled with the
+## caller's RNG (host-side online), fillers only when the pool runs dry.
+static func draft(owned: Array, rng: RandomNumberGenerator) -> Array[String]:
+	var pool: Array[String] = []
+	for perk_id: String in ALL_IDS:
+		if perk_id not in owned:
+			pool.append(perk_id)
+	# Fisher-Yates with the caller's RNG so tests/host seeds are stable.
+	for i: int in range(pool.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var swap: String = pool[i]
+		pool[i] = pool[j]
+		pool[j] = swap
+	var offer: Array[String] = []
+	for perk_id: String in pool:
+		if offer.size() >= OFFER_SIZE:
+			break
+		offer.append(perk_id)
+	for filler_id: String in FILLER_IDS:
+		if offer.size() >= OFFER_SIZE:
+			break
+		offer.append(filler_id)
+	return offer
+
+
+## Field Bargain pricing: -25% always, first buy after a milestone
+## another -50%, never below 10 coins. Pure, unit-tested.
+static func bargain_price(base_price: int, has_bargain: bool,
+		first_after_milestone: bool) -> int:
+	if base_price < 0 or not has_bargain:
+		return base_price
+	var price: float = float(base_price) * 0.75
+	if first_after_milestone:
+		price *= 0.5
+	return maxi(10, int(round(price)))

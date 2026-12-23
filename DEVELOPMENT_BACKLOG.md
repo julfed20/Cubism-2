@@ -16,6 +16,33 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- In-run perk builds, first playable slice 2026-12-24 (hourly sprint,
+  backlog #1, roadmap height layer; Game Designer subagent pool,
+  spec hidden_files/perks/SPEC.md): at wave milestones (classic
+  3/6/9/12/15 then every 5th; BR waves 1-2; never ring/tutorial)
+  the hero picks 1 of 3 run-only unique perks on big candy cards
+  (font >= 24, whole card tappable, RU/EN/SAH; single player pauses,
+  online host drafts/validates/replicates, late joiner syncs).
+  Pool of 9 synergy perks, no flat +damage: Tar Trail (dash leaves
+  resin x0.6 slow 2.5 s), Second Wind (kill cuts dash cd, boss full
+  reset), Blast Exit (portal exit knockback+stun 160 px, 6 s cd),
+  Portal Surge (portal resets dash +25% speed 2 s), Ricochet (one
+  bounce 220 px, 60% / 100% into slowed-stunned, not off boss),
+  Greedy Magnet (+60% radius, pulls ammo/medkits, 25 coins heal
+  2 HP), Resonance (+35% bullet damage into echo-stunned, death
+  spreads stun), Armor Shatter (+10% armor under the 45% cap, heavy
+  hit nova knockback), Field Bargain (shop -25%, first buy after a
+  milestone another -50%, floor 10). Dry pool fills with rewards
+  (heal 30% / +75 coins / bomb+beacon). Kill credit via
+  zombie.last_attacker_id -> game.on_zombie_killed. Analytics
+  perk_offered/perk_chosen whitelisted. tests/perks_test.gd in
+  run_all (milestones, draft, fillers, pricing, effect math, host
+  validation); run_all ALL TESTS PASS (one zombie_pathfinding flake
+  under load, green on re-run). Screenshot hidden_files/perks/
+  screenshots/perk-choice-2400x1080.png, harness tools/perk_shot.
+  Not published yet; ships in the next morning build + devlog
+  ("choose a perk, build your run"). Remainder in Next #1.
+
 - Anonymous analytics, local stage 2026-12-23 (hourly sprint, backlog
   #4, owner request): new Analytics autoload records only whitelisted
   game events (session_start/end with days-since-install, next-day
@@ -1360,19 +1387,14 @@ next game.
 
 ## Next Tasks (priority order)
 
-1. [Height: in-run builds] Spec first, then a playable slice: at wave or
-   level milestones offer a choice of 1 perk out of 3, run-only (resets
-   each match, separate from the permanent coin tree). First pool ~9-12
-   perks with real synergies across existing systems (e.g. bullet
-   ricochet, tar trail behind dash, portals that explode on exit,
-   magnet that also pulls ammo, dash recharge on kill) so combinations,
-   not single perks, carry the run. Requirements: big readable choice UI
-   (font >= 24, touch targets 88+), pause-safe on mobile, online peers
-   agree on each hero's perks (host-authoritative like upgrades),
-   analytics events for perk offered/chosen, balance pass so no single
-   build dominates, headless tests + mobile screenshot before reporting.
-   This is the top actionable sprint task; #4 analytics decision is the
-   gate for judging whether it lifted retention.
+1. [Height: in-run builds, remainder] Playable slice done 2026-12-24
+   (see Completed). Remainder: balance pass from perk_offered/
+   perk_chosen analytics (pick rates, death-wave shift) once upload
+   is on (#4); BR event milestones (zone shrink / kill counts) and
+   an online choice deadline (today the overlay waits, match runs
+   on); perk icons on cards (today colour + tag + text); maybe a
+   second pool wave once combinations prove out. Do not add flat
+   +damage perks -- combinations carry the run.
 2. [Volume: situations, not content] One at a time, each built for a
    clippable moment: elite zombie behaviours (shieldbearer covering
    others, screamer calling a swarm, exploder too dangerous to let

@@ -3,6 +3,10 @@ extends Node2D
 ## Emitted on the buying client when the host answers a field-shop
 ## purchase, so the HUD can show bought/failed feedback.
 signal supply_purchase_confirmed(success: bool, offer_id: String)
+## In-run perks: the local hero must pick 1 of these ids (HUD cards),
+## and the host confirmed a pick (close the cards, toast the perk).
+signal perk_offer_received(offer_ids: Array)
+signal perk_choice_confirmed(perk_id: String)
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/objects/Player.tscn")
 const BULLET_SCENE: PackedScene = preload("res://scenes/objects/Bullet.tscn")
@@ -168,6 +172,11 @@ var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
 var _pending_portal_transfers: Dictionary = {}
+# In-run perks (scripts/perks.gd): host/single drafts 1-of-3 offers at
+# wave milestones, validates the pick, applies and replicates it.
+var _perk_offers: Dictionary = {} # peer_id -> Array[String] pending
+var _perk_bargain_first_buy: Dictionary = {} # peer_id -> bool armed
+var _perk_rng := RandomNumberGenerator.new()
 var _portal_effect_revisions: Dictionary = {}
 
 
@@ -262,6 +271,27 @@ func _on_portal_player_teleported(player: GamePlayer, departure: Vector2, arriva
 	player.movement_revision += 1
 	if NetworkManager.is_host:
 		sync_portal_transfer.rpc(pair_id, int(player.peer_id), departure, arrival, player.movement_revision)
+	# Portal perks resolve where the teleport is authoritative.
+	if not NetworkManager.is_client:
+		player.on_portal_exit_perks()
+		if player.portal_blast_ready():
+			player.arm_portal_blast_cooldown()
+			_portal_blast(arrival, int(player.peer_id))
+
+
+## Blast Exit perk: portal arrival wave -- knockback + 0.6 s stun
+## within 160 px (boss gets knockback only, echo rules apply).
+func _portal_blast(at: Vector2, owner_id: int) -> void:
+	UISoundManager.play_ui_sound("dash.wav")
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node is GameZombie and not (node as GameZombie).dead:
+			var zombie := node as GameZombie
+			if at.distance_to(zombie.global_position) <= 160.0:
+				zombie.knockback_velocity = (zombie.global_position - at) \
+						.normalized() * 560.0
+				zombie.last_attacker_id = owner_id
+				if not zombie.is_boss:
+					zombie.apply_echo_stun(0.6)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1090,7 +1120,7 @@ func get_supply_shop_state(player: GamePlayer) -> Array:
 		weapon_id = player.scarcest_weapon_id()
 	for offer_id: String in SUPPLY_OFFER_IDS:
 		var item_id: String = supply_offer_item(offer_id, weapon_id)
-		var price: int = supply_offer_price(offer_id)
+		var price: int = _supply_price_for(player, offer_id)
 		var owned: int = 0
 		var reason: String = ""
 		if match_finished or not _is_player_alive(player) \
@@ -1148,7 +1178,7 @@ func buy_supply_authoritative(player_id: int, offer_id: String,
 				fed_weapon = player.scarcest_weapon_id()
 		var item_id: String = supply_offer_item(offer_id, fed_weapon)
 		var amount: int = supply_offer_amount(offer_id, fed_weapon)
-		var price: int = supply_offer_price(offer_id)
+		var price: int = _supply_price_for(player, offer_id)
 		var capped: bool = false
 		if offer_id == "ammo":
 			capped = fed_weapon.is_empty() \
@@ -1163,6 +1193,7 @@ func buy_supply_authoritative(player_id: int, offer_id: String,
 				and not capped and player.coins >= price \
 				and player.inventory.add_item(item_id, amount):
 			player.coins -= price
+			_perk_bargain_first_buy[player_id] = false
 			if offer_id == "ammo":
 				player._reload_weapon(fed_weapon)
 			success = true
@@ -1430,6 +1461,9 @@ func _tick_waves(delta: float) -> void:
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 		if not is_battle_royale_mode():
 			_on_classic_wave_cleared()
+		if Perks.is_milestone_wave(wave_number, is_battle_royale_mode()) \
+				and not opening_action_active and not tutorial_active:
+			_offer_perks_to_all()
 
 
 ## Classic endless breather reward: clearing a wave patches every
@@ -2200,11 +2234,13 @@ func report_upgrades(levels: Dictionary) -> void:
 		return
 	player.apply_upgrades(levels)
 	sync_upgrades.rpc(peer_id, player.upgrade_levels)
-	# Late joiner also learns everyone else's levels.
+	# Late joiner also learns everyone else's levels and perks.
 	for node: Node in entities.get_children():
 		if node is GamePlayer and (node as GamePlayer) != player:
 			var other := node as GamePlayer
 			sync_upgrades.rpc_id(peer_id, other.get_multiplayer_authority(), other.upgrade_levels)
+			sync_perks.rpc_id(peer_id, other.get_multiplayer_authority(), other.perk_ids())
+	sync_perks.rpc(peer_id, player.perk_ids())
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2776,12 +2812,23 @@ func sync_thrown_item_visual(item_id: String, start_position: Vector2, landing: 
 	_spawn_thrown_item_visual(item_id, start_position, landing, "", 0.0, 0.0, "", blast_radius)
 
 
-func _spawn_resin_patch(p_position: Vector2, duration: float, slow: float) -> void:
+func _spawn_resin_patch(p_position: Vector2, duration: float, slow: float,
+		radius: float = 92.0) -> void:
 	var patch: ResinPatch = RESIN_PATCH_SCENE.instantiate() as ResinPatch
 	patch.global_position = p_position
 	patch.duration = duration
 	patch.slow_multiplier = slow
+	patch.radius = radius
 	entities.add_child(patch, true)
+
+
+## Tar Trail perk patch: small, short, weaker slow than the bomb.
+func spawn_tar_trail_patch(at: Vector2) -> void:
+	if NetworkManager.is_client or match_finished:
+		return
+	_spawn_resin_patch(at, 2.5, 0.6, 48.0)
+	if NetworkManager.is_host:
+		sync_resin_patch.rpc(at, 2.5, 0.6, 48.0)
 
 
 ## Damage is strongest in the middle of the marked circle and still
@@ -3001,8 +3048,9 @@ func sync_sentry_tower_removed(tower_id: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func sync_resin_patch(p_position: Vector2, duration: float, slow: float) -> void:
-	_spawn_resin_patch(p_position, duration, slow)
+func sync_resin_patch(p_position: Vector2, duration: float, slow: float,
+		radius: float = 92.0) -> void:
+	_spawn_resin_patch(p_position, duration, slow, radius)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -3201,3 +3249,144 @@ func _start_music() -> void:
 func _on_exit_pressed() -> void:
 	NetworkManager.leave_game()
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+
+## --- In-run perks ------------------------------------------------------
+## Wave-milestone 1-of-3 draft (scripts/perks.gd). Host/single drafts
+## and validates; a client only sends the id it tapped. The pick is
+## applied on the authoritative copy and replicated to every peer, so
+## magnet/armor/dash effects agree everywhere. Single player pauses
+## in the HUD while choosing; online the match keeps running.
+
+func _supply_price_for(player: GamePlayer, offer_id: String) -> int:
+	var base: int = supply_offer_price(offer_id)
+	if player == null:
+		return base
+	return Perks.bargain_price(base, player.has_perk("field_bargain"),
+			bool(_perk_bargain_first_buy.get(int(player.peer_id), false)))
+
+
+func _offer_perks_to_all() -> void:
+	if NetworkManager.is_client or match_finished:
+		return
+	for player: GamePlayer in _all_players():
+		if not _is_player_alive(player):
+			continue
+		var peer_id: int = int(player.peer_id)
+		if _perk_offers.has(peer_id):
+			continue # previous milestone still unpicked: keep that offer
+		var offer: Array[String] = Perks.draft(player.perk_ids(), _perk_rng)
+		_perk_offers[peer_id] = offer
+		_perk_bargain_first_buy[peer_id] = true
+		Analytics.track("perk_offered", {
+			"wave": wave_number,
+			"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+			"perk": offer[0] if not offer.is_empty() else "",
+		})
+		if player.is_local:
+			perk_offer_received.emit(offer)
+		elif NetworkManager.is_host:
+			offer_perk_choice.rpc_id(peer_id, offer)
+
+
+@rpc("authority", "call_remote", "reliable")
+func offer_perk_choice(offer_ids: Array) -> void:
+	if not NetworkManager.is_client:
+		return
+	var clean: Array = []
+	for perk_id: Variant in offer_ids:
+		if Perks.is_offerable(str(perk_id)):
+			clean.append(str(perk_id))
+	if not clean.is_empty():
+		perk_offer_received.emit(clean)
+
+
+## HUD entry point for the local hero's tap.
+func choose_perk(perk_id: String) -> void:
+	if NetworkManager.is_client:
+		request_perk_choice.rpc_id(1, perk_id)
+	else:
+		var local_id: int = 1 if NetworkManager.is_single \
+				else NetworkManager.get_local_player_id()
+		_apply_perk_choice(local_id, perk_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_perk_choice(perk_id: String) -> void:
+	if NetworkManager.is_host:
+		_apply_perk_choice(multiplayer.get_remote_sender_id(), perk_id)
+
+
+func _apply_perk_choice(peer_id: int, perk_id: String) -> bool:
+	if NetworkManager.is_client or match_finished:
+		return false
+	var offer: Array = _perk_offers.get(peer_id, [])
+	if perk_id not in offer:
+		return false # not offered (or already picked): ignore
+	var player: GamePlayer = _find_player(peer_id)
+	if player == null:
+		return false
+	_perk_offers.erase(peer_id)
+	if Perks.is_perk(perk_id):
+		player.apply_perk(perk_id)
+		if NetworkManager.is_host:
+			sync_perks.rpc(peer_id, player.perk_ids())
+	else:
+		_apply_perk_filler(player, perk_id)
+	Analytics.track("perk_chosen", {
+		"wave": wave_number,
+		"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+		"perk": perk_id,
+	})
+	if player.is_local:
+		perk_choice_confirmed.emit(perk_id)
+	elif NetworkManager.is_host:
+		confirm_perk_choice.rpc_id(peer_id, perk_id)
+	return true
+
+
+func _apply_perk_filler(player: GamePlayer, filler_id: String) -> void:
+	match filler_id:
+		"filler_heal":
+			player.heal(player.max_hp * 0.3)
+		"filler_coins":
+			player.coins += 75
+		"filler_supply":
+			player.inventory.add_item("tar_bomb", 1)
+			player.inventory.add_item("pulse_beacon", 1)
+
+
+@rpc("authority", "call_remote", "reliable")
+func confirm_perk_choice(perk_id: String) -> void:
+	if NetworkManager.is_client:
+		perk_choice_confirmed.emit(perk_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_perks(peer_id: int, perk_ids: Array) -> void:
+	var player: GamePlayer = _find_player(peer_id)
+	if player != null:
+		player.set_perks(perk_ids)
+
+
+## Kill credit for perks (host/single, called by the dying zombie).
+func on_zombie_killed(attacker_id: int, at: Vector2, is_boss: bool,
+		was_echo_stunned: bool) -> void:
+	if NetworkManager.is_client or attacker_id <= 0:
+		return
+	var killer: GamePlayer = _find_player(attacker_id)
+	if killer == null:
+		return
+	killer.on_perk_kill(is_boss)
+	# Resonance: a stunned zombie dying spreads +0.5 s stun to
+	# stunned neighbours within 140 px (chain control, capped by
+	# apply_echo_stun taking the max, never summing past the cap
+	# of repeated refreshes on the same zombie in one pulse).
+	if was_echo_stunned and killer.has_perk("echo_amp"):
+		for node: Node in get_tree().get_nodes_in_group("enemy"):
+			if node is GameZombie and not (node as GameZombie).dead:
+				var zombie := node as GameZombie
+				if zombie.is_echo_stunned() and not zombie.is_boss \
+						and at.distance_to(zombie.global_position) <= 140.0:
+					zombie.apply_echo_stun(
+							zombie.echo_stun_remaining() + 0.5)

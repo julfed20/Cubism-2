@@ -110,6 +110,13 @@ var _shop_close_button: Button
 var _shop_pending_offer: String = ""
 var _shop_refresh_timer: float = 0.0
 var _shop_signal_game: Node
+var _perk_overlay: Control
+var _perk_open: bool = false
+var _perk_cards_box: HBoxContainer
+var _perk_title_label: Label
+var _perk_subtitle_label: Label
+var _perk_owned_label: Label
+var _perk_signal_game: Node
 var _low_hp_vignette: TextureRect
 var _low_hp_label: Label
 var _zone_warning_label: Label
@@ -134,6 +141,7 @@ func _ready() -> void:
 	_build_tutorial()
 	_build_shop_button()
 	_build_shop_overlay()
+	_build_perk_overlay()
 	_apply_control_mode()
 	_layout_hud()
 	if not SettingsManager.control_mode_changed.is_connected(_on_control_mode_changed):
@@ -620,6 +628,7 @@ func _process(_delta: float) -> void:
 	_update_portal_hint(game)
 	_update_boss_panel(game)
 	_update_shop_button()
+	_connect_perk_signals(game)
 	if _shop_open:
 		_shop_refresh_timer -= _delta
 		if _shop_refresh_timer <= 0.0:
@@ -2103,7 +2112,7 @@ func toggle_shop() -> void:
 
 
 func open_shop() -> void:
-	if _drop_mode or _pause_open or _tutorial_step >= 0 \
+	if _drop_mode or _pause_open or _perk_open or _tutorial_step >= 0 \
 			or not is_instance_valid(player) \
 			or player._dead or player.hp <= 0.0 or player.is_airborne:
 		return
@@ -2290,3 +2299,147 @@ func _on_reload_pressed() -> void:
 func _on_action_pressed() -> void:
 	if is_instance_valid(player):
 		player.perform_selected_action()
+
+
+## --- In-run perk choice -----------------------------------------------
+## Big candy cards, whole card is the touch target. Single player the
+## world pauses while choosing (no timer, mobile-safe); online the
+## match continues and the host validates the tap.
+
+func _build_perk_overlay() -> void:
+	_perk_overlay = Control.new()
+	_perk_overlay.name = "PerkOverlay"
+	_perk_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_perk_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_perk_overlay.z_index = 30
+	_perk_overlay.visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.016, 0.039, 0.067, 0.82)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_perk_overlay.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_perk_overlay.add_child(center)
+	var panel := PanelContainer.new()
+	panel.name = "PerkPanel"
+	panel.custom_minimum_size = Vector2(1240, 650)
+	panel.add_theme_stylebox_override("panel",
+			_make_panel_style(Color(0.059, 0.157, 0.251, 0.98),
+					Color(0.867, 0.655, 0.282), 5))
+	center.add_child(panel)
+	var margin := MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 28)
+	panel.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	margin.add_child(box)
+	_perk_title_label = _shop_label("", 48, Color(0.875, 0.745, 0.325), false)
+	_perk_title_label.custom_minimum_size.y = 56
+	box.add_child(_perk_title_label)
+	_perk_subtitle_label = _shop_label("", 28, Color(0.875, 0.941, 0.976))
+	box.add_child(_perk_subtitle_label)
+	_perk_cards_box = HBoxContainer.new()
+	_perk_cards_box.name = "PerkCards"
+	_perk_cards_box.add_theme_constant_override("separation", 20)
+	_perk_cards_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_perk_cards_box)
+	_perk_owned_label = _shop_label("", 24, Color(0.71, 0.85, 0.95))
+	box.add_child(_perk_owned_label)
+	add_child(_perk_overlay)
+
+
+func _connect_perk_signals(game: Node) -> void:
+	if game == null or game == _perk_signal_game:
+		return
+	if game.has_signal("perk_offer_received") \
+			and not game.perk_offer_received.is_connected(_on_perk_offer):
+		game.perk_offer_received.connect(_on_perk_offer)
+	if game.has_signal("perk_choice_confirmed") \
+			and not game.perk_choice_confirmed.is_connected(
+					_on_perk_confirmed):
+		game.perk_choice_confirmed.connect(_on_perk_confirmed)
+	_perk_signal_game = game
+
+
+func _on_perk_offer(offer_ids: Array) -> void:
+	if offer_ids.is_empty() or _death_mode:
+		return
+	_perk_open = true
+	_perk_overlay.visible = true
+	_perk_title_label.text = tr("CHOOSE A PERK")
+	_perk_subtitle_label.text = tr(
+			"One perk for this run — combinations win!")
+	for child: Node in _perk_cards_box.get_children():
+		child.queue_free()
+	for perk_id_value: Variant in offer_ids:
+		_perk_cards_box.add_child(_build_perk_card(str(perk_id_value)))
+	var owned_names: Array[String] = []
+	if is_instance_valid(player):
+		for perk_id: Variant in player.perk_ids():
+			owned_names.append(tr(Perks.perk_name(str(perk_id))))
+	_perk_owned_label.text = tr("Your perks: %s") % (
+			", ".join(owned_names) if not owned_names.is_empty()
+			else tr("none yet"))
+	UISoundManager.play_ui_sound("menu_open.wav")
+	if NetworkManager.is_single:
+		get_tree().paused = true
+
+
+func _build_perk_card(perk_id: String) -> Button:
+	var accent: Color = Perks.perk_color(perk_id)
+	var card := Button.new()
+	card.name = "PerkCard_" + perk_id
+	card.custom_minimum_size = Vector2(372, 380)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.focus_mode = Control.FOCUS_NONE
+	card.pressed.connect(_on_perk_card_pressed.bind(perk_id))
+	GlowButton.decorate(card, accent.lightened(0.15), accent.darkened(0.25),
+			accent.darkened(0.55), Color(accent, 0.85), "", false, 0.0)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 22)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(margin)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(content)
+	var tag := _shop_label(tr(Perks.perk_tag(perk_id)), 24,
+			Color(1.0, 0.95, 0.75), false)
+	content.add_child(tag)
+	var name_label := _shop_label(tr(Perks.perk_name(perk_id)), 40,
+			Color.WHITE, false)
+	name_label.custom_minimum_size.y = 64
+	content.add_child(name_label)
+	var desc := _shop_label(tr(Perks.perk_desc(perk_id)), 26,
+			Color(0.95, 0.98, 1.0))
+	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(desc)
+	var pick := _shop_label(tr("TAP TO TAKE"), 26,
+			Color(1.0, 0.92, 0.60), false)
+	content.add_child(pick)
+	for label: Label in [tag, name_label, desc, pick]:
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return card
+
+
+func _on_perk_card_pressed(perk_id: String) -> void:
+	var game: Node = _game_node()
+	if game != null and game.has_method("choose_perk"):
+		UISoundManager.play_ui_sound("click.wav")
+		game.call("choose_perk", perk_id)
+
+
+func _on_perk_confirmed(perk_id: String) -> void:
+	_perk_open = false
+	_perk_overlay.visible = false
+	if NetworkManager.is_single and not _pause_open and not _shop_open:
+		get_tree().paused = false
+	UISoundManager.play_ui_sound("menu_open.wav")
+
+
+func is_perk_open() -> bool:
+	return _perk_open

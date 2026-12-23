@@ -158,10 +158,76 @@ func _resolve_hit(collider: Object, at: Vector2 = Vector2.INF) -> void:
 		return
 	var impact: Vector2 = global_position if at == Vector2.INF else at
 	if collider != null and collider.has_method("take_damage"):
-		collider.call("take_damage", local_damage, impact, 100.0)
+		var damage: float = local_damage
+		var shooter: GamePlayer = _owner_player()
+		if collider is GameZombie:
+			(collider as GameZombie).last_attacker_id = owner_id
+			# Resonance: echo-stunned zombies take +35% bullet damage.
+			if shooter != null and shooter.has_perk("echo_amp") \
+					and (collider as GameZombie).is_echo_stunned():
+				damage *= 1.35
+		collider.call("take_damage", damage, impact, 100.0)
 		UISoundManager.play_ui_sound("hit.wav")
+		if collider is GameZombie and shooter != null \
+				and shooter.has_perk("ricochet"):
+			_ricochet(collider as GameZombie, damage)
 	_spawn_hit_burst(impact, collider)
 	_spent = true
 	set_deferred("monitoring", false)
 	$CollisionShape2D.set_deferred("disabled", true)
 	queue_free()
+
+
+func _owner_player() -> GamePlayer:
+	for node: Node in get_tree().get_nodes_in_group("player"):
+		if node is GamePlayer \
+				and (node as GamePlayer).get_multiplayer_authority() == owner_id:
+			return node as GamePlayer
+	return null
+
+
+## Ricochet perk: one bounce to the nearest other zombie within
+## 220 px of the hit zombie, 60% damage -- full damage into slowed
+## or stunned targets, so control builds get paid. The boss never
+## donates a bounce. Host/single only (bullets resolve there).
+func _ricochet(from_zombie: GameZombie, damage: float) -> void:
+	if from_zombie.is_boss:
+		return
+	var best: GameZombie = null
+	var best_distance: float = 220.0
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node is GameZombie and node != from_zombie:
+			var candidate := node as GameZombie
+			if candidate.dead or candidate.hp <= 0.0:
+				continue
+			var distance: float = from_zombie.global_position \
+					.distance_to(candidate.global_position)
+			if distance < best_distance:
+				best_distance = distance
+				best = candidate
+	if best == null:
+		return
+	var factor: float = 1.0 if best.is_echo_stunned() or best.is_slowed() \
+			else 0.6
+	best.last_attacker_id = owner_id
+	_spawn_ricochet_arc(from_zombie.global_position, best.global_position)
+	best.take_damage(damage * factor, from_zombie.global_position, 80.0)
+
+
+func _spawn_ricochet_arc(from_pos: Vector2, to_pos: Vector2) -> void:
+	var parent: Node = get_parent()
+	if parent == null:
+		return
+	var arc := Line2D.new()
+	arc.width = 4.0
+	arc.z_index = 6
+	arc.default_color = Color(0.98, 0.80, 0.35, 0.95)
+	arc.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	arc.end_cap_mode = Line2D.LINE_CAP_ROUND
+	var mid: Vector2 = (from_pos + to_pos) * 0.5 \
+			+ Vector2(0.0, -26.0)
+	arc.points = PackedVector2Array([from_pos, mid, to_pos])
+	parent.add_child(arc)
+	var tween: Tween = arc.create_tween()
+	tween.tween_property(arc, "modulate:a", 0.0, 0.22)
+	tween.tween_callback(arc.queue_free)
