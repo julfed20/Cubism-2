@@ -48,27 +48,35 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Levels" type="HBoxContainer" parent="Center"]
+[node name="Levels" type="GridContainer" parent="Center"]
 layout_mode = 2
-theme_override_constants/separation = 48
+theme_override_constants/h_separation = 36
+theme_override_constants/v_separation = 36
+columns = 2
 
 [node name="Level1" type="Button" parent="Center/Levels"]
-custom_minimum_size = Vector2(400, 240)
+custom_minimum_size = Vector2(560, 230)
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
-text = "Classic\nEndless zombie waves\n3 lives"
+text = "Classic\nIsland — endless waves, 3 lives"
 
 [node name="Level2" type="Button" parent="Center/Levels"]
-custom_minimum_size = Vector2(400, 240)
+custom_minimum_size = Vector2(560, 230)
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
-text = "Battle Royale\nLast survivor"
+text = "Battle Royale\nCity — last survivor"
 
 [node name="Level3" type="Button" parent="Center/Levels"]
-custom_minimum_size = Vector2(400, 240)
+custom_minimum_size = Vector2(560, 230)
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
 text = "Desert Ruins\nClassic on the new map"
+
+[node name="Level4" type="Button" parent="Center/Levels"]
+custom_minimum_size = Vector2(560, 230)
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "Desert Royale\nBattle Royale in the ruins"
 
 [node name="Back" type="Button" parent="."]
 layout_mode = 0
@@ -83,4 +91,6 @@ text = "←"
 
 [connection signal="pressed" from="Center/Levels/Level2" to="." method="_on_level_2_pressed"]
 [connection signal="pressed" from="Center/Levels/Level3" to="." method="_on_level_3_pressed"]
+
+[connection signal="pressed" from="Center/Levels/Level4" to="." method="_on_level_4_pressed"]
 [connection signal="pressed" from="Back" to="." method="_on_back_pressed"]

@@ -804,7 +804,11 @@ static func evaluate_match_end(is_br: bool, alive_players: int, total_players: i
 			if alive_players == 0:
 				return {"finished": true, "won": false, "draw": true, "reason": "No survivors"}
 			return {"finished": true, "won": local_alive, "draw": false, "reason": "Last survivor"}
-		if total_players <= 1 and waves_finished and zombies_left == 0 and local_alive:
+		# Solo: waves clear by kill quota, so ambient stragglers far
+		# outside the final zone must not block the win (Desert anchors
+		# sit up to ~2000 px out; hunting them under zone damage turned
+		# a cleared final wave into a timer draw).
+		if total_players <= 1 and waves_finished and local_alive:
 			return {"finished": true, "won": true, "draw": false, "reason": "Defeat all opponents"}
 		if time_left <= 0.0:
 			# Surviving to the timer with rivals/zombies left is not a win.

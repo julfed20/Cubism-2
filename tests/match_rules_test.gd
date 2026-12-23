@@ -36,6 +36,9 @@ func _run() -> void:
 	_check(not bool(v.get("finished", true)), "BR solo: waves remain, no early win")
 	v = game_script.evaluate_match_end(true, 1, 1, true, 0, true, 60.0, 9)
 	_check(bool(v.get("won", false)), "BR solo: final wave cleared wins")
+	v = game_script.evaluate_match_end(true, 1, 1, true, 4, true, 30.0, 24)
+	_check(bool(v.get("won", false)),
+			"BR solo: final wave quota met wins despite ambient stragglers")
 	v = game_script.evaluate_match_end(true, 1, 1, true, 4, false, 0.0, 9)
 	_check(bool(v.get("draw", false)) and not bool(v.get("won", true)), "BR solo: timer alone is not a win")
 	# Classic endless: kills and the clock never end the run; only

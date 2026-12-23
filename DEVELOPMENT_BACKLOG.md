@@ -16,6 +16,32 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Desert Royale: solo Battle Royale on Desert Ruins 2026-12-23
+  (hourly sprint, backlog #7 remainder: BR on Desert was online-only
+  and untested). Mode cards are now a 2x2 grid of equal 560x230 cards
+  naming their maps (Classic/Island, Battle Royale/City, Desert
+  Ruins classic, Desert Royale = level 3 + battle_royale, so the
+  existing level->map derivation needed no new plumbing). Audit of
+  BR geometry on the 4800x3000 map: zone centre at the temple heart,
+  start radius 1557, drop clamp 1167, final 260 circle mostly
+  walkable -- all derived from the tile rect, no Island hardcodes.
+  Also fixed a solo-BR win blocker the audit found on every map:
+  waves clear by kill quota but victory also demanded zero zombies
+  left, so ambient stragglers far outside the final zone (Desert
+  anchors up to ~2000 px out) turned a cleared final wave into a
+  timer draw; now waves_finished + alive wins solo. RU/SAH card
+  texts (SAH desert-classic card was missing, added). New
+  desert_br_test (cards, wiring, translation, zone/drop geometry,
+  final-circle walkability) + match_rules straggler case; run_all
+  ALL TESTS PASS (one zombie_pathfinding flake under load, green on
+  re-run). Screenshot hidden_files/desert-br/screenshots/
+  level-select-2400x1080.png, harness tools/level_select_shot.tscn.
+  Known remainder: both Desert portal ends and 3/8 chests sit outside
+  the starting zone (lootable only at zone-damage cost), flight
+  borders visible over the wide map (dune backdrop, no void).
+  Not published yet; ships in the next morning build + devlog
+  ("Battle Royale in the Desert Ruins").
+
 - Meta-progression branches x2 2026-12-23 (hourly sprint; follow-up
   from the supply-economy consult: permanent upgrades totalled only
   2250 coins, so meta-progression ended in one evening). Three new
@@ -1125,9 +1151,9 @@ Rules agreed with the owner (2026-12-22):
    2026-12-23, see Completed.)
 7. [Environment] More maps: desert ruins done 2026-12-23 (see Completed);
    next snow or night with lamps. Each map: preview image, chests,
-   portals, bushes. BR on Desert is untested (drop/zone radii derive
-   from the tile rect; solo classic + online classic are the wired
-   paths, online BR can pick it too).
+   portals, bushes. Solo BR on Desert done 2026-12-23 (Desert
+   Royale card); remainder: portal ends/chests outside the starting
+   zone on wide maps, flight borders visible over Desert.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
     + captions, large characters), itch.io page conversion (GIF first,
     honest description), devlog per build.
