@@ -16,6 +16,22 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- QA sweep + wave spawn validation 2026-12-23 (hourly sprint, backlog
+  #6 + two known bugs): four existing tests (wave_system, tap_shoot,
+  audio_assets, publisher_readiness — the latter also covers version
+  consistency) were never in run_all; audio_assets/publisher_readiness
+  did not even compile under the runner adapter (`root.` / `paused`
+  SceneTree-isms), which is presumably why they were left out. Adapter
+  extended, all four now run. Wave spawn points were a blind 48 px
+  ring offset from the anchor, so zombies could spawn inside
+  buildings/walls/sea/off-map and stay stuck; _wave_spawn_position now
+  walks the 48 px ring, then a 96 px ring, then the anchor, then the
+  other anchors, taking the first point on walkable ground
+  (_is_spawn_point_clear). pulse_beacon timing flake fixed by polling
+  for expiry (up to 2 s) instead of one fixed 0.12 s wait.
+  tests/wave_spawn_validation_test.gd in run_all (every ring slot of
+  real anchors, adversarial blocked anchor, hopeless-anchor fallback);
+  42 tests pass, failures 0, twice in a row.
 - Tar-bomb explosion zone + scorch mark 2026-12-23 (owner playtest:
   the bomb had no visible damage zone, explosion animation or trace).
   Root cause found by screenshot: ground effects used z -1/-2 while the
@@ -512,9 +528,9 @@ Rules agreed with the owner (2026-12-22):
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;
    max_fps cap; cached group lookups.
-6. [QA] Add the 9 existing tests missing from tests/run_all.gd (wave_system
-   first); tests for zone damage, chest loot, version consistency, map
-   loading for every map.
+6. [QA] Remaining: tests for chest loot and map loading for every map
+   (run_all now includes every test file; zone damage and version
+   consistency are covered by zone_respawn/publisher_readiness).
 7. [Environment] More maps after City proves the pipeline: desert ruins,
    snow, night with lamps. Each map: preview image, chests, portals, bushes.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
@@ -533,10 +549,7 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
-- pulse_beacon_test timing flake: 0.05 s beacon vs 0.12 s wait fails
-  under load (seen 2026-12-23, green on rerun); widen the margin.
 - Client chest can hang if the host never opens it (`_open_requested`).
-- Wave spawn points are not validated against walls/water/off-map.
 - `request_move` does not validate client speed/teleports.
 - Merge ui-big-readable -> main 2026-12-23: conflicts (HUD.tscn,
   hud.gd, LevelSelect, Lobby, Settings, run_all, backlog) resolved

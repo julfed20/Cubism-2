@@ -738,9 +738,25 @@ func _wave_spawn_position() -> Vector2:
 		if node is GamePlayer:
 			player_positions.append((node as GamePlayer).global_position)
 	var best: Vector2 = choose_wave_anchor(_wave_anchors, player_positions)
-	# Small ring offset keeps a wave from stacking on one point.
-	var angle: float = TAU * float(_next_wave_zombie_id % 8) / 8.0
-	return best + Vector2.RIGHT.rotated(angle) * 48.0
+	# Small ring offset keeps a wave from stacking on one point, but the
+	# offset used to be blind: 48 px from a valid anchor can land inside
+	# a building, a ruin wall, the sea or off the map, and the zombie
+	# then spends the wave stuck. Walk the ring (then a wider ring,
+	# then the anchor itself, then the other anchors) and take the
+	# first point on real walkable ground.
+	var start_angle: float = TAU * float(_next_wave_zombie_id % 8) / 8.0
+	for radius: float in [48.0, 96.0]:
+		for step: int in 8:
+			var angle: float = start_angle + TAU * float(step) / 8.0
+			var candidate: Vector2 = best + Vector2.RIGHT.rotated(angle) * radius
+			if _is_spawn_point_clear(candidate):
+				return candidate
+	if _is_spawn_point_clear(best):
+		return best
+	for anchor: Vector2 in _wave_anchors:
+		if _is_spawn_point_clear(anchor):
+			return anchor
+	return best
 
 
 func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,

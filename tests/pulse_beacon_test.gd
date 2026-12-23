@@ -80,7 +80,13 @@ func _run() -> void:
 
 	var short_pulse: PulseBeacon = _beacon(0.05)
 	short_pulse.emit_pulse(owner)
-	await create_timer(0.12).timeout
+	# Poll instead of one fixed wait: under load a single 0.12 s timer
+	# can fire before the beacon's own expiry gets a frame (flake seen
+	# 2026-12-23). Normal path still exits after ~0.1 s.
+	for _poll: int in 40:
+		if not is_instance_valid(short_pulse):
+			break
+		await create_timer(0.05).timeout
 	target._expire_pulse_detections()
 	target._update_stealth_visual()
 	_check(not is_instance_valid(short_pulse), "Expired beacon remained alive")
