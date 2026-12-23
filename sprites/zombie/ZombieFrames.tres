@@ -88,24 +88,24 @@ region = Rect2(320, 0, 64, 64)
 [resource]
 animations = [{
 "frames": [{
-"duration": 1.0,
+"duration": 1.75,
 "texture": SubResource("attack_0")
 }, {
-"duration": 1.0,
+"duration": 1.75,
 "texture": SubResource("attack_1")
 }, {
-"duration": 1.0,
+"duration": 1.5,
 "texture": SubResource("attack_2")
 }, {
-"duration": 1.0,
+"duration": 4.25,
 "texture": SubResource("attack_3")
 }, {
-"duration": 1.0,
+"duration": 4.25,
 "texture": SubResource("attack_4")
 }],
 "loop": 0,
 "name": &"attack",
-"speed": 8.0
+"speed": 10.0
 }, {
 "frames": [{
 "duration": 1.0,
@@ -142,7 +142,7 @@ animations = [{
 }],
 "loop": 1,
 "name": &"idle",
-"speed": 5.0
+"speed": 4.0
 }, {
 "frames": [{
 "duration": 1.0,

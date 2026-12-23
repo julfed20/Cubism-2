@@ -390,6 +390,9 @@ func _attack(target: GamePlayer) -> void:
 	_can_attack = false
 	is_attacking = true
 	is_winding_up = true
+	# Face the hero being struck: facing was only updated while moving,
+	# so a zombie could swipe away from its target.
+	facing_left = target.global_position.x < global_position.x
 	_windup_interrupted = false
 	_windup_time = 0.0
 	_update_animation(false)
@@ -472,6 +475,10 @@ func _show_alert_label() -> void:
 
 func _update_animation(moving: bool) -> void:
 	animated_sprite.flip_h = facing_left
+	# Attack frames are timed to the windup/strike/cooldown clock
+	# (ZombieFrames.tres), so they always play at 1x -- the runner's
+	# 1.45x cycle speed would land the swipe before the damage does.
+	animated_sprite.speed_scale = 1.0 if is_attacking else (1.45 if is_runner else 1.0)
 	if is_attacking and animated_sprite.sprite_frames.has_animation("attack"):
 		if animated_sprite.animation != "attack":
 			animated_sprite.play("attack")

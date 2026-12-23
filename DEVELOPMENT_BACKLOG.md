@@ -16,6 +16,21 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Zombie animation identity 2026-12-23 (owner playtest): idle, attack
+  and death sheets were three different zombies (pale front-facing /
+  dark-green beige-shirt / pale), so the character changed identity
+  whenever the animation switched. Idle/attack/death are now derived
+  from the walk sheet by tools/generate_zombie_sheets.py -- same teal
+  shirt, palette and proportions in every state; idle breathes/sways
+  and blinks, attack leans back with the arm raised (windup), swipes
+  with claw arcs, recovers; death squashes into cubes. Attack frame
+  timing in ZombieFrames.tres matches the combat clock (swipe frame
+  starts at the 0.35 s strike, whole cycle 1.35 s), attack frame 0 is
+  pixel-identical to idle frame 0 (no pop), the zombie now faces the
+  hero it strikes, and the runner's 1.45x cycle no longer speeds up
+  the attack clock. tests/zombie_animation_test.gd in run_all;
+  31 tests pass in a clean tree.
+
 - Ammo economy + wave pacing 2026-12-23 (hourly sprint, backlog #4):
   chest weapons were dead loot (empty magazine, no reserve) and ammo
   pickups granted 1-3 loose rounds that could not reload anything.
