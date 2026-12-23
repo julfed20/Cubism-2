@@ -16,6 +16,11 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Ring minimal HUD 2026-12-23 (owner): in the ring test only the
+  time stays at the top; huge bold "ДАВАЙ! СРАЖАЙСЯ!" across the
+  screen for the first 2.6 s, then fades; health/coins/shop/slots/
+  ammo/pause plates hidden, controls stay. Screenshot
+  ~/workspace/your_files/cubism2-fight-ring.png.
 - Veteran-or-newcomer test 2026-12-23 (owner design, final form,
   supersedes every-launch hook + tutorial-at-opening): first launch
   is the ring action scene with NO help (no banner, no tutorial, no
