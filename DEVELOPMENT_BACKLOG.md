@@ -96,7 +96,13 @@ Rules agreed with the owner (2026-12-22):
   boss_actions_studio_source.jpg bat row; death re-derived from
   the new idle), winter hats painted into all of them (throw
   head-anchor overrides in the winter generator). Code-drawn leg
-  generator removed. Not published yet;
+  generator removed. Cube-head pass (owner 2026-12-24 00:34,
+  "почему его голова не квадратная?"): the first studio design
+  drifted to a rounded human head, so walk/idle/throw/bat were
+  regenerated again with the cube head as the top requirement
+  (flat top/sides, 90-degree corners, as wide as tall, like the
+  normal zombie); winter hat widened for the cube, bat head
+  anchors pinned. Not published yet;
   ships in the next morning build.
 - Owner playtest fixes 2026-12-23 (video 22:47): (1) HUD panel
   stacks now form one visual rectangle -- match/boss/portal plates

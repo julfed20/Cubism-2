@@ -11,9 +11,10 @@ repeated rows were rejected):
   with wide stride / lift / high-knee / reach leg poses.
 - tools/boss_idle_throw_studio_source.jpg -- 4x2: idle row (bat
   on shoulder, breathing) + stone-throw row.
-- tools/boss_actions_studio_source.jpg -- 4x3 idle/bat/throw;
-  only the middle bat-swing row is used (its idle heads and throw
-  boots were clipped, superseded by the sheet above).
+- tools/boss_actions_studio_source.jpg -- 4x2 bat attack, both
+  rows the same sequence; the bottom row is used (top-row bat tips clipped).
+Heads are cubes like the normal zombie (owner 2026-12-24 00:34:
+the first studio regeneration drifted to a rounded human head).
 
 This script removes the white background (flood fill from the
 edges, so white teeth/eyes survive), slices the cells and
@@ -87,8 +88,8 @@ def slice_row(source, cols, rows, row, scale_factor=1.0):
     heights = sorted(b[3] - b[1] for b in boxes)
     median_h = heights[len(heights) // 2]
     max_w = max(b[2] - b[0] for b in boxes)
-    # scale_factor: the throw row's median bbox includes the raised
-    # stone/arm, which would shrink the body vs the idle row.
+    # scale_factor is available for rows whose median bbox includes
+    # raised props that would shrink the body vs the idle row.
     scale = min(BODY_H / median_h, 124 / max_w) * scale_factor
     frames = []
     for cell, bbox in zip(cells, boxes):
@@ -147,8 +148,8 @@ def main():
     actions_src = os.path.join(TOOLS, "boss_actions_studio_source.jpg")
     walk = slice_row(walk_src, 4, 2, 0) + slice_row(walk_src, 4, 2, 1)
     idle = slice_row(idle_throw_src, 4, 2, 0)
-    throw = slice_row(idle_throw_src, 4, 2, 1, scale_factor=1.22)
-    bat = slice_row(actions_src, 4, 3, 1)
+    throw = slice_row(idle_throw_src, 4, 2, 1)
+    bat = slice_row(actions_src, 4, 2, 1)  # bottom row: top-row bat tips clipped
     sheet(walk, "boss_walk.png")
     sheet(idle, "boss_idle.png")
     sheet([idle[0]] + bat, "boss_bat.png")
