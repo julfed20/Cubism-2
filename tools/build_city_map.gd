@@ -34,7 +34,11 @@ extends SceneTree
 ## blocks, mesh fences, an excavator, pipe stacks, containers), with
 ## a second, patchier roadworks ring one tile in so the closure has
 ## depth and varies by side. Invisible walls just outside the rect
-## are the safety net.
+## are the safety net. A separate Backdrop TileMapLayer (collision
+## off, painted first) continues the city 36 tiles past the rect:
+## avenues run on past the roadworks into more blocks, roofs,
+## parking lots and parks, so standing at the boundary the camera
+## sees more city, never the grey void.
 
 const BOUNDS := Rect2i(-72, -34, 144, 68)
 # Avenues as [left/top edge, width]: uneven spacing and widths break
@@ -763,7 +767,78 @@ func _collapse_blanks(lines: Array[String]) -> Array[String]:
 	return result
 
 
-func _save_scene_text(tm: TileMapLayer, places: Dictionary) -> Error:
+const BACKDROP_MARGIN := 36
+# Avenue lines continued past the rect so streets line up with the
+# roadworks exits instead of ending at a backdrop seam.
+const V_AVENUES_EXT: Array = [[-105, 3], [-91, 2], [-77, 3],
+		[-63, 2], [-48, 3], [-34, 2], [-22, 2], [-14, 3], [-6, 2],
+		[8, 2], [20, 3], [34, 2], [47, 3], [60, 2], [74, 3], [88, 2],
+		[102, 3]]
+const H_AVENUES_EXT: Array = [[-56, 2], [-46, 3], [-36, 2],
+		[-27, 2], [-18, 3], [-8, 2], [-2, 2], [6, 2], [14, 3],
+		[23, 2], [32, 3], [42, 2], [52, 3]]
+
+
+func _make_backdrop(tm: TileMapLayer) -> TileMapLayer:
+	var backdrop := TileMapLayer.new()
+	backdrop.tile_set = tm.tile_set
+	var ext := BOUNDS.grow(BACKDROP_MARGIN)
+	_fill_sidewalk(backdrop, ext)
+	# Blocks between the extended avenues: mostly roofs, some
+	# parking lots and parks, chosen by block hash.
+	for y_span in _segments(H_AVENUES_EXT, ext.position.y, ext.end.y):
+		for x_span in _segments(V_AVENUES_EXT, ext.position.x, ext.end.x):
+			var block := Rect2i(x_span[0], y_span[0],
+					x_span[1] - x_span[0], y_span[1] - y_span[0])
+			if block.size.x < 3 or block.size.y < 3:
+				continue
+			var inner := block.grow(-1)
+			var roll := _block_hash(block, 77) % 10
+			if roll < 6:
+				var colour: int = [1, 2, 3, 4][_block_hash(block, 78) % 4]
+				_paint_building(backdrop, inner, colour)
+			elif roll < 8:
+				_fill(backdrop, inner, T_ASPHALT)
+				for y in range(inner.position.y, inner.end.y, 2):
+					for x in range(inner.position.x, inner.end.x):
+						var cell := Vector2i(x, y)
+						if _hash(cell) % 3 == 0:
+							backdrop.set_cell(cell, SRC_CITY, T_CAR_H)
+			else:
+				for y in range(inner.position.y, inner.end.y):
+					for x in range(inner.position.x, inner.end.x):
+						var cell := Vector2i(x, y)
+						var tile := Vector2i(_hash(cell) % 4, 6)
+						if _hash(cell + Vector2i(7, 3)) % 7 == 0:
+							tile = T_TREE_GRASS
+						backdrop.set_cell(cell, SRC_CITY, tile)
+	# Avenues over the blocks, dashes down the middle lane.
+	for avenue in V_AVENUES_EXT:
+		for x in range(avenue[0], avenue[0] + avenue[1]):
+			for y in range(ext.position.y, ext.end.y):
+				var cell := Vector2i(x, y)
+				var dash: bool = x == avenue[0] + avenue[1] / 2 \
+						and posmod(y, 3) == 0
+				backdrop.set_cell(cell, SRC_CITY,
+						T_DASH_V if dash else T_ASPHALT)
+	for avenue in H_AVENUES_EXT:
+		for y in range(avenue[0], avenue[0] + avenue[1]):
+			for x in range(ext.position.x, ext.end.x):
+				var cell := Vector2i(x, y)
+				var dash: bool = y == avenue[0] + avenue[1] / 2 \
+						and posmod(x, 3) == 0
+				backdrop.set_cell(cell, SRC_CITY,
+						T_DASH_H if dash else T_ASPHALT)
+	# The playable rect stays empty on the backdrop: the main layer
+	# paints it, and an empty hole keeps spawn/surface probes honest.
+	for y in range(BOUNDS.position.y, BOUNDS.end.y):
+		for x in range(BOUNDS.position.x, BOUNDS.end.x):
+			backdrop.erase_cell(Vector2i(x, y))
+	return backdrop
+
+
+func _save_scene_text(tm: TileMapLayer, places: Dictionary,
+		backdrop: TileMapLayer) -> Error:
 	# Graft tile_map_data and regenerate the object nodes from the
 	# placement table. Packing the instantiated scene would flatten every
 	# instanced zombie/bush/portal child into City.tscn and break
@@ -772,15 +847,47 @@ func _save_scene_text(tm: TileMapLayer, places: Dictionary) -> Error:
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
 		return ERR_CANT_OPEN
+	var tileset_id := "1_tileset"
+	for line in text.split("\n"):
+		if "tilemaps/tileset.tres" in line and ' id="' in line:
+			tileset_id = line.split(' id="')[1].split('"')[0]
 	var out: Array[String] = []
+	var skipping := false
 	for line in text.split("\n"):
 		if line.begins_with("[node name=\"PlayerSpawn\""):
 			break
-		if line.begins_with("tile_map_data =") \
+		if line.begins_with("; Ocean backdrop") \
+				or line.begins_with("; City backdrop") \
+				or line.begins_with("; only, no collision") \
+				or line.begins_with("; the grey void"):
+			continue
+		if line.begins_with("[node name=\"Backdrop\""):
+			skipping = true
+			continue
+		if skipping and line.begins_with("[node"):
+			skipping = false
+		if skipping or line.begins_with("tile_map_data =") \
 				or line.begins_with("rendering_quadrant_size =") \
 				or "BoundaryShape" in line \
 				or line.begins_with("size = Vector2("):
 			continue
+		if line.begins_with("[node name=\"TileMapLayer\""):
+			# Backdrop first in tree order so it draws behind the
+			# playable layer even after game.gd flattens z to -3.
+			out.append("; City backdrop past the playable rect: visual")
+			out.append("; only, no collision, so the camera never sees")
+			out.append("; the grey void beyond the roadworks.")
+			out.append("[node name=\"Backdrop\" type=\"TileMapLayer\" "
+					+ "parent=\".\"]")
+			out.append("position = Vector2(%d, %d)"
+					% [int(tm.position.x), int(tm.position.y)])
+			out.append("z_index = -4")
+			out.append("tile_map_data = PackedByteArray(\"%s\")"
+					% Marshalls.raw_to_base64(backdrop.tile_map_data))
+			out.append("tile_set = ExtResource(\"%s\")" % tileset_id)
+			out.append("rendering_quadrant_size = 16")
+			out.append("collision_enabled = false")
+			out.append("")
 		out.append(line)
 		if line.begins_with("[node name=\"TileMapLayer\""):
 			out.append("tile_map_data = PackedByteArray(\"%s\")"
@@ -916,7 +1023,7 @@ func _run() -> void:
 	_feature_cells = _feature_cells.filter(walkable)
 	_bush_cells = _bush_cells.filter(walkable)
 	var places := _placements()
-	var err := _save_scene_text(tm, places)
+	var err := _save_scene_text(tm, places, _make_backdrop(tm))
 	if err != OK:
 		push_error("Saving City failed: %d" % err)
 		quit(1)

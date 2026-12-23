@@ -330,6 +330,11 @@ func _configure_zone_for_map() -> void:
 	var best_area: int = 0
 	for node: Node in map_root.find_children("*", "TileMapLayer", true, false):
 		var layer := node as TileMapLayer
+		# The Backdrop layer (ocean / more city past the playable
+		# rect) is visual only: its rect is bigger than the arena
+		# and must not stretch the zone.
+		if not layer.collision_enabled:
+			continue
 		var rect: Rect2i = layer.get_used_rect()
 		if rect.get_area() > best_area:
 			best_area = rect.get_area()
@@ -1577,7 +1582,9 @@ func load_map(new_map: PackedScene) -> void:
 		# blast warning / parachute shadow -1, characters 0. Without
 		# this the opaque tilemap hides every ground effect.
 		for node: Node in instance.find_children("*", "TileMapLayer", true, false):
-			(node as TileMapLayer).z_index = -3
+			# Backdrop stays one step behind the playable tiles.
+			(node as TileMapLayer).z_index = \
+					-4 if node.name == "Backdrop" else -3
 	else:
 		instance.queue_free()
 

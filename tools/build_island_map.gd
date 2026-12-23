@@ -18,7 +18,12 @@ extends SceneTree
 ## meadows and stealth bushes. Tree spacing is >= 2 tiles and every
 ## placed object keeps a clearing, so wave spawns and zombie paths
 ## stay honest. Bounds stay 79x52 so the BR zone/drop radii derived
-## from the tile rect do not move.
+## from the tile rect do not move. A separate Backdrop TileMapLayer
+## (collision off, painted first) extends the sea 36 tiles past the
+## rect on every side, so standing at the shore the camera sees
+## ocean to the horizon, never the grey void beyond the map; the
+## deep-water border ring plus the invisible walls keep the hero
+## out of the water.
 ##
 ## The original hand-drawn land shape (grass '.' / ruins '#') is
 ## embedded below, so the builder is idempotent and deterministic.
@@ -691,7 +696,28 @@ func _collapse_blanks(lines: Array[String]) -> Array[String]:
 	return result
 
 
-func _save_scene_text(tm: TileMapLayer) -> Error:
+const BACKDROP_MARGIN := 36
+
+
+func _make_backdrop(tm: TileMapLayer) -> TileMapLayer:
+	# Ocean past the playable rect: deep water with sparkle patches,
+	# deterministic by cell hash. Only cells outside BOUNDS; the main
+	# layer already paints sea right up to the rect edge.
+	var backdrop := TileMapLayer.new()
+	backdrop.tile_set = tm.tile_set
+	var ext := BOUNDS.grow(BACKDROP_MARGIN)
+	for y in range(ext.position.y, ext.end.y):
+		for x in range(ext.position.x, ext.end.x):
+			var cell := Vector2i(x, y)
+			if BOUNDS.has_point(cell):
+				continue
+			var sparkle := posmod(x * 31 + y * 17 + x * y * 7, 9973) % 9 == 0
+			backdrop.set_cell(cell, SRC_NATURE,
+					Vector2i(4, 0) if sparkle else Vector2i(3, 0))
+	return backdrop
+
+
+func _save_scene_text(tm: TileMapLayer, backdrop: TileMapLayer) -> Error:
 	# Graft tile_map_data into the authored scene, refresh the bush
 	# nodes and the invisible boundary walls; everything else (spawn,
 	# chests, portals, zombies) stays exactly as authored.
@@ -699,10 +725,15 @@ func _save_scene_text(tm: TileMapLayer) -> Error:
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
 		return ERR_CANT_OPEN
+	var tileset_id := "1_tileset"
+	for line in text.split("\n"):
+		if "tilemaps/tileset.tres" in line and ' id="' in line:
+			tileset_id = line.split(' id="')[1].split('"')[0]
 	var out: Array[String] = []
 	var skipping := false
 	for line in text.split("\n"):
 		if line.begins_with("[node name=\"Bush") \
+				or line.begins_with("[node name=\"Backdrop\"") \
 				or line.begins_with("[node name=\"BoundaryWalls\"") \
 				or line.begins_with("[node name=\"Wall"):
 			skipping = true
@@ -712,8 +743,26 @@ func _save_scene_text(tm: TileMapLayer) -> Error:
 		if skipping or "BoundaryShape" in line \
 				or line.begins_with("size = Vector2("):
 			continue
-		if line.begins_with("tile_map_data ="):
+		if line.begins_with("tile_map_data =") \
+				or line.begins_with("rendering_quadrant_size ="):
 			continue
+		if line.begins_with("[node name=\"TileMapLayer\""):
+			# Backdrop first in tree order so it draws behind the
+			# playable layer even after game.gd flattens z to -3.
+			out.append("; Ocean backdrop past the playable rect: visual")
+			out.append("; only, no collision, so the camera never sees")
+			out.append("; the grey void beyond the shore.")
+			out.append("[node name=\"Backdrop\" type=\"TileMapLayer\" "
+					+ "parent=\".\"]")
+			out.append("position = Vector2(%d, %d)"
+					% [int(tm.position.x), int(tm.position.y)])
+			out.append("z_index = -4")
+			out.append("tile_map_data = PackedByteArray(\"%s\")"
+					% Marshalls.raw_to_base64(backdrop.tile_map_data))
+			out.append("tile_set = ExtResource(\"%s\")" % tileset_id)
+			out.append("rendering_quadrant_size = 16")
+			out.append("collision_enabled = false")
+			out.append("")
 		out.append(line)
 		if line.begins_with("[node name=\"TileMapLayer\""):
 			out.append("tile_map_data = PackedByteArray(\"%s\")"
@@ -830,7 +879,7 @@ func _run() -> void:
 	_paint_groves_and_meadows(tm)
 	_paint_border_ring(tm)
 	_seal_unreachable(tm, Vector2i(0, 0))
-	var err := _save_scene_text(tm)
+	var err := _save_scene_text(tm, _make_backdrop(tm))
 	if err != OK:
 		push_error("Saving Island failed: %d" % err)
 		quit(1)

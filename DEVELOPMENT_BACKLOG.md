@@ -16,6 +16,22 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Map backdrop past the boundary 2026-12-23 (owner feedback: at
+  the map edge the camera still saw the grey void past the shore /
+  roadworks). Both maps gained a collision-free Backdrop
+  TileMapLayer painted behind the playable layer, extending 36
+  tiles past the rect on every side: open ocean with sparkle
+  patches around the island, and continuing city (avenues lined up
+  with the roadworks exits, roof blocks, parking lots, parks)
+  around City. Builders regenerate it deterministically
+  (tools/build_island_map.gd / build_city_map.gd _make_backdrop);
+  game.gd zone sizing skips collision-free layers so the backdrop
+  rect does not stretch the BR zone, and keeps Backdrop at z -4.
+  Deep-water border ring + invisible walls still keep the hero out
+  of the sea. tests/map_variety_test.gd asserts backdrop coverage
+  with no holes and nothing over playable cells; map_shot gained
+  island_south / city_south boundary gameplay phases. Screenshots
+  in goal hidden_files/map-backdrop/screenshots.
 - Online cross-platform reliability 2026-12-23 (owner: PC + phone
   could not connect). Live probes of the real matchmaker proved it
   serves dead rooms FIFO until they "fill up" (classic 4, battle

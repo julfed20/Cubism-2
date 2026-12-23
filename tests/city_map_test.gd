@@ -164,13 +164,14 @@ func _run() -> void:
 		# zombies, no thousands of heavy nodes for the phone.
 		var node_count := city.find_children("*", "", true, false).size() + 1
 		_check(node_count < 260, "City node count too high for a phone: %d" % node_count)
-		_check(city.get_child_count() == 66,
+		_check(city.get_child_count() == 67,
 				"City children changed: %d" % city.get_child_count())
 
 		# Every placed object stands on walkable ground reachable from spawn.
 		var target_cells := {}
 		for child in city.get_children():
 			if child is Node2D and child.name != "TileMapLayer" \
+					and child.name != "Backdrop" \
 					and child.name != "BoundaryWalls":
 				var node := child as Node2D
 				var cell := tm.local_to_map(tm.to_local(node.global_position))

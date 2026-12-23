@@ -2,9 +2,12 @@ extends Node
 ## Map screenshot harness (mobile resolution).
 ## Usage: godot --resolution 2400x1080 res://tools/map_shot.tscn -- \
 ##   phase=island_overview|island_hut|island_lake|island_spawn|\
-##         city_overview|city_boundary|city_avenue out=/abs/shot.png
+##         island_south|city_overview|city_boundary|city_avenue|\
+##         city_south out=/abs/shot.png
 ## *_overview / island_hut / island_lake / city_boundary are map-only
-## aerials; island_spawn and city_avenue are real classic gameplay.
+## aerials; the rest are real classic gameplay. island_south and
+## city_south stand at the south boundary: backdrop ocean / city
+## must fill the frame past the shore / roadworks, no grey void.
 
 const PHASES := {
 	"island_overview": ["res://scenes/maps/Island.tscn", Vector2(-25, 60), 0.24],
@@ -40,16 +43,23 @@ func _ready() -> void:
 		await get_tree().create_timer(0.6).timeout
 	else:
 		SettingsManager.control_mode = "mobile"
-		GameState.current_level = 2 if phase == "city_avenue" else 1
+		GameState.current_level = 2 if phase.begins_with("city") else 1
 		GameState.current_mode = "classic"
 		var game: Node = load("res://scenes/Game.tscn").instantiate()
 		add_child(game)
 		get_tree().current_scene = game
 		await get_tree().create_timer(0.6).timeout
 		var player: Node2D = get_tree().get_first_node_in_group("player")
-		if phase == "city_avenue" and player != null:
-			# Stand at a west avenue exit facing the roadworks boundary.
-			player.global_position = Vector2(-3050, -625)
+		var stands := {
+			# West avenue exit facing the roadworks boundary.
+			"city_avenue": Vector2(-3050, -625),
+			# South avenue exit: roadworks, then backdrop city.
+			"city_south": Vector2(-625, 1560),
+			# South shore: beach, sea, backdrop ocean to horizon.
+			"island_south": Vector2(25, 1270),
+		}
+		if stands.has(phase) and player != null:
+			player.global_position = stands[phase]
 			player.camera.reset_smoothing()
 			await get_tree().create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw

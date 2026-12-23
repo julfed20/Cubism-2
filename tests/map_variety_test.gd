@@ -7,6 +7,9 @@ extends SceneTree
 # solid, invisible walls ring both rects, and every placed object
 # stands on walkable ground reachable from spawn. Island tiles all
 # come from one atlas source so the layer batches (draw calls).
+# Past each rect a collision-free Backdrop layer (ocean / more city)
+# fills 36 tiles on every side, so at the boundary the camera sees
+# the world continuing, never the grey void (owner feedback).
 
 var failures: int = 0
 
@@ -57,6 +60,32 @@ func _check_map(path: String, label: String) -> TileMapLayer:
 				"%s should have 4 boundary walls" % label)
 		_check(walls.collision_layer == 1,
 				"%s walls must collide with hero/zombies/bullets" % label)
+	# Backdrop: visual continuation past the rect, no collision,
+	# no holes, nothing painted over the playable area.
+	var backdrop := map.get_node_or_null("Backdrop") as TileMapLayer
+	_check(backdrop != null, "%s Backdrop layer missing" % label)
+	if backdrop != null:
+		_check(not backdrop.collision_enabled,
+				"%s Backdrop must not collide" % label)
+		var ext := rect.grow(36)
+		_check(backdrop.get_used_rect() == ext,
+				"%s Backdrop rect %s, expected %s"
+				% [label, backdrop.get_used_rect(), ext])
+		var holes := 0
+		var inside := 0
+		for y in range(ext.position.y, ext.end.y):
+			for x in range(ext.position.x, ext.end.x):
+				var cell := Vector2i(x, y)
+				if rect.has_point(cell):
+					if backdrop.get_cell_source_id(cell) != -1:
+						inside += 1
+				elif backdrop.get_cell_source_id(cell) == -1:
+					holes += 1
+		_check(holes == 0,
+				"%s Backdrop has %d holes (grey void visible)"
+				% [label, holes])
+		_check(inside == 0,
+				"%s Backdrop paints %d playable cells" % [label, inside])
 	# Reachability: BFS from spawn covers every walkable cell and
 	# every placed object.
 	var spawn := map.get_node_or_null("PlayerSpawn") as Node2D
