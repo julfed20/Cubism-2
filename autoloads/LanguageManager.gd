@@ -14,7 +14,7 @@ var _http_request: HTTPRequest
 const TRANSLATIONS: Dictionary = {
 	"ru": {
 		"Play": "Играть", "Find Match": "Найти игру", "Create Room": "Создать комнату", "Settings": "Настройки", "Contracts": "Контракты",
-		"Music Volume": "Громкость музыки", "Sound Effects Volume": "Громкость эффектов", "Footstep Volume": "Громкость шагов", "Controls": "Управление", "Language": "Язык",
+		"Music Volume": "Громкость музыки", "Now playing: %s": "Сейчас играет: %s", "Next track": "Следующий трек", "Sound Effects Volume": "Громкость эффектов", "Footstep Volume": "Громкость шагов", "Controls": "Управление", "Language": "Язык",
 		"Nickname:": "Никнейм:", "Enter nickname": "Введите никнейм", "Room name": "Название комнаты", "Room": "Комната", "Room ID": "ID комнаты", "Exit": "Выход", "Coins: 0": "Монеты: 0", "Respawn in: 5": "Возрождение через: 5", "SPARK ROUTE: CHARGING": "ИСКРОВОЙ МАРШРУТ: ЗАРЯДКА", "Paired portals in 12 s": "Парные порталы через 12 с", "Seeker Contracts": "Контракты искателя", "Play matches, complete contracts, and earn coins!": "Играй в матчах, выполняй контракты и зарабатывай монеты!", "Classic\nTeam battle and respawns": "Классика\nКомандный бой и возрождение", "Battle Royale\nLast survivor": "Королевская битва\nПоследний выживший", "← Back to modes": "← Назад к режимам", "Match starting": "Матч начинается",
 		"Auto (device)": "Авто (по устройству)", "PC": "Компьютер", "Mobile": "Мобильное",
 		"Choose a mode": "Выберите режим", "Choose a map": "Выберите карту", "Classic": "Классический", "Battle Royale": "Королевская битва", "Classic battle": "Классический бой", "Last survivor": "Последний выживший", "Team battle and respawns": "Командный бой и возрождение",
@@ -35,7 +35,7 @@ const TRANSLATIONS: Dictionary = {
 	},
 	"sah": {
 		"Play": "Оонньоо", "Find Match": "Оонньуу бул", "Create Room": "Бөлөх төрүттээ", "Settings": "Туруоруу", "Contracts": "Кэпсэтии",
-		"Music Volume": "Ырыа тыаһын таҥаһыыта", "Sound Effects Volume": "Тыаһынан эффект таҥаһыыта", "Footstep Volume": "Атах тыаһын таҥаһыыта", "Controls": "Салалталар", "Language": "Тыл",
+		"Music Volume": "Ырыа тыаһын таҥаһыыта", "Now playing: %s": "Ырыа: %s", "Next track": "Аныгы ырыа", "Sound Effects Volume": "Тыаһынан эффект таҥаһыыта", "Footstep Volume": "Атах тыаһын таҥаһыыта", "Controls": "Салалталар", "Language": "Тыл",
 		"Nickname:": "Аат:", "Enter nickname": "Аатыҥ киллэр", "Room name": "Бөлөх аата", "Room": "Бөлөх", "Room ID": "Бөлөх ID", "Exit": "Тахсыы", "Coins: 0": "Монета: 0", "Respawn in: 5": "Төрүттэн эргиллии: 5", "SPARK ROUTE: CHARGING": "СЫЛЛЫК СУОЛ: ТОГУРУЙАР", "Paired portals in 12 s": "Хос портал 12 с кэннэ", "Seeker Contracts": "Көрдөөччү кэпсэтии", "Play matches, complete contracts, and earn coins!": "Матчтарга оонньоо, кэпсэтиини толор уонна монета хомуй!", "Classic\nTeam battle and respawns": "Классика\nХамаанда охсуһуута уонна төрүттэн эргиллии", "Battle Royale\nLast survivor": "Кыайыы күрэҕэ\nБүтэһик тириинигэр хаалыы", "← Back to modes": "← Режимнэргэ төнүн", "Match starting": "Матч саҕаланар",
 		"Auto (device)": "Автомат (туттууругар көрөн)", "PC": "Компьютер", "Mobile": "Телефон",
 		"Choose a mode": "Режим тал", "Choose a map": "Карта тал", "Classic": "Классика", "Battle Royale": "Кыайыы күрэҕэ", "Classic battle": "Классическай охсуһуу", "Last survivor": "Бүтэһик тириинигэр хаалыы", "Team battle and respawns": "Хамаанда охсуһуута уонна төрүттэн эргиллии",

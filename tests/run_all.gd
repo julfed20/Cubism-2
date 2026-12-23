@@ -46,6 +46,7 @@ const TESTS: Array[String] = [
 	"res://tests/wave_system_test.gd",
 	"res://tests/tap_shoot_test.gd",
 	"res://tests/audio_assets_test.gd",
+	"res://tests/music_variety_test.gd",
 	"res://tests/publisher_readiness_test.gd",
 	"res://tests/wave_spawn_validation_test.gd",
 	"res://tests/zombie_boss_test.gd",

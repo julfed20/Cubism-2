@@ -2,6 +2,7 @@ extends Control
 
 @onready var nickname_input: LineEdit = $Scroll/Center/Form/NicknameInput
 @onready var music_volume: HSlider = $Scroll/Center/Form/MusicVolume
+@onready var now_playing: Label = $Scroll/Center/Form/NowPlaying
 @onready var sfx_volume: HSlider = $Scroll/Center/Form/SFXVolume
 @onready var footsteps_volume: HSlider = $Scroll/Center/Form/FootstepsVolume
 @onready var control_mode: OptionButton = $Scroll/Center/Form/ControlMode
@@ -26,12 +27,30 @@ func _ready() -> void:
 	_populate_language_options()
 	if not LanguageManager.language_changed.is_connected(_on_language_changed):
 		LanguageManager.language_changed.connect(_on_language_changed)
+	_refresh_now_playing()
 	UISoundManager.bind_buttons(self)
 	UISoundManager.play_ui_sound("menu_open.wav")
 
 
 func _on_nickname_text_changed(new_text: String) -> void:
 	SettingsManager.set_nickname(new_text)
+
+
+func _process(_delta: float) -> void:
+	# The menu playlist rotates on its own; keep the label honest.
+	_refresh_now_playing()
+
+
+func _refresh_now_playing() -> void:
+	var title: String = MusicManager.get_current_track_title()
+	var text: String = tr("Now playing: %s") % title if title != "" else ""
+	if now_playing.text != text:
+		now_playing.text = text
+
+
+func _on_next_track_pressed() -> void:
+	MusicManager.next_track()
+	_refresh_now_playing()
 
 
 func _on_music_volume_value_changed(value: float) -> void:

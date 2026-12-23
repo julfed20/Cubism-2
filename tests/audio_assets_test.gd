@@ -32,6 +32,18 @@ const SOUND_FILES: Array[String] = [
 	"res://sounds/ui/step_wood.wav",
 	"res://sounds/music/lobby_music.ogg",
 	"res://sounds/music/match_music.ogg",
+	"res://sounds/music/menu_zombie_groove.ogg",
+	"res://sounds/music/menu_banana_jazz.ogg",
+	"res://sounds/music/menu_swing.ogg",
+	"res://sounds/music/lobby_wisdom.ogg",
+	"res://sounds/music/lobby_just_saying.ogg",
+	"res://sounds/music/classic_chip_1.ogg",
+	"res://sounds/music/classic_chip_2.ogg",
+	"res://sounds/music/classic_chip_3.ogg",
+	"res://sounds/music/battle_techno.ogg",
+	"res://sounds/music/battle_cynic.ogg",
+	"res://sounds/music/boss_epic.ogg",
+	"res://sounds/music/ending_chip.ogg",
 ]
 
 var failures: int = 0

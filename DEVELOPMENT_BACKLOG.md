@@ -16,6 +16,22 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Varied soundtrack 2026-12-23 (owner request: one menu loop and one
+  match loop got boring; CC0 music from the internet is fine). 14
+  tracks total (12 new CC0 loops from OpenGameArt, cut to repeating
+  sections with crossfaded seams and loudness-matched to about
+  -14 LUFS by tools/prepare_music.py; sources/licenses in
+  sounds/README.md + sounds/LICENSES.md). MusicManager is now the
+  single music source with per-situation playlists (menu 4, lobby 3,
+  classic 3, intense classic from wave 6, Battle Royale 3, boss 2,
+  match-finished 2), shuffled no-repeat rotation, equal-power
+  crossfades, a new track on every new wave, boss music while a boss
+  lives, pause ducking, Shop no longer silent, and Settings shows
+  "Now playing" with a Next track button (RU/SAH). Scene-local
+  Lobby/Game music players are empty. tests/music_variety_test.gd in
+  run_all; all tests pass. Screenshot in goal
+  hidden_files/music-variety/screenshots.
+
 - Buff zombie boss redesign 2026-12-23 (owner feedback: the first
   sprite boss looked childish/cringe, wants masculine and pumped).
   Proportions rebuilt anti-chibi in tools/generate_boss_sprites.py:
