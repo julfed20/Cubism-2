@@ -8,8 +8,18 @@ const CONTRACT_DEFINITIONS: Array[Dictionary] = [
 	{"id": "win_matches", "title": "Win matches", "target": 3, "reward": 150},
 ]
 
+## Hook chain (owner request 2026-12-23): title -> description ->
+## screenshots -> the game itself must hook in its first seconds.
+## The first launches skip the menu entirely and drop the hero into a
+## zombie ring already closing in; only after many returns does the
+## menu become the front door.
+const INSTANT_ACTION_LAUNCHES: int = 5
+
 var nickname: String = ""
 var current_level: int = 0
+var launch_count: int = 0
+var _launch_registered: bool = false
+var _instant_action_pending: bool = false
 var current_mode: String = "battle_royale"
 var session_id: int = 0
 var coins: int = 0
@@ -48,6 +58,12 @@ func load_settings() -> void:
 		classic_best_wave = maxi(0, int(config.get_value("progress", "classic_best_wave", 0)))
 		classic_best_kills = maxi(0, int(config.get_value("progress", "classic_best_kills", 0)))
 		classic_best_seconds = maxi(0, int(config.get_value("progress", "classic_best_seconds", 0)))
+		if config.has_section_key("progress", "launches"):
+			launch_count = maxi(0, int(config.get_value("progress", "launches", 0)))
+		elif matches_played > 0 or coins > 0 or wins > 0 or classic_best_wave > 0:
+			# A save from before instant action existed belongs to a
+			# returning player: the menu stays their front door.
+			launch_count = INSTANT_ACTION_LAUNCHES
 		contracts_last_reset_date = maxi(0, int(config.get_value("contracts", "last_reset_date", 0)))
 		for definition: Dictionary in UPGRADE_DEFINITIONS:
 			var upgrade_id: String = definition["id"]
@@ -66,6 +82,34 @@ func load_settings() -> void:
 	if nickname.is_empty():
 		nickname = "Player"
 	refresh_contracts()
+
+## Pure rule, unit-tested: the first INSTANT_ACTION_LAUNCHES launches
+## open straight into the action; from the next return on, the menu.
+static func should_instant_start(launches: int) -> bool:
+	return launches >= 1 and launches <= INSTANT_ACTION_LAUNCHES
+
+
+## Called once by the Boot scene. Counts this launch, persists it and
+## arms the one-shot instant-action staging for the Game scene.
+## Returns true when Boot should skip the menu.
+func register_launch() -> bool:
+	if _launch_registered:
+		return _instant_action_pending
+	_launch_registered = true
+	launch_count += 1
+	_instant_action_pending = should_instant_start(launch_count)
+	_save_progress()
+	return _instant_action_pending
+
+
+## One-shot: the Game scene consumes the staging exactly once, so
+## leaving to the menu and starting a normal match never re-rings
+## the hero. A match started from the menu is never staged.
+func consume_instant_action() -> bool:
+	var pending: bool = _instant_action_pending
+	_instant_action_pending = false
+	return pending
+
 
 func _initialize_contracts() -> void:
 	contracts.clear()
@@ -238,6 +282,7 @@ func _save_progress() -> Error:
 	config.set_value("progress", "classic_best_wave", classic_best_wave)
 	config.set_value("progress", "classic_best_kills", classic_best_kills)
 	config.set_value("progress", "classic_best_seconds", classic_best_seconds)
+	config.set_value("progress", "launches", launch_count)
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
 	for definition: Dictionary in UPGRADE_DEFINITIONS:
 		var upgrade_id: String = definition["id"]

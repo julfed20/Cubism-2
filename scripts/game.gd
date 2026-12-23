@@ -95,6 +95,15 @@ var _portal_pairs: Dictionary = {}
 const WAVE_INTERMISSION: float = 7.0
 const WAVE_SPAWN_INTERVAL: float = 0.8
 const BR_FINAL_WAVE: int = 3
+# Instant-action hook (owner request 2026-12-23): the first launches
+# skip the menu and open mid-fight -- a full ring of zombies already
+# closing in, exactly the moment the page screenshots promise. Wave 3
+# stats, an SMG in hand and a 2 s shield keep it hot but fair: the
+# ring is visible on screen, not on top of the hero.
+const HOOK_RING_ZOMBIES: int = 14
+const HOOK_RING_WAVE: int = 3
+const HOOK_RING_RADIUS: float = 290.0
+const HOOK_SHIELD_SECONDS: float = 2.0
 # Supply economy (owner playtest 2026-12-23: "ammo ends by wave 9,
 # resources should appear and coins should be spendable"). Endless
 # zombie HP scales forever, so ammo sources must renew: zombie field
@@ -381,6 +390,9 @@ func _ready() -> void:
 		entities.add_child(player, true)
 		_bind_local_player(player)
 		_spawn_chests()
+		var instant_action: bool = GameState.consume_instant_action()
+		if instant_action and not is_battle_royale_mode():
+			_stage_instant_action(player)
 		return
 	if not NetworkManager.player_connected.is_connected(_on_peer_joined_game):
 		NetworkManager.player_connected.connect(_on_peer_joined_game)
@@ -397,6 +409,67 @@ func _ready() -> void:
 		await get_tree().process_frame
 		_bind_existing_local_player()
 		client_game_ready.rpc_id(1)
+
+
+## Ring offsets around the hero: one zombie at the top, alternating
+## radii so the ring reads as a closing horde, not a parade circle.
+## Pure, unit-tested.
+static func hook_ring_offsets(count: int, radius: float) -> Array[Vector2]:
+	var offsets: Array[Vector2] = []
+	for i: int in maxi(count, 0):
+		var angle: float = -PI * 0.5 + TAU * float(i) / float(maxi(count, 1))
+		var ring_radius: float = radius * (0.92 if i % 2 == 0 else 1.1)
+		offsets.append(Vector2.from_angle(angle) * ring_radius)
+	return offsets
+
+
+## First clear ground near the wanted ring slot: shrink/grow the
+## radius and nudge the angle before giving up, so no ring zombie
+## starts inside a wall, a ruin or the sea.
+func _hook_ring_position(center: Vector2, offset: Vector2) -> Vector2:
+	for scale: float in [1.0, 0.85, 1.18, 0.7, 1.35]:
+		for nudge: float in [0.0, 0.18, -0.18, 0.36, -0.36]:
+			var candidate: Vector2 = center + offset.rotated(nudge) * scale
+			if _is_spawn_point_clear(candidate):
+				return candidate
+	return center + offset
+
+
+## The hook itself: no menu, no intro, no quiet walk to the first
+## zombie. The hero opens his eyes already surrounded at wave 3,
+## SMG in hand, shield ticking -- break the ring or get eaten.
+## Clearing it flows into wave 4 and the wave-5 boss, so the first
+## minute keeps escalating instead of peaking at second one.
+func _stage_instant_action(player: GamePlayer) -> void:
+	wave_number = HOOK_RING_WAVE
+	_wave_kill_quota = wave_size(wave_number)
+	_wave_kills_baseline = zombies_defeated
+	_wave_pending_spawns = 0
+	_wave_intermission_timer = -1.0
+	_runners_this_wave = 0
+	_spitters_this_wave = 0
+	if player.inventory.add_item("smg"):
+		for slot: int in player.inventory.max_slots:
+			if str(player.inventory.get_slot(slot).get("id", "")) == "smg":
+				player.select_inventory_slot(slot)
+				break
+	player.grant_landing_shield(HOOK_SHIELD_SECONDS)
+	var offsets: Array[Vector2] = hook_ring_offsets(
+		HOOK_RING_ZOMBIES, HOOK_RING_RADIUS)
+	for i: int in offsets.size():
+		var at: Vector2 = _hook_ring_position(player.global_position, offsets[i])
+		var hp: float = wave_zombie_hp(wave_number)
+		var speed: float = wave_zombie_speed(wave_number) * randf_range(0.92, 1.08)
+		var is_runner: bool = i == 5
+		if is_runner:
+			_runners_this_wave += 1
+			hp = runner_hp(hp)
+			speed = minf(
+				runner_speed(wave_zombie_speed(wave_number)), 165.0)
+		entities.add_child(_make_wave_zombie(
+			"hook_ring_%d" % i, at, hp, speed, is_runner,
+			wave_zombie_damage(wave_number)), true)
+	match_status = "SURROUNDED! Break the ring!"
 
 
 func _process(delta: float) -> void:
