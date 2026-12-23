@@ -16,6 +16,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Desert flight borders 2026-12-23 (hourly sprint, backlog #7
+  remainder): the BR plane route over Desert (+-880 at MAP_ZOOM
+  0.44) has the west/east border ring in frame, and past it the
+  backdrop was bare dune bands -- no cracked sand, pebbles, tufts,
+  bones or props -- so the straight rock ring read as the map edge.
+  The backdrop (tools/build_desert_map.gd _make_backdrop, Desert.tscn
+  regenerated, playable layer byte-identical) now continues the
+  desert: identical base-sand mix to inside, the same prop scatter
+  (cacti/rocks/rubble/broken pillars, same density + spacing), a
+  rocky apron thick against the ring (52% at ring 1) fading to open
+  desert by ring 6 so the ring thickens irregularly like a ridge,
+  and six ruin landmarks past the border (west/east ones inside the
+  flight frame). Visual only, collision stays off; the solid ring
+  keeps its black outline in game, so impassable still reads.
+  desert_map_test guards backdrop rect/no-holes/no-collision, apron
+  density, far scatter band, sand detail, ruin floors and that the
+  flight frame stays inside the backdrop; run_all ALL TESTS PASS.
+  Screenshots hidden_files/desert-flight-backdrop/screenshots/
+  desert-flight-{west,east}-2400x1080.png (+ west-before), harness
+  tools/map_shot phases desert_flight_west/east. No new text, so no
+  translations. Not published yet; ships in the next morning build
+  + devlog ("the desert no longer ends at a straight line").
+
 - BR loot inside the starting zone 2026-12-23 (hourly sprint,
   backlog #7 remainder): chest/portal markers are authored for
   classic, so on wide maps several sat far outside the BR starting
@@ -1178,8 +1201,9 @@ Rules agreed with the owner (2026-12-22):
    next snow or night with lamps. Each map: preview image, chests,
    portals, bushes. Solo BR on Desert done 2026-12-23 (Desert
    Royale card); portal ends/chests outside the starting zone fixed
-   2026-12-23 (BR loot pull-in, see Completed); remainder: flight
-   borders visible over Desert.
+   2026-12-23 (BR loot pull-in, see Completed); flight borders over
+   Desert fixed 2026-12-23 (continuing-desert backdrop, see
+   Completed). Remainder: snow or night map.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
     + captions, large characters), itch.io page conversion (GIF first,
     honest description), devlog per build.

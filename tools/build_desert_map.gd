@@ -9,8 +9,12 @@ extends SceneTree
 ## stone paths linking spawn, temple, camp and oasis. Everything is
 ## source 4 (desert atlas, tools/generate_desert_tiles.py) on one
 ## TileMapLayer so canvas batching holds. The border ring is solid
-## rock/rubble/wall-cap and a Backdrop layer continues the dunes 36
-## tiles past the rect, so the camera never sees the grey void.
+## rock/rubble/wall-cap and a Backdrop layer continues the desert 36
+## tiles past the rect -- same sand mix, prop scatter and ruin
+## clusters as inside, plus a rocky apron fading out from the ring --
+## so the camera never sees the grey void and the BR plane flight
+## (route +-880 at zoom 0.44, border ring in frame) reads as flying
+## over a rocky ridge in open desert, not over the map edge.
 ## The builder flood-fills from the spawn and refuses to save if any
 ## chest, zombie anchor or portal cell is unreachable.
 
@@ -291,24 +295,98 @@ func _paint_border(tm: TileMapLayer) -> void:
 				_paint(tm, cell, [T_ROCK, T_CACTUS][_hash(cell) % 2])
 
 
+## Chebyshev ring distance from a cell outside BOUNDS to the rect:
+## 1 for the cells hugging the border ring, growing outwards.
+func _outside_distance(cell: Vector2i) -> int:
+	var dx := maxi(BOUNDS.position.x - cell.x, cell.x - (BOUNDS.end.x - 1))
+	var dy := maxi(BOUNDS.position.y - cell.y, cell.y - (BOUNDS.end.y - 1))
+	return maxi(maxi(dx, dy), 0)
+
+
+func _backdrop_ruin(backdrop: TileMapLayer, origin: Vector2i, flip: int) -> void:
+	# Same broken L/U ruin language as _ruin_cluster, visual only:
+	# a landmark in the open desert past the border, seen from the
+	# plane, so the outside is a place and not empty filler.
+	var cells: Array = [
+		[0, 0, T_WALL], [1, 0, T_WALL_CRACKED], [2, 0, T_WALL],
+		[4, 0, T_WALL], [5, 0, T_WALL_CAP],
+		[0, 1, T_WALL], [0, 2, T_WALL_CRACKED], [5, 1, T_WALL],
+		[5, 3, T_PILLAR_BROKEN], [2, 3, T_PILLAR], [3, 4, T_RUBBLE],
+		[1, 4, T_POTS], [4, 5, T_RUBBLE],
+	]
+	for y in range(0, 6):
+		for x in range(0, 6):
+			var cell := origin + Vector2i(x * flip, y)
+			if not BOUNDS.has_point(cell):
+				backdrop.set_cell(cell, SRC, T_FLOOR)
+	for entry in cells:
+		var cell := origin + Vector2i(entry[0] * flip, entry[1])
+		if not BOUNDS.has_point(cell):
+			backdrop.set_cell(cell, SRC, entry[2])
+
+
 func _make_backdrop(tm: TileMapLayer) -> TileMapLayer:
 	var backdrop := TileMapLayer.new()
 	backdrop.tile_set = tm.tile_set
 	var ext := BOUNDS.grow(BACKDROP_MARGIN)
+	# Rocky apron density by ring distance: thick against the border
+	# ring, fading into open desert, so the straight solid ring
+	# thickens irregularly instead of ending at a clean rectangle.
+	var apron := {1: 52, 2: 36, 3: 24, 4: 15, 5: 10, 6: 7}
+	var placed: Array[Vector2i] = []
 	for y in range(ext.position.y, ext.end.y):
 		for x in range(ext.position.x, ext.end.x):
 			var cell := Vector2i(x, y)
 			if BOUNDS.has_point(cell):
 				continue
+			# Identical base mix to _paint_base: cracked sand,
+			# pebbles, tufts, tracks and bones continue past the
+			# ring instead of stopping at it.
+			var h := _hash(cell) % 100
 			var band := posmod(x + y * 2, 23)
 			var tile := T_SAND
 			if band < 2:
 				tile = T_DUNE_SHADE
 			elif band == 2:
 				tile = T_CREST
-			elif _hash(cell) % 100 < 30:
+			elif h < 58:
+				tile = T_SAND
+			elif h < 80:
 				tile = T_RIPPLE
+			elif h < 86:
+				tile = T_CRACKED
+			elif h < 91:
+				tile = T_PEBBLES
+			elif h < 95:
+				tile = T_TUFT
+			elif h < 98:
+				tile = T_TRACKS
+			else:
+				tile = T_BONES
+			var dist := _outside_distance(cell)
+			var salted := _hash(cell + Vector2i(101, 57))
+			if salted % 100 < int(apron.get(dist, 0)):
+				tile = [T_ROCK, T_RUBBLE, T_WALL_CAP, T_CACTUS][salted % 4]
+			elif _hash(cell) % 1000 < 34:
+				# Same prop scatter (density + spacing) as inside.
+				var crowded := false
+				for other in placed:
+					if absi(other.x - x) <= 2 and absi(other.y - y) <= 2:
+						crowded = true
+						break
+				if not crowded:
+					placed.append(cell)
+					tile = [T_CACTUS, T_ROCK, T_RUBBLE,
+							T_PILLAR_BROKEN][_hash(cell) % 4]
 			backdrop.set_cell(cell, SRC, tile)
+	# Ruin landmarks past the border, inside the plane-flight frame
+	# (west/east) and for the overview (north/south).
+	_backdrop_ruin(backdrop, Vector2i(-58, -14), 1)
+	_backdrop_ruin(backdrop, Vector2i(-57, 15), 1)
+	_backdrop_ruin(backdrop, Vector2i(57, -4), -1)
+	_backdrop_ruin(backdrop, Vector2i(56, 17), -1)
+	_backdrop_ruin(backdrop, Vector2i(-18, -43), 1)
+	_backdrop_ruin(backdrop, Vector2i(16, 39), -1)
 	return backdrop
 
 
