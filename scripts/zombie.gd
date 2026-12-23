@@ -1850,8 +1850,11 @@ func _update_animation(moving: bool) -> void:
 	# Attack frames are timed to the windup/strike/cooldown clock
 	# (ZombieFrames.tres), so they always play at 1x -- the runner's
 	# 1.45x cycle speed would land the swipe before the damage does.
+	# Enraged boss moves 1.35x faster, so its steps speed up too --
+	# otherwise the feet slide against the ground.
 	animated_sprite.speed_scale = 1.0 if is_attacking else \
-			(1.45 if is_runner else (0.9 if is_spitter else 1.0))
+			(1.45 if is_runner else (0.9 if is_spitter else \
+			(1.35 if is_boss and boss_enraged else 1.0)))
 	if is_attacking and is_boss:
 		# Bat and stone throw have their own sheets, timed to the
 		# windup clocks; during recovery the action code clears, so
@@ -1919,10 +1922,13 @@ static var _boss_frames_cache: Dictionary = {}
 
 
 ## Boss sprite sheets (128 px frames, tools/generate_boss_sprites.py):
-## one integrated character -- crown, stone backpack, bat -- with
-## idle/walk/bat/throw/death animations. Bat and throw frame
-## durations sum to the windup clocks, so the swing/release frame
-## lands exactly when the damage/stone does.
+## one integrated character -- stone backpack, bat, no crown -- with
+## idle/walk/bat/throw/death animations. The walk sheet is re-posed
+## by tools/generate_boss_walk.py into an 8-frame stepping cycle
+## (the generated sheet's walk poses were near-identical, so the
+## boss glided with frozen legs). Bat and throw frame durations sum
+## to the windup clocks, so the swing/release frame lands exactly
+## when the damage/stone does.
 static func _boss_sprite_frames() -> SpriteFrames:
 	# Winter boss sheets have the torn Santa hat painted into every
 	# frame; cache per season so a forced override cannot leak.
@@ -1938,7 +1944,7 @@ static func _boss_sprite_frames() -> SpriteFrames:
 		return summer
 	var sheets: Dictionary = {
 		"idle": [sheet.call("idle", BOSS_IDLE_SHEET), 4, true, 4.0, []],
-		"walk": [sheet.call("walk", BOSS_WALK_SHEET), 4, true, 7.0, []],
+		"walk": [sheet.call("walk", BOSS_WALK_SHEET), 8, true, 8.0, []],
 		"attack": [sheet.call("bat", BOSS_BAT_SHEET), 5, false, 1.0,
 				[0.16, 0.19, 0.20, 0.10, 0.42]],
 		"throw": [sheet.call("throw", BOSS_THROW_SHEET), 5, false, 1.0,

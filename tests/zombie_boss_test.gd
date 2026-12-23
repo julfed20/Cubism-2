@@ -86,6 +86,30 @@ func _run() -> void:
 			.get_frame_texture("idle", 0)
 	_check(idle_frame.get_width() == 128 and idle_frame.get_height() == 128,
 			"boss: sprite frames must be 128px")
+	# Walk cycle must really step (owner playtest 2026-12-23: the
+	# generated sheet's four walk poses were near-identical, so the
+	# boss glided with frozen legs). 8 frames, and the leg zone of
+	# opposite contact/passing frames must differ a lot -- in both
+	# the summer and the winter (Santa hat) sheets.
+	_check(boss.animated_sprite.sprite_frames.get_frame_count("walk") == 8,
+			"boss: walk cycle must have 8 stepping frames")
+	for sheet_path: String in ["res://sprites/zombie/boss_walk.png",
+			"res://sprites/winter/characters/boss_walk.png"]:
+		var sheet_img: Image = (load(sheet_path) as Texture2D).get_image()
+		_check(sheet_img.get_width() == 8 * 128
+				and sheet_img.get_height() == 128,
+				"boss: walk sheet must be 8x128px: " + sheet_path)
+		for pair: Array in [[0, 4], [0, 2], [2, 6]]:
+			var leg_diff: int = 0
+			for y: int in range(96, 126):
+				for x: int in range(128):
+					if sheet_img.get_pixel(int(pair[0]) * 128 + x, y) \
+							!= sheet_img.get_pixel(
+									int(pair[1]) * 128 + x, y):
+						leg_diff += 1
+			_check(leg_diff > 600,
+					"boss: walk frames %d/%d legs barely differ (%d px) in %s"
+					% [pair[0], pair[1], leg_diff, sheet_path])
 	_check(boss.get_node_or_null("BossPlate") != null, "boss: name plate missing")
 	_check(boss.max_hp >= 500.0, "boss: max HP not applied, got %f" % boss.max_hp)
 	_check(boss.collision_shape.scale.x >= 2.0, "boss: collision must be fat")
