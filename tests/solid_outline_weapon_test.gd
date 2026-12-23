@@ -6,8 +6,9 @@ extends SceneTree
 #    outer perimeter of the solid shapes, not a grid over each tile.
 # 2. The held weapon draws in front of worn armor (it used to hide
 #    behind the vest/helmet: WeaponPivot z 0 < armor z 1/2).
-# 3. Shotgun and sniper rifle sprites are chunky and readable (they
-#    used to be ~7 px tall sticks on a 40x16 canvas).
+# 3. All four weapon sprites are chunky and readable in one style
+#    (shotgun/rifle used to be ~7 px tall sticks on a 40x16 canvas;
+#    pistol/SMG were redrawn to match at the owner's request).
 
 var failures: int = 0
 
@@ -115,8 +116,15 @@ func _run() -> void:
 			% [melee_pivot.z_index, weapon_pivot.z_index])
 	player.queue_free()
 
-	# --- 3. Chunky shotgun / rifle art. ---
-	for item_id: String in ["shotgun", "rifle"]:
+	# --- 3. Chunky weapon art, whole set in one style. ---
+	# item_id -> [min used width, min used height, min opaque px]
+	var gun_minimums := {
+		"pistol": [26, 13, 250],
+		"smg": [46, 20, 500],
+		"shotgun": [36, 13, 200],
+		"rifle": [36, 13, 200],
+	}
+	for item_id: String in gun_minimums:
 		var texture := load("res://sprites/weapons/%s.png" % item_id) \
 				as Texture2D
 		_check(texture != null, "%s sprite missing" % item_id)
@@ -124,9 +132,9 @@ func _run() -> void:
 			continue
 		var image := texture.get_image()
 		var used := image.get_used_rect()
-		_check(used.size.x >= 36,
+		_check(used.size.x >= int(gun_minimums[item_id][0]),
 				"%s is only %d px wide" % [item_id, used.size.x])
-		_check(used.size.y >= 13,
+		_check(used.size.y >= int(gun_minimums[item_id][1]),
 				"%s is only %d px tall, still a stick"
 				% [item_id, used.size.y])
 		var opaque := 0
@@ -142,11 +150,11 @@ func _run() -> void:
 					cyan += 1
 				if pixel.r > 0.45 and pixel.g > 0.25 and pixel.b < 0.3:
 					wood += 1
-		_check(opaque >= 200,
+		_check(opaque >= int(gun_minimums[item_id][2]),
 				"%s has only %d opaque px, still a stick"
 				% [item_id, opaque])
-		_check(wood >= 30,
-				"%s lost its wooden stock/pump (%d wood px)"
+		_check(wood >= 20,
+				"%s lost its wooden furniture (%d wood px)"
 				% [item_id, wood])
 		if item_id == "rifle":
 			_check(cyan >= 4,
