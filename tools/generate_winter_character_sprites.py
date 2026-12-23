@@ -562,11 +562,45 @@ BOSS_SWAY = {
     "throw": [0.2, -1.2, -2.8, 3.0, 0.8],
     "death": [0.0, 1.6, 2.4, 0.0, 0.0],
 }
-# Studio-regenerated throw frames: the head leaves the anchor
-# region (extended arm contaminates it in frame 2, the follow-
-# through head sits low/right in frame 3), so pin (cx, head top).
-BOSS_HEAD_OVERRIDE = {("bat", 3): (78.0, 26.0),
-                      ("bat", 4): (82.0, 34.0)}
+def _boss_head_geometry(frame):
+    """Measure the cube head: (top, left, right) in frame pixels.
+
+    The studio-regenerated boss head is a ~30 px cube whose centre
+    sits right of the old anchor clamp (idle head x59-90), which
+    left the hat shifted left with the cube's right corner poking
+    out (owner 2026-12-24: "шапка кривая, адаптируй под геометрию
+    головы").  The head is the first wide green run from the top:
+    raised arms are narrower than the cube, so a >=22 px run is
+    the head's flat top; left/right are the median run bounds over
+    the next rows (side face darker, front face bright).
+    """
+    px = frame.load()
+
+    def runs(y):
+        out, start = [], None
+        for x in range(35, 120):
+            r, g, b, a = px[x, y]
+            green = a > 40 and g > r + 5 and g > 65 and b < 140
+            if green and start is None:
+                start = x
+            if not green and start is not None:
+                out.append((start, x - 1))
+                start = None
+        if start is not None:
+            out.append((start, 119))
+        return out
+
+    for y in range(0, 55):
+        if any(r[1] - r[0] >= 21 for r in runs(y)):
+            bounds = []
+            for yy in range(y, y + 9):
+                wide = [r for r in runs(yy) if r[1] - r[0] >= 18]
+                if wide:
+                    bounds.append(max(wide, key=lambda r: r[1] - r[0]))
+            left = sorted(b[0] for b in bounds)[len(bounds) // 2]
+            right = sorted(b[1] for b in bounds)[len(bounds) // 2]
+            return y, left, right
+    return None
 
 
 def _restore_bat(frame, original):
@@ -598,24 +632,16 @@ def boss_sheets():
                             (x + s, y + s * 0.5), (x, y + s)], col, INK, 0.8)
                 c.paste_onto(frame)
                 continue
-            # Light face pixels only: backpack/arm skin would widen
-            # the anchor and shift the hat off the head.
-            anchor = head_anchor(
-                frame, (45, 4, 88, 26),
-                lambda r, g, b: r > 95 and g > 115 and g > r + 5
-                and b < 120)
-            if (anim, i) in BOSS_HEAD_OVERRIDE:
-                cx, y0 = BOSS_HEAD_OVERRIDE[(anim, i)]
-            elif anim == "death" and i >= 2:
-                # Head has collapsed far below the anchor region.
-                cx, y0 = 64.0, [0, 0, 49, 78][i]
-            elif anchor is None:
+            geometry = _boss_head_geometry(frame)
+            if anim == "death" and i >= 2:
+                # Head has collapsed into the squash.
+                cx, y0 = 75.0, [0, 0, 49, 78][i]
+                head_left, head_right = cx - 15, cx + 15
+            elif geometry is None:
                 continue
             else:
-                x0, y0, x1, _ = anchor
-                # Normalise to the head's true width (26 px): raised
-                # arms contaminate the anchor in bat/throw frames.
-                cx = min(70.0, max(58.0, (x0 + x1) / 2))
+                y0, head_left, head_right = geometry
+                cx = (head_left + head_right) / 2
             if anim == "death":
                 squash = [1.0, 0.70, 0.44, 0.25][i]
                 brim_y = y0 + [8.0, 8, 7, 5][i]
@@ -625,14 +651,20 @@ def boss_sheets():
                          crown_h=18 * squash + 3, tip_side=-1,
                          tip_drop=0.88, sway=BOSS_SWAY[anim][i],
                          squash=squash, seed=60 + i, style="boss",
-                         head=(cx - spread, cx + spread, cx - 6))
+                         head=(head_left, head_right,
+                               head_left + 12))
             else:
-                brim_y = y0 + 8.0
-                clear_region(frame, (cx - 20, 0, cx + 20, brim_y - 4))
-                draw_hat(frame, cx, brim_y=brim_y, half=15, crown_h=19,
+                # Brim across the cube's flat top: spans the full
+                # measured head width, corner at the side/front
+                # edge (~12 px from the left), crown above the top.
+                brim_y = y0 + 7.0
+                clear_region(frame, (head_left - 6, 0,
+                                     head_right + 6, brim_y - 4))
+                draw_hat(frame, cx, brim_y=brim_y, half=15, crown_h=18,
                          tip_side=-1, tip_drop=0.55,
                          sway=BOSS_SWAY[anim][i], seed=60 + i, style="boss",
-                         head=(cx - 15, cx + 15, cx - 6))
+                         head=(head_left, head_right,
+                               head_left + 12))
             _restore_bat(frame, original)
         save_sheet(frames, size, 128, 128, f"boss_{anim}.png")
 
