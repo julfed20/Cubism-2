@@ -87,8 +87,29 @@ func _run() -> void:
 		map_instance.queue_free()
 		await process_frame
 
-	# Inset-hitbox objects (trees) outline the visible texture, not
-	# the ±13 px trunk hitbox (owner playtest 2026-12-23, 1:06).
+	# Obstacle outlines are baked into the atlas around the object's
+	# own silhouette (owner playtests 2026-12-23: hitbox squares and
+	# runtime octagons were both "not by the texture"), and the
+	# runtime layer must not draw a second contour around them.
+	_check(SolidOutline.is_baked_outline_tile(3, Vector2i(0, 2)),
+			"pine tile must be a baked-outline tile")
+	_check(SolidOutline.is_baked_outline_tile(2, Vector2i(0, 11)),
+			"city car tile must be a baked-outline tile")
+	_check(not SolidOutline.is_baked_outline_tile(3, Vector2i(0, 4)),
+			"hut wall keeps the runtime perimeter, not a baked border")
+	for atlas_path: String in ["res://sprites/island_tiles.png",
+			"res://sprites/winter/island_tiles.png"]:
+		var atlas_image: Image = (load(atlas_path) as Texture2D).get_image()
+		if atlas_image.is_compressed():
+			atlas_image.decompress()
+		var black := 0
+		for y in range(100, 150):
+			for x in range(0, 50):
+				var c := atlas_image.get_pixel(x, y)
+				if maxf(c.r, maxf(c.g, c.b)) < 0.08:
+					black += 1
+		_check(black > 60,
+				"%s pine tile has only %d baked outline px" % [atlas_path, black])
 	var island: Node = load("res://scenes/maps/Island.tscn").instantiate()
 	arena.add_child(island)
 	await process_frame
@@ -105,20 +126,20 @@ func _run() -> void:
 				break
 		_check(tree_cell.x != 9999, "no pine tree cell on Island")
 		if tree_cell.x != 9999:
-			var tree_data := island_layer.get_cell_tile_data(tree_cell)
-			var hitbox := tree_data.get_collision_polygon_points(0, 0)
-			_check(SolidOutline._is_inset_polygon(hitbox,
-					island_layer.tile_set.tile_size),
-					"pine trunk hitbox must count as inset")
-			var outline_points: PackedVector2Array = \
-					SolidOutline._texture_outline_points(
-							island_layer, tree_cell)
-			var bounds := Rect2(outline_points[0], Vector2.ZERO)
-			for point: Vector2 in outline_points:
-				bounds = bounds.expand(point)
-			_check(bounds.size.x >= 34.0 and bounds.size.y >= 34.0,
-					"pine outline %s still hugs the hitbox, not the canopy"
-					% str(bounds.size))
+			var outline := SolidOutline.build_for_map(island)
+			var center := island_layer.map_to_local(tree_cell)
+			var stray := 0
+			for chunk: Node in outline.get_children():
+				for segment: Vector4 in (chunk as SolidOutline).segments:
+					var a := Vector2(segment.x, segment.y)
+					var b := Vector2(segment.z, segment.w)
+					if a.distance_to(center) < 24.0 \
+							and b.distance_to(center) < 24.0:
+						stray += 1
+			_check(stray == 0,
+					"runtime outline draws %d segments over the baked pine" % stray)
+			outline.free()
+
 	island.queue_free()
 	await process_frame
 

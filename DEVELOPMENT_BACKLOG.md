@@ -16,6 +16,22 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Baked atlas obstacle outlines 2026-12-23 (owner 23:05, follow-up
+  to the playtest fixes below): the runtime octagon around texture
+  bounds was still "not by the texture", so every obstacle that
+  stands on a ground background now has its black outline drawn in
+  the atlas PNG itself, around the object's own silhouette
+  (tools/bake_obstacle_outlines.py: silhouette measured per tile,
+  winter white-on-snow objects take the summer shape, city park
+  tree ellipse override; 124 tiles across island/city/desert +
+  winter island/city). SolidOutline.BAKED_OUTLINE_TILES skips those
+  tiles so no second contour is drawn; buildings/water/shores keep
+  the runtime perimeter (a baked border would grid a building).
+  Generator docstrings now say to re-run the bake after
+  regenerating an atlas. run_all ALL TESTS PASS (64). Screenshots
+  hidden_files/baked-obstacle-outlines/screenshots/. Not published
+  yet; ships in the next morning build.
+
 - Owner playtest fixes 2026-12-23 (video 22:47): (1) HUD panel
   stacks now form one visual rectangle -- match/boss/portal plates
   share exact left/right edges (were 560-clamped / 720 / fixed-600

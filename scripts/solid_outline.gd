@@ -15,12 +15,16 @@ extends Node2D
 ## tiles cancel out, and what remains is one contour around the
 ## whole building, not a grid over every tile.
 ##
-## For objects whose collision polygon is inset inside the tile
-## (a tree trunk, a rock, a car), the contour must hug the visible
-## TEXTURE, not the hitbox (owner playtest 2026-12-23, 1:06: small
-## black hitbox squares floated in the middle of trees whose canopy
-## borders had no contour at all). Those tiles get an outline around
-## the object as painted in the atlas (see _texture_outline_points).
+## Obstacle objects that stand on a ground background (trees, rocks,
+## cars, fences, crates...) do NOT get a runtime contour: their black
+## outline is baked into the atlas PNGs, drawn around the object's
+## own silhouette (tools/bake_obstacle_outlines.py; owner playtests
+## 2026-12-23: hitbox squares inside tree canopies, then a runtime
+## octagon around the texture bounds, were both "not by the
+## texture"). BAKED_OUTLINE_TILES lists those tiles so this layer
+## never draws a second rectangle around them. Full-surface solids
+## (buildings, walls, water, shores) keep the runtime perimeter:
+## a baked per-tile border would grid a whole building.
 ## Collinear runs are merged and the result is split into spatial
 ## chunks with custom canvas rects, so the renderer only submits the
 ## chunks on screen (the City perimeter is thousands of raw edges).
@@ -28,6 +32,40 @@ extends Node2D
 const OUTLINE_COLOR := Color(0.01, 0.01, 0.02, 0.95)
 const OUTLINE_WIDTH := 5.0
 const CHUNK_SIZE := 800.0
+
+## Atlas tiles whose obstacle outline is baked into the texture
+## (source id -> atlas coords). Keep in sync with
+## tools/bake_obstacle_outlines.py ATLASES.
+const BAKED_OUTLINE_TILES := {
+	2: [Vector2i(0, 5), Vector2i(1, 5), Vector2i(2, 5), Vector2i(3, 5),
+			Vector2i(4, 5), Vector2i(5, 5), Vector2i(6, 5),
+			Vector2i(7, 5), Vector2i(8, 5), Vector2i(4, 8),
+			Vector2i(7, 8), Vector2i(0, 10), Vector2i(2, 10),
+			Vector2i(6, 10), Vector2i(7, 10), Vector2i(8, 10),
+			Vector2i(0, 11), Vector2i(1, 11), Vector2i(2, 11),
+			Vector2i(3, 11), Vector2i(4, 11), Vector2i(5, 11),
+			Vector2i(6, 11), Vector2i(7, 11), Vector2i(8, 11),
+			Vector2i(0, 12), Vector2i(1, 12), Vector2i(2, 12),
+			Vector2i(3, 12), Vector2i(4, 12), Vector2i(5, 12),
+			Vector2i(7, 12), Vector2i(8, 12)],
+	3: [Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2),
+			Vector2i(4, 2), Vector2i(5, 2), Vector2i(6, 2),
+			Vector2i(7, 2), Vector2i(8, 2), Vector2i(7, 3),
+			Vector2i(8, 3), Vector2i(8, 4), Vector2i(0, 5),
+			Vector2i(1, 5), Vector2i(2, 5), Vector2i(3, 5),
+			Vector2i(5, 5), Vector2i(6, 5), Vector2i(7, 5),
+			Vector2i(8, 5), Vector2i(5, 6), Vector2i(6, 6),
+			Vector2i(8, 6)],
+	4: [Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1), Vector2i(6, 1),
+			Vector2i(7, 1), Vector2i(8, 1), Vector2i(1, 2),
+			Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2),
+			Vector2i(6, 2), Vector2i(8, 3)],
+}
+
+
+static func is_baked_outline_tile(source_id: int,
+		atlas_coords: Vector2i) -> bool:
+	return atlas_coords in BAKED_OUTLINE_TILES.get(source_id, [])
 
 ## Segments this node draws itself (chunk children only; the root
 ## built by build_for_map() just holds the chunks).
@@ -106,12 +144,13 @@ static func perimeter_segments(layers: Array[TileMapLayer],
 			var polygon_count := data.get_collision_polygons_count(0)
 			if polygon_count == 0:
 				continue
+			if is_baked_outline_tile(layer.get_cell_source_id(cell),
+					layer.get_cell_atlas_coords(cell)):
+				continue  # outline already drawn in the atlas texture
 			var center := layer.map_to_local(cell)
 			var alternative := layer.get_cell_alternative_tile(cell)
 			for polygon_index in polygon_count:
 				var points := data.get_collision_polygon_points(0, polygon_index)
-				if _is_inset_polygon(points, layer.tile_set.tile_size):
-					points = _texture_outline_points(layer, cell)
 				for i in points.size():
 					var a := layer_to_map * (center
 							+ _transform_point(points[i], alternative))
@@ -172,145 +211,6 @@ static func perimeter_segments(layers: Array[TileMapLayer],
 				var b := dir * unique[i + 1] + perp * offset
 				result.append(Vector4(a.x, a.y, b.x, b.y))
 	return _drop_buried(result, layers, map_instance)
-
-
-## True when the collision polygon floats inside its tile without
-## touching any tile edge (tree trunk, rock, mushroom, car...).
-## Full-tile and edge-to-edge polygons (buildings, water, fences,
-## shores) already outline the texture boundary via the perimeter.
-static func _is_inset_polygon(points: PackedVector2Array,
-		tile_size: Vector2i) -> bool:
-	var half := Vector2(tile_size) * 0.5
-	for point: Vector2 in points:
-		if absf(point.x) >= half.x - 0.5 \
-				or absf(point.y) >= half.y - 0.5:
-			return false
-	return points.size() >= 3
-
-
-static var _texture_outline_cache: Dictionary = {}
-
-
-## Outline points (tile-local) around the object as painted in the
-## atlas tile, instead of around its smaller hitbox. The object's
-## bounds are measured from the atlas image itself: background
-## colours are the most common border colours (grass / snow /
-## pavement / sand around the object), object pixels are the ones
-## far from every background colour, and rows/columns need a few
-## object pixels so ground speckles cannot stretch the bounds.
-## Cached per atlas tile; only ~30 distinct inset tiles exist.
-static func _texture_outline_points(layer: TileMapLayer,
-		cell: Vector2i) -> PackedVector2Array:
-	var tile_size := Vector2(layer.tile_set.tile_size)
-	var half := tile_size * 0.5
-	var source_id: int = layer.get_cell_source_id(cell)
-	var atlas_coords: Vector2i = layer.get_cell_atlas_coords(cell)
-	var source := layer.tile_set.get_source(source_id) \
-			as TileSetAtlasSource
-	if source == null or source.texture == null:
-		return _rect_outline_points(Rect2(-half, tile_size))
-	var cache_key := "%s|%d|%s" % [source.texture.resource_path,
-			source_id, str(atlas_coords)]
-	if _texture_outline_cache.has(cache_key):
-		return _texture_outline_cache[cache_key]
-	var points := _measure_texture_outline(source, atlas_coords,
-			tile_size)
-	_texture_outline_cache[cache_key] = points
-	return points
-
-
-static func _measure_texture_outline(source: TileSetAtlasSource,
-		atlas_coords: Vector2i, tile_size: Vector2) -> PackedVector2Array:
-	var half := tile_size * 0.5
-	var region: Rect2i = source.get_tile_texture_region(atlas_coords)
-	var image: Image = source.texture.get_image()
-	if image == null or region.size.x <= 0 or region.size.y <= 0:
-		return _rect_outline_points(Rect2(-half, tile_size))
-	if image.is_compressed():
-		image.decompress()
-	# Background reference colours: the most common border colours.
-	var border_counts: Dictionary = {}
-	var border_colors: Dictionary = {}
-	for i in region.size.x:
-		for edge_y: int in [0, region.size.y - 1]:
-			var c: Color = image.get_pixel(
-					region.position.x + i, region.position.y + edge_y)
-			var key := "%d,%d,%d" % [roundi(c.r * 255.0),
-					roundi(c.g * 255.0), roundi(c.b * 255.0)]
-			border_counts[key] = int(border_counts.get(key, 0)) + 1
-			border_colors[key] = c
-	for i in region.size.y:
-		for edge_x: int in [0, region.size.x - 1]:
-			var c: Color = image.get_pixel(
-					region.position.x + edge_x, region.position.y + i)
-			var key := "%d,%d,%d" % [roundi(c.r * 255.0),
-					roundi(c.g * 255.0), roundi(c.b * 255.0)]
-			border_counts[key] = int(border_counts.get(key, 0)) + 1
-			border_colors[key] = c
-	var sorted_keys: Array = border_counts.keys()
-	sorted_keys.sort_custom(func(a: String, b: String) -> bool:
-			return int(border_counts[a]) > int(border_counts[b]))
-	var references: Array[Color] = []
-	for key: String in sorted_keys.slice(0, 4):
-		references.append(border_colors[key])
-	# Object mask density per row/column.
-	var row_counts: Array[int] = []
-	row_counts.resize(region.size.y)
-	var column_counts: Array[int] = []
-	column_counts.resize(region.size.x)
-	for y in region.size.y:
-		for x in region.size.x:
-			var c: Color = image.get_pixel(
-					region.position.x + x, region.position.y + y)
-			var nearest: float = INF
-			for reference: Color in references:
-				var d: float = Vector3(c.r - reference.r,
-						c.g - reference.g, c.b - reference.b).length()
-				nearest = minf(nearest, d)
-			if nearest > 0.15:
-				row_counts[y] += 1
-				column_counts[x] += 1
-	var min_density: int = maxi(3, region.size.x / 12)
-	var bounds := Rect2i()
-	var found := false
-	for x in region.size.x:
-		if column_counts[x] >= min_density:
-			if not found:
-				bounds.position.x = x
-				found = true
-			bounds.end.x = x + 1
-	found = false
-	for y in region.size.y:
-		if row_counts[y] >= min_density:
-			if not found:
-				bounds.position.y = y
-				found = true
-			bounds.end.y = y + 1
-	if bounds.size.x < 8 or bounds.size.y < 8:
-		return _rect_outline_points(Rect2(-half, tile_size))
-	# Pixel bounds -> tile-local, padded a little so the black line
-	# sits on the texture border, not inside the object.
-	var local := Rect2(
-			-half + Vector2(bounds.position) / Vector2(region.size)
-					* tile_size,
-			Vector2(bounds.size) / Vector2(region.size) * tile_size)
-	local = local.grow(2.0).intersection(Rect2(-half, tile_size))
-	return _rect_outline_points(local)
-
-
-## Rectangle with cut corners: hugs round canopies/rocks/cars
-## without the empty square corners a plain rect would draw.
-static func _rect_outline_points(rect: Rect2) -> PackedVector2Array:
-	var cut: float = clampf(minf(rect.size.x, rect.size.y) * 0.28,
-			4.0, 14.0)
-	cut = minf(cut, minf(rect.size.x, rect.size.y) * 0.5 - 1.0)
-	var a := rect.position
-	var b := rect.end
-	return PackedVector2Array([
-		Vector2(a.x + cut, a.y), Vector2(b.x - cut, a.y),
-		Vector2(b.x, a.y + cut), Vector2(b.x, b.y - cut),
-		Vector2(b.x - cut, b.y), Vector2(a.x + cut, b.y),
-		Vector2(a.x, b.y - cut), Vector2(a.x, a.y + cut)])
 
 
 ## Some solid polygons overlap their neighbours (a planter pushed

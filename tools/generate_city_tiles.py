@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Generate sprites/city_tiles.png — original city atlas for Cubism 2.
+After regenerating, re-run tools/bake_obstacle_outlines.py so the
+black silhouette outlines are painted back into the atlas.
 
 Layout: 9 columns x 13 rows of 50x50 tiles, no separation.
 Row 0 (ground): asphalt, asphalt variant, road dash (horizontal road),

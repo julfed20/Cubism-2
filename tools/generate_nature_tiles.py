@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Generate sprites/island_tiles.png — Island atlas for Cubism 2 (source 3).
+After regenerating, re-run tools/bake_obstacle_outlines.py so the
+black silhouette outlines are painted back into the atlas.
 
 Layout: 9 columns x 15 rows of 50x50 tiles, no separation. One atlas
 for the whole Island TileMapLayer: mixing atlas sources breaks canvas

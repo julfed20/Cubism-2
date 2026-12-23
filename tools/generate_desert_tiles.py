@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Generate sprites/desert_tiles.png (9x4 atlas of 50px tiles).
+After regenerating, re-run tools/bake_obstacle_outlines.py so the
+black silhouette outlines are painted back into the atlas.
 
 Chunky cartoon style matching the unified palette: flat warm sand,
 sandstone ruins, dark-brown outlines on solid objects (same rule as

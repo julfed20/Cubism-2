@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Generate the New Year / winter event art from the summer art.
+After regenerating, re-run tools/bake_obstacle_outlines.py so the
+black silhouette outlines are painted back into the atlas.
 
 Outputs (sprites/winter/):
   island_tiles.png, city_tiles.png, grass_tiles.png  -- winter map atlases
