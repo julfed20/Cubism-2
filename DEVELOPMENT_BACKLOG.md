@@ -16,6 +16,24 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Opening action scene on EVERY launch 2026-12-23 (owner repeated
+  the hook request: the old "first 5 launches, then menu" rule hid
+  the hook from returning players and from the owner's veteran
+  save, so the game opened in the menu as if no hook existed).
+  Now every launch boots straight into the zombie-ring fight
+  (wave 3, SMG, 2 s shield, "ТЫ ОКРУЖЁН!"), the first 7 seconds
+  teach the controls inside the fight (banner: objective +
+  joystick/tap/dash or WASD/mouse/Shift, RU/EN/SAH, never blocks
+  tap-to-fire), and a thumb-sized MENU button in the corner is the
+  returning player's one tap to modes/shop/online; after the
+  opening seconds both vanish and pause -> exit remains.
+  hook_instant_start_test guards the every-launch rule, banner and
+  menu button; run_all ALL TESTS PASS; screenshot
+  opening-action-ru.png checked (winter island, ring closing,
+  banner + MENU readable). Commit fb7cfe7, merged to main c6e9d82,
+  pushed; debug APK built for owner phone test. Not yet published
+  to portals (goes into the next build unless owner asks sooner).
+
 - Pistol + SMG redrawn in the chunky weapon style 2026-12-23
   (owner follow-up to the shotgun/rifle redraw: "перерисуешь другие
   оружия"): pistol (thick slide, sights, wooden grip) and SMG
