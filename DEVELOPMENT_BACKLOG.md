@@ -37,6 +37,34 @@ Rules agreed with the owner (2026-12-22):
   hidden_files/online-crossplatform/screenshots. Note: this VM's
   sandbox blocks direct UDP/TCP, so the full internet ENet path
   still needs one real PC+phone check with the test builds.
+- Map variety + boundaries 2026-12-23 (owner request: classic map
+  too plain, visible void borders on Island and City, hero could
+  walk off both maps). Island rebuilt by tools/build_island_map.gd
+  (deterministic, embedded land shape): sea fills the whole rect
+  with sand beaches and foam shores, snow-capped mountains + dense
+  pine forest close the north rim, a south-east lake (sandy shores,
+  reeds, lilies), a river west to the sea with two wooden bridges
+  and two shallow fords, dirt paths (spawn-hut-ruins-lake-portals),
+  the forester's hut NW of spawn (log walls, lit windows, chimney
+  roof, porch, fenced yard with gaps, campfire, woodpile, barrels,
+  well, haystack, signpost), corner forests (pine/birch/oak/autumn,
+  orthogonal spacing so zombies do not wedge), mushroom groves,
+  flower meadows, 13 stealth bushes. Bounds stay 79x52 so BR
+  zone/drop radii do not move. City avenue exits now end in
+  roadworks (tools/build_city_map.gd _paint_boundary: striped
+  barriers, cones, road-closed signs, concrete blocks, mesh
+  fences, excavator, pipe stacks, containers; themed per side,
+  patchy second ring for depth). Every border cell on both maps is
+  solid and invisible StaticBody2D walls ring both rects; builders
+  seal unreachable walkable pockets. One atlas per map for batching
+  (sprites/island_tiles.png source 3 incl. animated grass + ruins;
+  city row 12 roadworks): island spawn draw calls 52 vs 98 before
+  (mixing sources measured 369). tests/map_variety_test.gd in
+  run_all; grass_coverage/city_map tests updated. Screenshots in
+  goal hidden_files/map-variety/screenshots. Opus 5.5 layout
+  consult via TeamoRouter (6112 tokens): fords, tree spacing, hut
+  fence gaps.
+
 - Varied soundtrack 2026-12-23 (owner request: one menu loop and one
   match loop got boring; CC0 music from the internet is fine). 14
   tracks total (12 new CC0 loops from OpenGameArt, cut to repeating

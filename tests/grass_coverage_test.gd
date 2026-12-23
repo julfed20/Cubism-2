@@ -1,7 +1,9 @@
 extends SceneTree
 # godot --headless --path . res://tests/run_all.tscn (needs autoloads)
-# Regression: Island ground must be textured animated grass everywhere,
-# not one solid green tile; ruin walls keep their collision.
+# Regression: Island open ground must be textured animated grass
+# (rows 7-14 of the island atlas, one source for batching), not one
+# solid green tile; ruin walls keep their collision. The rest of the
+# island (sea, lake, river, forest, hut) is map_variety_test.
 
 var failures: int = 0
 
@@ -31,7 +33,7 @@ func _run() -> void:
 	_check(tm != null, "Island TileMapLayer missing")
 	if tm != null:
 		var cells := tm.get_used_cells()
-		_check(cells.size() >= 3200, "Island ground shrank: %d cells" % cells.size())
+		_check(cells.size() == 79 * 52, "Island rect changed: %d cells" % cells.size())
 		var variants := {}
 		var grass_cells := 0
 		var wall_cells := 0
@@ -40,24 +42,24 @@ func _run() -> void:
 		for cell in cells:
 			var source := tm.get_cell_source_id(cell)
 			var atlas := tm.get_cell_atlas_coords(cell)
-			if source == 1 and atlas.x == 0 and atlas.y >= 0 and atlas.y < 8:
+			if source == 3 and atlas.x == 0 and atlas.y >= 7 and atlas.y < 15:
 				grass_cells += 1
 				variants[atlas.y] = int(variants.get(atlas.y, 0)) + 1
 				var data := tm.get_cell_tile_data(cell)
 				_check(data != null and str(data.get_custom_data("surface")) == "grass",
 					"Grass cell %s lost surface=grass" % cell)
-			elif source == 0 and atlas == Vector2i(5, 6):
+			elif source == 3 and atlas == Vector2i(4, 7):
 				wall_cells += 1
 				var data := tm.get_cell_tile_data(cell)
 				_check(data != null and data.get_collision_polygons_count(0) > 0,
 					"Ruin wall %s lost collision" % cell)
-			elif source == 0 and atlas == Vector2i(21, 13):
+			elif source != 3:
 				solid_cells += 1
 			if not rows.has(cell.y):
 				rows[cell.y] = []
 			rows[cell.y].append(cell.x)
-		_check(solid_cells == 0, "Solid green tiles remain: %d" % solid_cells)
-		_check(grass_cells >= 3200, "Grass coverage incomplete: %d" % grass_cells)
+		_check(solid_cells == 0, "Island uses foreign atlas sources: %d" % solid_cells)
+		_check(grass_cells >= 1400, "Grass coverage incomplete: %d" % grass_cells)
 		_check(variants.size() == 8, "Expected 8 grass variants, got %d" % variants.size())
 		_check(wall_cells == 17, "Ruin walls changed: %d" % wall_cells)
 		# No holes inside any row of the island.

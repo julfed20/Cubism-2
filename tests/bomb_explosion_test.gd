@@ -182,5 +182,12 @@ func _run() -> void:
 		_check(not is_instance_valid(explosion),
 			"scorch mark never expires")
 
+	# Free the whole arena: its Island navigation region, zombies and
+	# player otherwise stay in the tree and pollute later tests in
+	# run_all (the pathfinding crowd wedged on this leftover island).
+	game.queue_free()
+	await process_frame
+	await physics_frame
+
 	print("Bomb explosion regression failures: %d" % failures)
 	quit(1 if failures > 0 else 0)

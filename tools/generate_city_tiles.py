@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate sprites/city_tiles.png — original city atlas for Cubism 2.
 
-Layout: 9 columns x 12 rows of 50x50 tiles, no separation.
+Layout: 9 columns x 13 rows of 50x50 tiles, no separation.
 Row 0 (ground): asphalt, asphalt variant, road dash (horizontal road),
   road dash (vertical road), zebra (vertical stripes), zebra (horizontal
   stripes), sidewalk, sidewalk variant, plaza.
@@ -14,6 +14,10 @@ Row 5 (street props, solid cover): tree on grass, tree in a sidewalk
   container, plaza fountain, market stall, hedge planter, crates.
 Row 6: park grass variants (in this atlas, not the grass atlas, so the
   whole City TileMapLayer batches into a handful of draw calls).
+Row 12 (map boundary, roadworks): striped barrier H/V, cones on dug
+  asphalt, road-closed sign, concrete blocks, mesh fence H/V,
+  excavator, pipe stack. All solid: avenue exits end in roadworks,
+  not in the void.
 Deterministic (seeded): python3 tools/generate_city_tiles.py
 """
 import random
@@ -21,7 +25,7 @@ from PIL import Image, ImageDraw
 
 TILE = 50
 COLS = 9
-ROWS = 12
+ROWS = 13
 SS = 4
 
 ASPHALT = (58, 62, 74)
@@ -550,6 +554,123 @@ def car_extra(variant):
     return img
 
 
+def roadworks(variant):
+    """Row 12: boundary roadworks tiles, all solid cover."""
+    img = canvas(ASPHALT)
+    draw = ImageDraw.Draw(img, "RGBA")
+    speckles(draw, random.Random(5600 + variant), SPECKLE, count=26)
+    _shadow(draw, [3, 34, 47, 46])
+    orange = (245, 130, 40, 255)
+    white = (245, 247, 250, 255)
+    dark = (52, 58, 70, 255)
+    if variant in (0, 1):  # striped barrier, horizontal / vertical
+        if variant == 0:
+            draw.rounded_rectangle([2*SS, 18*SS, 48*SS, 32*SS], radius=3*SS,
+                                   fill=white, outline=dark, width=2*SS)
+            for x in range(-6, 48, 14):
+                draw.polygon([(x*SS, 32*SS), ((x+7)*SS, 32*SS),
+                              ((x+13)*SS, 18*SS), ((x+6)*SS, 18*SS)],
+                             fill=orange)
+            draw.rectangle([2*SS, 18*SS, 48*SS, 32*SS], outline=dark, width=2*SS)
+            for x in (7, 40):
+                draw.rectangle([x*SS, 32*SS, (x+4)*SS, 45*SS], fill=dark)
+                draw.rectangle([(x-3)*SS, 43*SS, (x+7)*SS, 46*SS], fill=dark)
+        else:
+            draw.rounded_rectangle([18*SS, 2*SS, 32*SS, 48*SS], radius=3*SS,
+                                   fill=white, outline=dark, width=2*SS)
+            for y in range(-6, 48, 14):
+                draw.polygon([(18*SS, y*SS), (18*SS, (y+7)*SS),
+                              (32*SS, (y+13)*SS), (32*SS, (y+6)*SS)],
+                             fill=orange)
+            draw.rectangle([18*SS, 2*SS, 32*SS, 48*SS], outline=dark, width=2*SS)
+            for y in (7, 40):
+                draw.rectangle([32*SS, y*SS, 45*SS, (y+4)*SS], fill=dark)
+    elif variant == 2:  # cones on dug-up asphalt
+        draw.ellipse([4*SS, 22*SS, 46*SS, 46*SS], fill=(120, 92, 64, 255))
+        speckles(draw, random.Random(5602), [(96, 72, 48), (150, 118, 82)],
+                 count=30)
+        for cx, cy in [(13, 30), (27, 24), (39, 34)]:
+            draw.polygon([((cx-6)*SS, cy*SS), ((cx+6)*SS, cy*SS),
+                          (cx*SS, (cy-17)*SS)], fill=orange)
+            draw.polygon([((cx-3.4)*SS, (cy-7)*SS), ((cx+3.4)*SS, (cy-7)*SS),
+                          ((cx+2.2)*SS, (cy-12)*SS), ((cx-2.2)*SS, (cy-12)*SS)],
+                         fill=white)
+            draw.rectangle([(cx-7)*SS, cy*SS, (cx+7)*SS, (cy+3)*SS],
+                           fill=(214, 102, 28, 255))
+    elif variant == 3:  # road-closed sign
+        draw.rectangle([23*SS, 26*SS, 27*SS, 46*SS], fill=(120, 126, 138, 255))
+        draw.rounded_rectangle([6*SS, 5*SS, 44*SS, 28*SS], radius=3*SS,
+                               fill=white, outline=(214, 64, 52, 255), width=3*SS)
+        draw.ellipse([12*SS, 9*SS, 24*SS, 21*SS], outline=(214, 64, 52, 255),
+                     width=3*SS)
+        draw.line([14*SS, 19*SS, 22*SS, 11*SS], fill=(214, 64, 52, 255),
+                  width=3*SS)
+        for i, w in enumerate((12, 9, 13)):  # text lines, no fake letters
+            y = 11 + i * 6
+            draw.rounded_rectangle([28*SS, y*SS, (28+w)*SS, (y+3)*SS],
+                                   radius=SS, fill=dark)
+        draw.polygon([(10*SS, 46*SS), (20*SS, 46*SS), (15*SS, 34*SS)],
+                     fill=orange)
+        draw.polygon([(32*SS, 46*SS), (42*SS, 46*SS), (37*SS, 34*SS)],
+                     fill=orange)
+    elif variant == 4:  # concrete jersey blocks
+        for y in (8, 28):
+            draw.rounded_rectangle([3*SS, y*SS, 47*SS, (y+15)*SS],
+                                   radius=3*SS, fill=(176, 182, 192, 255),
+                                   outline=(120, 126, 138, 255), width=2*SS)
+            draw.rectangle([3*SS, (y+5)*SS, 47*SS, (y+10)*SS],
+                            fill=(196, 202, 212, 255))
+            for x in range(8, 46, 12):
+                draw.polygon([(x*SS, (y+15)*SS), ((x+6)*SS, (y+15)*SS),
+                              ((x+9)*SS, (y+10)*SS), ((x+3)*SS, (y+10)*SS)],
+                             fill=(245, 190, 60, 255))
+    elif variant in (5, 6):  # mesh construction fence H / V
+        mesh = (150, 158, 170, 255)
+        if variant == 5:
+            draw.rectangle([0, 14*SS, 50*SS, 38*SS], fill=(96, 104, 118, 255))
+            for x in range(0, 51, 6):
+                draw.line([x*SS, 14*SS, x*SS, 38*SS], fill=mesh, width=SS)
+            for y in range(14, 39, 6):
+                draw.line([0, y*SS, 50*SS, y*SS], fill=mesh, width=SS)
+            draw.rectangle([0, 12*SS, 50*SS, 15*SS], fill=orange)
+            for x in (6, 41):
+                draw.rectangle([x*SS, 38*SS, (x+4)*SS, 46*SS], fill=dark)
+        else:
+            draw.rectangle([14*SS, 0, 38*SS, 50*SS], fill=(96, 104, 118, 255))
+            for y in range(0, 51, 6):
+                draw.line([14*SS, y*SS, 38*SS, y*SS], fill=mesh, width=SS)
+            for x in range(14, 39, 6):
+                draw.line([x*SS, 0, x*SS, 50*SS], fill=mesh, width=SS)
+            draw.rectangle([12*SS, 0, 15*SS, 50*SS], fill=orange)
+    elif variant == 7:  # excavator
+        draw.rounded_rectangle([6*SS, 34*SS, 34*SS, 44*SS], radius=4*SS,
+                               fill=dark)
+        for x in range(9, 32, 6):
+            draw.ellipse([x*SS, 36*SS, (x+4)*SS, 42*SS],
+                         fill=(110, 116, 128, 255))
+        draw.rounded_rectangle([9*SS, 20*SS, 30*SS, 35*SS], radius=3*SS,
+                               fill=(250, 190, 50, 255),
+                               outline=(196, 144, 32, 255), width=2*SS)
+        draw.rectangle([12*SS, 23*SS, 21*SS, 31*SS], fill=(52, 72, 96, 255))
+        draw.line([28*SS, 24*SS, 42*SS, 10*SS], fill=(250, 190, 50, 255),
+                  width=6*SS)
+        draw.line([42*SS, 10*SS, 46*SS, 26*SS], fill=(250, 190, 50, 255),
+                  width=5*SS)
+        draw.polygon([(40*SS, 26*SS), (49*SS, 26*SS), (46*SS, 36*SS),
+                      (41*SS, 33*SS)], fill=(90, 96, 108, 255))
+        draw.ellipse([34*SS, 38*SS, 49*SS, 46*SS], fill=(120, 92, 64, 255))
+    else:  # stacked pipes
+        for cx, cy in [(15, 32), (35, 32), (25, 17)]:
+            draw.ellipse([(cx-11)*SS, (cy-11)*SS, (cx+11)*SS, (cy+11)*SS],
+                         fill=(150, 158, 170, 255),
+                         outline=(104, 112, 126, 255), width=2*SS)
+            draw.ellipse([(cx-7)*SS, (cy-7)*SS, (cx+7)*SS, (cy+7)*SS],
+                         fill=(52, 58, 70, 255))
+            draw.arc([(cx-11)*SS, (cy-11)*SS, (cx+11)*SS, (cy+11)*SS],
+                     start=180, end=320, fill=(205, 212, 222, 255), width=2*SS)
+    return img
+
+
 def main():
     atlas = Image.new("RGBA", (TILE * COLS, TILE * ROWS))
     ground = [asphalt(0), asphalt(1), road_dash(True), road_dash(False),
@@ -570,7 +691,7 @@ def main():
         atlas.paste(park_grass(col).resize((TILE, TILE), Image.LANCZOS),
                     (col * TILE, 6 * TILE))
     for row, fn in [(7, shopfront), (8, parking), (9, roof_detail),
-                    (10, park_extra), (11, car_extra)]:
+                    (10, park_extra), (11, car_extra), (12, roadworks)]:
         for col in range(9):
             atlas.paste(fn(col).resize((TILE, TILE), Image.LANCZOS),
                         (col * TILE, row * TILE))

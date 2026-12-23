@@ -19,6 +19,7 @@ const TESTS: Array[String] = [
 	"res://tests/camera_zoom_test.gd",
 	"res://tests/br_drop_test.gd",
 	"res://tests/city_map_test.gd",
+	"res://tests/map_variety_test.gd",
 	"res://tests/hero_animation_test.gd",
 	"res://tests/bullet_juice_test.gd",
 	"res://tests/match_rules_test.gd",
