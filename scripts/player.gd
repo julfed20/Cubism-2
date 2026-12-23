@@ -1113,6 +1113,7 @@ func _use_pulse_beacon(slot_index: int) -> void:
 	var data: Dictionary = ItemDB.get_item("pulse_beacon")
 	beacon.detection_radius = float(data.get("detection_radius", 280.0))
 	beacon.detection_duration = float(data.get("detection_duration", 4.0))
+	beacon.stun_duration = float(data.get("stun_duration", 1.8))
 	var container: Node = game.get_node_or_null("MapContainer/Entities")
 	if container == null:
 		container = game

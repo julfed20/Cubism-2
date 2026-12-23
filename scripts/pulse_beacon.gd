@@ -1,10 +1,15 @@
 extends Node2D
 class_name PulseBeacon
 
-## Server-only, one-shot detection. After adding the scene to the match, call
+## Server-only, one-shot pulse. After adding the scene to the match, call
 ## emit_pulse(player). Inventory consumption and spawning belong to the caller.
+## The pulse does two things inside detection_radius: it reveals opponents
+## hiding in stealth bushes to the owner, and it stuns zombies -- without
+## the stun the item was dead weight in classic mode, where there are no
+## hidden opponents at all (player report 2026-12-23).
 @export var detection_radius: float = 280.0
 @export var detection_duration: float = 4.0
+@export var stun_duration: float = 1.8
 
 var owner_peer_id: int = 0
 var _emitted: bool = false
@@ -25,9 +30,10 @@ func emit_pulse(player: GamePlayer) -> bool:
 		return false
 	if not is_instance_valid(player) or not player.is_inside_tree() or player._dead or player.hp <= 0.0:
 		return false
-	if not is_finite(detection_radius) or not is_finite(detection_duration):
+	if not is_finite(detection_radius) or not is_finite(detection_duration) \
+			or not is_finite(stun_duration):
 		return false
-	if detection_radius <= 0.0 or detection_duration <= 0.0:
+	if detection_radius <= 0.0 or detection_duration <= 0.0 or stun_duration < 0.0:
 		return false
 	owner_peer_id = player.get_multiplayer_authority()
 	global_position = player.global_position
@@ -46,6 +52,17 @@ func emit_pulse(player: GamePlayer) -> bool:
 			continue
 		target.grant_pulse_detection(owner_peer_id, get_instance_id(), detection_duration)
 		_targets.append(weakref(target))
+	# Zombies caught by the pulse are stunned where they stand: the echo
+	# scrambles them, interrupting any bite windup. Sampled once, like
+	# the reveal -- walking in after the pulse does not stun you.
+	if stun_duration > 0.0:
+		for node: Node in get_tree().get_nodes_in_group("enemy"):
+			var zombie: GameZombie = node as GameZombie
+			if zombie == null or zombie.dead or zombie.hp <= 0.0:
+				continue
+			if global_position.distance_to(zombie.global_position) > detection_radius:
+				continue
+			zombie.apply_echo_stun(stun_duration)
 	set_process(true)
 	queue_redraw()
 	return true
