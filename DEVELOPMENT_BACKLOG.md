@@ -1319,9 +1319,10 @@ break the ring"):
    ceiling out of reach for a small team.
 
 Gate between layers: analytics decide, not taste. Before judging a layer,
-the analytics remainder (#4: storage endpoint + privacy text + opt-out,
-owner decision) must be live so we can see next-day return, session
-length, death wave, boss/shop reach. If a layer does not lift retention,
+the analytics remainder (#4: upload pipeline to Muse + privacy text +
+opt-out; owner decided 2026-12-24 analytics goes to Muse) must be live
+so we can see next-day return, session length, death wave, boss/shop
+reach. If a layer does not lift retention,
 fix or cut it before building the next one. Guardrails on every layer:
 protect the first-seconds hook, big readable UI minimums, 60 FPS menu,
 hidden mercy (Last Stand) never announced, watch for one imba build
@@ -1367,10 +1368,29 @@ next game.
    Leaderboards only after a backend + privacy decision (same gate as
    analytics upload, #4); local records first.
 4. [Analytics, remainder] Event list + core-loop instrumentation done
-   2026-12-23 (see Completed). Remainder, needs owner decision: pick the
-   storage endpoint, approve the player-facing privacy text, add the
-   Settings opt-out toggle, then enable upload of the local queue and
-   a simple retention/death-wave report for Apollo Publishing.
+   2026-12-23 (see Completed). Owner decision 2026-12-24: "send the
+   analytics to yourself" -- Muse is the recipient/operator: Muse picks
+   and runs the pipeline, reads the data and reports retention/death-wave
+   findings to the owner (and prepares the Apollo numbers); the owner
+   does not operate a dashboard. Muse's checked recommendation:
+   PostHog EU Cloud (free 1M events/month, no card; write-only project
+   token is safe to ship in the client; plain HTTPS batch capture from
+   Godot, no SDK; Muse can query raw events via personal API key/HogQL
+   for retention and funnels). Rejected: GameAnalytics (free and
+   game-specific, but raw export/API is locked behind PipelineIQ and
+   design events pack properties into colon IDs, so Muse cannot read
+   the data properly) and Supabase (raw SQL, but free projects pause
+   after a week idle -- exactly our current traffic level -- and we
+   would maintain schema/reports ourselves). Pending: owner approval to
+   create the PostHog account/project (external signup). Then implement:
+   flush() batch upload of the local queue (match end + session end,
+   retry next launch, clear only after success, never block gameplay),
+   IP capture discarded + anonymous events/no person profiles in project
+   settings, Settings opt-out toggle wired to set_opt_out, player-facing
+   privacy text RU/EN/SAH ("anonymous gameplay statistics, no personal
+   data, can be turned off in Settings"), tests with a mock endpoint.
+   Personal API key goes to secure storage, never into the game or repo;
+   only the write-only project token ships in the client.
 5. [Optimization, remainder] One sync channel instead of snapshot RPC +
    synchronizers. (Assets, export excludes, max_fps, cached group
    lookups, HUD label caching, sentry/noise-lure scan throttling,
