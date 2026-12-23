@@ -16,6 +16,21 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Clean death/defeat screen 2026-12-23 (task from Muse Jessica
+  Evans, owner approved): the screen is now ONLY the big title
+  («Ты погиб» / «ПОРАЖЕНИЕ», 96 px, dark outline) over the open
+  game view — full-screen dim, countdown/reason text and the Exit
+  button removed from DeathPanel.tscn, and the whole HUD (health,
+  coins, timer, slots, buttons, joystick, pause/shop overlays)
+  hides via HUD.set_death_mode until respawn restores it (solo
+  timer and online RPC path both go through hide_panel). Leaving
+  after a defeat needs no button: any tap/click/key press exits
+  to the menu, but only after a 1.2 s grace period so the fire
+  tap held at the moment of death cannot exit by accident.
+  death_panel_test rewritten to guard the new behaviour (no
+  dim/countdown/button nodes, HUD hide/restore, grace lock);
+  run_all ALL TESTS PASS; screenshot death-screen-2400x1080.png
+  checked — title only over the winter island, no HUD.
 - Solid-object black outline + weapon readability 2026-12-23 (owner
   play-test): it was impossible to tell which objects have collision,
   the held gun drew behind worn armor, and the shotgun/rifle were

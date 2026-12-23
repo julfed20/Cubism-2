@@ -91,6 +91,7 @@ var _prev_health_ratio: float = 1.0
 var _last_coins: int = -1
 var _safe_insets: Vector4 = Vector4.ZERO # left, top, right, bottom
 var _drop_mode: bool = false
+var _death_mode: bool = false
 const LOW_HP_THRESHOLD: float = 0.3
 
 
@@ -319,8 +320,7 @@ func _update_armor_panel() -> void:
 ## JUMP button (owned by BrDrop) is on screen. Landing restores it.
 func set_drop_mode(active: bool) -> void:
 	_drop_mode = active
-	if hud_root != null:
-		hud_root.visible = not active
+	_apply_hud_visibility()
 	if active:
 		_pause_open = false
 		_exit_confirm_armed = false
@@ -336,6 +336,33 @@ func set_drop_mode(active: bool) -> void:
 
 func is_drop_mode() -> bool:
 	return _drop_mode
+
+
+## Death / defeat screen: the whole HUD hides so only the death
+## title stands over the open game view. Respawn restores it.
+func set_death_mode(active: bool) -> void:
+	_death_mode = active
+	_apply_hud_visibility()
+	if active:
+		_pause_open = false
+		_exit_confirm_armed = false
+		_shop_open = false
+		_shop_pending_offer = ""
+		if _shop_overlay != null:
+			_shop_overlay.visible = false
+		if _pause_overlay != null:
+			_pause_overlay.visible = false
+		if debug_panel != null:
+			debug_panel.visible = false
+
+
+func is_death_mode() -> bool:
+	return _death_mode
+
+
+func _apply_hud_visibility() -> void:
+	if hud_root != null:
+		hud_root.visible = not _drop_mode and not _death_mode
 
 
 func _apply_control_mode() -> void:

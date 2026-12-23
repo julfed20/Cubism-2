@@ -2317,5 +2317,5 @@ func on_player_respawned(player_id: int, respawn_position: Vector2 = Vector2.INF
 	target.restore_respawn_state(respawn_position)
 	if target.is_local:
 		var death_panel: Node = get_tree().current_scene.get_node_or_null("UI/DeathPanel")
-		if death_panel != null:
-			death_panel.visible = false
+		if death_panel != null and death_panel.has_method("hide_panel"):
+			death_panel.call("hide_panel")
