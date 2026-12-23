@@ -47,6 +47,15 @@ var _age: float = 0.0
 var _pop: float = 0.0
 var _magnet_speed: float = 0.0
 var _loot_base_scale: float = 1.0
+# Cached in apply_item_visual: _process used to rebuild two array
+# literals and query ItemDB for every pickup on every frame.
+var _bobs: bool = false
+# Magnet target cache: every coin used to scan the "player" group on
+# every physics frame (dozens of coins x 60 fps of array allocations).
+# Re-scan at 10 Hz, staggered per coin; between scans the cached hero
+# is validated cheaply.  Worst case the magnet starts 0.1 s late.
+var _magnet_target: GamePlayer = null
+var _magnet_scan_timer: float = 0.0
 
 
 func _is_coin() -> bool:
@@ -66,6 +75,7 @@ func _ready() -> void:
 		set_deferred("monitoring", false)
 		$CollisionShape2D.set_deferred("disabled", true)
 	if _is_coin():
+		_magnet_scan_timer = float(absi(hash(pickup_id)) % 6) / 60.0
 		z_index = 5
 		_pop = 0.0
 		var tween: Tween = create_tween()
@@ -93,8 +103,7 @@ func _process(delta: float) -> void:
 		# 50 px coin art at full size dwarfs the hero; 0.55 reads as loot.
 		sprite.scale = Vector2.ONE * 0.55 * _pop * pulse
 		sprite.position.y = sin(_age * 4.0) * 3.0
-	elif item_id in ["pistol", "smg", "shotgun", "rifle", "medkit"] \
-			or str(ItemDB.get_item(item_id).get("type", "")) in ["ammo", "armor"]:
+	elif _bobs:
 		# Weapon/ammo/armor loot gently bobs so it reads as "take me" on grass.
 		var pulse: float = 1.0 + 0.06 * sin(_age * 5.0)
 		sprite.scale = Vector2.ONE * _loot_base_scale * pulse
@@ -117,7 +126,16 @@ func _physics_process(delta: float) -> void:
 		# Clients only watch: the host moves the coin and its position
 		# replicates on change, so every peer sees the same flight.
 		return
-	var target: GamePlayer = _nearest_magnet_target()
+	_magnet_scan_timer -= delta
+	if _magnet_scan_timer <= 0.0:
+		_magnet_scan_timer = 0.1
+		_magnet_target = _nearest_magnet_target()
+	var target: GamePlayer = _magnet_target
+	if not is_instance_valid(target) or not target.visible \
+			or target.is_hidden or target.is_airborne or target.hp <= 0.0 \
+			or global_position.distance_to(target.global_position) \
+				> COIN_MAGNET_RADIUS + 40.0:
+		target = null
 	if target == null:
 		_magnet_speed = 0.0
 		return
@@ -157,6 +175,8 @@ func apply_item_visual() -> void:
 	var sprite_path: String = str(data.get("sprite", ""))
 	if not sprite_path.is_empty() and ResourceLoader.exists(sprite_path):
 		sprite.texture = load(sprite_path) as Texture2D
+	_bobs = item_id in ["pistol", "smg", "shotgun", "rifle", "medkit"] \
+			or str(data.get("type", "")) in ["ammo", "armor"]
 	if item_id in WEAPON_GROUND_SCALES:
 		_loot_base_scale = weapon_ground_scale(item_id)
 	elif str(data.get("type", "")) == "armor":

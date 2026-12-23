@@ -47,6 +47,11 @@ var _bound_inventory: Inventory
 var _bound_health: Node
 var _warned_sprite_ids: Dictionary = {}
 var _debug_update_timer: float = 0.0
+# Match timer/counters refresh at 10 Hz (they used to rebuild strings
+# and rescan the enemy group every frame); a status change refreshes
+# immediately so wave/victory announcements never lag.
+var _match_text_timer: float = 0.0
+var _last_match_status: String = "\u0001"
 var _action_icons: Dictionary = {}
 var _pause_overlay: Control
 var _pause_open: bool = false
@@ -495,9 +500,14 @@ func _process(_delta: float) -> void:
 		if _shop_refresh_timer <= 0.0:
 			_shop_refresh_timer = 0.25
 			_refresh_shop()
-	if game != null and game.has_method("get_match_time_text"):
+	_match_text_timer -= _delta
+	if game != null and game.has_method("get_match_time_text") \
+			and (_match_text_timer <= 0.0
+				or str(game.get("match_status")) != _last_match_status):
+		_match_text_timer = 0.1
 		_set_text(match_time_label, str(game.call("get_match_time_text")))
 		var source_status: String = str(game.get("match_status"))
+		_last_match_status = source_status
 		# The mode name is not shown permanently (the player just picked
 		# it); the counters line only gives way to real match events
 		# (wave cleared, victory, defeat).

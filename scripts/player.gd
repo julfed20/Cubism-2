@@ -1143,6 +1143,8 @@ func remove_resin_slow(source_id: int) -> void:
 
 
 func _resin_speed_multiplier() -> float:
+	if _resin_slows.is_empty():
+		return 1.0
 	var multiplier: float = 1.0
 	for value: Variant in _resin_slows.values():
 		multiplier = minf(multiplier, float(value))
@@ -1464,8 +1466,8 @@ func _start_melee_slash(normalized_direction: Vector2, side: float) -> void:
 	melee_pivot.position = Vector2.ZERO
 	melee_pivot.rotation = local_angle - side * MELEE_SWEEP_HALF_ANGLE
 	melee_sprite.position = Vector2(52.0, -10.0)
-	var slash_scale: float = 0.20 if _swing_weapon_id.is_empty() \
-		else (0.23 if _swing_weapon_id in ["pistol", "smg"] else 0.28)
+	var slash_scale: float = 0.40 if _swing_weapon_id.is_empty() \
+		else (0.46 if _swing_weapon_id in ["pistol", "smg"] else 0.56)
 	melee_sprite.scale = Vector2(slash_scale, slash_scale)
 	melee_sprite.rotation = 0.0
 	# Warm tint for a gun butt/stock, plain white for fists.
