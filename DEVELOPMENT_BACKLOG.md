@@ -70,6 +70,23 @@ Rules agreed with the owner (2026-12-22):
   only 2250 coins, so meta-progression ends quickly once supply
   spending is optional.
 
+- QA remainder + client chest hang fix 2026-12-23 (hourly sprint,
+  backlog #6 + known bug): chest loot and map loading finally have
+  tests (tests/chest_loot_map_loading_test.gd in run_all) -- every
+  loot-table id exists in ItemDB with positive weight, armor pick
+  boundaries follow 30/30/22/18, 60 seeded chests each drop 2-5
+  items with at least one weapon and one consumable landing within
+  59 px, armor in roughly 45% of chests; every map in map_manager
+  (Island, City) loads with a non-empty ground_tiles layer, >=4
+  chest_spawn markers and a player spawn. The test also covers the
+  client-chest hang: a client open request the host silently drops
+  (its copy of the hero was still >100 px away) used to leave
+  _open_requested set forever, so the chest could never be opened
+  again. Unanswered requests now expire after 2.5 s and re-ask
+  while the hero still stands on the chest (generation-guarded).
+  Also merged the pending weapon-ground-size branch (77a2754).
+  46 tests pass, failures 0.
+
 - Zombie pathfinding 2026-12-23 (owner playtest: zombies stuck on
   blocks). Root cause reproduced headless: the baked navmesh keeps
   exactly the body's half-width from walls, so the square body
@@ -87,6 +104,17 @@ Rules agreed with the owner (2026-12-22):
   route, open-ground direct); harness tools/zombie_path_shot.tscn,
   screenshots in goal hidden_files/zombie-pathfinding/screenshots.
   All 43 tests pass.
+- Ground weapon size fix 2026-12-23 (owner playtest: SMG and rifle
+  lying on the ground looked too big). Cause: pickup.gd scaled every
+  dropped weapon by one shared 2.0, so the SMG (50x25 art) lay ~96 px
+  wide next to the ~50x63 px hero and rifle/shotgun were ~76 px.
+  Per-weapon ground scales now (pistol 1.6, SMG 1.0, shotgun 1.5,
+  rifle 1.6): visible widths ~34/48/57/61 px, logical order, all
+  shorter than the hero is tall, plus a soft ground shadow so the
+  thin gun art reads on grass. In-hand size and balance untouched.
+  tests/weapon_ground_size_test.gd guards the sizes; screenshot
+  harness tools/weapon_ground_shot.tscn.
+
 - Buff zombie boss redesign 2026-12-23 (owner feedback: the first
   sprite boss looked childish/cringe, wants masculine and pumped).
   Proportions rebuilt anti-chibi in tools/generate_boss_sprites.py:
@@ -681,9 +709,6 @@ Rules agreed with the owner (2026-12-22):
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;
    max_fps cap; cached group lookups.
-6. [QA] Remaining: tests for chest loot and map loading for every map
-   (run_all now includes every test file; zone damage and version
-   consistency are covered by zone_respawn/publisher_readiness).
 7. [Environment] More maps after City proves the pipeline: desert ruins,
    snow, night with lamps. Each map: preview image, chests, portals, bushes.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
@@ -702,7 +727,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
-- Client chest can hang if the host never opens it (`_open_requested`).
 - `request_move` does not validate client speed/teleports.
 - Merge ui-big-readable -> main 2026-12-23: conflicts (HUD.tscn,
   hud.gd, LevelSelect, Lobby, Settings, run_all, backlog) resolved
