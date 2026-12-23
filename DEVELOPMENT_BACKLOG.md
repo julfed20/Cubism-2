@@ -16,6 +16,27 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Online cross-platform reliability 2026-12-23 (owner: PC + phone
+  could not connect). Live probes of the real matchmaker proved it
+  serves dead rooms FIFO until they "fill up" (classic 4, battle
+  royale 20), accepts empty-OID rooms, answers no_room instantly, and
+  has no join-by-code; the client also had an infinite tight
+  reconnect loop on any matchmaker failure (17 975 attempts in one
+  test), no timeouts, and a lobby that swallowed errors silently.
+  NetworkManager now: bounded backoff + "server is waking up" status
+  (Render cold start), find_match keeps searching on no_room with
+  mode/map instructions, dead/empty rooms are burned by automatic
+  re-find (up to 24 joins), empty OID is never published, ENet/reply
+  timeouts, host re-registers its room after a matchmaker drop,
+  Noray identity is reused across retries, faster NAT/relay
+  failover, honest browser-build message (ENet/UDP cannot work on
+  web). Create/Join/Lobby show live RU/EN/SAH statuses; lobby shows
+  room code + mode/map + friend instructions instead of the raw OID.
+  tests/online_reliability_test.gd in run_all; tools/online_harness
+  (two-peer) + tools/online_shot; screenshots in goal
+  hidden_files/online-crossplatform/screenshots. Note: this VM's
+  sandbox blocks direct UDP/TCP, so the full internet ENet path
+  still needs one real PC+phone check with the test builds.
 - Varied soundtrack 2026-12-23 (owner request: one menu loop and one
   match loop got boring; CC0 music from the internet is fine). 14
   tracks total (12 new CC0 loops from OpenGameArt, cut to repeating
