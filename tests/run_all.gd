@@ -50,6 +50,7 @@ const TESTS: Array[String] = [
 	"res://tests/wave_spawn_validation_test.gd",
 	"res://tests/zombie_boss_test.gd",
 	"res://tests/zombie_pathfinding_test.gd",
+	"res://tests/supply_economy_test.gd",
 ]
 
 var _finished_code: int = -1
