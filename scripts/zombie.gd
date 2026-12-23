@@ -603,7 +603,10 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	# Authoritative death (host/single only; clients get die_network):
 	# the game drops the coin reward so it replicates via the spawner.
 	var game: Node = get_tree().current_scene
-	if game != null and game.has_method("drop_zombie_coins"):
+	if game != null and game.has_method("drop_zombie_rewards"):
+		game.call("drop_zombie_rewards", global_position,
+				70 if is_boss else (4 if is_runner else 0), is_boss)
+	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
 				70 if is_boss else (4 if is_runner else 0))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):

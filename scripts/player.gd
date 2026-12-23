@@ -1255,6 +1255,62 @@ func equipped_weapon_id() -> String:
 	return weapon_id if weapon_id in WEAPON_IDS else ""
 
 
+## --- Supply economy -------------------------------------------------
+## Field packs (ItemDB "field_pack") are the normalized ammo unit for
+## zombie drops, wave supply and the field shop: each pack is worth
+## roughly the same damage, so supply choices compare packs, not raw
+## rounds (a shotgun shell is not a pistol round).
+
+func owned_weapon_ids() -> Array[String]:
+	var owned: Array[String] = []
+	for weapon_id: String in WEAPON_IDS:
+		if _inventory_has_item(weapon_id):
+			owned.append(weapon_id)
+	return owned
+
+
+func item_count(item_id: String) -> int:
+	return _count_inventory_item(item_id)
+
+
+func reserve_ammo_for(weapon_id: String) -> int:
+	return _count_inventory_item("ammo_%s" % weapon_id)
+
+
+func total_ammo_for(weapon_id: String) -> int:
+	return int(magazine.get(weapon_id, 0)) + reserve_ammo_for(weapon_id)
+
+
+static func field_ammo_pack(weapon_id: String) -> int:
+	var ammo_data: Dictionary = ItemDB.get_item("ammo_%s" % weapon_id)
+	return maxi(1, int(ammo_data.get("field_pack",
+			ammo_data.get("bundle", 1))))
+
+
+## Weapon most in need of a field pack: fewest packs of total ammo
+## (magazine + reserve). The equipped gun wins when it is nearly
+## empty, so a drop mid-fight feeds the gun in hand, not a spare.
+func scarcest_weapon_id() -> String:
+	var owned: Array[String] = owned_weapon_ids()
+	if owned.is_empty():
+		return ""
+	var equipped: String = equipped_weapon_id()
+	if equipped in owned \
+			and total_ammo_for(equipped) <= field_ammo_pack(equipped):
+		return equipped
+	var best_id: String = owned[0]
+	var best_packs: float = INF
+	for weapon_id: String in owned:
+		var packs: float = float(total_ammo_for(weapon_id)) \
+				/ float(field_ammo_pack(weapon_id))
+		if packs < best_packs - 0.001 \
+				or (is_equal_approx(packs, best_packs)
+						and weapon_id == equipped):
+			best_packs = packs
+			best_id = weapon_id
+	return best_id
+
+
 func melee_stats() -> Dictionary:
 	var weapon_id: String = equipped_weapon_id()
 	if weapon_id.is_empty():
