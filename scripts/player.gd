@@ -190,14 +190,9 @@ func _ready() -> void:
 			joystick.aim_fire_changed.connect(_on_aim_fire_changed)
 	_update_stealth_visual()
 	_on_inventory_changed()
+	# on_weapon_picked (via inventory) loads the magazine and grants
+	# the reserve, same as any weapon picked up from a chest.
 	if inventory.add_item("pistol"):
-		var starting_weapon: Dictionary = ItemDB.get_item("pistol")
-		var total_starting_ammo: int = int(starting_weapon.get("starting_ammo", 24))
-		var starting_magazine: int = mini(int(starting_weapon.get("magazine_size", 12)), total_starting_ammo)
-		magazine["pistol"] = starting_magazine
-		var starting_reserve: int = maxi(0, total_starting_ammo - starting_magazine)
-		if starting_reserve > 0:
-			inventory.add_item("ammo_pistol", starting_reserve)
 		select_inventory_slot(inventory.selected_slot if inventory.selected_slot >= 0 else 0)
 	var scene_root: Node = get_tree().current_scene
 	var death_panel: Node = scene_root.get_node_or_null("UI/DeathPanel") \
@@ -896,6 +891,12 @@ func collect_item(item_id: String, amount: int = 1) -> bool:
 	if item_id == "coin":
 		coins += amount
 		return true
+	if _is_weapon_id(item_id) and _inventory_has_item(item_id):
+		# Duplicate weapon: convert it into a bundle of its ammo
+		# instead of leaving un-pickable dead loot on the ground.
+		var ammo_id: String = "ammo_%s" % item_id
+		var bundle: int = maxi(1, int(ItemDB.get_item(ammo_id).get("bundle", 1)))
+		return inventory.add_item(ammo_id, bundle)
 	return inventory.add_item(item_id, amount)
 
 
@@ -1476,9 +1477,23 @@ func apply_network_knockback(force: Vector2) -> void:
 		knockback_velocity = force
 
 
-func on_weapon_picked(weapon_id: String) -> void:
-	if not magazine.has(weapon_id):
-		magazine[weapon_id] = 0
+## A weapon the hero has never owned arrives ready to fire: full
+## magazine loaded plus one reserve magazine (ItemDB starting_ammo =
+## two magazines). Chest weapons used to spawn with an empty magazine
+## and no reserve, so the best loot in the game could not shoot.
+## Re-picking a dropped weapon grants nothing extra — its magazine
+## state is remembered. grant_reserve is false when a client applies
+## the host inventory snapshot, which already carries the reserve;
+## only the loaded magazine is local state there.
+func on_weapon_picked(weapon_id: String, grant_reserve: bool = true) -> void:
+	if magazine.has(weapon_id):
+		return
+	var weapon: Dictionary = ItemDB.get_item(weapon_id)
+	var magazine_size: int = maxi(1, int(weapon.get("magazine_size", 1)))
+	var total_ammo: int = maxi(magazine_size, int(weapon.get("starting_ammo", magazine_size)))
+	magazine[weapon_id] = magazine_size
+	if grant_reserve and total_ammo > magazine_size:
+		inventory.add_item("ammo_%s" % weapon_id, total_ammo - magazine_size)
 
 
 func add_reserve_ammo(weapon_id: String, amount: int) -> void:

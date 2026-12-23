@@ -128,6 +128,9 @@ func make_snapshot() -> Array:
 	return result
 
 func apply_snapshot(snapshot: Array, new_selected_slot: int) -> void:
+	var owned_before: Dictionary = {}
+	for slot: Dictionary in slots:
+		owned_before[str(slot.get("id", ""))] = true
 	slots.resize(max_slots)
 	for i: int in range(max_slots):
 		if i < snapshot.size() and snapshot[i] is Dictionary:
@@ -135,6 +138,15 @@ func apply_snapshot(snapshot: Array, new_selected_slot: int) -> void:
 		else:
 			slots[i] = {}
 	selected_slot = new_selected_slot if new_selected_slot >= 0 and new_selected_slot < max_slots else -1
+	# A weapon that newly appears in the host snapshot arrives with a
+	# loaded magazine on this peer too (the reserve is already in the
+	# snapshot, so it is not granted again).
+	if owner_player != null and owner_player.has_method("on_weapon_picked"):
+		for slot: Dictionary in slots:
+			var item_id: String = str(slot.get("id", ""))
+			if item_id in ["pistol", "smg", "shotgun", "rifle"] \
+					and not owned_before.has(item_id):
+				owner_player.on_weapon_picked(item_id, false)
 	changed.emit()
 
 func use_item(index: int) -> void:

@@ -23,6 +23,7 @@ const COIN_MAGNET_MAX_SPEED: float = 560.0
 var _age: float = 0.0
 var _pop: float = 0.0
 var _magnet_speed: float = 0.0
+var _loot_base_scale: float = 1.0
 
 
 func _is_coin() -> bool:
@@ -52,13 +53,20 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _collected or not _is_coin():
+	if _collected:
 		return
 	_age += delta
-	var pulse: float = 1.0 + 0.10 * sin(_age * 6.0)
-	# 50 px coin art at full size dwarfs the hero; 0.55 reads as loot.
-	sprite.scale = Vector2.ONE * 0.55 * _pop * pulse
-	sprite.position.y = sin(_age * 4.0) * 3.0
+	if _is_coin():
+		var pulse: float = 1.0 + 0.10 * sin(_age * 6.0)
+		# 50 px coin art at full size dwarfs the hero; 0.55 reads as loot.
+		sprite.scale = Vector2.ONE * 0.55 * _pop * pulse
+		sprite.position.y = sin(_age * 4.0) * 3.0
+	elif item_id in ["pistol", "smg", "shotgun", "rifle"] \
+			or str(ItemDB.get_item(item_id).get("type", "")) == "ammo":
+		# Weapon/ammo loot gently bobs so it reads as "take me" on grass.
+		var pulse: float = 1.0 + 0.06 * sin(_age * 5.0)
+		sprite.scale = Vector2.ONE * _loot_base_scale * pulse
+		sprite.position.y = sin(_age * 3.5) * 3.0
 
 
 func _physics_process(delta: float) -> void:
@@ -117,6 +125,10 @@ func apply_item_visual() -> void:
 	var sprite_path: String = str(data.get("sprite", ""))
 	if not sprite_path.is_empty() and ResourceLoader.exists(sprite_path):
 		sprite.texture = load(sprite_path) as Texture2D
+	# Weapon art is 32-50 px wide — at native size a chest shotgun is
+	# nearly invisible on grass next to the 59 px hero. Double it.
+	_loot_base_scale = 2.0 if item_id in ["pistol", "smg", "shotgun", "rifle"] else 1.0
+	sprite.scale = Vector2.ONE * _loot_base_scale
 
 
 func _on_body_entered(body: Node2D) -> void:
@@ -156,7 +168,36 @@ func play_collected() -> void:
 	UISoundManager.play_ui_sound("pickup.wav")
 	if _is_coin():
 		_spawn_coin_label()
+	elif str(ItemDB.get_item(item_id).get("type", "")) == "ammo" \
+			or item_id in ["pistol", "smg", "shotgun", "rifle"]:
+		_spawn_loot_label()
 	queue_free()
+
+
+## "+30 SMG Ammo" / "Shotgun" floats up where the loot was taken, so
+## a bundle reads as a real gain instead of silently vanishing.
+func _spawn_loot_label() -> void:
+	var parent: Node = get_parent()
+	if parent == null:
+		return
+	var data: Dictionary = ItemDB.get_item(item_id)
+	var item_name: String = tr(str(data.get("name", item_id)))
+	var label := Label.new()
+	label.text = "+%d %s" % [amount, item_name] \
+			if str(data.get("type", "")) == "ammo" else item_name
+	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	label.add_theme_constant_override("outline_size", 8)
+	label.z_index = 10
+	parent.add_child(label)
+	label.global_position = global_position + Vector2(-40.0, -52.0)
+	var tween: Tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 42.0, 0.7) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.35).set_delay(0.35)
+	tween.chain().tween_callback(label.queue_free)
 
 
 func _spawn_coin_label() -> void:

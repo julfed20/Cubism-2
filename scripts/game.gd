@@ -65,13 +65,20 @@ const ZONE_MIN_DAMAGE_PER_SECOND: float = 2.0
 const ZONE_MAX_DAMAGE_PER_SECOND: float = 10.0
 var _adaptive_sync_timer: float = 0.0
 var _portal_pairs: Dictionary = {}
-# Zombie waves: map-placed zombies are wave 1; clearing a
-# wave starts the next, larger one after a short breather.
+# Zombie waves: map-placed zombies are wave 1. A wave is cleared by
+# defeating its kill quota (wave_size), not by hunting down every last
+# scattered straggler — leftovers stay as ambient threats and count
+# toward the next quota. Clearing starts the next, larger wave after
+# a short breather; Battle Royale ends after wave 3.
 const WAVE_INTERMISSION: float = 5.0
 const WAVE_SPAWN_INTERVAL: float = 0.8
+const BR_FINAL_WAVE: int = 3
 var wave_number: int = 1
 var _wave_anchors: Array[Vector2] = []
 var _wave_pending_spawns: int = 0
+var _wave_kill_quota: int = 0
+var _wave_kills_baseline: int = 0
+var _br_waves_done: bool = false
 var _wave_spawn_timer: float = 0.0
 var _wave_intermission_timer: float = -1.0
 var _next_wave_zombie_id: int = 1
@@ -400,7 +407,7 @@ func _alive_players() -> Array:
 
 
 func _br_waves_finished() -> bool:
-	return wave_number >= 3 and _wave_pending_spawns == 0 and _wave_intermission_timer < 0.0
+	return _br_waves_done
 
 
 func _update_zombie_defeat_counter() -> void:
@@ -523,11 +530,32 @@ static func runner_hp(base_hp: float) -> float:
 	return base_hp * 0.65
 
 
+## Kill quota that clears a wave. Wave 1 is the map-placed zombies:
+## the quota is wave_size(1) of them (6 of Island's 9), so the match
+## flows into wave 2 without a map-wide straggler hunt; a map with
+## fewer placed zombies tops up with spawns to the same quota.
+## Pure, unit-tested.
+static func wave_kill_quota(wave: int, map_zombies: int) -> int:
+	if wave <= 1:
+		return clampi(wave_size(1), 1, maxi(map_zombies, wave_size(1)))
+	return wave_size(wave)
+
+
+## A wave is cleared once its spawns are out and either everything is
+## dead or the kill quota is met. Pure, unit-tested.
+static func wave_is_cleared(pending_spawns: int, remaining: int,
+		kills_this_wave: int, quota: int) -> bool:
+	if pending_spawns > 0:
+		return false
+	return remaining == 0 or (quota > 0 and kills_this_wave >= quota)
+
+
 func _capture_wave_anchors() -> void:
 	_wave_anchors.clear()
 	for node: Node in map_root.find_children("*", "", true, false):
 		if node is GameZombie:
 			_wave_anchors.append((node as GameZombie).global_position)
+	var map_zombies: int = _wave_anchors.size()
 	if _wave_anchors.is_empty():
 		# Map fill fallback: ring of spawn points around the player spawn
 		# so a map without placed zombies still gets waves.
@@ -535,7 +563,11 @@ func _capture_wave_anchors() -> void:
 		var center: Vector2 = spawn.global_position if spawn != null else Vector2.ZERO
 		for i: int in 8:
 			_wave_anchors.append(center + Vector2.RIGHT.rotated(TAU * float(i) / 8.0) * 600.0)
-		_wave_pending_spawns = wave_size(wave_number)
+	# Top up wave 1 only when the map placed fewer zombies than the
+	# quota; map zombies beyond the quota are ambient, not extra wave.
+	_wave_kill_quota = wave_kill_quota(wave_number, map_zombies)
+	_wave_kills_baseline = zombies_defeated
+	_wave_pending_spawns = maxi(0, _wave_kill_quota - map_zombies)
 
 
 func _tick_waves(delta: float) -> void:
@@ -543,9 +575,7 @@ func _tick_waves(delta: float) -> void:
 	# Battle Royale is capped at 3 waves so clearing the last one can
 	# still trigger the "defeat all opponents" victory; classic is endless
 	# until the match timer ends.
-	if _wave_anchors.is_empty():
-		return
-	if is_battle_royale_mode() and wave_number >= 3 and _wave_pending_spawns == 0 and _wave_intermission_timer < 0.0:
+	if _wave_anchors.is_empty() or _br_waves_done:
 		return
 	if _wave_pending_spawns > 0:
 		_wave_spawn_timer -= delta
@@ -559,11 +589,22 @@ func _tick_waves(delta: float) -> void:
 		if _wave_intermission_timer < 0.0:
 			wave_number += 1
 			_runners_this_wave = 0
+			_wave_kill_quota = wave_kill_quota(wave_number, 0)
+			_wave_kills_baseline = zombies_defeated
 			_wave_pending_spawns = wave_size(wave_number)
 			_wave_spawn_timer = 0.0
 			match_status = "Wave %d!" % wave_number
 		return
-	if _remaining_enemies() == 0:
+	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
+	if wave_is_cleared(_wave_pending_spawns, _remaining_enemies(),
+			kills_this_wave, _wave_kill_quota):
+		if is_battle_royale_mode() and wave_number >= BR_FINAL_WAVE:
+			# No wave 4: the old code incremented past the cap during
+			# the intermission and kept spawning, so solo BR could
+			# practically never reach "waves finished".
+			_br_waves_done = true
+			match_status = "Final wave cleared!"
+			return
 		_wave_intermission_timer = WAVE_INTERMISSION
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 

@@ -21,6 +21,7 @@ const LOOT_TABLE: Array[Dictionary] = [
 	{"id": "ammo_pistol", "weight": 20},
 	{"id": "ammo_smg", "weight": 15},
 	{"id": "ammo_shotgun", "weight": 10},
+	{"id": "ammo_rifle", "weight": 10},
 ]
 
 const WEAPON_IDS: Array[String] = ["pistol", "smg", "shotgun", "rifle"]
@@ -80,12 +81,26 @@ func _spawn_loot() -> void:
 	loot.shuffle()
 	for index in loot.size():
 		var item_id := loot[index]
-		var item_data: Dictionary = ItemDB.get_item(item_id)
-		var stack_limit: int = maxi(1, int(item_data.get("max_stack", 1)))
-		var amount: int = 1 if not bool(item_data.get("stackable", false)) else randi_range(1, mini(3, stack_limit))
+		var amount: int = loot_amount(item_id, randi_range(1, 3))
 		var angle := TAU * float(index) / float(count) + randf_range(-0.25, 0.25)
 		var offset := Vector2.from_angle(angle) * randf_range(28.0, 58.0)
 		game.spawn_pickup(item_id, amount, global_position + offset)
+
+
+## How many of an item one chest drop grants. Ammo comes as a real
+## bundle (a magazine's worth, ItemDB "bundle") — the old 1-3 loose
+## rounds could not reload anything and made chest weapons dead loot.
+## Other stackables keep the small 1-3 roll. Pure, unit-tested.
+static func loot_amount(item_id: String, stack_roll: int) -> int:
+	var item_data: Dictionary = ItemDB.get_item(item_id)
+	if item_data.is_empty():
+		return 1
+	if str(item_data.get("type", "")) == "ammo":
+		return maxi(1, int(item_data.get("bundle", 1)))
+	if not bool(item_data.get("stackable", false)):
+		return 1
+	var stack_limit: int = maxi(1, int(item_data.get("max_stack", 1)))
+	return clampi(stack_roll, 1, mini(3, stack_limit))
 
 
 func _pick_random_loot() -> String:

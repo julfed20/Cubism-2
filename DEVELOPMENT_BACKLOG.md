@@ -16,6 +16,31 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Ammo economy + wave pacing 2026-12-23 (hourly sprint, backlog #4):
+  chest weapons were dead loot (empty magazine, no reserve) and ammo
+  pickups granted 1-3 loose rounds that could not reload anything.
+  Now a first-time weapon pickup arrives ready to fire (full magazine
+  + one reserve magazine from ItemDB starting_ammo; client snapshot
+  path loads the magazine locally, reserve rides the snapshot),
+  re-picking a dropped weapon grants nothing extra, and a duplicate
+  weapon converts into an ammo bundle instead of staying un-pickable.
+  Chest ammo drops are real bundles (pistol 12 / SMG 30 / shotgun 6 /
+  rifle 10, ItemDB "bundle"); ammo_rifle added to the main loot table
+  (was consumable-only). "+30 SMG Ammo" floating label on pickup
+  (ru/sah names added), weapon loot sprites doubled + bobbing (32-50px
+  art was nearly invisible on grass). Waves clear on a kill quota
+  (wave_size) instead of hunting every scattered straggler: wave 1 =
+  6 of Island's 9 map zombies, leftovers stay ambient and count
+  toward the next quota, maps with too few placed zombies top up
+  with spawns. Also fixed BR wave cap: the old intermission
+  incremented past wave 3 and kept spawning wave 4+, so solo BR
+  practically never reached "waves finished"; now wave 3 quota sets
+  waves-done with a "Final wave cleared!" status (ru/sah).
+  tests/ammo_economy_test.gd in run_all; 31 tests pass (one
+  pulse_beacon timing flake under load, green on rerun).
+  Screenshot ammo-loot-2400x1080.png (goal hidden_files), harness
+  tools/ammo_shot.tscn.
+
 - Threat tuning 2026-12-23 (hourly sprint, backlog #4): zombies were
   55 px/s vs the hero's 200 (kiting free, waves took 12-24 s to
   arrive) yet hit instantly from 80 px with no telegraph. Now wave
@@ -366,9 +391,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Next Tasks (priority order)
 
-4. [Game Design] Ammo economy + wave-1 pacing (audit 2026-12-23):
-   chest weapons spawn with a loaded magazine, ammo pickups grant a
-   real bundle, count map zombies as wave 1 instead of adding 6 more.
 5. [Optimization] One sync channel instead of snapshot RPC + synchronizers;
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;
@@ -394,6 +416,8 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
+- pulse_beacon_test timing flake: 0.05 s beacon vs 0.12 s wait fails
+  under load (seen 2026-12-23, green on rerun); widen the margin.
 - Client chest can hang if the host never opens it (`_open_requested`).
 - Wave spawn points are not validated against walls/water/off-map.
 - `request_move` does not validate client speed/teleports.
