@@ -189,6 +189,16 @@ func _configure_portals() -> void:
 			pair.hide()
 			pair.process_mode = Node.PROCESS_MODE_DISABLED
 			continue
+		if is_battle_royale_mode():
+			# Both ends must start inside the zone (see br_loot_position);
+			# direct assignment, set_endpoints is authority-only and
+			# every peer must place its own copy identically.
+			var taken: Array[Vector2] = []
+			var world_a := _br_safe_position(pair.to_global(pair.point_a), taken)
+			taken.append(world_a)
+			var world_b := _br_safe_position(pair.to_global(pair.point_b), taken)
+			pair.point_a = pair.to_local(world_a)
+			pair.point_b = pair.to_local(world_b)
 		pair.initial_delay = PORTAL_INITIAL_DELAY
 		pair.open_duration = PORTAL_OPEN_DURATION
 		pair.closed_duration = PORTAL_COOLDOWN_DURATION
@@ -347,6 +357,57 @@ static func zone_start_radius_for(half_diagonal: float) -> float:
 ## always comfortably inside the starting zone.
 static func drop_radius_for(zone_start_radius_value: float) -> float:
 	return clampf(zone_start_radius_value * 0.75, 1120.0, 1650.0)
+
+
+## BR loot fairness: chest/portal markers are authored for classic,
+## where the whole map is in play. On wide maps (Desert, City) several
+## sit far outside the starting zone -- past even the parachute clamp
+## -- so in Battle Royale they were lootable only by taking zone
+## damage, and both Desert portal ends teleported between two
+## damaging spots. In BR such a point is pulled radially to just
+## inside the starting circle: still edge loot the shrink soon cuts
+## off, but reachable without damage. Pure and deterministic, so
+## every peer derives the same portal ends; classic is untouched.
+const BR_LOOT_EDGE_MARGIN := 140.0
+
+
+static func br_loot_position(world_position: Vector2, center: Vector2,
+		zone_start: float) -> Vector2:
+	var offset := world_position - center
+	var limit := maxf(zone_start - BR_LOOT_EDGE_MARGIN, 0.0)
+	if offset.length() <= limit:
+		return world_position
+	return center + offset.normalized() * limit
+
+
+## br_loot_position snapped to real walkable ground, kept clear of
+## points already placed (two pulled chests must not stack). The
+## spiral search is fixed-order, so host and clients agree.
+func _br_safe_position(world_position: Vector2,
+		taken: Array[Vector2]) -> Vector2:
+	var wanted := br_loot_position(world_position, zone_center,
+			zone_start_radius)
+	if wanted == world_position:
+		return world_position
+	var limit := zone_start_radius - 80.0
+	for ring in range(0, 13):
+		var radius := float(ring) * 50.0
+		var steps := 1 if ring == 0 else 16
+		for step in steps:
+			var candidate := wanted + Vector2.from_angle(
+					TAU * float(step) / float(steps)) * radius
+			if candidate.distance_to(zone_center) > limit:
+				continue
+			if not _is_spawn_point_clear(candidate):
+				continue
+			var crowded := false
+			for other in taken:
+				if candidate.distance_to(other) < 180.0:
+					crowded = true
+					break
+			if not crowded:
+				return candidate
+	return wanted
 
 
 ## Centre and radii come from the loaded map's tile bounds, not a fixed
@@ -2482,9 +2543,21 @@ func on_player_died(player_id: int) -> void:
 
 func _spawn_chests() -> void:
 	var index: int = 0
-	for marker: Node in get_tree().get_nodes_in_group("chest_spawn"):
-		if marker is Node2D:
-			var data: Dictionary = {"id": "chest_%d" % index, "position": (marker as Node2D).global_position}
+	# BR: pulled-in chests must not stack on each other or a portal end.
+	var taken: Array[Vector2] = []
+	if is_battle_royale_mode():
+		for pair: PortalPair in _portal_pairs.values():
+			taken.append(pair.to_global(pair.point_a))
+			taken.append(pair.to_global(pair.point_b))
+	# Markers of THIS map only: a global group lookup would also catch
+	# markers of any other map instance still in the tree.
+	for marker: Node in map_root.find_children("*", "Marker2D", true, false):
+		if marker is Node2D and marker.is_in_group("chest_spawn"):
+			var chest_position := (marker as Node2D).global_position
+			if is_battle_royale_mode():
+				chest_position = _br_safe_position(chest_position, taken)
+			taken.append(chest_position)
+			var data: Dictionary = {"id": "chest_%d" % index, "position": chest_position}
 			if NetworkManager.is_single:
 				entities.add_child(_spawn_chest(data), true)
 			else:

@@ -47,7 +47,7 @@ func _ready() -> void:
 	else:
 		SettingsManager.control_mode = "mobile"
 		GameState.current_level = 3 if phase.begins_with("desert") else (2 if phase.begins_with("city") else 1)
-		GameState.current_mode = "classic"
+		GameState.current_mode = "battle_royale" if phase == "desert_royale_loot" else "classic"
 		var game: Node = load("res://scenes/Game.tscn").instantiate()
 		add_child(game)
 		get_tree().current_scene = game
@@ -61,7 +61,14 @@ func _ready() -> void:
 			# South shore: beach, sea, backdrop ocean to horizon.
 			"island_south": Vector2(25, 1270),
 			"desert_temple_game": Vector2(25, -350),
+			# BR: pulled-in NW portal end + chest just inside the zone ring.
+			"desert_royale_loot": Vector2(-1100, -620),
 		}
+		if phase == "desert_royale_loot":
+			# Skip the plane cutscene: land instantly, then stand by the loot.
+			for node in game.find_children("*", "BrDrop", true, false):
+				node.call("_land")
+			await get_tree().create_timer(0.3).timeout
 		if stands.has(phase) and player != null:
 			player.global_position = stands[phase]
 			player.camera.reset_smoothing()

@@ -16,6 +16,31 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- BR loot inside the starting zone 2026-12-23 (hourly sprint,
+  backlog #7 remainder): chest/portal markers are authored for
+  classic, so on wide maps several sat far outside the BR starting
+  zone, past even the parachute clamp -- Desert 3/8 chests and both
+  portal ends (teleporting between two zone-damage spots), City
+  outer chests likewise. In Battle Royale such points are now
+  pulled radially to just inside the starting circle (zone - 140)
+  and snapped by a fixed-order spiral to walkable ground, kept
+  >=180 px from already-placed chests/portal ends: still edge loot
+  the shrink soon cuts off, but reachable without damage. Pure
+  br_loot_position + _br_safe_position in game.gd; deterministic,
+  so every peer places portal ends identically and chest positions
+  ride the host spawn data; classic positions untouched. Also
+  _spawn_chests now reads markers of its own map only (a global
+  group lookup caught markers of any other map instance in the
+  tree -- the new test caught 32 chests from leaked test maps).
+  tests/br_loot_zone_test.gd in run_all (pure pull, Desert Royale
+  8 chests + both portal ends inside/clear/unstacked, classic far
+  chest + portal authored); run_all ALL TESTS PASS. Screenshot
+  hidden_files/desert-royale-loot/screenshots/
+  desert-royale-loot-2400x1080.png (portal + chest inside the ring,
+  harness tools/map_shot phase=desert_royale_loot). No new text, so
+  no translations. Not published yet; ships in the next morning
+  build + devlog ("all Battle Royale loot starts inside the zone").
+
 - Desert Royale: solo Battle Royale on Desert Ruins 2026-12-23
   (hourly sprint, backlog #7 remainder: BR on Desert was online-only
   and untested). Mode cards are now a 2x2 grid of equal 560x230 cards
@@ -1152,8 +1177,9 @@ Rules agreed with the owner (2026-12-22):
 7. [Environment] More maps: desert ruins done 2026-12-23 (see Completed);
    next snow or night with lamps. Each map: preview image, chests,
    portals, bushes. Solo BR on Desert done 2026-12-23 (Desert
-   Royale card); remainder: portal ends/chests outside the starting
-   zone on wide maps, flight borders visible over Desert.
+   Royale card); portal ends/chests outside the starting zone fixed
+   2026-12-23 (BR loot pull-in, see Completed); remainder: flight
+   borders visible over Desert.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
     + captions, large characters), itch.io page conversion (GIF first,
     honest description), devlog per build.
