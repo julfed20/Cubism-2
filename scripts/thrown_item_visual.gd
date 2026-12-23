@@ -3,6 +3,16 @@ class_name GameThrownItemVisual
 
 signal landed(world_position: Vector2)
 
+## The blast warning ring is a pre-rendered texture sprite, not vector
+## arcs rebuilt every frame: the old dashed ring (22 arc segments plus
+## fill, redrawn 60x/s during the flight) was part of the tar-bomb lag
+## on the phone. The dashed boundary in the texture sits at r=114 of
+## 256 px, scaled so it marks the exact damage radius. Regenerate with
+## tools/generate_tar_bomb_sprites.py.
+
+const WARNING_RING_PATH: String = "res://sprites/effects/blast_warning_ring.png"
+const RING_TEXTURE_RADIUS: float = 114.0
+
 @onready var item_sprite: Sprite2D = $Sprite2D
 
 var blast_radius: float = 0.0
@@ -11,6 +21,7 @@ var _start_position: Vector2 = Vector2.ZERO
 var _target_position: Vector2 = Vector2.ZERO
 var _elapsed: float = 0.0
 var _flight_time: float = 0.48
+var _ring_sprite: Sprite2D
 
 
 func launch(item_id: String, start_position: Vector2, target_position: Vector2,
@@ -34,8 +45,14 @@ func launch(item_id: String, start_position: Vector2, target_position: Vector2,
 	global_position = start_position
 	# The warning ring belongs on the ground; the flying sprite rises above it.
 	z_index = -1 if blast_radius > 0.0 else 0
+	if blast_radius > 0.0:
+		_ring_sprite = Sprite2D.new()
+		_ring_sprite.name = "BlastWarningRing"
+		_ring_sprite.texture = load(WARNING_RING_PATH) as Texture2D
+		_ring_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		add_child(_ring_sprite)
+		_update_ring(0.0)
 	set_process(true)
-	queue_redraw()
 	return true
 
 
@@ -43,34 +60,15 @@ func target_position() -> Vector2:
 	return _target_position
 
 
-func _draw() -> void:
-	if blast_radius <= 0.0:
+func _update_ring(progress: float) -> void:
+	if _ring_sprite == null:
 		return
-	var center: Vector2 = _target_position - global_position
-	var progress: float = clampf(_elapsed / _flight_time, 0.0, 1.0)
 	var pulse: float = 0.5 + 0.5 * sin(_elapsed * 18.0)
-	draw_circle(center, blast_radius,
-		Color(0.851, 0.349, 0.188, 0.10 + progress * 0.15 + pulse * 0.035))
-	# Dashed boundary at the exact damage radius: everyone can read who is
-	# inside the blast before the bomb lands.
-	var segments: int = 22
-	for index: int in range(segments):
-		if index % 2 == 1:
-			continue
-		var start_angle: float = TAU * float(index) / float(segments) + _elapsed * 0.7
-		var end_angle: float = TAU * float(index + 1) / float(segments) + _elapsed * 0.7
-		draw_arc(center, blast_radius, start_angle, end_angle, 8,
-			Color(0.165, 0.063, 0.035, 0.72), 8.0, true)
-		draw_arc(center, blast_radius, start_angle, end_angle, 8,
-			Color(0.855, 0.506, 0.224, 0.92), 4.5, true)
-	var resin_radius: float = minf(92.0, blast_radius * 0.78)
-	draw_arc(center, resin_radius, 0.0, TAU, 56,
-		Color(0.882, 0.749, 0.357, 0.42 + progress * 0.3), 2.5, true)
-	var marker: float = 13.0 + pulse * 3.0
-	draw_line(center + Vector2(-marker, 0), center + Vector2(marker, 0),
-		Color(0.91, 0.843, 0.51, 0.95), 4.0, true)
-	draw_line(center + Vector2(0, -marker), center + Vector2(0, marker),
-		Color(0.91, 0.843, 0.51, 0.95), 4.0, true)
+	_ring_sprite.position = _target_position - global_position
+	_ring_sprite.rotation = _elapsed * 0.7
+	var ring_scale: float = blast_radius / RING_TEXTURE_RADIUS
+	_ring_sprite.scale = Vector2.ONE * ring_scale * (1.0 + pulse * 0.015)
+	_ring_sprite.modulate.a = 0.72 + progress * 0.28
 
 
 func _process(delta: float) -> void:
@@ -81,8 +79,7 @@ func _process(delta: float) -> void:
 	item_sprite.position = Vector2(0.0, -arc * 42.0)
 	item_sprite.scale = Vector2.ONE * (0.78 + arc * 0.48)
 	item_sprite.z_index = roundi(arc * 12.0)
-	if blast_radius > 0.0:
-		queue_redraw()
+	_update_ring(progress)
 	if progress >= 1.0:
 		set_process(false)
 		landed.emit(_target_position)

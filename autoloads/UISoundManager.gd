@@ -11,6 +11,11 @@ var _cache: Dictionary = {}
 
 
 func _ready() -> void:
+	# Preload the tar-bomb detonation so the first explosion does not
+	# hitch on a disk load mid-fight (part of the reported bomb lag).
+	var bomb_path: String = "res://sounds/bomb_explosion.wav"
+	if ResourceLoader.exists(bomb_path):
+		_cache[bomb_path] = load(bomb_path) as AudioStream
 	for index: int in range(POOL_SIZE):
 		var player := AudioStreamPlayer.new()
 		player.name = "UISound%d" % index

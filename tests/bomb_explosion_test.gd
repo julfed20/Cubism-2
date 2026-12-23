@@ -136,6 +136,14 @@ func _run() -> void:
 			"flying bomb does not show the exact blast radius")
 		_check(thrown.target_position().distance_to(landing) < 1.0,
 			"blast warning ring is not centred on the landing point")
+		# Textured ring sprite, not per-frame vector arcs (phone lag fix).
+		var ring: Sprite2D = thrown.get_node_or_null("BlastWarningRing") as Sprite2D
+		_check(ring != null and ring.texture != null,
+			"blast warning ring is not a textured sprite")
+		if ring != null:
+			_check(absf(ring.scale.x * GameThrownItemVisual.RING_TEXTURE_RADIUS
+				- blast_radius) < blast_radius * 0.03,
+				"warning ring texture is not scaled to the blast radius")
 
 	await create_timer(0.62).timeout
 	_check(centre_zombie.dead or centre_zombie.hp <= 0.0,
@@ -165,10 +173,33 @@ func _run() -> void:
 			"explosion animation radius differs from the damage zone")
 		_check(explosion.is_animation_playing(),
 			"explosion animation was not playing after landing")
-		_check(explosion.get_node_or_null("ExplosionSparks") != null,
-			"explosion has no spark/debris particles")
-		_check(explosion.get_node_or_null("ExplosionSmoke") != null,
-			"explosion has no smoke particles")
+		# Textured animated sprite sheet, not vector draw calls or CPU
+		# particles (the phone-lag fix the owner asked for).
+		var explosion_sprite: AnimatedSprite2D = explosion.get_node_or_null(
+			"ExplosionSprite") as AnimatedSprite2D
+		_check(explosion_sprite != null and explosion_sprite.is_playing(),
+			"explosion is not a playing animated texture")
+		if explosion_sprite != null and explosion_sprite.sprite_frames != null:
+			_check(explosion_sprite.sprite_frames.get_frame_count("explode")
+				== GameBombExplosion.FRAME_COUNT,
+				"explosion sprite sheet frame count changed")
+		var scorch_sprite: Sprite2D = explosion.get_node_or_null(
+			"ScorchSprite") as Sprite2D
+		_check(scorch_sprite != null and scorch_sprite.texture != null,
+			"scorched crater is not a textured sprite")
+		_check(explosion.get_node_or_null("ExplosionSparks") == null
+			and explosion.get_node_or_null("ExplosionSmoke") == null,
+			"explosion still spawns CPU particles")
+		var resin: ResinPatch = null
+		for entity: Node in entities.get_children():
+			if entity is ResinPatch:
+				resin = entity as ResinPatch
+		_check(resin != null, "resin puddle node missing after detonation")
+		if resin != null:
+			var puddle_sprite: AnimatedSprite2D = resin.get_node_or_null(
+				"PuddleSprite") as AnimatedSprite2D
+			_check(puddle_sprite != null and puddle_sprite.is_playing(),
+				"resin puddle is not a playing animated texture")
 		_check(explosion.scorch_alpha() > 0.0,
 			"scorched crater is invisible during the explosion")
 		# Fast-forward past the 6 s resin puddle: the crater must remain.

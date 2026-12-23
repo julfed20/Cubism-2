@@ -16,6 +16,18 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Tar bomb textured animation 2026-12-23 (owner: the fictional resin
+  bomb lagged; make it animated texture, not vector graphics): the
+  explosion (12-frame sheet, sparks/smoke/tar droplets baked in), the
+  bubbling resin puddle (4-frame sheet), the scorched crater and the
+  blast warning ring are now pre-rendered textures played as sprites
+  (tools/generate_tar_bomb_sprites.py -> sprites/effects/). Zero vector
+  draw calls and zero CPU particles left in bomb_explosion.gd,
+  resin_patch.gd, thrown_item_visual.gd; explosion sound preloaded at
+  startup. bomb_explosion_test now asserts the textured sprites;
+  ALL TESTS PASS (60); screenshots
+  ~/workspace/goals/cubism-2-10/hidden_files/tar-bomb-textured/.
+  Not published yet (platforms still 1.0.35).
 - Ring minimal HUD 2026-12-23 (owner): in the ring test only the
   time stays at the top; huge bold "ДАВАЙ! СРАЖАЙСЯ!" across the
   screen for the first 2.6 s, then fades; health/coins/shop/slots/

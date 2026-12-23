@@ -1,17 +1,31 @@
 extends Area2D
 class_name ResinPatch
 
+## Sticky resin puddle left by the fictional tar bomb. The puddle is a
+## pre-rendered 4-frame animated texture (bubbling resin, baked gloss);
+## the old version rebuilt its blob polygon and bubbles with vector draw
+## calls every frame and lagged on the phone. Per-frame work now is just
+## the intro scale and the fade-out alpha. Regenerate the sheet with
+## tools/generate_tar_bomb_sprites.py.
+
+const PUDDLE_SHEET_PATH: String = "res://sprites/effects/resin_puddle_sheet.png"
+const FRAME_SIZE: int = 256
+const FRAME_COUNT: int = 4
+const ANIMATION_FPS: float = 5.0
+# Puddle edge inside the 256 px texture frames.
+const TEXTURE_RADIUS: float = 104.0
+
+static var _cached_frames: SpriteFrames = null
+
 @export var radius: float = 92.0
 @export var duration: float = 6.0
 @export var slow_multiplier: float = 0.55
 var _remaining: float = 0.0
 var _affected: Dictionary = {}
-var _phase: float = 0.0
 var _age: float = 0.0
 var _entered_bodies: Dictionary = {}
 var _fade_started: bool = false
-var _blob_points: PackedVector2Array = PackedVector2Array()
-var _bubbles: Array[Vector3] = []
+var _sprite: AnimatedSprite2D
 
 func _ready() -> void:
 	_remaining = duration
@@ -22,25 +36,13 @@ func _ready() -> void:
 	body_exited.connect(_on_body_exited)
 	monitoring = true
 	monitorable = true
-	_build_blob()
-	queue_redraw()
-
-func _build_blob() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = maxi(1, absi(hash("resin:%s" % global_position)))
-	_blob_points.clear()
-	var phase: float = rng.randf_range(0.0, TAU)
-	for index: int in range(24):
-		var angle: float = phase + TAU * float(index) / 24.0
-		var point: Vector2 = Vector2.from_angle(angle) * rng.randf_range(0.82, 1.03)
-		point.y *= 0.88
-		_blob_points.append(point)
-	_bubbles.clear()
-	for index: int in range(9):
-		var angle: float = rng.randf_range(0.0, TAU)
-		var point: Vector2 = Vector2.from_angle(angle) * sqrt(rng.randf()) * 0.72
-		point.y *= 0.88
-		_bubbles.append(Vector3(point.x, point.y, rng.randf_range(2.5, 6.0)))
+	_sprite = AnimatedSprite2D.new()
+	_sprite.name = "PuddleSprite"
+	_sprite.sprite_frames = _puddle_frames()
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(_sprite)
+	_sprite.play("bubble")
+	_update_visual()
 
 
 func remaining_seconds() -> float:
@@ -53,44 +55,45 @@ func _process(delta: float) -> void:
 	if _remaining <= 0.65 and not _fade_started:
 		_fade_started = true
 		UISoundManager.play_ui_sound("menu_close.wav")
-	_phase += delta
-	queue_redraw()
+	_update_visual()
 	if _remaining <= 0.0:
 		queue_free()
 
-func _draw() -> void:
+
+func _update_visual() -> void:
+	if _sprite == null:
+		return
 	var intro: float = clampf(_age / 0.32, 0.0, 1.0)
 	var fade: float = clampf(_remaining / 0.65, 0.0, 1.0)
-	var pulse: float = 1.0 + sin(_phase * 3.0) * 0.018
 	var draw_scale: float = lerpf(0.35, 1.0, ease(intro, 0.65))
-	var alpha: float = fade * (0.78 + intro * 0.22)
-	var patch_radius: float = radius * pulse * draw_scale
-	if _blob_points.is_empty():
-		_build_blob()
-	var shadow := PackedVector2Array()
-	var blob := PackedVector2Array()
-	var inner := PackedVector2Array()
-	for point: Vector2 in _blob_points:
-		shadow.append(point * patch_radius + Vector2(0, 7))
-		blob.append(point * patch_radius)
-		inner.append(point * patch_radius * 0.72)
-	draw_colored_polygon(shadow, Color(0.039, 0.02, 0.012, 0.30 * alpha))
-	draw_colored_polygon(blob, Color(0.275, 0.114, 0.059, 0.88 * alpha))
-	draw_colored_polygon(inner, Color(0.38, 0.169, 0.082, 0.55 * alpha))
-	var rim := PackedVector2Array(blob)
-	rim.append(blob[0])
-	draw_polyline(rim, Color(0.855, 0.463, 0.224, 0.75 * alpha), 3.0, true)
-	for bubble: Vector3 in _bubbles:
-		var center := Vector2(bubble.x, bubble.y) * patch_radius
-		var bubble_radius: float = bubble.z * (0.85 + 0.15 * sin(_phase * 2.4 + bubble.x * 9.0))
-		draw_circle(center, bubble_radius, Color(0.863, 0.58, 0.259, 0.72 * alpha))
-		draw_circle(center + Vector2(-bubble_radius * 0.3, -bubble_radius * 0.3),
-			bubble_radius * 0.34, Color(0.902, 0.816, 0.478, 0.82 * alpha))
-	if _age < 0.55:
-		var ring: float = lerpf(18.0, radius * 0.92, clampf(_age / 0.55, 0.0, 1.0))
-		draw_arc(Vector2.ZERO, ring, 0.0, TAU, 40, Color(0.886, 0.753, 0.392, (1.0 - _age / 0.55) * 0.9), 4.0, true)
-	if not _entered_bodies.is_empty() and fade > 0.0:
-		draw_arc(Vector2.ZERO, patch_radius * 0.72, -_phase, -_phase + PI * 0.7, 24, Color(0.561, 0.906, 0.918, 0.85 * fade), 3.0, true)
+	# A gentle breathing pulse while someone is stuck in the resin.
+	if not _entered_bodies.is_empty():
+		draw_scale *= 1.0 + sin(_age * 5.0) * 0.02
+	_sprite.scale = Vector2.ONE * (radius / TEXTURE_RADIUS) * draw_scale
+	_sprite.modulate.a = fade
+
+
+static func _puddle_frames() -> SpriteFrames:
+	if _cached_frames != null:
+		return _cached_frames
+	var sheet: Texture2D = load(PUDDLE_SHEET_PATH) as Texture2D
+	var frames := SpriteFrames.new()
+	frames.remove_animation("default")
+	frames.add_animation("bubble")
+	frames.set_animation_speed("bubble", ANIMATION_FPS)
+	frames.set_animation_loop("bubble", true)
+	if sheet != null:
+		for index: int in range(FRAME_COUNT):
+			var frame_texture := AtlasTexture.new()
+			frame_texture.atlas = sheet
+			frame_texture.region = Rect2i(index * FRAME_SIZE, 0,
+				FRAME_SIZE, FRAME_SIZE)
+			frames.add_frame("bubble", frame_texture)
+	else:
+		push_warning("Resin puddle sheet is missing: " + PUDDLE_SHEET_PATH)
+	_cached_frames = frames
+	return frames
+
 
 func _on_body_entered(body: Node2D) -> void:
 	if body.has_method("add_resin_slow") and not _affected.has(body.get_instance_id()):
