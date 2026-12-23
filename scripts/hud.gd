@@ -1237,7 +1237,7 @@ func _apply_ring_minimal() -> void:
 	for node: CanvasItem in [health_background, coins_panel,
 			slot_container, selected_item_label, weapon_label,
 			match_panel, _pause_button, _shop_button,
-			armor_panel, boss_panel, _low_hp_label]:
+			armor_panel, boss_panel, portal_toast, _low_hp_label]:
 		if node != null:
 			node.visible = false
 	# No interface at all (owner: timer too). Controls fade in only

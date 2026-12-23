@@ -16,6 +16,18 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- No paired portals in onboarding 2026-12-23 (owner playtest video
+  23:08): the ring and safe tutorial are staged inside a classic
+  match, so classic's portal cadence leaked in -- at ~7 s the
+  "Paired portals in 5 s" toast appeared over the FIGHT scene, and
+  the portals themselves would have opened at 12 s (teleport out of
+  the ring). _portals_allowed now excludes opening_action/tutorial,
+  staging disables the pairs, and the ring-minimal HUD hides the
+  portal toast like every other plate. onboarding_chain_test guards
+  ring + tutorial; run_all ALL TESTS PASS. Screenshot
+  hidden_files/hook-no-portals/screenshots/. Not published yet;
+  ships in the next morning build.
+
 - Baked atlas obstacle outlines 2026-12-23 (owner 23:05, follow-up
   to the playtest fixes below): the runtime octagon around texture
   bounds was still "not by the texture", so every obstacle that

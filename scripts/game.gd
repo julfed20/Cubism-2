@@ -172,7 +172,22 @@ var _portal_effect_revisions: Dictionary = {}
 
 
 func _portals_allowed() -> bool:
-	return NetworkManager.game_mode in [MODE_CLASSIC, MODE_BATTLE_ROYALE]
+	# The onboarding ring and safe tutorial are staged inside a classic
+	# match, but they are not classic: no portal toast over the FIGHT
+	# scene (owner playtest 2026-12-23) and no teleporting out of the
+	# ring or away from a tutorial task.
+	return NetworkManager.game_mode in [MODE_CLASSIC, MODE_BATTLE_ROYALE] \
+			and not opening_action_active and not tutorial_active
+
+
+## Portals are configured in _ready before the onboarding staging sets
+## its flags, so staging switches the pairs off explicitly.
+func _disable_portals() -> void:
+	for pair: PortalPair in _portal_pairs.values():
+		pair.is_open = false
+		pair.hide()
+		pair.process_mode = Node.PROCESS_MODE_DISABLED
+	_portal_pairs.clear()
 
 
 func _configure_portals() -> void:
@@ -527,6 +542,7 @@ func _hook_ring_position(center: Vector2, offset: Vector2) -> Vector2:
 ## minute keeps escalating instead of peaking at second one.
 func _stage_instant_action(player: GamePlayer) -> void:
 	opening_action_active = true
+	_disable_portals()
 	wave_number = HOOK_RING_WAVE
 	# Winning the ring means killing the whole ring, not the quota.
 	_wave_kill_quota = HOOK_RING_ZOMBIES
@@ -570,6 +586,7 @@ func is_opening_action() -> bool:
 
 func _stage_safe_tutorial(player: GamePlayer) -> void:
 	tutorial_active = true
+	_disable_portals()
 	# Safe place: no waves, no ambient zombies, hero cannot die.
 	_wave_pending_spawns = 0
 	_wave_intermission_timer = -1.0
