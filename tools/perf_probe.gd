@@ -16,7 +16,13 @@ func _run() -> void:
 		push_error("cannot load " + scene_path)
 		quit(2)
 		return
-	root.add_child(scene.instantiate())
+	var instance: Node = scene.instantiate()
+	root.add_child(instance)
+	if args.size() > 1:
+		var node: Node = instance.get_node_or_null(args[1])
+		if node is CanvasItem:
+			(node as CanvasItem).visible = false
+			print("perf_probe: hid ", args[1])
 	for i in range(90):
 		await process_frame
 	var frames := 180

@@ -44,6 +44,7 @@ const ISLAND_SPOTS := [
 var _time: float = 0.0
 var _sky_texture: GradientTexture2D
 var _vignette_texture: GradientTexture1D
+var _cloud_texture: ImageTexture
 # Seeded sparkles: x fraction, y fraction, speed, size, phase.
 var _sparkles: Array[Array] = []
 
@@ -51,11 +52,12 @@ var _sparkles: Array[Array] = []
 func _ready() -> void:
 	_sky_texture = _make_sky_texture()
 	_vignette_texture = _make_vignette_texture()
+	_cloud_texture = _make_cloud_texture()
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261223
-	for i in range(20):
+	for i in range(12):
 		# Keep sparkles mostly at the sides/top so the centre stays clean.
 		var side := rng.randf()
 		var x := rng.randf_range(0.02, 0.24) if side < 0.42 else \
@@ -124,6 +126,20 @@ func _draw() -> void:
 	_draw_parachutist(w, h)
 
 
+func _make_cloud_texture() -> ImageTexture:
+	# The blocky cloud as one bitmap: 11 texture draws per frame instead
+	# of 55 rects. Same stacked-block silhouette and shaded bottom band.
+	var image := Image.create(228, 96, false, Image.FORMAT_RGBA8)
+	var blocks := [
+		Rect2i(0, 42, 228, 42), Rect2i(33, 18, 132, 33),
+		Rect2i(81, 0, 75, 30), Rect2i(159, 21, 69, 30),
+	]
+	for block in blocks:
+		image.fill_rect(block, Color.WHITE)
+	image.fill_rect(Rect2i(0, 76, 228, 8), Color(0.72, 0.85, 0.96, 0.8))
+	return ImageTexture.create_from_image(image)
+
+
 func _draw_sky(w: float, h: float) -> void:
 	draw_texture_rect(_sky_texture, Rect2(0, 0, w, h), false)
 
@@ -131,9 +147,7 @@ func _draw_sky(w: float, h: float) -> void:
 func _draw_sun(w: float, h: float) -> void:
 	var center := Vector2(w * 0.045, h * 0.095)
 	var pulse := 1.0 + 0.03 * sin(_time * 0.9)
-	for i in range(3):
-		draw_circle(center, (86.0 - float(i) * 22.0) * pulse,
-			Color(1.0, 0.9, 0.55, 0.10 + 0.07 * float(i)))
+	draw_circle(center, 78.0 * pulse, Color(1.0, 0.9, 0.55, 0.16))
 	draw_circle(center, 44.0 * pulse, Color("ffd94d"))
 	draw_arc(center, 44.0 * pulse, 0, TAU, 28, Color("e8a91c"), 5.0, true)
 	# Slow rotating cube rays.
@@ -173,15 +187,10 @@ func _draw_clouds(w: float, h: float, speed: float, alpha: float, scale: float) 
 
 
 func _draw_blocky_cloud(center: Vector2, unit: float, color: Color) -> void:
-	# Chunky cube-cloud: stacked blocks, flat bottom, like the game world.
-	var blocks := [
-		Rect2(-1.9, -0.35, 3.8, 0.7), Rect2(-1.35, -0.85, 2.2, 0.55),
-		Rect2(-0.55, -1.25, 1.25, 0.5), Rect2(0.75, -0.8, 1.15, 0.5),
-	]
-	for block in blocks:
-		draw_rect(Rect2(center + block.position * unit, block.size * unit), color)
-	draw_rect(Rect2(center + Vector2(-1.9, 0.22) * unit, Vector2(3.8, 0.14) * unit),
-		Color(0.72, 0.85, 0.96, color.a * 0.8))
+	# Chunky cube-cloud from the cached bitmap, tinted by layer alpha.
+	var size := Vector2(3.8, 1.6) * unit
+	draw_texture_rect(_cloud_texture,
+		Rect2(center - Vector2(size.x * 0.5, size.y * 0.78), size), false, color)
 
 
 func _draw_centre_vignette(w: float, h: float) -> void:
@@ -212,30 +221,24 @@ func _draw_cube_island(center: Vector2, iw: float, tree: bool, portal: bool) -> 
 	# Tapered dirt underside (two faces), then grass top.
 	draw_colored_polygon(PackedVector2Array([left, front, tip]), DIRT_LIGHT)
 	draw_colored_polygon(PackedVector2Array([front, right, tip]), DIRT_DARK)
-	# Stepped cube notches on the underside.
-	for i in range(1, 4):
-		var t := float(i) / 4.0
-		var ly: float = lerpf(top_y + depth * 0.4, tip.y, t)
-		var lx: float = lerpf(left.x + half * 0.25, center.x, t)
-		var rx: float = lerpf(right.x - half * 0.25, center.x, t)
-		draw_line(Vector2(lx, ly), Vector2(center.x, ly + depth * 0.35),
-			Color(0, 0, 0, 0.16), 4.0)
-		draw_line(Vector2(center.x, ly + depth * 0.35), Vector2(rx, ly),
-			Color(0, 0, 0, 0.22), 4.0)
+	# One stepped notch line on the underside.
+	draw_line(Vector2(lerpf(left.x + half * 0.25, center.x, 0.5),
+			lerpf(top_y + depth * 0.4, tip.y, 0.5)),
+		Vector2(center.x, lerpf(top_y + depth * 0.4, tip.y, 0.5) + depth * 0.35),
+		Color(0, 0, 0, 0.16), 4.0)
 	draw_colored_polygon(PackedVector2Array([left, back, front]), GRASS)
 	draw_colored_polygon(PackedVector2Array([back, right, front]), GRASS_DARK)
 	var outline := PackedVector2Array([left, back, right, front, left])
 	draw_polyline(outline, Color(0.16, 0.36, 0.16, 0.55), 4.0, true)
 	# A few grass cubes / flowers on top.
-	for offset in [Vector2(-0.28, -0.05), Vector2(0.05, -0.13), Vector2(0.30, 0.02)]:
+	for offset in [Vector2(-0.28, -0.05), Vector2(0.30, 0.02)]:
 		var p: Vector2 = center + Vector2(offset.x * iw, offset.y * iw)
 		draw_rect(Rect2(p - Vector2(5, 9), Vector2(10, 10)), GRASS_DARK)
-		draw_circle(p + Vector2(0, -12), 4.5, Color("ffd94d"))
+		draw_rect(Rect2(p + Vector2(-4, -16), Vector2(8, 8)), Color("ffd94d"))
 	if tree:
 		var trunk_base: Vector2 = center + Vector2(-iw * 0.16, -depth * 0.35)
 		draw_rect(Rect2(trunk_base - Vector2(7, 44), Vector2(14, 46)), Color("7d5233"))
-		for cube in [Vector2(-34, -86), Vector2(0, -104), Vector2(32, -84),
-				Vector2(-16, -66), Vector2(18, -64)]:
+		for cube in [Vector2(-30, -84), Vector2(2, -102), Vector2(32, -82)]:
 			var p: Vector2 = trunk_base + cube * (iw / 210.0)
 			var cs := 40.0 * (iw / 210.0)
 			draw_rect(Rect2(p - Vector2(cs, cs) * 0.5, Vector2(cs, cs)), GRASS_DARK)
@@ -264,11 +267,6 @@ func _draw_ledges(w: float, h: float) -> void:
 				DIRT_LIGHT if step[1] > 60.0 else DIRT_DARK)
 			draw_rect(Rect2(x, top, sw, 20.0), GRASS)
 			draw_rect(Rect2(x, top + 20.0, sw, 7.0), GRASS_DARK)
-			var seam_x := x + 54.0
-			while seam_x < x + sw - 8.0:
-				draw_line(Vector2(seam_x, top + 32.0), Vector2(seam_x, h),
-					Color(0, 0, 0, 0.14), 4.0)
-				seam_x += 54.0
 
 
 func _draw_characters(w: float, h: float) -> void:

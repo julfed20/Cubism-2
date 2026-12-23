@@ -42,7 +42,7 @@ func _ready() -> void:
 
 func _build_title_extrude() -> void:
 	# Blue extrude layers + soft shadow behind the white title face.
-	for i in range(5, 0, -1): # 5 extrude layers read the same as 9
+	for i in range(2, 0, -1): # shadow + blue extrude; more layers cost FPS
 		var layer := Label.new()
 		layer.text = title.text
 		layer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -52,15 +52,15 @@ func _build_title_extrude() -> void:
 		layer.add_theme_font_size_override("font_size",
 			title.get_theme_font_size("font_size"))
 		layer.add_theme_color_override("font_color",
-			Color(0, 0, 0, 0.35) if i == 5 else Color("3d6db3"))
+			Color(0, 0, 0, 0.35) if i == 2 else Color("3d6db3"))
 		layer.add_theme_color_override("font_outline_color", INK)
 		layer.add_theme_constant_override("outline_size", 10)
 		title.add_child(layer)
 		layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 		layer.offset_left = 0.0
 		layer.offset_right = 0.0
-		layer.offset_top = float(i) * 2.2
-		layer.offset_bottom = float(i) * 2.2
+		layer.offset_top = float(i) * 5.5
+		layer.offset_bottom = float(i) * 5.5
 	# Golden tilted "2" over the white one.
 	_gold_two = Label.new()
 	_gold_two.text = "2"

@@ -65,12 +65,10 @@ func _draw() -> void:
 	if disabled:
 		glow_alpha = 0.05
 	var glow_scale := clampf(size.y / 110.0, 0.45, 1.0)
-	for i in range(3):
-		var grow := (10.0 - float(i) * 3.5) * glow_scale
-		var glow_rect := Rect2(Vector2(-grow, 6.0 - grow * 0.4),
-			size + Vector2(grow * 2.0, grow * 1.2))
-		_draw_rounded(glow_rect, radius + grow,
-			Color(glow_color, glow_alpha * (0.35 + 0.22 * float(i))))
+	var grow := 8.0 * glow_scale
+	var glow_rect := Rect2(Vector2(-grow, 6.0 - grow * 0.4),
+		size + Vector2(grow * 2.0, grow * 1.2))
+	_draw_rounded(glow_rect, radius + grow, Color(glow_color, glow_alpha * 0.55))
 
 	# Dark 3D bottom face, then the gradient face sitting on it. Pressing
 	# pushes the face down so the bottom face almost disappears.
