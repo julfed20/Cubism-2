@@ -66,6 +66,9 @@ func _run() -> void:
 
 	# BR spawn: on a ring well away from the centre, inside the zone, clear.
 	NetworkManager.game_mode = "battle_royale"
+	# A real BR match starts its countdown at 210; classic endless
+	# leaves match_time_left at 0, which would end this flipped match.
+	game.match_time_left = 210.0
 	var br_spawn: Vector2 = game.call("_spawn_position", 777)
 	_check(br_spawn.distance_to(game.zone_center) > 250.0,
 		"BR spawn too close to centre: %s" % br_spawn)
