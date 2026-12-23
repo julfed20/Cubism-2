@@ -57,8 +57,14 @@ Rules agreed with the owner (2026-12-22):
   and leg-zone differences between opposite poses in both sheets;
   run_all ALL TESTS PASS. Screenshots hidden_files/boss-walk-legs/
   screenshots/ (strip, GIF, in-game boss-walk-0..3), harness
-  tools/boss_shot walk phase. Not published yet; ships in the next
-  morning build.
+  tools/boss_shot walk phase. Quality pass same evening (owner
+  23:35: up close the flat legs showed seams/unfinished quality):
+  legs re-rendered with cylindrical fabric shading, surface grain,
+  knee/hip creases and stitched cuffs, a textured pelvis with
+  waistband/seam/pockets covering the hip joints (no cut line
+  under the bat), and the original generated boot cut out and
+  re-posed per frame instead of a flat shoe. Not published yet;
+  ships in the next morning build.
 - Owner playtest fixes 2026-12-23 (video 22:47): (1) HUD panel
   stacks now form one visual rectangle -- match/boss/portal plates
   share exact left/right edges (were 560-clamped / 720 / fixed-600
