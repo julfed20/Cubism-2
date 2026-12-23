@@ -13,6 +13,7 @@ func _ready() -> void:
 	# Sliders were 18 px tall: nearly impossible to grab with a thumb.
 	for slider: HSlider in [music_volume, sfx_volume, footsteps_volume]:
 		slider.custom_minimum_size.y = 44.0
+	preload("res://scripts/glow_button.gd").decorate_all(self)
 	nickname_input.text = SettingsManager.nickname
 	music_volume.value = SettingsManager.music_volume
 	sfx_volume.value = SettingsManager.sfx_volume

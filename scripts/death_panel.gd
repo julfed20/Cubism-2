@@ -12,6 +12,7 @@ signal respawn_requested
 
 
 func _ready() -> void:
+	preload("res://scripts/glow_button.gd").decorate_all(self)
 	exit_button.pressed.connect(_on_exit_pressed)
 
 

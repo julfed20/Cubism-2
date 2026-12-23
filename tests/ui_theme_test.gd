@@ -49,12 +49,13 @@ func _run() -> void:
 		var contracts: Button = menu.find_child("Contracts", true, false) as Button
 		_check(play != null and contracts != null, "Main menu buttons missing")
 		if play != null and contracts != null:
-			var play_style := play.get_theme_stylebox("normal") as StyleBoxFlat
-			var contracts_style := contracts.get_theme_stylebox("normal") as StyleBoxFlat
-			_check(play_style != null and contracts_style != null
-				and play_style.bg_color != contracts_style.bg_color,
+			# Design v2: candy gradient faces carry the accent colors.
+			_check(play.has_node("CandyFace") and contracts.has_node("CandyFace"),
+				"Menu buttons lost their candy faces")
+			_check(play.get("accent_color") != contracts.get("accent_color"),
 				"Play and Contracts lost their distinct accent colors")
-			_check(play.custom_minimum_size.x >= 560.0 and play.custom_minimum_size.y >= 104.0,
+			_check(bool(play.get("breathing")), "Play must breathe (design v2)")
+			_check(play.custom_minimum_size.x >= 700.0 and play.custom_minimum_size.y >= 128.0,
 				"Play shrank below the huge primary-action size")
 		_check(menu.get_node_or_null("Center/Buttons/Subtitle") != null,
 			"Main menu subtitle missing")

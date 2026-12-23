@@ -1,71 +1,237 @@
 extends Button
-## Juicy menu button: soft glow pulse, optional accent tint per button and a
-## springy squash while pressed. The chunky rounded look itself comes from
-## scenes/MenuTheme.tres; this script only animates its own copies of the
-## theme styles so the shared theme is never mutated.
+## Candy button (design v2): gradient + gloss + thick outline + 3D bottom
+## face + chunky icon, drawn by a CandyFace child behind the text.
+## Only the primary Play button breathes; every other button stays calm
+## until hover/focus/press. Press = springy squash with overshoot release,
+## entrance = staggered bounce-in.
+##
+## Other screens reuse the same look without changing their scene scripts'
+## node types:  GlowButton.decorate_all(self)  in _ready().
 
-@export var pulse_delay: float = 0.0
-@export var cycle_duration: float = 2.4
-@export var dim_brightness: float = 0.86
+const CandyFace := preload("res://scripts/candy_face.gd")
+const INK := Color(0.094, 0.141, 0.239)
+
+@export var accent_color: Color = Color(0, 0, 0, 0) # gradient bottom
+@export var gradient_top: Color = Color(0, 0, 0, 0)
+@export var face_color: Color = Color(0, 0, 0, 0) # dark 3D bottom face
 @export var glow_color: Color = Color(0.35, 0.82, 1.0, 1.0)
-## When alpha > 0, recolor this button (hero Play, amber Contracts, ...).
-## The darker 3D bottom lip and hover/pressed shades derive from it.
-@export var accent_color: Color = Color(0, 0, 0, 0)
-
-var _glow_styles: Array[StyleBoxFlat] = []
-var _squash_tween: Tween
+@export var icon_kind: String = ""
+@export var breathing: bool = false
+@export var entrance_delay: float = 0.0
+## Legacy v1 export kept so old scenes do not break; now the entrance delay.
+@export var pulse_delay: float = 0.0
 
 
 func _ready() -> void:
-	# Each button gets its own styles so the animated glow does not change the
-	# shared menu theme or buttons on other screens.
-	for style_name in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
-		var style := get_theme_stylebox(style_name)
-		if style is StyleBoxFlat:
-			var glow_style := style.duplicate() as StyleBoxFlat
-			if accent_color.a > 0.0 and style_name != &"focus" and style_name != &"disabled":
-				glow_style.bg_color = _accent_shade(style_name)
-				glow_style.border_color = accent_color.darkened(0.55)
-			glow_style.shadow_offset = Vector2(0, 5)
-			add_theme_stylebox_override(style_name, glow_style)
-			_glow_styles.append(glow_style)
-
-	set_glow_strength(1.0)
-	button_down.connect(_squash.bind(0.94))
-	button_up.connect(_squash.bind(1.0))
-	mouse_exited.connect(_squash.bind(1.0))
-
-	var pulse := create_tween().set_loops()
-	pulse.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	pulse.tween_interval(pulse_delay)
-	pulse.tween_method(set_glow_strength, 1.0, 0.0, cycle_duration)
-	pulse.tween_method(set_glow_strength, 0.0, 1.0, cycle_duration)
-
-
-func _accent_shade(style_name: StringName) -> Color:
-	match style_name:
-		&"hover":
-			return accent_color.lightened(0.16)
-		&"pressed":
-			return accent_color.darkened(0.18)
-		_:
-			return accent_color
-
-
-func _squash(amount: float) -> void:
-	if _squash_tween != null and _squash_tween.is_valid():
-		_squash_tween.kill()
-	pivot_offset = size * 0.5
-	_squash_tween = create_tween()
-	_squash_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_squash_tween.tween_property(self, "scale", Vector2.ONE * amount, 0.14)
+	var bottom := accent_color if accent_color.a > 0.0 else Color("2862ce")
+	var top := gradient_top if gradient_top.a > 0.0 else bottom.lightened(0.28)
+	var face := face_color if face_color.a > 0.0 else bottom.darkened(0.42)
+	decorate(self, top, bottom, face, glow_color, icon_kind, breathing,
+		maxf(entrance_delay, pulse_delay))
 
 
 func set_glow_strength(strength: float) -> void:
-	var amount := clampf(strength, 0.0, 1.0)
-	var brightness := lerpf(dim_brightness, 1.0, amount)
-	modulate = Color(brightness, brightness, brightness, 1.0)
+	var face := get_node_or_null("CandyFace")
+	if face != null:
+		face.set("glow_strength", clampf(strength, 0.0, 1.0))
+		face.queue_redraw()
 
-	for style in _glow_styles:
-		style.shadow_color = Color(glow_color, lerpf(0.10, 0.55, amount))
-		style.shadow_size = roundi(lerpf(4.0, 16.0, amount))
+
+static func decorate(button: Button, top: Color, bottom: Color, face_col: Color,
+		glow: Color, icon: String = "", breathe: bool = false,
+		delay: float = 0.0) -> void:
+	if button.has_node("CandyFace"):
+		return
+	var face: Control = CandyFace.new()
+	face.name = "CandyFace"
+	face.set("top_color", top)
+	face.set("bottom_color", bottom)
+	face.set("face_color", face_col)
+	face.set("glow_color", glow)
+	face.set("icon_kind", icon)
+	face.show_behind_parent = true
+	button.add_child(face)
+	face.set_anchors_preset(Control.PRESET_FULL_RECT)
+	face.offset_left = 0.0
+	face.offset_top = 0.0
+	face.offset_right = 0.0
+	face.offset_bottom = 0.0
+
+	# The button itself draws only text (+ focus ring); the face is candy.
+	var icon_margin := 92.0 if not icon.is_empty() else 24.0
+	# Centre the text truly when it fits between symmetric icon margins
+	# (Play, Settings); long labels keep the extra room on the right.
+	var right_margin := 24.0
+	if not icon.is_empty():
+		var font := button.get_theme_font(&"font")
+		var font_size := button.get_theme_font_size(&"font_size")
+		var text_width := font.get_string_size(button.text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		if button.custom_minimum_size.x - icon_margin * 2.0 >= text_width + 12.0:
+			right_margin = icon_margin
+	for state in [&"normal", &"hover", &"pressed", &"disabled"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0, 0, 0, 0)
+		style.content_margin_left = icon_margin
+		style.content_margin_right = right_margin
+		style.content_margin_top = 6.0
+		style.content_margin_bottom = 15.0
+		button.add_theme_stylebox_override(state, style)
+	var focus := StyleBoxFlat.new()
+	focus.bg_color = Color(0, 0, 0, 0)
+	focus.set_border_width_all(4)
+	focus.border_color = Color(1, 1, 1, 0.95)
+	focus.set_corner_radius_all(20)
+	focus.content_margin_left = icon_margin
+	focus.content_margin_right = right_margin
+	focus.content_margin_top = 6.0
+	focus.content_margin_bottom = 15.0
+	button.add_theme_stylebox_override(&"focus", focus)
+	button.add_theme_color_override(&"font_color", Color.WHITE)
+	button.add_theme_color_override(&"font_hover_color", Color.WHITE)
+	button.add_theme_color_override(&"font_pressed_color", Color.WHITE)
+	button.add_theme_color_override(&"font_focus_color", Color.WHITE)
+	button.add_theme_color_override(&"font_disabled_color", Color(0.82, 0.86, 0.92))
+	button.add_theme_color_override(&"font_outline_color", INK)
+	button.add_theme_constant_override(&"outline_size", 7)
+	button.set_meta("candy_breathing", breathe)
+
+	button.mouse_entered.connect(func() -> void: _set_hover(button, true))
+	button.mouse_exited.connect(func() -> void: _set_hover(button, false))
+	button.focus_entered.connect(func() -> void: _set_hover(button, true))
+	button.focus_exited.connect(func() -> void: _set_hover(button, false))
+	button.button_down.connect(func() -> void: _set_pressed(button, true))
+	button.button_up.connect(func() -> void: _set_pressed(button, false))
+
+	# Staggered bounce-in entrance.
+	button.pivot_offset = button.size * 0.5
+	button.resized.connect(func() -> void: button.pivot_offset = button.size * 0.5)
+	button.scale = Vector2.ONE * 0.88
+	button.modulate.a = 0.0
+	var entrance := button.create_tween()
+	entrance.tween_interval(delay)
+	entrance.tween_property(button, "modulate:a", 1.0, 0.12)
+	entrance.parallel().tween_property(button, "scale", Vector2.ONE * 1.04, 0.20) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	entrance.tween_property(button, "scale", Vector2.ONE, 0.10) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if breathe:
+		entrance.tween_callback(func() -> void: _start_breathing(button))
+
+
+static func _face(button: Button) -> Control:
+	return button.get_node_or_null("CandyFace") as Control
+
+
+static func _kill_scale_tween(button: Button) -> void:
+	if button.has_meta("candy_scale_tween"):
+		var tween := button.get_meta("candy_scale_tween") as Tween
+		if tween != null and tween.is_valid():
+			tween.kill()
+
+
+static func _scale_to(button: Button, target: float, duration: float,
+		trans: Tween.TransitionType = Tween.TRANS_BACK) -> void:
+	_kill_scale_tween(button)
+	button.pivot_offset = button.size * 0.5
+	var tween := button.create_tween()
+	tween.set_trans(trans).set_ease(Tween.EASE_OUT)
+	tween.tween_property(button, "scale", Vector2.ONE * target, duration)
+	button.set_meta("candy_scale_tween", tween)
+
+
+static func _start_breathing(button: Button) -> void:
+	if not button.is_inside_tree():
+		return
+	_kill_scale_tween(button)
+	var face := _face(button)
+	var tween := button.create_tween().set_loops()
+	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(button, "scale", Vector2.ONE * 1.025, 1.3)
+	if face != null:
+		tween.parallel().tween_method(
+			func(v: float) -> void:
+				face.set("glow_strength", v)
+				face.queue_redraw(), 0.0, 1.0, 1.3)
+	tween.tween_property(button, "scale", Vector2.ONE, 1.3)
+	if face != null:
+		tween.parallel().tween_method(
+			func(v: float) -> void:
+				face.set("glow_strength", v)
+				face.queue_redraw(), 1.0, 0.0, 1.3)
+	button.set_meta("candy_scale_tween", tween)
+
+
+static func _set_hover(button: Button, on: bool) -> void:
+	var face := _face(button)
+	if face != null:
+		face.set("hovered", on)
+		face.queue_redraw()
+	if button.disabled or bool(button.get_meta("candy_breathing", false)):
+		return
+	if on:
+		_scale_to(button, 1.02, 0.14)
+	elif not button.button_pressed:
+		_scale_to(button, 1.0, 0.14)
+
+
+static func _set_pressed(button: Button, down: bool) -> void:
+	var face := _face(button)
+	if face != null:
+		face.set("pressed_down", down)
+		face.queue_redraw()
+	if down:
+		_scale_to(button, 0.96, 0.07, Tween.TRANS_SINE)
+	else:
+		_kill_scale_tween(button)
+		button.pivot_offset = button.size * 0.5
+		var tween := button.create_tween()
+		tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_property(button, "scale", Vector2.ONE * 1.035, 0.09)
+		tween.tween_property(button, "scale", Vector2.ONE, 0.09)
+		if bool(button.get_meta("candy_breathing", false)):
+			tween.tween_callback(func() -> void: _start_breathing(button))
+		button.set_meta("candy_scale_tween", tween)
+
+
+## Decorate every plain Button under root (not OptionButton/CheckBox) with
+## the candy look, palette picked from the button name/text.
+static func decorate_all(root: Node) -> void:
+	var buttons: Array[Button] = []
+	_collect_buttons(root, buttons)
+	var cycle: Array[Array] = [
+		[Color("499fff"), Color("2862ce"), Color("193e91")],
+		[Color("ae79f5"), Color("7743cc"), Color("49268f")],
+		[Color("3fd8c8"), Color("159a94"), Color("0b5f63")],
+	]
+	for i in range(buttons.size()):
+		var button := buttons[i]
+		if button.has_node("CandyFace") or button.get_script() != null:
+			continue
+		var key := (button.name + " " + button.text).to_lower()
+		var palette: Array
+		var breathe := false
+		if key.contains("back") or key.contains("exit") or key.contains("close") \
+				or key.contains("cancel") or key.contains("settings"):
+			palette = [Color("7187a5"), Color("465c7b"), Color("293b55")]
+		elif key.contains("start") or key.contains("create") or key.contains("play") \
+				or key.contains("resume") or key.contains("claim") or key.contains("buy"):
+			palette = [Color("60d458"), Color("299c43"), Color("17652e")]
+			breathe = key.contains("start") or key.contains("play")
+		elif key.contains("shop"):
+			palette = [Color("f875a3"), Color("d83c70"), Color("95244e")]
+		elif key.contains("contract"):
+			palette = [Color("ffb547"), Color("e57822"), Color("a34416")]
+		else:
+			palette = cycle[i % cycle.size()]
+		decorate(button, palette[0], palette[1], palette[2],
+			(palette[0] as Color).lightened(0.15), "", breathe,
+			minf(float(i) * 0.045, 0.3))
+
+
+static func _collect_buttons(node: Node, out: Array[Button]) -> void:
+	for child in node.get_children():
+		if child is Button and not child is OptionButton \
+				and not child is CheckBox and not child is CheckButton:
+			out.append(child as Button)
+		_collect_buttons(child, out)

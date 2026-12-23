@@ -279,6 +279,30 @@ Rules agreed with the owner (2026-12-22):
   font_size < 24 (hidden F3 debug panel excepted) or shrunken menu/HUD
   targets; 25 tests pass. Screenshots via tools/ui_shot.gd (xvfb).
 
+- Juicy UI design v2 + living menu background 2026-12-23 (branch
+  ui-big-readable, owner request: even bigger, juicier, brighter buttons
+  and a living menu background like Minecraft where something always
+  moves): candy buttons (gradient + gloss + thick ink outline + 3D
+  bottom face + colored glow + chunky icons) via scripts/candy_face.gd
+  and a rewritten glow_button.gd (only Play breathes, springy press with
+  overshoot, staggered bounce-in entrance, hover lift); Play 700x128
+  font 52, pairs 342x100 font 36, Settings 320x84 font 32; extruded
+  CUBISM 2 title with golden tilted 2, orange ribbon subtitle; living
+  procedural background (scripts/menu_background.gd): day sky, parallax
+  blocky clouds, bobbing floating cube islands, rising sparkles, hero
+  and zombie breathing/swaying on ledges, pulsing portal ring, a
+  parachutist crossing every ~26 s, soft centre vignette so buttons
+  read first; same candy language on HUD plates/round buttons/slots
+  (gloss, colored glow shadows, gold lifted selected slot, coin/damage
+  flashes), pause overlay, Shop/Contracts cards and all menu screens
+  (GlowButton.decorate_all); LevelSelect shares the living background.
+  Palette/animation parameters from a gpt-6.3-astra design consult.
+  ui_readability guard minimums raised to v2 sizes; 25 tests pass.
+  Owner approved the result 2026-12-23; merged into main the same day
+  (cherry-pick of 4a94108 onto main, conflicts in the five form screens
+  resolved keeping both SafeArea and candy decorate_all; HUD keeps
+  drop-mode JUMP-only hiding). Not published yet.
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main

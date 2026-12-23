@@ -35,6 +35,8 @@ const INTERFACE_SCRIPTS: Array[String] = [
 	"res://scripts/death_panel.gd",
 	"res://scripts/br_drop.gd",
 	"res://scripts/glow_button.gd",
+	"res://scripts/candy_face.gd",
+	"res://scripts/menu_background.gd",
 ]
 
 
@@ -127,21 +129,42 @@ func _walk(node: Node, scene_path: String) -> void:
 
 
 func _check_main_menu(menu: Node) -> void:
+	# Design v2 minimums: even bigger candy buttons with icons, living
+	# background, extruded title. These only ever go up, never down.
+	var background: Control = menu.get_node_or_null("Background") as Control
+	_check(background != null and background.get_script() != null,
+		"living menu background missing")
+	var title: Label = menu.find_child("Title", true, false) as Label
+	_check(title != null and title.get_theme_font_size("font_size") >= 92,
+		"title below 92")
 	var play: Button = menu.find_child("Compaign", true, false) as Button
 	_check(play != null, "Play button missing")
 	if play != null:
-		_check(play.size.x >= 560.0 and play.size.y >= 104.0,
+		_check(play.size.x >= 700.0 and play.size.y >= 128.0,
 			"Play button too small: %s" % play.size)
-		_check(play.get_theme_font_size("font_size") >= 40, "Play font below 40")
+		_check(play.get_theme_font_size("font_size") >= 52, "Play font below 52")
+		_check(bool(play.get("breathing")), "Play must breathe (design v2)")
 	for button_name in ["JoinRoom", "CreateRoom", "Contracts", "Shop"]:
 		var button: Button = menu.find_child(button_name, true, false) as Button
 		_check(button != null, button_name + " button missing")
 		if button != null:
-			_check(button.size.x >= 300.0 and button.size.y >= 84.0,
+			_check(button.size.x >= 342.0 and button.size.y >= 100.0,
 				"%s button too small: %s" % [button_name, button.size])
+			_check(button.get_theme_font_size("font_size") >= 36,
+				button_name + " font below 36")
+	for button_name in ["Compaign", "JoinRoom", "CreateRoom", "Contracts", "Shop", "Settings"]:
+		var button: Button = menu.find_child(button_name, true, false) as Button
+		if button != null:
+			_check(button.has_node("CandyFace"),
+				button_name + " lost its candy face")
+			_check(not str(button.get("icon_kind")).is_empty(),
+				button_name + " lost its icon")
 	var settings: Button = menu.find_child("Settings", true, false) as Button
-	_check(settings != null and settings.size.x >= 260.0 and settings.size.y >= 76.0,
+	_check(settings != null and settings.size.x >= 320.0 and settings.size.y >= 84.0,
 		"Settings button too small")
+	if settings != null:
+		_check(settings.get_theme_font_size("font_size") >= 32,
+			"Settings font below 32")
 	var version: Label = menu.find_child("Version", true, false) as Label
 	_check(version != null and version.get_theme_font_size("font_size") >= 24,
 		"Version label below 24")

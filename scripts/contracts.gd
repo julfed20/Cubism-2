@@ -37,19 +37,25 @@ func _ready() -> void:
 	create_tween().tween_property($Margin, "modulate:a", 1.0, 0.3)
 
 
-func _box(color: Color, radius: int = 18) -> StyleBoxFlat:
+func _box(color: Color, radius: int = 18, chunky: bool = false) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
 	style.border_color = INK
-	style.set_border_width_all(4)
+	style.set_border_width_all(5 if chunky else 4)
+	if chunky:
+		# Candy 3D bottom face + colored glow shadow (design v2).
+		style.border_width_bottom = 9
+		style.shadow_color = Color(color, 0.45)
+		style.shadow_size = 9
 	style.set_corner_radius_all(radius)
 	style.content_margin_left = 20.0
 	style.content_margin_right = 20.0
 	style.content_margin_top = 16.0
 	style.content_margin_bottom = 16.0
-	style.shadow_color = Color(0, 0, 0, 0.4)
-	style.shadow_size = 5
-	style.shadow_offset = Vector2(0, 5)
+	if not chunky:
+		style.shadow_color = Color(0, 0, 0, 0.4)
+		style.shadow_size = 5
+	style.shadow_offset = Vector2(0, 6 if chunky else 5)
 	return style
 
 
@@ -81,7 +87,7 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	panel.name = id
 	panel.custom_minimum_size = Vector2(300, 440)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", _box(accent.darkened(0.48)))
+	panel.add_theme_stylebox_override("panel", _box(accent.darkened(0.36)))
 	cards.add_child(panel)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
@@ -119,16 +125,19 @@ func _create_card(contract: Dictionary, index: int) -> void:
 
 
 func _style_button(button: Button, color: Color) -> void:
-	button.add_theme_stylebox_override("normal", _box(color, 14))
-	button.add_theme_stylebox_override("hover", _box(color.lightened(0.15), 14))
-	button.add_theme_stylebox_override("pressed", _box(color.darkened(0.12), 14))
-	button.add_theme_stylebox_override("disabled", _box(Color(0.22, 0.3, 0.43), 14))
+	button.add_theme_stylebox_override("normal", _box(color, 16, true))
+	button.add_theme_stylebox_override("hover", _box(color.lightened(0.15), 16, true))
+	button.add_theme_stylebox_override("pressed", _box(color.darkened(0.12), 16, true))
+	button.add_theme_stylebox_override("disabled", _box(Color(0.22, 0.3, 0.43), 16, true))
 	var focus := _box(Color.TRANSPARENT, 14)
 	focus.border_color = Color.WHITE
 	focus.shadow_size = 0
 	button.add_theme_stylebox_override("focus", focus)
+	var text_color := INK if color.get_luminance() > 0.55 else Color.WHITE
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(state, INK)
+		button.add_theme_color_override(state, text_color)
+	button.add_theme_color_override("font_outline_color", INK)
+	button.add_theme_constant_override("outline_size", 5)
 	button.add_theme_color_override("font_disabled_color", Color(0.76, 0.83, 0.94))
 	button.button_down.connect(_animate_button.bind(button, 0.95))
 	button.button_up.connect(_animate_button.bind(button, 1.0))

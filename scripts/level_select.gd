@@ -2,6 +2,7 @@ extends Control
 
 func _ready() -> void:
 	SafeArea.apply_to(self)
+	preload("res://scripts/glow_button.gd").decorate_all(self)
 
 func _on_level_1_pressed() -> void:
 	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
