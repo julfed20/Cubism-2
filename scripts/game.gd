@@ -131,8 +131,10 @@ var _wave_spawn_timer: float = 0.0
 var _wave_intermission_timer: float = -1.0
 var _next_wave_zombie_id: int = 1
 var _runners_this_wave: int = 0
+var _spitters_this_wave: int = 0
 var _boss_spawned_wave: int = 0
 var _runner_hint_shown: bool = false
+var _spitter_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
 var _pending_portal_transfers: Dictionary = {}
 var _portal_effect_revisions: Dictionary = {}
@@ -857,6 +859,27 @@ static func runner_hp(base_hp: float) -> float:
 	return base_hp * 0.65
 
 
+## Spitter variant: the ranged zombie whose acid globs the hero must
+## dash away from (owner playtest: dash had nothing to dodge). From
+## wave 3 every 5th spawn slot, capped per wave so acid pressure
+## grows slowly; Battle Royale only fields one, in the final wave,
+## because the zone already denies ground. Pure, unit-tested.
+static func wave_zombie_is_spitter(wave: int, spawn_index: int,
+		spitters_this_wave: int, battle_royale: bool) -> bool:
+	if wave < 3 or spawn_index % 5 != 0:
+		return false
+	var cap: int = 1 if battle_royale else mini(1 + wave / 4, 4)
+	return spitters_this_wave < cap
+
+
+static func spitter_hp(base_hp: float) -> float:
+	return base_hp * 0.75
+
+
+static func spitter_speed(base_speed: float) -> float:
+	return base_speed * 0.9
+
+
 ## Zombie boss cadence: every 5th classic wave (5, 10, 15...) and
 ## the Battle Royale final wave. Pure, unit-tested.
 static func wave_has_boss(wave: int, battle_royale: bool) -> bool:
@@ -973,6 +996,7 @@ func _tick_waves(delta: float) -> void:
 		if _wave_intermission_timer < 0.0:
 			wave_number += 1
 			_runners_this_wave = 0
+			_spitters_this_wave = 0
 			_wave_kill_quota = wave_kill_quota(wave_number, 0)
 			_wave_kills_baseline = zombies_defeated
 			_wave_pending_spawns = wave_size(wave_number)
@@ -1108,7 +1132,7 @@ func _wave_spawn_position() -> Vector2:
 
 func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
-		is_boss: bool = false) -> GameZombie:
+		is_boss: bool = false, is_spitter: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -1117,6 +1141,7 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.attack_damage = damage
 	zombie.is_runner = is_runner
 	zombie.is_boss = is_boss
+	zombie.is_spitter = is_spitter
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
 	zombie.hunts_always = true
@@ -1144,21 +1169,34 @@ func _spawn_wave_zombie() -> void:
 		speed = minf(runner_speed(wave_zombie_speed(wave_number)) * randf_range(0.95, 1.05), 165.0)
 		if not _runner_hint_shown:
 			_runner_hint_shown = true
-			match_status = "Runner zombie! It is fast!"
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed, is_runner, damage), true)
+			match_status = "Runner zombie! It lunges — dash sideways!"
+	var is_spitter: bool = not is_runner and wave_zombie_is_spitter(
+			wave_number, spawn_index, _spitters_this_wave,
+			is_battle_royale_mode())
+	if is_spitter:
+		_spitters_this_wave += 1
+		hp = spitter_hp(hp)
+		speed = spitter_speed(wave_zombie_speed(wave_number)) \
+				* randf_range(0.95, 1.05)
+		if not _spitter_hint_shown:
+			_spitter_hint_shown = true
+			match_status = "Spitter zombie! Dash away from the acid!"
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
+			is_runner, damage, false, is_spitter), true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
-		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage)
+		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
+				false, is_spitter)
 
 
 @rpc("authority", "call_remote", "reliable")
 func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
-		is_boss: bool = false) -> void:
+		is_boss: bool = false, is_spitter: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
-			is_runner, damage, is_boss), true)
+			is_runner, damage, is_boss, is_spitter), true)
 
 
 ## The boss joins the wave on top of the normal quota; the wave
@@ -1838,9 +1876,9 @@ func client_game_ready() -> void:
 				"throw_velocity": Vector2.ZERO,
 				"lifetime": pickup.lifetime_seconds
 			})
-		elif node is GameZombie and not (node as GameZombie).dead and (node as GameZombie).zombie_id.begins_with("wave"):
+		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))

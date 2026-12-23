@@ -52,6 +52,9 @@ const TESTS: Array[String] = [
 	"res://tests/zombie_boss_test.gd",
 	"res://tests/zombie_pathfinding_test.gd",
 	"res://tests/supply_economy_test.gd",
+	"res://tests/weapon_ground_size_test.gd",
+	"res://tests/chest_loot_map_loading_test.gd",
+	"res://tests/dash_threats_test.gd",
 ]
 
 var _finished_code: int = -1

@@ -29,6 +29,18 @@ properties/5/replication_mode = 2
 properties/6/path = NodePath(".:boss_action_code")
 properties/6/spawn = true
 properties/6/replication_mode = 2
+properties/7/path = NodePath(".:special_action_code")
+properties/7/spawn = true
+properties/7/replication_mode = 2
+properties/8/path = NodePath(".:telegraph_direction")
+properties/8/spawn = true
+properties/8/replication_mode = 2
+properties/9/path = NodePath(".:telegraph_length")
+properties/9/spawn = true
+properties/9/replication_mode = 2
+properties/10/path = NodePath(".:is_spitter")
+properties/10/spawn = true
+properties/10/replication_mode = 2
 
 [node name="Zombie" type="CharacterBody2D" unique_id=401401954]
 collision_layer = 4

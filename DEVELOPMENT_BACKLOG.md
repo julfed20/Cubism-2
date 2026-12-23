@@ -33,6 +33,33 @@ Rules agreed with the owner (2026-12-22):
   hidden_files/music-variety/screenshots.
 
 
+- Dash-demanding threats 2026-12-23 (owner playtest: "why does the
+  game need a dash? zombies are slow, there are no bullets to
+  dodge"). Two answers, numbers from a gpt-6.3-astra design consult
+  (3222 tokens via TeamoRouter). (1) Runner lunge: at 120-190 px the
+  runner crouches for 0.50 s with an orange leap-lane telegraph on
+  the ground (aim locked with lead), then leaps 820 px/s x 0.42 s --
+  running straight away gets caught (1.25x runner bite, swept hit),
+  an early sidestep or a late dash whiffs it, a miss overshoots
+  into 0.60 s recovery, 3.4 s cooldown, orange ghost trail.
+  (2) New spitter zombie from wave 3 (every 5th spawn slot, capped
+  1 + wave/4 max 4; BR final wave one): acid-green tint + mouth
+  drip, keeps 300-560 px (retreats when cornered, strafes between
+  spits), 0.65 s telegraph with dashed aim line + puddle ring, then
+  a 560 px/s acid glob (0.75x bite, walls block, synthesized
+  acid_spit.wav) that splats into a 52 px acid puddle for 2.4 s --
+  15% slow inside (dash ignores slow), tick damage only after
+  0.5 s exposure, no stacking, dash crosses it safely. Attack
+  director: only one dash-demanding telegraph at a time (lunge /
+  spit / boss windups block each other). Host-authoritative;
+  special_action_code + telegraph aim replicated, glob visual RPC,
+  late-joiner snapshot now also carries damage/boss/spitter.
+  Announcements RU/SAH ("It lunges -- dash sideways!", "Dash away
+  from the acid!"). tests/dash_threats_test.gd in run_all (spawn
+  math, lunge catches straight retreat, dash whiffs, glob + puddle
+  + dash-through); harness tools/dash_threats_shot.tscn,
+  screenshots in goal hidden_files/dash-necessity/screenshots.
+
 - Supply economy + field shop 2026-12-23 (owner playtest: ammo ran
   out by wave 9; resources should appear and coins should be
   spendable). Root cause: endless zombie HP scales forever but ammo
@@ -60,6 +87,23 @@ Rules agreed with the owner (2026-12-22):
   only 2250 coins, so meta-progression ends quickly once supply
   spending is optional.
 
+- QA remainder + client chest hang fix 2026-12-23 (hourly sprint,
+  backlog #6 + known bug): chest loot and map loading finally have
+  tests (tests/chest_loot_map_loading_test.gd in run_all) -- every
+  loot-table id exists in ItemDB with positive weight, armor pick
+  boundaries follow 30/30/22/18, 60 seeded chests each drop 2-5
+  items with at least one weapon and one consumable landing within
+  59 px, armor in roughly 45% of chests; every map in map_manager
+  (Island, City) loads with a non-empty ground_tiles layer, >=4
+  chest_spawn markers and a player spawn. The test also covers the
+  client-chest hang: a client open request the host silently drops
+  (its copy of the hero was still >100 px away) used to leave
+  _open_requested set forever, so the chest could never be opened
+  again. Unanswered requests now expire after 2.5 s and re-ask
+  while the hero still stands on the chest (generation-guarded).
+  Also merged the pending weapon-ground-size branch (77a2754).
+  46 tests pass, failures 0.
+
 - Zombie pathfinding 2026-12-23 (owner playtest: zombies stuck on
   blocks). Root cause reproduced headless: the baked navmesh keeps
   exactly the body's half-width from walls, so the square body
@@ -77,6 +121,17 @@ Rules agreed with the owner (2026-12-22):
   route, open-ground direct); harness tools/zombie_path_shot.tscn,
   screenshots in goal hidden_files/zombie-pathfinding/screenshots.
   All 43 tests pass.
+- Ground weapon size fix 2026-12-23 (owner playtest: SMG and rifle
+  lying on the ground looked too big). Cause: pickup.gd scaled every
+  dropped weapon by one shared 2.0, so the SMG (50x25 art) lay ~96 px
+  wide next to the ~50x63 px hero and rifle/shotgun were ~76 px.
+  Per-weapon ground scales now (pistol 1.6, SMG 1.0, shotgun 1.5,
+  rifle 1.6): visible widths ~34/48/57/61 px, logical order, all
+  shorter than the hero is tall, plus a soft ground shadow so the
+  thin gun art reads on grass. In-hand size and balance untouched.
+  tests/weapon_ground_size_test.gd guards the sizes; screenshot
+  harness tools/weapon_ground_shot.tscn.
+
 - Buff zombie boss redesign 2026-12-23 (owner feedback: the first
   sprite boss looked childish/cringe, wants masculine and pumped).
   Proportions rebuilt anti-chibi in tools/generate_boss_sprites.py:
@@ -671,9 +726,6 @@ Rules agreed with the owner (2026-12-22):
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;
    max_fps cap; cached group lookups.
-6. [QA] Remaining: tests for chest loot and map loading for every map
-   (run_all now includes every test file; zone damage and version
-   consistency are covered by zone_respawn/publisher_readiness).
 7. [Environment] More maps after City proves the pipeline: desert ruins,
    snow, night with lamps. Each map: preview image, chests, portals, bushes.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
@@ -692,7 +744,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
-- Client chest can hang if the host never opens it (`_open_requested`).
 - `request_move` does not validate client speed/teleports.
 - Merge ui-big-readable -> main 2026-12-23: conflicts (HUD.tscn,
   hud.gd, LevelSelect, Lobby, Settings, run_all, backlog) resolved
