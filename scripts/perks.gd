@@ -22,6 +22,11 @@ const FILLER_IDS: Array[String] = [
 	"filler_heal", "filler_coins", "filler_supply",
 ]
 const OFFER_SIZE: int = 3
+## Online the match keeps running while cards are open, so an
+## unpicked offer must not block the next milestone forever:
+## the host auto-picks after this many seconds. Single player
+## pauses instead and has no deadline.
+const ONLINE_CHOICE_DEADLINE: float = 20.0
 
 ## Card data: EN name/description are translation keys (RU/SAH in
 ## LanguageManager), color is the card accent, tag names the synergy.
@@ -161,6 +166,14 @@ static func draft(owned: Array, rng: RandomNumberGenerator) -> Array[String]:
 			break
 		offer.append(filler_id)
 	return offer
+
+
+## Deadline auto-pick: one of the offered cards, caller's RNG
+## (host-side online). Empty offer -> "" (nothing to pick).
+static func auto_pick(offer: Array, rng: RandomNumberGenerator) -> String:
+	if offer.is_empty():
+		return ""
+	return str(offer[rng.randi_range(0, offer.size() - 1)])
 
 
 ## Field Bargain pricing: -25% always, first buy after a milestone

@@ -121,6 +121,9 @@ var _perk_cards_box: HBoxContainer
 var _perk_title_label: Label
 var _perk_subtitle_label: Label
 var _perk_owned_label: Label
+var _perk_timer_label: Label
+var _perk_time_left: float = 0.0
+var _perk_last_second: int = -1
 var _perk_signal_game: Node
 var _low_hp_vignette: TextureRect
 var _low_hp_label: Label
@@ -611,6 +614,7 @@ static func _set_text(label: Label, value: String) -> void:
 
 
 func _process(_delta: float) -> void:
+	_tick_perk_timer(_delta)
 	_action_button_timer = maxf(0.0, _action_button_timer - _delta)
 	# Self-sync with the hero's airborne state so the HUD hides for
 	# the whole drop (single + online) and returns on landing even
@@ -2397,6 +2401,9 @@ func _build_perk_overlay() -> void:
 	box.add_child(_perk_title_label)
 	_perk_subtitle_label = _shop_label("", 28, Color(0.875, 0.941, 0.976))
 	box.add_child(_perk_subtitle_label)
+	_perk_timer_label = _shop_label("", 32, Color(1.0, 0.85, 0.40), false)
+	_perk_timer_label.visible = false
+	box.add_child(_perk_timer_label)
 	_perk_cards_box = HBoxContainer.new()
 	_perk_cards_box.name = "PerkCards"
 	_perk_cards_box.add_theme_constant_override("separation", 20)
@@ -2438,7 +2445,7 @@ func _connect_perk_signals(game: Node) -> void:
 	_perk_signal_game = game
 
 
-func _on_perk_offer(offer_ids: Array) -> void:
+func _on_perk_offer(offer_ids: Array, deadline_seconds: float = 0.0) -> void:
 	if offer_ids.is_empty() or _death_mode:
 		return
 	_perk_open = true
@@ -2447,6 +2454,9 @@ func _on_perk_offer(offer_ids: Array) -> void:
 	_perk_title_label.text = tr("CHOOSE A PERK")
 	_perk_subtitle_label.text = tr(
 			"One perk for this run — combinations win!")
+	_perk_time_left = maxf(deadline_seconds, 0.0)
+	_perk_last_second = -1
+	_update_perk_timer_label()
 	for child: Node in _perk_cards_box.get_children():
 		child.queue_free()
 	for perk_id_value: Variant in offer_ids:
@@ -2510,8 +2520,37 @@ func _on_perk_card_pressed(perk_id: String) -> void:
 		game.call("choose_perk", perk_id)
 
 
+## Online countdown (visual only -- the host owns the deadline and
+## auto-picks at zero, which closes these cards via confirmation).
+func _tick_perk_timer(delta: float) -> void:
+	if not _perk_open or _perk_time_left <= 0.0:
+		return
+	_perk_time_left = maxf(_perk_time_left - delta, 0.0)
+	_update_perk_timer_label()
+
+
+func _update_perk_timer_label() -> void:
+	if _perk_timer_label == null:
+		return
+	_perk_timer_label.visible = _perk_open and _perk_time_left > 0.0
+	if not _perk_timer_label.visible:
+		return
+	var seconds: int = int(ceil(_perk_time_left))
+	_perk_timer_label.add_theme_color_override("font_color",
+			Color(1.0, 0.45, 0.35) if seconds <= 5
+			else Color(1.0, 0.85, 0.40))
+	_set_text(_perk_timer_label, tr("Pick in %d s — or a random perk is taken!")
+			% seconds)
+	if seconds != _perk_last_second:
+		_perk_last_second = seconds
+		if seconds <= 5:
+			UISoundManager.play_ui_sound("click.wav")
+
+
 func _on_perk_confirmed(perk_id: String) -> void:
 	_perk_open = false
+	_perk_time_left = 0.0
+	_update_perk_timer_label()
 	_perk_overlay.visible = false
 	if NetworkManager.is_single and not _pause_open and not _shop_open:
 		get_tree().paused = false

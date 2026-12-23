@@ -55,7 +55,7 @@ const PROP_KEYS: Array[String] = [
 	"step", "first_time", "first_launch", "load_ms", "fps_avg",
 	"fps_bucket", "prev_crashed",
 	# Daily challenge (roadmap layer 3).
-	"mutator", "target_wave", "reached", "elite", "outcome",
+	"mutator", "target_wave", "reached", "elite", "outcome", "auto",
 ]
 
 var state_path: String = "user://analytics.cfg"

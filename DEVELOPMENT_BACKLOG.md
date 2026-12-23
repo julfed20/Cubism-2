@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Online perk choice deadline 2026-12-24 (hourly sprint, backlog
+  #1 remainder): online the match keeps running while perk cards
+  are open, and an unpicked offer blocked every later milestone
+  for that hero. Offers now carry a 20 s host-side deadline
+  (Perks.ONLINE_CHOICE_DEADLINE); the HUD shows a big countdown
+  ("Pick in N s -- or a random perk is taken!", RU/EN/SAH, red +
+  tick sound in the last 5 s), and at zero the host auto-picks one
+  of the offered cards and replicates it like a tap, so the cards
+  close with the usual confirmation. A hero who left mid-choice
+  loses the stale offer. Single player unchanged (world pauses,
+  no timer). Analytics perk_chosen gains auto=true/false so pick
+  rates split real choices from deadline picks (whitelist +
+  ANALYTICS.md). perks_test extended (auto-pick stays in offer,
+  deadline stands/expires/clears, departed hero, HUD countdown
+  shows/ticks/hides); run_all ALL TESTS PASS (one zombie_
+  pathfinding flake under load, green on re-run). Screenshot
+  hidden_files/perk-deadline/screenshots/, harness tools/perk_shot
+  now shows the countdown. Not published yet; ships in the next
+  morning build. Remainder in Next #1.
+
 - Release 1.0.36 published 2026-12-24 morning build (08f08d3):
   Web/APK/Windows on itch.io, devlog
   https://j-u-l-f-e-d.itch.io/cubism-2/devlog/1901115/cubism-2-version-1036-perks-daily-challenge-elite-exploder-desert-ruins
@@ -1547,10 +1567,10 @@ next game.
 
 1. [Height: in-run builds, remainder] Playable slice done 2026-12-24
    (see Completed). Remainder: balance pass from perk_offered/
-   perk_chosen analytics (pick rates, death-wave shift) once upload
-   is on (#4); BR event milestones (zone shrink / kill counts) and
-   an online choice deadline (today the overlay waits, match runs
-   on); perk icons on cards (today colour + tag + text); maybe a
+   perk_chosen analytics (pick rates, death-wave shift, auto-pick
+   share) once upload is on (#4); BR event milestones (zone shrink
+   / kill counts); perk icons on cards (today colour + tag + text);
+   maybe a
    second pool wave once combinations prove out. Do not add flat
    +damage perks -- combinations carry the run.
 2. [Volume: situations, not content] Elite exploder done 2026-12-24

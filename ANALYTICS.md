@@ -24,7 +24,7 @@ deletes the unsent queue). Keep this file and the whitelist in sync.
 | `shop_opened` | upgrade shop opens | `first_time` |
 | `upgrade_bought` | meta upgrade purchased | `upgrade`, `first_time` |
 | `perk_offered` | perk draft shown | `wave`, `mode`, `perk` (first card) |
-| `perk_chosen` | perk picked | `wave`, `mode`, `perk` |
+| `perk_chosen` | perk picked | `wave`, `mode`, `perk`, `auto` (online deadline auto-pick) |
 | `ftue_step` | tutorial step done / tutorial ends | `step` (`move`/`aim`/`dash`/`reload`/`done`/`skipped`), `duration_s` |
 | `daily_run` | daily-challenge run ends | `mutator` (slug), `wave`, `target_wave`, `reached` |
 | `elite_event` | elite zombie detonates / is defused | `elite` (slug), `outcome` (`exploded`/`defused`) |

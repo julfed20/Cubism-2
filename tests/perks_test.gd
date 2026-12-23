@@ -63,6 +63,16 @@ func _run() -> void:
 				and not Perks.perk_tag(perk_id).is_empty(),
 				"perks: card data missing for %s" % perk_id)
 
+	# Online deadline auto-pick: always one of the offered cards.
+	_check(Perks.ONLINE_CHOICE_DEADLINE >= 10.0,
+			"perks: online deadline must leave time to read cards")
+	for i: int in range(30):
+		_check(Perks.auto_pick(["ricochet", "echo_amp"], rng)
+				in ["ricochet", "echo_amp"],
+				"perks: auto-pick must stay inside the offer")
+	_check(Perks.auto_pick([], rng) == "",
+			"perks: auto-pick of an empty offer is empty")
+
 	# Bargain pricing: -25%, first-after-milestone another -50%, floor 10.
 	_check(Perks.bargain_price(100, false, true) == 100,
 			"perks: no bargain perk, no discount")
@@ -161,6 +171,46 @@ func _run() -> void:
 			_check(not bool(game.call("_apply_perk_choice", peer_id,
 					"tar_trail")),
 					"perks: one pick per milestone only")
+			# Online deadline: not yet -> offer stands; expired -> host
+			# auto-picks from the offer and clears offer + deadline.
+			game.set("_perk_offers", {peer_id: ["tar_trail", "echo_amp",
+					"portal_blast"]})
+			game.set("_perk_deadlines", {peer_id: 5.0})
+			game.call("_tick_perk_deadlines", 1.0)
+			_check((game.get("_perk_offers") as Dictionary).has(peer_id),
+					"perks: offer must stand before the deadline")
+			game.call("_tick_perk_deadlines", 10.0)
+			_check(not (game.get("_perk_offers") as Dictionary).has(peer_id)
+					and (game.get("_perk_deadlines") as Dictionary).is_empty(),
+					"perks: deadline must clear offer and timer")
+			var auto_got: int = 0
+			for perk_id: String in ["tar_trail", "echo_amp", "portal_blast"]:
+				if hero.has_perk(perk_id):
+					auto_got += 1
+			_check(auto_got == 1,
+				"perks: deadline must auto-apply exactly one offered perk")
+			# A hero who left mid-choice: stale offer dropped, no crash.
+			game.set("_perk_offers", {999999: ["ricochet"]})
+			game.set("_perk_deadlines", {999999: 0.1})
+			game.call("_tick_perk_deadlines", 1.0)
+			_check((game.get("_perk_offers") as Dictionary).is_empty(),
+					"perks: departed hero's stale offer must be dropped")
+			# HUD countdown: visible with a deadline, hidden without.
+			var hud: Node = game.get_node_or_null("HUD")
+			if hud != null:
+				hud.call("_on_perk_offer", ["ricochet", "echo_amp",
+						"portal_dash"], 14.0)
+				var timer_label: Label = hud.get("_perk_timer_label")
+				_check(timer_label != null and timer_label.visible
+						and "14" in timer_label.text,
+						"perks: HUD must show the online countdown")
+				hud.call("_tick_perk_timer", 10.0)
+				_check("4" in timer_label.text,
+						"perks: HUD countdown must tick down")
+				hud.call("_on_perk_confirmed", "ricochet")
+				_check(not timer_label.visible,
+						"perks: countdown hides once a perk is confirmed")
+				hud.get_tree().paused = false
 		game.queue_free()
 		await process_frame
 

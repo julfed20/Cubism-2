@@ -29,7 +29,7 @@ func _ready() -> void:
 	player.apply_perk("tar_trail")
 	var hud: Node = game.get_node_or_null("HUD")
 	if hud != null:
-		hud.call("_on_perk_offer", ["ricochet", "echo_amp", "portal_blast"])
+		hud.call("_on_perk_offer", ["ricochet", "echo_amp", "portal_blast"], 14.0) # online countdown shown
 	await get_tree().create_timer(0.6).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()

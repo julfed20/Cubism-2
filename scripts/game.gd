@@ -5,7 +5,7 @@ extends Node2D
 signal supply_purchase_confirmed(success: bool, offer_id: String)
 ## In-run perks: the local hero must pick 1 of these ids (HUD cards),
 ## and the host confirmed a pick (close the cards, toast the perk).
-signal perk_offer_received(offer_ids: Array)
+signal perk_offer_received(offer_ids: Array, deadline_seconds: float)
 signal perk_choice_confirmed(perk_id: String)
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/objects/Player.tscn")
@@ -181,6 +181,7 @@ var _pending_portal_transfers: Dictionary = {}
 # In-run perks (scripts/perks.gd): host/single drafts 1-of-3 offers at
 # wave milestones, validates the pick, applies and replicates it.
 var _perk_offers: Dictionary = {} # peer_id -> Array[String] pending
+var _perk_deadlines: Dictionary = {} # peer_id -> seconds left (online)
 var _perk_bargain_first_buy: Dictionary = {} # peer_id -> bool armed
 var _perk_rng := RandomNumberGenerator.new()
 var _portal_effect_revisions: Dictionary = {}
@@ -717,6 +718,7 @@ func complete_tutorial() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_perk_deadlines(delta)
 	# One FPS sample a second (first 2 s skipped: scene-load hitch is
 	# load time, not match performance). Cheap enough for any phone.
 	if not match_finished:
@@ -3378,6 +3380,13 @@ func _offer_perks_to_all() -> void:
 			continue # previous milestone still unpicked: keep that offer
 		var offer: Array[String] = Perks.draft(player.perk_ids(), _perk_rng)
 		_perk_offers[peer_id] = offer
+		# Online the world does not pause for the cards: arm the
+		# host-side deadline so an idle/AFK hero still gets a perk
+		# and the next milestone is not blocked by a stale offer.
+		var deadline: float = 0.0 if NetworkManager.is_single \
+				else Perks.ONLINE_CHOICE_DEADLINE
+		if deadline > 0.0:
+			_perk_deadlines[peer_id] = deadline
 		_perk_bargain_first_buy[peer_id] = true
 		Analytics.track("perk_offered", {
 			"wave": wave_number,
@@ -3385,13 +3394,13 @@ func _offer_perks_to_all() -> void:
 			"perk": offer[0] if not offer.is_empty() else "",
 		})
 		if player.is_local:
-			perk_offer_received.emit(offer)
+			perk_offer_received.emit(offer, deadline)
 		elif NetworkManager.is_host:
-			offer_perk_choice.rpc_id(peer_id, offer)
+			offer_perk_choice.rpc_id(peer_id, offer, deadline)
 
 
 @rpc("authority", "call_remote", "reliable")
-func offer_perk_choice(offer_ids: Array) -> void:
+func offer_perk_choice(offer_ids: Array, deadline_seconds: float = 0.0) -> void:
 	if not NetworkManager.is_client:
 		return
 	var clean: Array = []
@@ -3399,7 +3408,7 @@ func offer_perk_choice(offer_ids: Array) -> void:
 		if Perks.is_offerable(str(perk_id)):
 			clean.append(str(perk_id))
 	if not clean.is_empty():
-		perk_offer_received.emit(clean)
+		perk_offer_received.emit(clean, maxf(deadline_seconds, 0.0))
 
 
 ## HUD entry point for the local hero's tap.
@@ -3418,7 +3427,8 @@ func request_perk_choice(perk_id: String) -> void:
 		_apply_perk_choice(multiplayer.get_remote_sender_id(), perk_id)
 
 
-func _apply_perk_choice(peer_id: int, perk_id: String) -> bool:
+func _apply_perk_choice(peer_id: int, perk_id: String,
+		auto_picked: bool = false) -> bool:
 	if NetworkManager.is_client or match_finished:
 		return false
 	var offer: Array = _perk_offers.get(peer_id, [])
@@ -3428,6 +3438,7 @@ func _apply_perk_choice(peer_id: int, perk_id: String) -> bool:
 	if player == null:
 		return false
 	_perk_offers.erase(peer_id)
+	_perk_deadlines.erase(peer_id)
 	if Perks.is_perk(perk_id):
 		player.apply_perk(perk_id)
 		if NetworkManager.is_host:
@@ -3438,12 +3449,35 @@ func _apply_perk_choice(peer_id: int, perk_id: String) -> bool:
 		"wave": wave_number,
 		"mode": "battle_royale" if is_battle_royale_mode() else "classic",
 		"perk": perk_id,
+		"auto": auto_picked,
 	})
 	if player.is_local:
 		perk_choice_confirmed.emit(perk_id)
 	elif NetworkManager.is_host:
 		confirm_perk_choice.rpc_id(peer_id, perk_id)
 	return true
+
+
+## Host-side online deadline: count every pending offer down and
+## auto-pick one of its cards at zero (replicated like a tap, so
+## the client's cards close with the usual confirmation). A hero
+## who left mid-choice just loses the stale offer.
+func _tick_perk_deadlines(delta: float) -> void:
+	if _perk_deadlines.is_empty() or NetworkManager.is_client \
+			or match_finished:
+		return
+	for peer_id_value: Variant in _perk_deadlines.keys():
+		var peer_id: int = int(peer_id_value)
+		var left: float = float(_perk_deadlines[peer_id]) - delta
+		if left > 0.0:
+			_perk_deadlines[peer_id] = left
+			continue
+		_perk_deadlines.erase(peer_id)
+		var offer: Array = _perk_offers.get(peer_id, [])
+		if offer.is_empty() or _find_player(peer_id) == null:
+			_perk_offers.erase(peer_id)
+			continue
+		_apply_perk_choice(peer_id, Perks.auto_pick(offer, _perk_rng), true)
 
 
 func _apply_perk_filler(player: GamePlayer, filler_id: String) -> void:
