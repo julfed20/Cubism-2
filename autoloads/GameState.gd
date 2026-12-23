@@ -20,6 +20,9 @@ const CONTRACT_DEFINITIONS: Array[Dictionary] = [
 var nickname: String = ""
 var current_level: int = 0
 var launch_count: int = 0
+## Spotlight tutorial (joystick -> aim -> dash -> reload) shows once,
+## inside the opening action scene, then never again.
+var tutorial_done: bool = false
 var _launch_registered: bool = false
 var _instant_action_pending: bool = false
 var current_mode: String = "battle_royale"
@@ -62,6 +65,7 @@ func load_settings() -> void:
 		classic_best_seconds = maxi(0, int(config.get_value("progress", "classic_best_seconds", 0)))
 		if config.has_section_key("progress", "launches"):
 			launch_count = maxi(0, int(config.get_value("progress", "launches", 0)))
+		tutorial_done = bool(config.get_value("progress", "tutorial_done", false))
 		contracts_last_reset_date = maxi(0, int(config.get_value("contracts", "last_reset_date", 0)))
 		for definition: Dictionary in UPGRADE_DEFINITIONS:
 			var upgrade_id: String = definition["id"]
@@ -103,6 +107,13 @@ func register_launch() -> bool:
 ## One-shot: the Game scene consumes the staging exactly once, so
 ## leaving to the menu and starting a normal match never re-rings
 ## the hero. A match started from the menu is never staged.
+func mark_tutorial_done() -> void:
+	if tutorial_done:
+		return
+	tutorial_done = true
+	_save_progress()
+
+
 func consume_instant_action() -> bool:
 	var pending: bool = _instant_action_pending
 	_instant_action_pending = false
@@ -281,6 +292,7 @@ func _save_progress() -> Error:
 	config.set_value("progress", "classic_best_kills", classic_best_kills)
 	config.set_value("progress", "classic_best_seconds", classic_best_seconds)
 	config.set_value("progress", "launches", launch_count)
+	config.set_value("progress", "tutorial_done", tutorial_done)
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
 	for definition: Dictionary in UPGRADE_DEFINITIONS:
 		var upgrade_id: String = definition["id"]

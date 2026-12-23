@@ -59,6 +59,9 @@ func _run() -> void:
 	var previous_mode: String = GameState.current_mode
 	var previous_level: int = GameState.current_level
 	var previous_pending: bool = GameState._instant_action_pending
+	var previous_tutorial_done: bool = GameState.tutorial_done
+	# The spotlight tutorial has its own test; here the banner shows.
+	GameState.tutorial_done = true
 	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
 	GameState.current_mode = "classic"
 	GameState.current_level = 1
@@ -122,5 +125,6 @@ func _run() -> void:
 	GameState.current_mode = previous_mode
 	GameState.current_level = previous_level
 	GameState._instant_action_pending = previous_pending
+	GameState.tutorial_done = previous_tutorial_done
 	print("hook_instant_start_test failures: %d" % failures)
 	quit(0 if failures == 0 else 1)

@@ -74,6 +74,12 @@ var _opening_panel: Panel
 var _opening_objective_label: Label
 var _opening_controls_label: Label
 var _opening_menu_button: Button
+const TUTORIAL_STEPS: Array[String] = ["move", "aim", "dash", "reload"]
+var _tutorial_overlay: TutorialOverlay
+var _tutorial_title: Label
+var _tutorial_skip_button: Button
+var _tutorial_step: int = -1
+var _tutorial_started: bool = false
 var _shop_button: Button
 var _shop_overlay: Control
 var _shop_open: bool = false
@@ -108,6 +114,7 @@ func _ready() -> void:
 	_build_pause_overlay()
 	_build_pause_button()
 	_build_opening_action()
+	_build_tutorial()
 	_build_shop_button()
 	_build_shop_overlay()
 	_apply_control_mode()
@@ -129,6 +136,10 @@ func _ready() -> void:
 	health_fill.add_theme_stylebox_override("panel", _health_fill_style)
 	reload_button.pressed.connect(_on_reload_pressed)
 	dash_button.pressed.connect(_on_dash_pressed)
+	dash_button.pressed.connect(func() -> void:
+			_tutorial_action_done("dash"))
+	reload_button.pressed.connect(func() -> void:
+			_tutorial_action_done("reload"))
 	# Space is the dash key; a focused HUD button would eat it instead.
 	for hud_button: Button in [dash_button, reload_button, action_button]:
 		hud_button.focus_mode = Control.FOCUS_NONE
@@ -545,6 +556,7 @@ func _process(_delta: float) -> void:
 		game = get_parent()
 	_update_zone_warning(game)
 	_update_opening_action(game)
+	_update_tutorial()
 	if debug_panel.visible:
 		_debug_update_timer -= _delta
 		if _debug_update_timer <= 0.0:
@@ -700,8 +712,38 @@ func _update_action_button(force: bool = false) -> void:
 		action_button.tooltip_text = label
 
 
+func _input(event: InputEvent) -> void:
+	if _tutorial_step < 0:
+		return
+	var step: String = TUTORIAL_STEPS[_tutorial_step]
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed and step == "aim" and _tutorial_overlay != null \
+				and (touch.position - _tutorial_overlay.global_position) \
+						.distance_to(_tutorial_overlay.hole_center) <= 130.0:
+			_tutorial_action_done("aim")
+	elif event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT \
+				and step == "aim" and _tutorial_overlay != null \
+				and (mouse.position - _tutorial_overlay.global_position) \
+						.distance_to(_tutorial_overlay.hole_center) <= 130.0:
+			_tutorial_action_done("aim")
+	elif event is InputEventKey:
+		var key := event as InputEventKey
+		if not key.pressed or key.echo:
+			return
+		if step == "move" and key.keycode in [KEY_W, KEY_A, KEY_S, KEY_D]:
+			_tutorial_action_done("move")
+		elif step == "dash" and (key.keycode in [KEY_SHIFT, KEY_SPACE]
+				or key.physical_keycode in [KEY_SHIFT, KEY_SPACE]):
+			_tutorial_action_done("dash")
+		elif step == "reload" and key.keycode == KEY_R:
+			_tutorial_action_done("reload")
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if _drop_mode:
+	if _drop_mode or _tutorial_step >= 0:
 		return
 	if event is InputEventKey:
 		var shop_key: InputEventKey = event as InputEventKey
@@ -973,7 +1015,7 @@ func toggle_pause() -> void:
 ## "Leave the match?" first, so a stray tap on Exit never throws the
 ## player out of the match (the old Exit button quit instantly).
 func open_pause(confirm_exit: bool) -> void:
-	if _drop_mode:
+	if _drop_mode or _tutorial_step >= 0:
 		return
 	if _shop_open:
 		close_shop()
@@ -1069,6 +1111,13 @@ func _update_opening_action(game: Node) -> void:
 		return
 	var active: bool = game != null and game.has_method("is_opening_action") \
 			and bool(game.call("is_opening_action")) and not _pause_open
+	if active and not _tutorial_started and not GameState.tutorial_done \
+			and NetworkManager.is_single:
+		start_tutorial()
+	if _tutorial_step >= 0:
+		_opening_panel.visible = false
+		_opening_menu_button.visible = false
+		return
 	_opening_panel.visible = active
 	_opening_menu_button.visible = active
 	if not active:
@@ -1091,6 +1140,175 @@ func is_opening_action_visible() -> bool:
 func _on_opening_menu_pressed() -> void:
 	get_node("/root/NetworkManager").leave_game()
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+
+## Spotlight tutorial (owner request 2026-12-23): inside the opening
+## action scene the game pauses, the screen darkens except the one
+## control to learn, an arrow points at it and a big title says what
+## to do -- joystick, then aim at the crosshair and tap to shoot,
+## then dash, then reload. Each step advances only when the player
+## really does the action. Shown once (GameState.tutorial_done),
+## skippable, then the ring fight resumes.
+func _build_tutorial() -> void:
+	_tutorial_overlay = TutorialOverlay.new()
+	_tutorial_overlay.name = "TutorialOverlay"
+	_tutorial_overlay.visible = false
+	hud_root.add_child(_tutorial_overlay)
+	_tutorial_title = Label.new()
+	_tutorial_title.name = "TutorialTitle"
+	_tutorial_title.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_tutorial_title.offset_left = -560.0
+	_tutorial_title.offset_right = 560.0
+	_tutorial_title.offset_top = 150.0
+	_tutorial_title.offset_bottom = 300.0
+	_tutorial_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tutorial_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_tutorial_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tutorial_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tutorial_title.add_theme_font_size_override("font_size", 46)
+	_tutorial_title.add_theme_color_override("font_color", Color.WHITE)
+	_tutorial_title.add_theme_color_override("font_outline_color",
+			Color(0.016, 0.043, 0.098))
+	_tutorial_title.add_theme_constant_override("outline_size", 10)
+	_tutorial_overlay.add_child(_tutorial_title)
+	_tutorial_skip_button = Button.new()
+	_tutorial_skip_button.name = "TutorialSkipButton"
+	_tutorial_skip_button.text = tr("Skip")
+	_tutorial_skip_button.focus_mode = Control.FOCUS_NONE
+	_tutorial_skip_button.anchor_left = 1.0
+	_tutorial_skip_button.anchor_right = 1.0
+	_tutorial_skip_button.offset_left = -224.0
+	_tutorial_skip_button.offset_right = -24.0
+	_tutorial_skip_button.offset_top = 16.0
+	_tutorial_skip_button.offset_bottom = 96.0
+	_tutorial_skip_button.add_theme_font_size_override("font_size", 30)
+	_style_round_button(_tutorial_skip_button, Color("1d3a52"),
+			Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 22)
+	_tutorial_skip_button.pressed.connect(finish_tutorial)
+	_tutorial_overlay.add_child(_tutorial_skip_button)
+
+
+func start_tutorial() -> void:
+	if _tutorial_step >= 0:
+		return
+	_tutorial_started = true
+	_tutorial_step = 0
+	_tutorial_overlay.visible = true
+	# Above every other HUD plate/button: the dim must cover them all
+	# except the spotlight hole.
+	hud_root.move_child(_tutorial_overlay, -1)
+	# Desktop hides the reload button; the tutorial spotlights it.
+	reload_button.visible = true
+	if NetworkManager.is_single:
+		get_tree().paused = true
+	_refresh_tutorial_step()
+
+
+func finish_tutorial() -> void:
+	if _tutorial_step < 0:
+		return
+	_tutorial_step = -1
+	_tutorial_overlay.visible = false
+	dash_button.modulate = Color.WHITE
+	reload_button.modulate = Color.WHITE
+	GameState.mark_tutorial_done()
+	_apply_control_mode()
+	get_tree().paused = false
+
+
+func is_tutorial_active() -> bool:
+	return _tutorial_step >= 0
+
+
+func tutorial_step_name() -> String:
+	return TUTORIAL_STEPS[_tutorial_step] if _tutorial_step >= 0 else ""
+
+
+func _tutorial_action_done(action: String) -> void:
+	if _tutorial_step < 0 or TUTORIAL_STEPS[_tutorial_step] != action:
+		return
+	_tutorial_step += 1
+	if _tutorial_step >= TUTORIAL_STEPS.size():
+		finish_tutorial()
+	else:
+		_refresh_tutorial_step()
+
+
+func _update_tutorial() -> void:
+	if _tutorial_step < 0:
+		return
+	# Joystick step completes on a real drag, not a bare touch.
+	if TUTORIAL_STEPS[_tutorial_step] == "move" \
+			and SettingsManager.mobile_controls_enabled() \
+			and virtual_joystick.get("value") is Vector2 \
+			and (virtual_joystick.get("value") as Vector2).length() > 0.35:
+		_tutorial_action_done("move")
+		return
+	_refresh_tutorial_step()
+
+
+func _tutorial_step_text(step: String) -> String:
+	var mobile: bool = SettingsManager.mobile_controls_enabled()
+	match step:
+		"move":
+			return tr("This is the joystick — drag to move!") if mobile \
+					else tr("Move with WASD!")
+		"aim":
+			return tr("Aim! Tap the target to shoot!")
+		"dash":
+			return tr("This is DASH — tap it to dodge!") if mobile \
+					else tr("Dash with Shift / Space — or tap this button!")
+		"reload":
+			return tr("This is RELOAD — tap it when ammo runs low!") \
+					if mobile else tr("Reload with R — or tap this button!")
+	return ""
+
+
+func _tutorial_hole(step: String) -> Rect2:
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	var mobile: bool = SettingsManager.mobile_controls_enabled()
+	match step:
+		"move":
+			if mobile:
+				# Joystick ghost centre: its touch zone is the left
+				# 32% x bottom 45% (see virtual_joystick._zone_rect).
+				var center := Vector2(
+						24.0 + viewport_size.x * 0.16,
+						viewport_size.y - 24.0 - viewport_size.y * 0.225)
+				return Rect2(center - Vector2(125, 125), Vector2(250, 250))
+			var hero := Vector2(viewport_size.x * 0.5,
+					viewport_size.y * 0.55)
+			return Rect2(hero - Vector2(115, 115), Vector2(230, 230))
+		"aim":
+			var target := Vector2(viewport_size.x * 0.70,
+					viewport_size.y * 0.42)
+			return Rect2(target - Vector2(105, 105), Vector2(210, 210))
+		"dash":
+			return dash_button.get_global_rect().grow(16.0)
+		"reload":
+			return reload_button.get_global_rect().grow(16.0)
+	return Rect2()
+
+
+func _refresh_tutorial_step() -> void:
+	if _tutorial_step < 0 or _tutorial_overlay == null:
+		return
+	var step: String = TUTORIAL_STEPS[_tutorial_step]
+	# Brighten the spotlighted button itself (reload's icon is dark).
+	dash_button.modulate = Color(1.35, 1.35, 1.35) if step == "dash" \
+			else Color.WHITE
+	reload_button.modulate = Color(1.45, 1.45, 1.45) \
+			if step == "reload" else Color.WHITE
+	_set_text(_tutorial_title, "%d/%d  %s" % [_tutorial_step + 1,
+			TUTORIAL_STEPS.size(), _tutorial_step_text(step)])
+	# Hole/arrow are computed in viewport coords; the overlay lives
+	# inside the safe-area-inset HUDRoot, so convert to its local space.
+	var hole: Rect2 = _tutorial_hole(step)
+	hole.position -= _tutorial_overlay.global_position
+	_tutorial_overlay.set_hole(hole, step == "aim")
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	_tutorial_overlay.arrow_from = Vector2(viewport_size.x * 0.5, 300.0) \
+			- _tutorial_overlay.global_position
 
 
 ## On-screen pause button (top-right, 88x88 thumb target): pause used
@@ -1355,7 +1573,7 @@ func _build_shop_button() -> void:
 func _update_shop_button() -> void:
 	if _shop_button == null:
 		return
-	_shop_button.visible = not _drop_mode
+	_shop_button.visible = not _drop_mode and _tutorial_step < 0
 	if _drop_mode or not is_instance_valid(player):
 		return
 	var weapon_id: String = player.equipped_weapon_id()
@@ -1514,7 +1732,8 @@ func toggle_shop() -> void:
 
 
 func open_shop() -> void:
-	if _drop_mode or _pause_open or not is_instance_valid(player) \
+	if _drop_mode or _pause_open or _tutorial_step >= 0 \
+			or not is_instance_valid(player) \
 			or player._dead or player.hp <= 0.0 or player.is_airborne:
 		return
 	var game: Node = _game_node()
