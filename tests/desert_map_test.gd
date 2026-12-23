@@ -5,7 +5,11 @@ extends SceneTree
 # every spawn/chest/portal/bush/zombie stands on walkable ground
 # reachable from the spawn, and MapManager/NetworkManager resolve
 # "Desert" to index 2 (solo level 3, online rooms) instead of
-# silently falling back to Island.
+# silently falling back to Island. The Backdrop past the ring must
+# read as continuing desert (same sand mix + prop scatter, a rocky
+# apron fading out from the ring, ruin landmarks), because the BR
+# plane flight over Desert (route +-880 at zoom 0.44) has the border
+# ring in frame: bare dunes there read as the map edge.
 
 var failures: int = 0
 
@@ -114,6 +118,70 @@ func _run() -> void:
 			for point in [portals.point_a, portals.point_b]:
 				var cell := tm.local_to_map(tm.to_local(point))
 				_check(seen.has(cell), "portal at %s unreachable" % cell)
+
+	# Backdrop: visual desert past the border, no collision, no
+	# holes, nothing painted over the playable rect.
+	var backdrop := desert.get_node_or_null("Backdrop") as TileMapLayer
+	_check(backdrop != null, "Desert Backdrop layer missing")
+	if backdrop != null:
+		_check(not backdrop.collision_enabled,
+				"Desert Backdrop must not collide")
+		var bounds := Rect2i(-48, -30, 96, 60)
+		var ext := bounds.grow(36)
+		_check(backdrop.get_used_rect() == ext,
+				"Desert Backdrop rect %s, expected %s"
+				% [backdrop.get_used_rect(), ext])
+		_check(backdrop.get_used_cells().size()
+				== ext.get_area() - bounds.get_area(),
+				"Desert Backdrop has holes or paints playable cells")
+		# Rocky apron hugging the ring vs open-desert scatter far
+		# out, and the inside base-sand detail mix continuing.
+		var rocky := [Vector2i(6, 1), Vector2i(5, 1), Vector2i(2, 1),
+				Vector2i(7, 1)]
+		var ring_total := 0
+		var ring_rocky := 0
+		var far_total := 0
+		var far_props := 0
+		var detail := 0
+		var ruin_floor := 0
+		for cell in backdrop.get_used_cells():
+			var dx := maxi(bounds.position.x - cell.x,
+					cell.x - (bounds.end.x - 1))
+			var dy := maxi(bounds.position.y - cell.y,
+					cell.y - (bounds.end.y - 1))
+			var dist := maxi(maxi(dx, dy), 0)
+			var atlas := backdrop.get_cell_atlas_coords(cell)
+			if dist == 1:
+				ring_total += 1
+				if atlas in rocky:
+					ring_rocky += 1
+			elif dist >= 10:
+				far_total += 1
+				if atlas in rocky or atlas == Vector2i(4, 1):
+					far_props += 1
+			if atlas in [Vector2i(3, 0), Vector2i(6, 3),
+					Vector2i(8, 2), Vector2i(6, 2)]:
+				detail += 1
+			if atlas == Vector2i(5, 0):
+				ruin_floor += 1
+		_check(ring_total > 0 and ring_rocky * 100 >= ring_total * 35,
+				"backdrop apron too thin at the ring: %d/%d rocky"
+				% [ring_rocky, ring_total])
+		_check(far_total > 0 and far_props * 100 >= far_total
+				and far_props * 100 <= far_total * 10,
+				"backdrop far scatter off: %d/%d props"
+				% [far_props, far_total])
+		_check(detail >= 200,
+				"backdrop sand detail missing: %d cells" % detail)
+		_check(ruin_floor >= 100,
+				"backdrop ruin landmarks missing: %d floor cells"
+				% ruin_floor)
+		# Plane-flight frame (route +-880, MAP_ZOOM, 1707-wide
+		# viewport) must stay inside the backdrop: no grey void.
+		var view_edge := 880.0 + (1707.0 / BrDrop.MAP_ZOOM) * 0.5
+		_check(view_edge < float(ext.end.x) * 50.0,
+				"flight view %.0f escapes backdrop %.0f"
+				% [view_edge, float(ext.end.x) * 50.0])
 
 	print("Desert map regression failures: %d" % failures)
 	quit(1 if failures > 0 else 0)

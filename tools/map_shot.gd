@@ -19,6 +19,11 @@ const PHASES := {
 	"desert_overview": ["res://scenes/maps/Desert.tscn", Vector2(0, 0), 0.34],
 	"desert_temple": ["res://scenes/maps/Desert.tscn", Vector2(0, -550), 0.85],
 	"desert_oasis": ["res://scenes/maps/Desert.tscn", Vector2(1500, 780), 0.85],
+	# BR plane-flight ends over Desert (route +-880x+-299 at MAP_ZOOM
+	# 0.44): the west/east border ring is in frame here, so the dune
+	# backdrop past it must read as continuing desert, not map edge.
+	"desert_flight_west": ["res://scenes/maps/Desert.tscn", Vector2(-880, -299), 0.44],
+	"desert_flight_east": ["res://scenes/maps/Desert.tscn", Vector2(880, 299), 0.44],
 }
 
 
