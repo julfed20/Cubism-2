@@ -1923,10 +1923,11 @@ static var _boss_frames_cache: Dictionary = {}
 
 ## Boss sprite sheets (128 px frames, tools/generate_boss_sprites.py):
 ## one integrated character -- stone backpack, bat, no crown -- with
-## idle/walk/bat/throw/death animations. The walk sheet is re-posed
-## by tools/generate_boss_walk.py into an 8-frame stepping cycle
-## (the generated sheet's walk poses were near-identical, so the
-## boss glided with frozen legs). Bat and throw frame durations sum
+## idle/walk/bat/throw/death animations. The walk sheet is a full
+## Creative Studio regeneration (tools/boss_walk_studio_source.jpg,
+## sliced by tools/slice_boss_walk_studio.py): 8 frames with real
+## stepping leg poses, after the first generated sheet's walk
+## poses were near-identical and the boss glided with frozen legs. Bat and throw frame durations sum
 ## to the windup clocks, so the swing/release frame lands exactly
 ## when the damage/stone does.
 static func _boss_sprite_frames() -> SpriteFrames:
