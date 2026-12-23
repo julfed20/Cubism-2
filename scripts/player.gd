@@ -238,6 +238,9 @@ func _ready() -> void:
 	melee_sprite.visible = false
 	_body_base_position = body_sprite.position
 	_body_base_scale = body_sprite.scale
+	if WinterTheme.is_active():
+		# Santa hat is painted into the winter hero sheet frames.
+		body_sprite.texture = load(WinterTheme.WINTER_HERO_SHEET) as Texture2D
 	_last_anim_position = global_position
 	_setup_muzzle_flash()
 	_setup_armor_visual()

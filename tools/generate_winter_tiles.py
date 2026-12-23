@@ -6,7 +6,8 @@ Outputs (sprites/winter/):
   island_preview.png, city_preview.png               -- winter map cards
   classic.png, battle_royale.png                     -- winter mode cards
   lobby_bg.jpg                                       -- winter lobby backdrop
-  santa_hat.png, christmas_tree.png, snowman.png, gift.png
+  christmas_tree.png, snowman.png, gift.png
+  (character hats: tools/generate_winter_character_sprites.py)
 
 The transform is deterministic and palette-based, so the winter atlases
 keep the exact layout/collision of the summer ones: grass becomes snow
@@ -166,18 +167,6 @@ def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
 INK = (24, 36, 61, 255)
 
 
-def santa_hat():
-    img = Image.new("RGBA", (72, 52), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    # Floppy red cone leaning right, white trim and pompom.
-    d.polygon([(8, 40), (30, 6), (44, 4), (58, 22), (64, 40)], fill=(216, 38, 52, 255), outline=INK)
-    d.polygon([(30, 6), (44, 4), (58, 22), (48, 24), (36, 14)], fill=(238, 72, 84, 255))
-    d.rounded_rectangle([4, 36, 68, 50], radius=7, fill=(250, 252, 255, 255), outline=INK, width=3)
-    d.ellipse([54, 14, 72, 32], fill=(250, 252, 255, 255), outline=INK, width=3)
-    img.save(os.path.join(OUT, "santa_hat.png"))
-    print("wrote sprites/winter/santa_hat.png", img.size)
-
-
 def christmas_tree():
     img = Image.new("RGBA", (110, 140), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -282,7 +271,6 @@ def main():
     winterize(os.path.join(ROOT, "sprites/plane_top.png"),
               os.path.join(OUT, "plane_top.png"), snow_caps=True,
               gentle=0.25)
-    santa_hat()
     christmas_tree()
     snowman()
     gift()

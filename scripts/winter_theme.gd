@@ -12,6 +12,10 @@ extends RefCounted
 ## Winter art lives in sprites/winter/ and is generated from the summer
 ## art by tools/generate_winter_tiles.py with identical layout, so maps
 ## keep their collision/navigation: only atlas textures swap at runtime.
+## Character hats are painted into winter sprite sheets by
+## tools/generate_winter_character_sprites.py (hero, every zombie
+## variant and the boss, all animation frames) -- no hat sprite is
+## attached to a character at runtime.
 
 ## -1 = by date, 0 = forced off, 1 = forced on (tests/screenshots).
 static var force_override: int = -1
@@ -32,9 +36,19 @@ const TEXTURE_SWAPS: Dictionary = {
 	"res://sprites/bush.png": "res://sprites/winter/bush.png",
 	"res://sprites/plane_side.png": "res://sprites/winter/plane_side.png",
 	"res://sprites/plane_top.png": "res://sprites/winter/plane_top.png",
+	"res://sprites/hero_sheet.png":
+		"res://sprites/winter/characters/hero_sheet.png",
+	"res://sprites/player.png":
+		"res://sprites/winter/characters/player.png",
+	"res://sprites/entities/zombie/zombie.png":
+		"res://sprites/winter/characters/menu_zombie.png",
 }
 
-const SANTA_HAT: Texture2D = preload("res://sprites/winter/santa_hat.png")
+const WINTER_HERO_SHEET: String = \
+	"res://sprites/winter/characters/hero_sheet.png"
+const WINTER_MENU_HERO: String = "res://sprites/winter/characters/player.png"
+const WINTER_MENU_ZOMBIE: String = \
+	"res://sprites/winter/characters/menu_zombie.png"
 const CHRISTMAS_TREE: Texture2D = preload(
 	"res://sprites/winter/christmas_tree.png")
 const SNOWMAN: Texture2D = preload("res://sprites/winter/snowman.png")

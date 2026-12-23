@@ -160,7 +160,11 @@ func _run() -> void:
 	var spitter: GameZombie = _make_zombie(arena,
 			player.global_position + Vector2(-420, 0), false, true, 12.0)
 	await process_frame
-	_check(spitter.modulate.is_equal_approx(GameZombie.SPITTER_TINT),
+	# In winter the acid tint is baked into the spitter sheets so
+	# the painted-in hat keeps true colours; modulate stays white.
+	_check(spitter.modulate.is_equal_approx(GameZombie.SPITTER_TINT)
+			or (WinterTheme.is_active()
+			and spitter.modulate.is_equal_approx(Color.WHITE)),
 			"spitter is not tinted acid-green")
 	_check(spitter.get_node_or_null("SpitterMark") != null,
 			"spitter cheek marker missing")

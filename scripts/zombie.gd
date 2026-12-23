@@ -604,6 +604,9 @@ func _ready() -> void:
 		_apply_runner_look()
 	elif is_spitter:
 		_apply_spitter_look()
+	elif WinterTheme.is_active() and animated_sprite != null:
+		# Hat painted into the winter zombie sheets, frame by frame.
+		animated_sprite.sprite_frames = _winter_zombie_frames("zombie")
 	# Stagger steering decisions so a whole wave does not repath on
 	# the same physics frame.
 	_grid_decision_timer = randf() * GRID_DECISION_INTERVAL
@@ -1711,7 +1714,13 @@ func _spawn_leap_ghost() -> void:
 func _apply_spitter_look() -> void:
 	if _spitter_mark != null:
 		return
-	_base_modulate = SPITTER_TINT
+	if WinterTheme.is_active() and animated_sprite != null:
+		# Winter spitter sheets bake the body tint in, so the acid-
+		# stained hat keeps its true colours (no modulate over it).
+		animated_sprite.sprite_frames = _winter_zombie_frames("spitter")
+		_base_modulate = Color.WHITE
+	else:
+		_base_modulate = SPITTER_TINT
 	_base_sprite_scale = 1.08
 	modulate = _base_modulate
 	if animated_sprite != null:
@@ -1726,7 +1735,13 @@ func _apply_runner_look() -> void:
 	# Runners bite softer than the wave's normal zombie (10 -> 8 at
 	# wave 1) at every wave, instead of a flat 8 forever.
 	attack_damage *= 0.8
-	_base_modulate = RUNNER_TINT
+	if WinterTheme.is_active() and animated_sprite != null:
+		# Winter runner sheets bake the orange body tint in, so the
+		# swept-back hat keeps its true colours.
+		animated_sprite.sprite_frames = _winter_zombie_frames("runner")
+		_base_modulate = Color.WHITE
+	else:
+		_base_modulate = RUNNER_TINT
 	_base_sprite_scale = 0.92
 	modulate = _base_modulate
 	if animated_sprite != null:
@@ -1851,12 +1866,48 @@ func _update_animation(moving: bool) -> void:
 		animated_sprite.play("idle")
 
 
+## Winter zombie SpriteFrames: hats painted into every frame of the
+## winter sheets (tools/generate_winter_character_sprites.py), with
+## the same animation timing as ZombieFrames.tres.  Runner/spitter
+## sheets also bake their body tint in.  Cached per variant.
+static var _winter_frames_cache: Dictionary = {}
+
+
+static func _winter_zombie_frames(prefix: String) -> SpriteFrames:
+	if _winter_frames_cache.has(prefix):
+		return _winter_frames_cache[prefix] as SpriteFrames
+	var frames := SpriteFrames.new()
+	frames.remove_animation("default")
+	var sheets: Dictionary = {
+		"idle": [4, true, 4.0, []],
+		"walk": [6, true, 8.0, []],
+		"attack": [5, false, 10.0, [1.75, 1.75, 1.5, 4.25, 4.25]],
+		"death": [5, false, 6.0, []],
+	}
+	for anim_name: String in sheets:
+		var spec: Array = sheets[anim_name]
+		var sheet := load("res://sprites/winter/characters/%s_%s.png"
+			% [prefix, anim_name]) as Texture2D
+		frames.add_animation(anim_name)
+		frames.set_animation_loop(anim_name, bool(spec[1]))
+		frames.set_animation_speed(anim_name, float(spec[2]))
+		var durations: Array = spec[3]
+		for i: int in int(spec[0]):
+			var atlas := AtlasTexture.new()
+			atlas.atlas = sheet
+			atlas.region = Rect2(i * 64, 0, 64, 64)
+			frames.add_frame(anim_name, atlas,
+					float(durations[i]) if i < durations.size() else 1.0)
+	_winter_frames_cache[prefix] = frames
+	return frames
+
+
 const BOSS_IDLE_SHEET: Texture2D = preload("res://sprites/zombie/boss_idle.png")
 const BOSS_WALK_SHEET: Texture2D = preload("res://sprites/zombie/boss_walk.png")
 const BOSS_BAT_SHEET: Texture2D = preload("res://sprites/zombie/boss_bat.png")
 const BOSS_THROW_SHEET: Texture2D = preload("res://sprites/zombie/boss_throw.png")
 const BOSS_DEATH_SHEET: Texture2D = preload("res://sprites/zombie/boss_death.png")
-static var _boss_frames_cache: SpriteFrames
+static var _boss_frames_cache: Dictionary = {}
 
 
 ## Boss sprite sheets (128 px frames, tools/generate_boss_sprites.py):
@@ -1865,18 +1916,26 @@ static var _boss_frames_cache: SpriteFrames
 ## durations sum to the windup clocks, so the swing/release frame
 ## lands exactly when the damage/stone does.
 static func _boss_sprite_frames() -> SpriteFrames:
-	if _boss_frames_cache != null:
-		return _boss_frames_cache
+	# Winter boss sheets have the torn Santa hat painted into every
+	# frame; cache per season so a forced override cannot leak.
+	var winter: bool = WinterTheme.is_active()
+	if _boss_frames_cache.has(winter):
+		return _boss_frames_cache[winter] as SpriteFrames
 	var frames := SpriteFrames.new()
 	frames.remove_animation("default")
+	var sheet := func(anim_name: String, summer: Texture2D) -> Texture2D:
+		if winter:
+			return load("res://sprites/winter/characters/boss_%s.png"
+				% anim_name) as Texture2D
+		return summer
 	var sheets: Dictionary = {
-		"idle": [BOSS_IDLE_SHEET, 4, true, 4.0, []],
-		"walk": [BOSS_WALK_SHEET, 4, true, 7.0, []],
-		"attack": [BOSS_BAT_SHEET, 5, false, 1.0,
+		"idle": [sheet.call("idle", BOSS_IDLE_SHEET), 4, true, 4.0, []],
+		"walk": [sheet.call("walk", BOSS_WALK_SHEET), 4, true, 7.0, []],
+		"attack": [sheet.call("bat", BOSS_BAT_SHEET), 5, false, 1.0,
 				[0.16, 0.19, 0.20, 0.10, 0.42]],
-		"throw": [BOSS_THROW_SHEET, 5, false, 1.0,
+		"throw": [sheet.call("throw", BOSS_THROW_SHEET), 5, false, 1.0,
 				[0.20, 0.20, 0.25, 0.15, 0.40]],
-		"death": [BOSS_DEATH_SHEET, 5, false, 1.0,
+		"death": [sheet.call("death", BOSS_DEATH_SHEET), 5, false, 1.0,
 				[0.12, 0.14, 0.16, 0.20, 0.35]],
 	}
 	for anim_name: String in sheets:
@@ -1891,7 +1950,7 @@ static func _boss_sprite_frames() -> SpriteFrames:
 			atlas.region = Rect2(i * 128, 0, 128, 128)
 			frames.add_frame(anim_name, atlas,
 					float(durations[i]) if i < durations.size() else 1.0)
-	_boss_frames_cache = frames
+	_boss_frames_cache[winter] = frames
 	return frames
 
 

@@ -5,12 +5,12 @@ extends Node
 ##   * menu screens get snowfall, a garland and winter card art,
 ##   * the main menu subtitle becomes the event ribbon,
 ##   * maps swap to winter atlases and gain trees/snowmen/gifts/drifts,
-##   * hero and zombies (boss included) wear Santa hats,
+##   * hero and zombies (boss included) wear Santa hats painted into
+##     their winter sprite sheets (see WinterTheme),
 ##   * light snowfall drifts over the match.
 ## Outside the event this autoload does nothing at all.
 
 var _processed_maps: Dictionary = {}  # instance id -> true
-var _hats: Array[Dictionary] = []  # {hat, body, owner} weak refs
 var _poll_timer: float = 0.0
 
 
@@ -24,7 +24,6 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_sync_hats()
 	_poll_timer -= delta
 	if _poll_timer <= 0.0:
 		_poll_timer = 0.3
@@ -119,64 +118,10 @@ func _apply_to_game(root: Node) -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	if node is GamePlayer or node is GameZombie:
-		_attach_hat.call_deferred(node)
-	elif node is Sprite2D:
+	if node is Sprite2D:
 		var sprite := node as Sprite2D
 		if sprite.texture != null:
 			var winter: String = WinterTheme.winter_path(
 				sprite.texture.resource_path)
 			if not winter.is_empty():
 				sprite.texture = load(winter) as Texture2D
-
-
-func _attach_hat(owner_node: Node) -> void:
-	if not is_instance_valid(owner_node):
-		return
-	var body: Node2D = null
-	var hat_scale: float = 0.8
-	var hat_pos := Vector2(5, -48)
-	if owner_node is GamePlayer:
-		body = owner_node.get_node_or_null("Sprite2D") as Node2D
-		hat_scale = 0.92
-		hat_pos = Vector2(7, -50)
-	elif owner_node is GameZombie:
-		body = owner_node.get_node_or_null("AnimatedSprite2D") as Node2D
-		hat_scale = 0.78
-		hat_pos = Vector2(5, -47)
-	if body == null or body.get_node_or_null("WinterSantaHat") != null:
-		return
-	var hat := Sprite2D.new()
-	hat.name = "WinterSantaHat"
-	hat.texture = WinterTheme.SANTA_HAT
-	hat.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	hat.position = hat_pos
-	hat.rotation = -0.14
-	hat.scale = Vector2.ONE * hat_scale
-	hat.z_index = 5
-	body.add_child(hat)
-	_hats.append({
-		"hat": weakref(hat), "body": weakref(body),
-		"owner": weakref(owner_node), "scale": hat_scale,
-	})
-
-
-func _sync_hats() -> void:
-	# Sprite flip_h mirrors only the body texture, not children, so the
-	# hat's lean/offset mirror here. Dead zombies lose the hat.
-	for i in range(_hats.size() - 1, -1, -1):
-		var entry: Dictionary = _hats[i]
-		var hat: Sprite2D = (entry["hat"] as WeakRef).get_ref() as Sprite2D
-		var body: Node2D = (entry["body"] as WeakRef).get_ref() as Node2D
-		var owner_node: Node = (entry["owner"] as WeakRef).get_ref() as Node
-		if hat == null or body == null or owner_node == null:
-			_hats.remove_at(i)
-			continue
-		var flipped: bool = bool(body.get("flip_h"))
-		var s: float = float(entry["scale"])
-		hat.scale = Vector2(-s if flipped else s, s)
-		hat.rotation = 0.14 if flipped else -0.14
-		hat.position.x = -absf(hat.position.x) if flipped \
-			else absf(hat.position.x)
-		if owner_node is GameZombie:
-			hat.visible = not bool(owner_node.get("dead"))

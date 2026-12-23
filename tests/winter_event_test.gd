@@ -2,8 +2,10 @@ extends SceneTree
 # godot --headless --path . res://tests/run_all.tscn (included in run_all)
 # Regression (owner request 2026-12-23): the New Year / winter event.
 # December-January the whole game is winter -- menu snowfall/garland and
-# event ribbon, winter map atlases + decor, Santa hats on hero/zombies,
-# winter menu music -- and the rest of the year it is summer again.
+# event ribbon, winter map atlases + decor, Santa hats painted into
+# the winter sprite sheets of the hero and every zombie variant (no
+# loose hat sprite glued on at runtime), winter menu music -- and the
+# rest of the year it is summer again.
 
 var failures: int = 0
 
@@ -21,6 +23,7 @@ func _check(condition: bool, message: String) -> void:
 func _run() -> void:
 	_check_season_logic()
 	_check_winter_art_exists()
+	await _check_character_hats_in_sprites()
 	await _check_menu_dressed()
 	await _check_map_dressed()
 	_check_winter_music()
@@ -56,12 +59,75 @@ func _check_winter_art_exists() -> void:
 			_check(winter.get_size() == summer.get_size(),
 				"Winter atlas size differs: %s %s vs %s" % [
 					winter_path, winter.get_size(), summer.get_size()])
-	for sprite: Texture2D in [WinterTheme.SANTA_HAT,
-			WinterTheme.CHRISTMAS_TREE, WinterTheme.SNOWMAN,
-			WinterTheme.GIFT]:
+	for sprite: Texture2D in [WinterTheme.CHRISTMAS_TREE,
+			WinterTheme.SNOWMAN, WinterTheme.GIFT]:
 		_check(sprite != null and sprite.get_width() > 0,
 			"Winter sprite missing")
 
+
+
+func _check_character_hats_in_sprites() -> void:
+	# No loose sticker hat may come back.
+	_check(not FileAccess.file_exists(
+			"res://sprites/winter/santa_hat.png"),
+			"Loose santa_hat.png sticker still exists")
+	# Every winter character sheet exists at the summer sheet's size.
+	var pairs: Array = []
+	for anim: String in ["idle", "walk", "attack", "death"]:
+		for prefix: String in ["zombie", "runner", "spitter"]:
+			pairs.append(["res://sprites/zombie/zombie_%s.png" % anim,
+					"res://sprites/winter/characters/%s_%s.png"
+					% [prefix, anim]])
+	for anim: String in ["idle", "walk", "bat", "throw", "death"]:
+		pairs.append(["res://sprites/zombie/boss_%s.png" % anim,
+				"res://sprites/winter/characters/boss_%s.png" % anim])
+	for pair: Array in pairs:
+		var summer: Texture2D = load(pair[0]) as Texture2D
+		var winter: Texture2D = load(pair[1]) as Texture2D
+		_check(winter != null, "Winter character sheet missing: " + pair[1])
+		if summer != null and winter != null:
+			_check(winter.get_size() == summer.get_size(),
+					"Winter character sheet size differs: " + pair[1])
+	# Live characters wear the winter sheets, with no hat child node.
+	WinterTheme.force_override = 1
+	var player: Node = load("res://scenes/objects/Player.tscn").instantiate()
+	root.add_child(player)
+	await process_frame
+	var body: Sprite2D = player.get_node_or_null("Sprite2D") as Sprite2D
+	_check(body != null and body.texture != null
+			and body.texture.resource_path
+			== WinterTheme.WINTER_HERO_SHEET,
+			"Hero does not use the winter hero sheet")
+	_check(player.find_child("WinterSantaHat", true, false) == null,
+			"Hero still has a glued-on hat node")
+	player.queue_free()
+	for variant: String in ["normal", "runner", "spitter", "boss"]:
+		var zombie: GameZombie = load(
+				"res://scenes/objects/Zombie.tscn").instantiate() as GameZombie
+		zombie.is_runner = variant == "runner"
+		zombie.is_spitter = variant == "spitter"
+		zombie.is_boss = variant == "boss"
+		root.add_child(zombie)
+		await process_frame
+		var sprite: AnimatedSprite2D = zombie.get_node_or_null(
+				"AnimatedSprite2D") as AnimatedSprite2D
+		var atlas_ok: bool = false
+		if sprite != null and sprite.sprite_frames != null:
+			for anim: StringName in sprite.sprite_frames.get_animation_names():
+				for i: int in sprite.sprite_frames.get_frame_count(anim):
+					var tex: Texture2D = sprite.sprite_frames.get_frame_texture(anim, i)
+					if tex is AtlasTexture:
+						var path: String = (tex as AtlasTexture).atlas.resource_path
+						atlas_ok = path.begins_with(
+								"res://sprites/winter/characters/")
+						if not atlas_ok:
+							break
+		_check(atlas_ok, "Winter %s does not use winter sheets" % variant)
+		_check(zombie.find_child("WinterSantaHat", true, false) == null,
+				"Winter %s still has a glued-on hat node" % variant)
+		zombie.queue_free()
+		await process_frame
+	WinterTheme.force_override = -1
 
 func _check_menu_dressed() -> void:
 	WinterTheme.force_override = 1

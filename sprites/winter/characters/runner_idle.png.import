@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qxqhhg2summ5"
-path="res://.godot/imported/santa_hat.png-d60aa51c3f302689eba63f2d87a1d6bb.ctex"
+uid="uid://duskxw7lfxdaj"
+path="res://.godot/imported/runner_idle.png-4dab59b1c769a2ce433b3ae8759c368a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://sprites/winter/santa_hat.png"
-dest_files=["res://.godot/imported/santa_hat.png-d60aa51c3f302689eba63f2d87a1d6bb.ctex"]
+source_file="res://sprites/winter/characters/runner_idle.png"
+dest_files=["res://.godot/imported/runner_idle.png-4dab59b1c769a2ce433b3ae8759c368a.ctex"]
 
 [params]
 

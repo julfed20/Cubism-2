@@ -133,7 +133,11 @@ func _run() -> void:
 	arena.add_child(runner)
 	await process_frame
 	_check(runner.attack_damage == 8.0, "runner damage is not 8")
-	_check(runner.modulate.is_equal_approx(GameZombie.RUNNER_TINT),
+	# In winter the orange tint is baked into the runner sheets so
+	# the painted-in hat keeps true colours; modulate stays white.
+	_check(runner.modulate.is_equal_approx(GameZombie.RUNNER_TINT)
+			or (WinterTheme.is_active()
+			and runner.modulate.is_equal_approx(Color.WHITE)),
 		"runner is not tinted orange")
 	_check(runner.animated_sprite.speed_scale > 1.4, "runner animation is not faster")
 

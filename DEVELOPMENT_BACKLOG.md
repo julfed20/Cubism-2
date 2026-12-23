@@ -64,8 +64,14 @@ Rules agreed with the owner (2026-12-22):
   collision/navigation and the shared summer set are untouched;
   Christmas trees/snowmen/gifts/snow drifts scattered deterministically
   on walkable cells (WinterMapDecor, MultiMesh drifts/shadows/lights);
-  light snowfall over the match; Santa hats on hero and every zombie
-  incl. boss (flip/death aware). Original sleigh-bell menu loop
+  light snowfall over the match. Santa hats are painted into winter
+  sprite sheets (tools/generate_winter_character_sprites.py) for the
+  hero, normal/runner/spitter zombies, the boss and the menu
+  characters -- every animation frame, pompom sway per pose, hats
+  squash into the death animations; the loose santa_hat.png sticker
+  and the vector menu hats were deleted at the owner's request
+  2026-12-23. Runner/spitter winter sheets bake their body tint in
+  so the hats keep true colours. Original sleigh-bell menu loop
   "Winter Bells" (tools/generate_winter_music.py) leads menu/lobby
   playlists in season. Draw calls: winter menu 323 vs summer 256,
   winter match 101 vs summer 96. Also fixed scene_changed handlers

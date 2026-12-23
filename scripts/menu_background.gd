@@ -17,6 +17,9 @@ extends Control
 
 const HERO_TEXTURE := preload("res://sprites/player.png")
 const ZOMBIE_TEXTURE := preload("res://sprites/entities/zombie/zombie.png")
+# Winter twins have the Santa hats painted into the character art.
+var _hero_texture: Texture2D = HERO_TEXTURE
+var _zombie_texture: Texture2D = ZOMBIE_TEXTURE
 
 const SKY_TOP := Color("2865af")
 const SKY_BOTTOM := Color("8fd4ee")
@@ -66,6 +69,9 @@ var _star_texture: ImageTexture
 
 func _ready() -> void:
 	_winter = WinterTheme.is_active()
+	if _winter:
+		_hero_texture = load(WinterTheme.WINTER_MENU_HERO) as Texture2D
+		_zombie_texture = load(WinterTheme.WINTER_MENU_ZOMBIE) as Texture2D
 	_sky_texture = _make_sky_texture()
 	_vignette_texture = _make_vignette_texture()
 	_cloud_texture = _make_cloud_texture()
@@ -228,17 +234,6 @@ func _draw_moon(w: float, h: float) -> void:
 	draw_circle(center + Vector2(20, -10), 40.0 * pulse,
 		Color(W_SKY_TOP, 0.92))
 
-
-func _draw_santa_hat(center: Vector2, width: float, tilt: float) -> void:
-	# center = middle of the white trim; floppy red cone leaning right.
-	draw_set_transform(center, tilt, Vector2.ONE)
-	var u: float = width / 72.0
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-30, 2) * u, Vector2(-6, -34) * u, Vector2(10, -38) * u,
-		Vector2(26, -18) * u, Vector2(30, 2) * u]), Color("d82634"))
-	draw_circle(Vector2(29, -14) * u, 10.0 * u, W_SNOW)
-	draw_rect(Rect2(Vector2(-34, -4) * u, Vector2(68, 15) * u), W_SNOW)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_snowman(base: Vector2, height: float) -> void:
 	var u: float = height / 92.0
@@ -484,13 +479,11 @@ func _draw_characters(w: float, h: float) -> void:
 		_draw_snowman(Vector2(maxf(64.0, hero_cx - hero_h * 0.62), h - 92.0),
 			hero_h * 0.52)
 	draw_set_transform(Vector2(hero_cx, hero_base), sin(_time * 1.3) * 0.018, Vector2.ONE)
-	draw_texture_rect(HERO_TEXTURE,
+	draw_texture_rect(_hero_texture,
 		Rect2(-hero_h * 0.5, -hero_h, hero_h, hero_h), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _winter:
-		# Santa hat over the miner helmet + gifts at his feet.
-		_draw_santa_hat(Vector2(hero_cx + hero_h * 0.05,
-			hero_base - hero_h * 0.94), hero_h * 0.52, -0.10)
+		# Hat is in the winter hero texture; gifts at his feet.
 		_draw_gift(Vector2(hero_cx + hero_h * 0.42, h - 92.0), 44.0,
 			Color("d82634"))
 		_draw_gift(Vector2(hero_cx + hero_h * 0.58, h - 92.0), 32.0,
@@ -505,13 +498,10 @@ func _draw_characters(w: float, h: float) -> void:
 	# Zombie sways/tilts like it is shambling in place.
 	draw_set_transform(Vector2(zombie_cx, zombie_base),
 		sin(_time * 2.2 + 1.4) * 0.052, Vector2.ONE)
-	draw_texture_rect(ZOMBIE_TEXTURE,
+	draw_texture_rect(_zombie_texture,
 		Rect2(-zombie_w * 0.5, -zombie_h, zombie_w, zombie_h), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _winter:
-		_draw_santa_hat(Vector2(zombie_cx + zombie_w * 0.06,
-			zombie_base - zombie_h * 0.97), zombie_w * 0.78,
-			sin(_time * 2.2 + 1.4) * 0.052 - 0.08)
 		_draw_gift(Vector2(zombie_cx - zombie_w * 0.55, h - 92.0), 38.0,
 			Color("1d9e6c"))
 
@@ -563,7 +553,7 @@ func _draw_parachutist(w: float, h: float) -> void:
 	draw_polyline(canopy, INK, 4.0, true)
 	for anchor in [Vector2(-58, 0), Vector2(-20, -4), Vector2(20, -4), Vector2(58, 0)]:
 		draw_line(anchor, Vector2(0, 44), Color(0.1, 0.14, 0.24, 0.8), 3.0, true)
-	draw_texture_rect(HERO_TEXTURE, Rect2(-27, 40, 54, 54), false)
+	draw_texture_rect(_hero_texture, Rect2(-27, 40, 54, 54), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
