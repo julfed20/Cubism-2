@@ -5,7 +5,8 @@ extends Node2D
 signal supply_purchase_confirmed(success: bool, offer_id: String)
 ## In-run perks: the local hero must pick 1 of these ids (HUD cards),
 ## and the host confirmed a pick (close the cards, toast the perk).
-signal perk_offer_received(offer_ids: Array, deadline_seconds: float)
+signal perk_offer_received(offer_ids: Array, deadline_seconds: float,
+		reason: String)
 signal perk_choice_confirmed(perk_id: String)
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/objects/Player.tscn")
@@ -183,6 +184,9 @@ var _pending_portal_transfers: Dictionary = {}
 var _perk_offers: Dictionary = {} # peer_id -> Array[String] pending
 var _perk_deadlines: Dictionary = {} # peer_id -> seconds left (online)
 var _perk_bargain_first_buy: Dictionary = {} # peer_id -> bool armed
+var _perk_pending: Dictionary = {} # peer_id -> Array[String] queued milestone reasons
+var _perk_kills_by_player: Dictionary = {} # peer_id -> personal kills (BR event)
+var _br_event_perk_done: Dictionary = {} # peer_id -> bool, once per BR match
 var _perk_rng := RandomNumberGenerator.new()
 var _portal_effect_revisions: Dictionary = {}
 
@@ -817,6 +821,12 @@ func _tick_context_tips() -> void:
 				tr("Low health! Find a medkit or open a chest!"),
 				Rect2(), ""):
 			return
+	if is_battle_royale_mode():
+		# Teach the earned third perk before it can fire, once ever.
+		if hud.call("show_context_tip", "br_event_perk",
+				tr("Bonus perk in Battle Royale: 15 kills — or survive until the zone shrinks!"),
+				Rect2(), ""):
+			return
 	for node: Node in entities.get_children():
 		if node is GameChest and not (node as GameChest).opened \
 				and node.global_position.distance_to(
@@ -870,6 +880,7 @@ func _tick_match_rules(delta: float) -> void:
 						player.take_damage(tick_damage, zone_center, 0.0)
 		if has_node("MatchOverlay"):
 			$MatchOverlay.configure(zone_center, zone_radius, true)
+		_tick_br_event_perks()
 	# One pass over the heroes and one over the zombies per frame:
 	# this used to rescan entities/group ~8 times for numbers that
 	# change once in seconds (optimization sprint 2026-12-23).
@@ -3369,38 +3380,81 @@ func _supply_price_for(player: GamePlayer, offer_id: String) -> int:
 			bool(_perk_bargain_first_buy.get(int(player.peer_id), false)))
 
 
-func _offer_perks_to_all() -> void:
+func _offer_perks_to_all(reason: String = "wave") -> void:
 	if NetworkManager.is_client or match_finished:
 		return
 	for player: GamePlayer in _all_players():
-		if not _is_player_alive(player):
-			continue
-		var peer_id: int = int(player.peer_id)
-		if _perk_offers.has(peer_id):
-			continue # previous milestone still unpicked: keep that offer
-		var offer: Array[String] = Perks.draft(player.perk_ids(), _perk_rng)
-		_perk_offers[peer_id] = offer
-		# Online the world does not pause for the cards: arm the
-		# host-side deadline so an idle/AFK hero still gets a perk
-		# and the next milestone is not blocked by a stale offer.
-		var deadline: float = 0.0 if NetworkManager.is_single \
-				else Perks.ONLINE_CHOICE_DEADLINE
-		if deadline > 0.0:
-			_perk_deadlines[peer_id] = deadline
-		_perk_bargain_first_buy[peer_id] = true
-		Analytics.track("perk_offered", {
-			"wave": wave_number,
-			"mode": "battle_royale" if is_battle_royale_mode() else "classic",
-			"perk": offer[0] if not offer.is_empty() else "",
-		})
-		if player.is_local:
-			perk_offer_received.emit(offer, deadline)
-		elif NetworkManager.is_host:
-			offer_perk_choice.rpc_id(peer_id, offer, deadline)
+		if _is_player_alive(player):
+			_offer_perk_to_player(player, reason)
+
+
+## One milestone for one hero. If the previous offer is still open
+## (online cards do not pause the match), the milestone queues and
+## its cards open right after the current pick -- a milestone is
+## never silently eaten by an unpicked offer.
+func _offer_perk_to_player(player: GamePlayer, reason: String) -> void:
+	if NetworkManager.is_client or match_finished or player == null:
+		return
+	var peer_id: int = int(player.peer_id)
+	if _perk_offers.has(peer_id):
+		var queued: Array = _perk_pending.get(peer_id, [])
+		queued.append(reason)
+		_perk_pending[peer_id] = queued
+		return
+	var offer: Array[String] = Perks.draft(player.perk_ids(), _perk_rng)
+	_perk_offers[peer_id] = offer
+	# Online the world does not pause for the cards: arm the
+	# host-side deadline so an idle/AFK hero still gets a perk
+	# and the next milestone is not blocked by a stale offer.
+	var deadline: float = 0.0 if NetworkManager.is_single \
+			else Perks.ONLINE_CHOICE_DEADLINE
+	if deadline > 0.0:
+		_perk_deadlines[peer_id] = deadline
+	_perk_bargain_first_buy[peer_id] = true
+	Analytics.track("perk_offered", {
+		"wave": wave_number,
+		"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+		"perk": offer[0] if not offer.is_empty() else "",
+		"reason": reason,
+	})
+	if player.is_local:
+		perk_offer_received.emit(offer, deadline, reason)
+	elif NetworkManager.is_host:
+		offer_perk_choice.rpc_id(peer_id, offer, deadline, reason)
+
+
+## Battle Royale event milestone (Perks.BR_EVENT_*): the third perk
+## is earned mid-match -- 15 personal kills or surviving until the
+## zone has shrunk 65%, whichever first, once per hero. Checked on
+## the kill (on_zombie_killed) and every tick for the zone line.
+## Host/single only; a dead hero does not earn it posthumously.
+func _tick_br_event_perks() -> void:
+	if NetworkManager.is_client or match_finished or _br_waves_done \
+			or not is_battle_royale_mode():
+		return
+	for player: GamePlayer in _all_players():
+		_check_br_event_perk(player)
+
+
+func _check_br_event_perk(player: GamePlayer) -> void:
+	if player == null or not is_battle_royale_mode() \
+			or not _is_player_alive(player):
+		return
+	var peer_id: int = int(player.peer_id)
+	if bool(_br_event_perk_done.get(peer_id, false)):
+		return
+	var reason: String = Perks.br_event_reason(
+			int(_perk_kills_by_player.get(peer_id, 0)),
+			_zone_shrink_ratio)
+	if reason.is_empty():
+		return
+	_br_event_perk_done[peer_id] = true
+	_offer_perk_to_player(player, reason)
 
 
 @rpc("authority", "call_remote", "reliable")
-func offer_perk_choice(offer_ids: Array, deadline_seconds: float = 0.0) -> void:
+func offer_perk_choice(offer_ids: Array, deadline_seconds: float = 0.0,
+		reason: String = "wave") -> void:
 	if not NetworkManager.is_client:
 		return
 	var clean: Array = []
@@ -3408,7 +3462,7 @@ func offer_perk_choice(offer_ids: Array, deadline_seconds: float = 0.0) -> void:
 		if Perks.is_offerable(str(perk_id)):
 			clean.append(str(perk_id))
 	if not clean.is_empty():
-		perk_offer_received.emit(clean, maxf(deadline_seconds, 0.0))
+		perk_offer_received.emit(clean, maxf(deadline_seconds, 0.0), reason)
 
 
 ## HUD entry point for the local hero's tap.
@@ -3455,6 +3509,16 @@ func _apply_perk_choice(peer_id: int, perk_id: String,
 		perk_choice_confirmed.emit(perk_id)
 	elif NetworkManager.is_host:
 		confirm_perk_choice.rpc_id(peer_id, perk_id)
+	# A milestone that landed while these cards were open queues
+	# behind them: its cards open now (deadline re-armed online).
+	var queued: Array = _perk_pending.get(peer_id, [])
+	if not queued.is_empty() and _is_player_alive(player):
+		var next_reason: String = str(queued.pop_front())
+		if queued.is_empty():
+			_perk_pending.erase(peer_id)
+		else:
+			_perk_pending[peer_id] = queued
+		_offer_perk_to_player(player, next_reason)
 	return true
 
 
@@ -3476,6 +3540,7 @@ func _tick_perk_deadlines(delta: float) -> void:
 		var offer: Array = _perk_offers.get(peer_id, [])
 		if offer.is_empty() or _find_player(peer_id) == null:
 			_perk_offers.erase(peer_id)
+			_perk_pending.erase(peer_id)
 			continue
 		_apply_perk_choice(peer_id, Perks.auto_pick(offer, _perk_rng), true)
 
@@ -3513,6 +3578,10 @@ func on_zombie_killed(attacker_id: int, at: Vector2, is_boss: bool,
 	if killer == null:
 		return
 	killer.on_perk_kill(is_boss)
+	_perk_kills_by_player[attacker_id] = \
+			int(_perk_kills_by_player.get(attacker_id, 0)) + 1
+	if is_battle_royale_mode():
+		_check_br_event_perk(killer)
 	# Resonance: a stunned zombie dying spreads +0.5 s stun to
 	# stunned neighbours within 140 px (chain control, capped by
 	# apply_echo_stun taking the max, never summing past the cap

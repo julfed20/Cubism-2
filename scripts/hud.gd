@@ -2445,14 +2445,21 @@ func _connect_perk_signals(game: Node) -> void:
 	_perk_signal_game = game
 
 
-func _on_perk_offer(offer_ids: Array, deadline_seconds: float = 0.0) -> void:
+func _on_perk_offer(offer_ids: Array, deadline_seconds: float = 0.0,
+		reason: String = "wave") -> void:
 	if offer_ids.is_empty() or _death_mode:
 		return
 	_perk_open = true
 	_fit_perk_panel()
 	_perk_overlay.visible = true
 	_perk_title_label.text = tr("CHOOSE A PERK")
+	# Name what earned the milestone, so the BR event perk reads as
+	# a reward for aggression/survival, not a random popup.
 	_perk_subtitle_label.text = tr(
+			"15 kills! Bonus perk — combinations win!") \
+			if reason == "br_kills" else tr(
+			"You outlived the zone! Bonus perk — combinations win!") \
+			if reason == "br_zone" else tr(
 			"One perk for this run — combinations win!")
 	_perk_time_left = maxf(deadline_seconds, 0.0)
 	_perk_last_second = -1

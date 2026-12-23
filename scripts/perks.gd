@@ -27,6 +27,14 @@ const OFFER_SIZE: int = 3
 ## the host auto-picks after this many seconds. Single player
 ## pauses instead and has no deadline.
 const ONLINE_CHOICE_DEADLINE: float = 20.0
+## Battle Royale event milestone (backlog #1 remainder): waves 1-2
+## already grant a perk each; a third, earned one lands mid-match --
+## 15 personal kills (aggression) or surviving until the zone has
+## shrunk 65% of the way (patience), whichever comes first, once per
+## hero. It arms the hero for the final circle instead of the match
+## ending on the two wave picks alone.
+const BR_EVENT_KILLS: int = 15
+const BR_EVENT_ZONE_RATIO: float = 0.65
 
 ## Card data: EN name/description are translation keys (RU/SAH in
 ## LanguageManager), color is the card accent, tag names the synergy.
@@ -141,6 +149,18 @@ static func is_milestone_wave(wave: int, is_battle_royale: bool) -> bool:
 	if wave <= 15:
 		return wave % 3 == 0
 	return wave % 5 == 0
+
+
+## Which BR event milestone (if any) a hero just reached:
+## "br_kills" / "br_zone" / "" -- kills win ties so the aggressive
+## line is the one named on the cards. Pure, unit-tested.
+static func br_event_reason(personal_kills: int,
+		zone_shrink_ratio: float) -> String:
+	if personal_kills >= BR_EVENT_KILLS:
+		return "br_kills"
+	if zone_shrink_ratio >= BR_EVENT_ZONE_RATIO:
+		return "br_zone"
+	return ""
 
 
 ## Draft 3 distinct offers for a hero: unowned perks shuffled with the

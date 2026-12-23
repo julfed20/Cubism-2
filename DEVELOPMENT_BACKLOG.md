@@ -16,6 +16,32 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- BR event perk milestone 2026-12-24 (hourly sprint, backlog #1
+  remainder): Battle Royale granted perks only after waves 1-2, so
+  the final circle was fought on the same two picks. A third,
+  earned perk now lands mid-match -- 15 personal kills (aggression)
+  or surviving until the zone has shrunk 65% (patience, ~140 s in),
+  whichever first, once per hero (Perks.BR_EVENT_KILLS /
+  BR_EVENT_ZONE_RATIO, pure br_event_reason, kills named on a tie).
+  Host tracks personal kills via on_zombie_killed and checks the
+  zone line every tick; a dead hero earns nothing posthumously and
+  no offer fires once the final wave is cleared. The cards name
+  what earned them ("15 kills! Bonus perk..." / "You outlived the
+  zone!...", RU/EN/SAH) and a one-time context tip teaches the goal
+  in the first BR match. Milestones that land while cards are open
+  now queue per hero and open right after the current pick (online
+  deadline re-armed) instead of being silently eaten -- this also
+  covers wave milestones. Analytics perk_offered gains reason
+  (wave/br_kills/br_zone, ANALYTICS.md). perks_test extended
+  (thresholds/tie, queue opens after pick, fires once, waits for
+  the 15th kill); zone_respawn_test cleanup unpauses (its final-
+  circle tick crosses the zone milestone and the single-player
+  cards pause leaked into aim_marker_test). run_all ALL TESTS PASS.
+  Screenshot hidden_files/br-event-perk/screenshots/, harness
+  tools/perk_shot reason=br_kills. Not published yet; ships in the
+  next morning build + devlog ("earn a third perk in Battle
+  Royale"). Remainder in Next #1.
+
 - Online perk choice deadline 2026-12-24 (hourly sprint, backlog
   #1 remainder): online the match keeps running while perk cards
   are open, and an unpicked offer blocked every later milestone
@@ -1568,10 +1594,9 @@ next game.
 1. [Height: in-run builds, remainder] Playable slice done 2026-12-24
    (see Completed). Remainder: balance pass from perk_offered/
    perk_chosen analytics (pick rates, death-wave shift, auto-pick
-   share) once upload is on (#4); BR event milestones (zone shrink
-   / kill counts); perk icons on cards (today colour + tag + text);
-   maybe a
-   second pool wave once combinations prove out. Do not add flat
+   share) once upload is on (#4); BR event milestone done
+   2026-12-24 (see Completed); perk icons on cards (today colour +
+   tag + text); maybe a second pool wave once combinations prove out. Do not add flat
    +damage perks -- combinations carry the run.
 2. [Volume: situations, not content] Elite exploder done 2026-12-24
    (see Completed). Remainder, one at a time, each built for a

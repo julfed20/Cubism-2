@@ -154,6 +154,11 @@ func _run() -> void:
 
 
 func _cleanup(game: Node, previous_mode: String, previous_level: int) -> void:
+	# The final-circle tick above crosses the BR event-perk zone
+	# milestone: single-player cards pause the tree, and that pause
+	# must not leak into the next test.
+	if is_instance_valid(game):
+		game.get_tree().paused = false
 	GameState.current_mode = previous_mode
 	GameState.current_level = previous_level
 	NetworkManager.game_mode = previous_mode

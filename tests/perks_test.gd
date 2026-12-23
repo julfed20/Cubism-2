@@ -30,6 +30,17 @@ func _run() -> void:
 			and not Perks.is_milestone_wave(3, true),
 			"perks: BR milestones are waves 1 and 2 only")
 
+	# BR event milestone: 15 personal kills or zone shrunk 65%,
+	# whichever first; kills named on a tie.
+	_check(Perks.br_event_reason(14, 0.64) == "",
+			"perks: BR event must not fire early")
+	_check(Perks.br_event_reason(15, 0.0) == "br_kills",
+			"perks: 15 kills must earn the BR event perk")
+	_check(Perks.br_event_reason(0, 0.65) == "br_zone",
+			"perks: surviving the shrink must earn the BR event perk")
+	_check(Perks.br_event_reason(20, 0.9) == "br_kills",
+			"perks: kills win the tie")
+
 	# Draft: 3 distinct unowned perks; fillers only when pool is dry.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12345
@@ -195,6 +206,42 @@ func _run() -> void:
 			game.call("_tick_perk_deadlines", 1.0)
 			_check((game.get("_perk_offers") as Dictionary).is_empty(),
 					"perks: departed hero's stale offer must be dropped")
+			# Milestone queue: a milestone landing while cards are
+			# open is not eaten -- it opens after the current pick.
+			game.set("_perk_offers", {peer_id: ["ricochet", "echo_amp",
+					"portal_blast"]})
+			game.call("_offer_perk_to_player", hero, "br_kills")
+			_check((game.get("_perk_pending") as Dictionary)
+					.get(peer_id, []) == ["br_kills"],
+					"perks: milestone during open cards must queue")
+			_check(bool(game.call("_apply_perk_choice", peer_id,
+					"ricochet")),
+					"perks: pick with queued milestone must apply")
+			_check((game.get("_perk_offers") as Dictionary).has(peer_id)
+					and (game.get("_perk_pending") as Dictionary)
+						.is_empty(),
+					"perks: queued milestone must open after the pick")
+			game.set("_perk_offers", {})
+			game.set("_perk_deadlines", {})
+			# BR event perk: fires once per hero, by kills or zone.
+			var saved_mode: String = NetworkManager.game_mode
+			NetworkManager.game_mode = "battle_royale"
+			game.set("_perk_kills_by_player", {peer_id: 14})
+			game.set("_zone_shrink_ratio", 0.0)
+			game.call("_check_br_event_perk", hero)
+			_check((game.get("_perk_offers") as Dictionary).is_empty(),
+					"perks: BR event must wait for the 15th kill")
+			game.set("_perk_kills_by_player", {peer_id: 15})
+			game.call("_check_br_event_perk", hero)
+			_check((game.get("_perk_offers") as Dictionary).has(peer_id),
+					"perks: 15th kill must open the bonus draft")
+			game.set("_perk_offers", {})
+			game.set("_perk_deadlines", {})
+			game.set("_zone_shrink_ratio", 0.9)
+			game.call("_check_br_event_perk", hero)
+			_check((game.get("_perk_offers") as Dictionary).is_empty(),
+					"perks: BR event perk is once per hero")
+			NetworkManager.game_mode = saved_mode
 			# HUD countdown: visible with a deadline, hidden without.
 			var hud: Node = game.get_node_or_null("HUD")
 			if hud != null:
