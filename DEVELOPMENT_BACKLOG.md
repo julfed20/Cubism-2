@@ -16,6 +16,17 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Ground weapon size fix 2026-12-23 (owner playtest: SMG and rifle
+  lying on the ground looked too big). Cause: pickup.gd scaled every
+  dropped weapon by one shared 2.0, so the SMG (50x25 art) lay ~96 px
+  wide next to the ~50x63 px hero and rifle/shotgun were ~76 px.
+  Per-weapon ground scales now (pistol 1.6, SMG 1.0, shotgun 1.5,
+  rifle 1.6): visible widths ~34/48/57/61 px, logical order, all
+  shorter than the hero is tall, plus a soft ground shadow so the
+  thin gun art reads on grass. In-hand size and balance untouched.
+  tests/weapon_ground_size_test.gd guards the sizes; screenshot
+  harness tools/weapon_ground_shot.tscn.
+
 - Buff zombie boss redesign 2026-12-23 (owner feedback: the first
   sprite boss looked childish/cringe, wants masculine and pumped).
   Proportions rebuilt anti-chibi in tools/generate_boss_sprites.py:
