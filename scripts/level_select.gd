@@ -14,6 +14,11 @@ func _on_level_2_pressed() -> void:
 	GameState.current_mode = "battle_royale"
 	_open_level(2)
 
+func _on_level_3_pressed() -> void:
+	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
+	GameState.current_mode = "classic"
+	_open_level(3)
+
 func _open_level(level: int) -> void:
 	GameState.current_level = level
 	get_tree().change_scene_to_file("res://scenes/Game.tscn")

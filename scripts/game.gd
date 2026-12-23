@@ -1664,7 +1664,7 @@ func _select_and_load_map() -> void:
 			requested_mode = NetworkManager.game_mode
 		NetworkManager.game_mode = requested_mode if requested_mode in [MODE_CLASSIC, MODE_BATTLE_ROYALE] else MODE_BATTLE_ROYALE
 		NetworkManager.current_map_index = clampi(GameState.current_level - 1, 0, MapManager.maps.size() - 1)
-		NetworkManager.map_name = "Island" if NetworkManager.current_map_index == 0 else "City"
+		NetworkManager.map_name = MapManager.name_for_index(NetworkManager.current_map_index)
 		NetworkManager.map_path = "res://scenes/maps/%s.tscn" % NetworkManager.map_name
 	var selected_map: PackedScene = null
 	if ResourceLoader.exists(NetworkManager.map_path):

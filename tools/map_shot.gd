@@ -16,6 +16,9 @@ const PHASES := {
 	"island_forest": ["res://scenes/maps/Island.tscn", Vector2(-1150, -650), 0.85],
 	"city_overview": ["res://scenes/maps/City.tscn", Vector2(0, 0), 0.16],
 	"city_boundary": ["res://scenes/maps/City.tscn", Vector2(-3150, -1250), 0.8],
+	"desert_overview": ["res://scenes/maps/Desert.tscn", Vector2(0, 0), 0.34],
+	"desert_temple": ["res://scenes/maps/Desert.tscn", Vector2(0, -550), 0.85],
+	"desert_oasis": ["res://scenes/maps/Desert.tscn", Vector2(1500, 780), 0.85],
 }
 
 
@@ -43,7 +46,7 @@ func _ready() -> void:
 		await get_tree().create_timer(0.6).timeout
 	else:
 		SettingsManager.control_mode = "mobile"
-		GameState.current_level = 2 if phase.begins_with("city") else 1
+		GameState.current_level = 3 if phase.begins_with("desert") else (2 if phase.begins_with("city") else 1)
 		GameState.current_mode = "classic"
 		var game: Node = load("res://scenes/Game.tscn").instantiate()
 		add_child(game)
@@ -57,6 +60,7 @@ func _ready() -> void:
 			"city_south": Vector2(-625, 1560),
 			# South shore: beach, sea, backdrop ocean to horizon.
 			"island_south": Vector2(25, 1270),
+			"desert_temple_game": Vector2(25, -350),
 		}
 		if stands.has(phase) and player != null:
 			player.global_position = stands[phase]

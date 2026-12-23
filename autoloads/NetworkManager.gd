@@ -361,12 +361,12 @@ func create_room(p_mode: String = "battle_royale", p_map_name: String = "Island"
 	_action_elapsed = 0.0
 	_join_attempts = 0
 	_queue_mode = _normalize_mode(p_mode)
-	_queue_map = p_map_name if p_map_name in ["Island", "City"] else "Island"
+	_queue_map = MapManager.normalize_name(p_map_name)
 	_queue_max = clampi(p_max, 2, 20)
 	game_mode = _queue_mode
 	map_name = _queue_map
 	map_path = "res://scenes/maps/%s.tscn" % map_name
-	current_map_index = 0 if map_name == "Island" else 1
+	current_map_index = MapManager.index_for_name(map_name)
 	nickname = SettingsManager.nickname
 	if nickname.strip_edges().is_empty():
 		nickname = "Player"
@@ -434,11 +434,11 @@ func find_match(p_mode: String = "battle_royale", p_map_name: String = "Island")
 	_join_attempts = 0
 	_join_in_progress = false
 	_queue_mode = _normalize_mode(p_mode)
-	_queue_map = p_map_name if p_map_name in ["Island", "City"] else "Island"
+	_queue_map = MapManager.normalize_name(p_map_name)
 	game_mode = _queue_mode
 	map_name = _queue_map
 	map_path = "res://scenes/maps/%s.tscn" % map_name
-	current_map_index = 0 if map_name == "Island" else 1
+	current_map_index = MapManager.index_for_name(map_name)
 	nickname = SettingsManager.nickname
 	if nickname.strip_edges().is_empty():
 		nickname = "Player"
@@ -932,9 +932,9 @@ func use_item(slot_index: int) -> void:
 
 func apply_game_config(p_game_mode: String, p_map_name: String, p_started: bool = true) -> void:
 	game_mode = _normalize_mode(p_game_mode)
-	map_name = p_map_name if p_map_name in ["Island", "City"] else "Island"
+	map_name = MapManager.normalize_name(p_map_name)
 	map_path = "res://scenes/maps/%s.tscn" % map_name
-	current_map_index = 0 if map_name == "Island" else 1
+	current_map_index = MapManager.index_for_name(map_name)
 	game_started = p_started
 
 

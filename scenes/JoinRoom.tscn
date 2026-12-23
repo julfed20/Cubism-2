@@ -1,9 +1,10 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/join_room.gd" id="1_script"]
 [ext_resource type="Theme" path="res://scenes/MenuTheme.tres" id="2_theme"]
 [ext_resource type="Texture2D" path="res://sprites/maps/island_preview.png" id="5_island"]
 [ext_resource type="Texture2D" path="res://sprites/maps/city_preview.png" id="6_city"]
+[ext_resource type="Texture2D" path="res://sprites/maps/desert_preview.png" id="9_desert"]
 [ext_resource type="Texture2D" path="res://sprites/modes/classic.png" id="7_classic"]
 [ext_resource type="Texture2D" path="res://sprites/modes/battle_royale.png" id="8_battle_royale"]
 
@@ -60,7 +61,7 @@ theme_override_constants/separation = 28
 alignment = 1
 
 [node name="Classic" type="TextureButton" parent="Center/ModeScreen/Cards"]
-custom_minimum_size = Vector2(440, 270)
+custom_minimum_size = Vector2(296, 270)
 layout_mode = 2
 texture_normal = ExtResource("7_classic")
 ignore_texture_size = true
@@ -80,7 +81,7 @@ text = "Classic"
 horizontal_alignment = 1
 
 [node name="BattleRoyale" type="TextureButton" parent="Center/ModeScreen/Cards"]
-custom_minimum_size = Vector2(440, 270)
+custom_minimum_size = Vector2(296, 270)
 layout_mode = 2
 texture_normal = ExtResource("8_battle_royale")
 ignore_texture_size = true
@@ -117,7 +118,7 @@ theme_override_constants/separation = 28
 alignment = 1
 
 [node name="Island" type="TextureButton" parent="Center/MapScreen/Cards"]
-custom_minimum_size = Vector2(440, 270)
+custom_minimum_size = Vector2(296, 270)
 layout_mode = 2
 texture_normal = ExtResource("5_island")
 ignore_texture_size = true
@@ -137,7 +138,7 @@ text = "Island"
 horizontal_alignment = 1
 
 [node name="City" type="TextureButton" parent="Center/MapScreen/Cards"]
-custom_minimum_size = Vector2(440, 270)
+custom_minimum_size = Vector2(296, 270)
 layout_mode = 2
 texture_normal = ExtResource("6_city")
 ignore_texture_size = true
@@ -154,6 +155,26 @@ grow_vertical = 0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 36
 text = "City"
+horizontal_alignment = 1
+
+[node name="Desert" type="TextureButton" parent="Center/MapScreen/Cards"]
+custom_minimum_size = Vector2(296, 270)
+layout_mode = 2
+texture_normal = ExtResource("9_desert")
+ignore_texture_size = true
+stretch_mode = 6
+
+[node name="Label" type="Label" parent="Center/MapScreen/Cards/Desert"]
+layout_mode = 1
+anchors_preset = 12
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -76.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 36
+text = "Desert"
 horizontal_alignment = 1
 
 [node name="MapOption" type="OptionButton" parent="Center/MapScreen"]
@@ -188,6 +209,7 @@ horizontal_alignment = 1
 
 [connection signal="pressed" from="Center/MapScreen/Cards/Island" to="." method="_on_island_pressed"]
 [connection signal="pressed" from="Center/MapScreen/Cards/City" to="." method="_on_city_pressed"]
+[connection signal="pressed" from="Center/MapScreen/Cards/Desert" to="." method="_on_desert_pressed"]
 [connection signal="pressed" from="Center/ModeScreen/Cards/Classic" to="." method="_on_classic_pressed"]
 [connection signal="pressed" from="Center/ModeScreen/Cards/BattleRoyale" to="." method="_on_battle_royale_pressed"]
 [connection signal="pressed" from="Center/MapScreen/BackToModes" to="." method="_on_back_to_modes_pressed"]
