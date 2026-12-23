@@ -71,10 +71,13 @@ func _run() -> void:
 	_check(not hud.get_node("HUDRoot/HealthBackground").visible
 			and not hud.get_node("HUDRoot/CoinsPanel").visible
 			and not hud.get_node("HUDRoot/SlotContainer").visible
-			and not hud.get_node("HUDRoot/MatchPanel/MatchZone").visible,
+			and not hud.get_node("HUDRoot/MatchPanel").visible,
 			"chain: ring hides health/coins/slots/status plates")
-	_check(hud.get_node("HUDRoot/MatchPanel/MatchTime").visible,
-			"chain: only the time stays at the top")
+	_check(not hud.get_node("HUDRoot/MatchPanel").visible,
+			"chain: no timer, no interface at all in the ring")
+	_check(not hud.get_node("HUDRoot/DashButton").visible
+			and not hud.get_node("HUDRoot/VirtualJoystick").visible,
+			"chain: controls wait until the FIGHT text leaves")
 	var panel: Node = game.get_node("UI/DeathPanel")
 	panel.call("show_death", 5.0)
 	var subtitle: Label = panel.get_node_or_null("SubtitleLabel") as Label
