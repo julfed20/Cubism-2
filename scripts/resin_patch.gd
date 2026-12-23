@@ -10,17 +10,42 @@ var _phase: float = 0.0
 var _age: float = 0.0
 var _entered_bodies: Dictionary = {}
 var _fade_started: bool = false
+var _blob_points: PackedVector2Array = PackedVector2Array()
+var _bubbles: Array[Vector3] = []
 
 func _ready() -> void:
 	_remaining = duration
 	_age = 0.0
-	UISoundManager.play_ui_sound("pickup.wav")
+	# The detonation owns the landing sound; the puddle itself is silent.
 	add_to_group("resin_patch")
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 	monitoring = true
 	monitorable = true
+	_build_blob()
 	queue_redraw()
+
+func _build_blob() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = maxi(1, absi(hash("resin:%s" % global_position)))
+	_blob_points.clear()
+	var phase: float = rng.randf_range(0.0, TAU)
+	for index: int in range(24):
+		var angle: float = phase + TAU * float(index) / 24.0
+		var point: Vector2 = Vector2.from_angle(angle) * rng.randf_range(0.82, 1.03)
+		point.y *= 0.88
+		_blob_points.append(point)
+	_bubbles.clear()
+	for index: int in range(9):
+		var angle: float = rng.randf_range(0.0, TAU)
+		var point: Vector2 = Vector2.from_angle(angle) * sqrt(rng.randf()) * 0.72
+		point.y *= 0.88
+		_bubbles.append(Vector3(point.x, point.y, rng.randf_range(2.5, 6.0)))
+
+
+func remaining_seconds() -> float:
+	return maxf(0.0, _remaining)
+
 
 func _process(delta: float) -> void:
 	_remaining -= delta
@@ -36,18 +61,31 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var intro: float = clampf(_age / 0.32, 0.0, 1.0)
 	var fade: float = clampf(_remaining / 0.65, 0.0, 1.0)
-	var pulse: float = 1.0 + sin(_phase * 3.0) * 0.035
+	var pulse: float = 1.0 + sin(_phase * 3.0) * 0.018
 	var draw_scale: float = lerpf(0.35, 1.0, ease(intro, 0.65))
-	var alpha: float = fade * (0.82 + intro * 0.18)
+	var alpha: float = fade * (0.78 + intro * 0.22)
 	var patch_radius: float = radius * pulse * draw_scale
-	draw_circle(Vector2(0, 7), patch_radius, Color(0.06, 0.03, 0.02, 0.26 * alpha))
-	draw_circle(Vector2.ZERO, patch_radius, Color(0.28, 0.09, 0.035, alpha))
-	draw_arc(Vector2.ZERO, patch_radius - 5.0, 0.0, TAU, 48, Color(1.0, 0.43, 0.08, alpha), 5.0, true)
-	for i: int in range(5):
-		var angle: float = float(i) * TAU / 5.0 + _phase * 0.08
-		var center: Vector2 = Vector2.RIGHT.rotated(angle) * (patch_radius * 0.45)
-		draw_circle(center, 4.0 + float(i % 2) * 2.0, Color(1.0, 0.72, 0.16, alpha))
-
+	if _blob_points.is_empty():
+		_build_blob()
+	var shadow := PackedVector2Array()
+	var blob := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for point: Vector2 in _blob_points:
+		shadow.append(point * patch_radius + Vector2(0, 7))
+		blob.append(point * patch_radius)
+		inner.append(point * patch_radius * 0.72)
+	draw_colored_polygon(shadow, Color(0.04, 0.02, 0.01, 0.30 * alpha))
+	draw_colored_polygon(blob, Color(0.30, 0.10, 0.035, 0.88 * alpha))
+	draw_colored_polygon(inner, Color(0.42, 0.16, 0.045, 0.55 * alpha))
+	var rim := PackedVector2Array(blob)
+	rim.append(blob[0])
+	draw_polyline(rim, Color(1.0, 0.46, 0.08, 0.75 * alpha), 3.0, true)
+	for bubble: Vector3 in _bubbles:
+		var center := Vector2(bubble.x, bubble.y) * patch_radius
+		var bubble_radius: float = bubble.z * (0.85 + 0.15 * sin(_phase * 2.4 + bubble.x * 9.0))
+		draw_circle(center, bubble_radius, Color(1.0, 0.62, 0.12, 0.72 * alpha))
+		draw_circle(center + Vector2(-bubble_radius * 0.3, -bubble_radius * 0.3),
+			bubble_radius * 0.34, Color(1.0, 0.88, 0.38, 0.82 * alpha))
 	if _age < 0.55:
 		var ring: float = lerpf(18.0, radius * 0.92, clampf(_age / 0.55, 0.0, 1.0))
 		draw_arc(Vector2.ZERO, ring, 0.0, TAU, 40, Color(1.0, 0.82, 0.28, (1.0 - _age / 0.55) * 0.9), 4.0, true)

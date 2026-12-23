@@ -586,8 +586,8 @@ func _update_selected_item_label() -> void:
 	var amount: int = int(item.get("amount", 1))
 	if str(item.get("id", "")) == "tar_bomb":
 		var seconds: int = roundi(float(data.get("puddle_duration", 6.0)))
-		var slow_percent: int = roundi((1.0 - float(data.get("slow_multiplier", 0.55))) * 100.0)
-		selected_item_label.text = tr("%s ×%d • %d s slow • -%d%% speed") % [item_name, amount, seconds, slow_percent]
+		var blast_damage: int = roundi(float(data.get("blast_damage", 55.0)))
+		selected_item_label.text = tr("%s ×%d • blast %d • %d s slow") % [item_name, amount, blast_damage, seconds]
 	elif str(item.get("id", "")) == "noise_lure":
 		var lure_seconds: int = roundi(float(data.get("duration", 7.0)))
 		var lure_radius: int = roundi(float(data.get("attraction_radius", 360.0)))

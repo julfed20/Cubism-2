@@ -15,6 +15,7 @@ const SOUND_FILES: Array[String] = [
 	"res://sounds/pickup.wav",
 	"res://sounds/chest_open.wav",
 	"res://sounds/heal.wav",
+	"res://sounds/bomb_explosion.wav",
 	"res://sounds/ui/click.wav",
 	"res://sounds/ui/hover.wav",
 	"res://sounds/ui/menu_open.wav",

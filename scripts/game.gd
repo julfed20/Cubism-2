@@ -8,6 +8,7 @@ const NOISE_LURE_SCENE: PackedScene = preload("res://scenes/objects/NoiseLure.ts
 const RESIN_PATCH_SCENE: PackedScene = preload("res://scenes/objects/ResinPatch.tscn")
 const PULSE_BEACON_SCENE: PackedScene = preload("res://scenes/objects/PulseBeacon.tscn")
 const THROWN_ITEM_VISUAL_SCENE: PackedScene = preload("res://scenes/objects/ThrownItemVisual.tscn")
+const BOMB_EXPLOSION_SCRIPT: GDScript = preload("res://scripts/bomb_explosion.gd")
 const ZOMBIE_SCENE: PackedScene = preload("res://scenes/objects/Zombie.tscn")
 
 @export var map_scene: PackedScene = preload("res://scenes/maps/Island.tscn")
@@ -25,6 +26,7 @@ var _next_pickup_id: int = 1
 var _next_bullet_id: int = 1
 var _next_noise_lure_id: int = 1
 var _next_placed_item_id: int = 1
+var _next_bomb_explosion_id: int = 1
 var _server_fire_at: Dictionary = {}
 var sync_timer: float = 0.0
 const SYNC_INTERVAL: float = 0.033
@@ -1006,6 +1008,11 @@ func load_map(new_map: PackedScene) -> void:
 	var instance: Node = new_map.instantiate()
 	if instance is Node2D:
 		map_root.add_child(instance)
+		# Ground layering contract: tiles -3, bomb scorch -2, resin /
+		# blast warning / parachute shadow -1, characters 0. Without
+		# this the opaque tilemap hides every ground effect.
+		for node: Node in instance.find_children("*", "TileMapLayer", true, false):
+			(node as TileMapLayer).z_index = -3
 	else:
 		instance.queue_free()
 
@@ -1309,6 +1316,15 @@ func client_game_ready() -> void:
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))
+		elif node is ResinPatch:
+			var patch := node as ResinPatch
+			sync_resin_patch.rpc_id(client_id, patch.global_position,
+				patch.remaining_seconds(), patch.slow_multiplier)
+		elif node is GameBombExplosion:
+			var explosion := node as GameBombExplosion
+			sync_bomb_explosion.rpc_id(client_id, explosion.global_position,
+				explosion.blast_radius, explosion.scorch_duration,
+				explosion.explosion_id, explosion.age())
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1629,17 +1645,19 @@ func throw_resin_bomb(player: GamePlayer, direction: Vector2, slot_index: int) -
 	UISoundManager.play_ui_sound("shoot_shotgun.wav")
 	var duration: float = float(item_data.get("puddle_duration", 6.0))
 	var slow: float = float(item_data.get("slow_multiplier", 0.55))
-	_spawn_thrown_item_visual("tar_bomb", start_position, landing, "tar_bomb", duration, slow, "")
+	var blast_radius: float = float(item_data.get("blast_radius", 118.0))
+	_spawn_thrown_item_visual("tar_bomb", start_position, landing, "tar_bomb",
+		duration, slow, str(player.get_multiplayer_authority()), blast_radius)
 	if not NetworkManager.is_single:
-		sync_thrown_item_visual.rpc("tar_bomb", start_position, landing)
+		sync_thrown_item_visual.rpc("tar_bomb", start_position, landing, blast_radius)
 
 
-func _spawn_thrown_item_visual(item_id: String, start_position: Vector2, landing: Vector2, result_kind: String, result_duration: float, result_value: float, result_id: String) -> void:
+func _spawn_thrown_item_visual(item_id: String, start_position: Vector2, landing: Vector2, result_kind: String, result_duration: float, result_value: float, result_id: String, blast_radius: float = 0.0) -> void:
 	var visual: GameThrownItemVisual = THROWN_ITEM_VISUAL_SCENE.instantiate() as GameThrownItemVisual
 	if visual == null:
 		return
 	entities.add_child(visual, true)
-	if not visual.launch(item_id, start_position, landing):
+	if not visual.launch(item_id, start_position, landing, blast_radius):
 		visual.queue_free()
 		return
 	if not result_kind.is_empty():
@@ -1648,9 +1666,7 @@ func _spawn_thrown_item_visual(item_id: String, start_position: Vector2, landing
 
 func _on_thrown_item_landed(world_position: Vector2, result_kind: String, result_duration: float, result_value: float, result_id: String) -> void:
 	if result_kind == "tar_bomb":
-		_spawn_resin_patch(world_position, result_duration, result_value)
-		if NetworkManager.is_host:
-			sync_resin_patch.rpc(world_position, result_duration, result_value)
+		_detonate_tar_bomb(world_position, result_duration, result_value, int(result_id))
 	elif result_kind == "noise_lure":
 		_spawn_noise_lure(world_position, result_duration, result_value, result_id)
 		if NetworkManager.is_host:
@@ -1658,10 +1674,11 @@ func _on_thrown_item_landed(world_position: Vector2, result_kind: String, result
 
 
 @rpc("authority", "call_remote", "reliable")
-func sync_thrown_item_visual(item_id: String, start_position: Vector2, landing: Vector2) -> void:
+func sync_thrown_item_visual(item_id: String, start_position: Vector2, landing: Vector2,
+		blast_radius: float = 0.0) -> void:
 	if not NetworkManager.is_client:
 		return
-	_spawn_thrown_item_visual(item_id, start_position, landing, "", 0.0, 0.0, "")
+	_spawn_thrown_item_visual(item_id, start_position, landing, "", 0.0, 0.0, "", blast_radius)
 
 
 func _spawn_resin_patch(p_position: Vector2, duration: float, slow: float) -> void:
@@ -1670,6 +1687,141 @@ func _spawn_resin_patch(p_position: Vector2, duration: float, slow: float) -> vo
 	patch.duration = duration
 	patch.slow_multiplier = slow
 	entities.add_child(patch, true)
+
+
+## Damage is strongest in the middle of the marked circle and still
+## meaningful on its edge; outside the circle it is exactly zero.
+static func blast_damage_for_distance(distance: float, radius: float,
+		max_damage: float, min_damage: float) -> float:
+	if not is_finite(distance) or not is_finite(radius) or radius <= 0.0:
+		return 0.0
+	if distance < 0.0 or distance > radius:
+		return 0.0
+	var edge_ratio: float = clampf(distance / radius, 0.0, 1.0)
+	var falloff: float = pow(1.0 - edge_ratio, 1.35)
+	return lerpf(min_damage, max_damage, falloff)
+
+
+static func blast_knockback_for_distance(distance: float, radius: float,
+		max_knockback: float) -> float:
+	if not is_finite(distance) or not is_finite(radius) or radius <= 0.0:
+		return 0.0
+	if distance < 0.0 or distance > radius:
+		return 0.0
+	var edge_ratio: float = clampf(distance / radius, 0.0, 1.0)
+	return lerpf(max_knockback * 0.32, max_knockback, pow(1.0 - edge_ratio, 1.2))
+
+
+func _detonate_tar_bomb(world_position: Vector2, puddle_duration: float,
+		slow: float, owner_id: int) -> int:
+	if NetworkManager.is_client or not world_position.is_finite():
+		return 0
+	var item_data: Dictionary = ItemDB.get_item("tar_bomb")
+	var blast_radius: float = float(item_data.get("blast_radius", 118.0))
+	var scorch_duration: float = float(item_data.get("scorch_duration", 18.0))
+	var explosion_id: String = "BombExplosion_%d" % _next_bomb_explosion_id
+	_next_bomb_explosion_id += 1
+	_spawn_bomb_explosion(world_position, blast_radius, scorch_duration,
+		explosion_id, 0.0, true)
+	_spawn_resin_patch(world_position, puddle_duration, slow)
+	var hits: int = _apply_bomb_blast(world_position, owner_id, item_data)
+	if NetworkManager.is_host:
+		sync_bomb_explosion.rpc(world_position, blast_radius, scorch_duration,
+			explosion_id, 0.0)
+		sync_resin_patch.rpc(world_position, puddle_duration, slow)
+	return hits
+
+
+func _spawn_bomb_explosion(world_position: Vector2, blast_radius: float,
+		scorch_duration: float, explosion_id: String, start_age: float,
+		play_effects: bool) -> GameBombExplosion:
+	if not explosion_id.is_empty() and entities.has_node(NodePath(explosion_id)):
+		return entities.get_node(NodePath(explosion_id)) as GameBombExplosion
+	var explosion := BOMB_EXPLOSION_SCRIPT.new() as GameBombExplosion
+	if explosion == null:
+		return null
+	explosion.name = explosion_id if not explosion_id.is_empty() else "BombExplosion"
+	explosion.global_position = world_position
+	explosion.configure(blast_radius, scorch_duration, explosion_id,
+		start_age, play_effects)
+	entities.add_child(explosion, true)
+	if play_effects and start_age < GameBombExplosion.ANIMATION_SECONDS:
+		_play_bomb_feedback(world_position)
+	return explosion
+
+
+func _play_bomb_feedback(world_position: Vector2) -> void:
+	var local_player: GamePlayer = null
+	for player: GamePlayer in _all_players():
+		if player.is_local:
+			local_player = player
+			break
+	if local_player == null:
+		UISoundManager.play_ui_sound("bomb_explosion.wav")
+		return
+	var distance: float = local_player.global_position.distance_to(world_position)
+	if distance <= 950.0:
+		UISoundManager.play_ui_sound("bomb_explosion.wav")
+	if distance <= 430.0:
+		var strength: float = lerpf(7.5, 2.0, clampf(distance / 430.0, 0.0, 1.0))
+		local_player.call("_trigger_camera_shake", strength)
+
+
+func _apply_bomb_blast(world_position: Vector2, owner_id: int,
+		item_data: Dictionary) -> int:
+	var blast_radius: float = float(item_data.get("blast_radius", 118.0))
+	var max_damage: float = float(item_data.get("blast_damage", 55.0))
+	var min_damage: float = float(item_data.get("blast_min_damage", 18.0))
+	var max_knockback: float = float(item_data.get("blast_knockback", 560.0))
+	var owner: GamePlayer = _find_player(owner_id)
+	var damage_multiplier: float = owner.damage_multiplier if owner != null else 1.0
+	var targets: Array[Node] = []
+	targets.append_array(get_tree().get_nodes_in_group("enemy"))
+	targets.append_array(get_tree().get_nodes_in_group("player"))
+	var hits: int = 0
+	for target: Node in targets:
+		if not target is Node2D or not target.has_method("take_damage"):
+			continue
+		var target_2d := target as Node2D
+		if not target_2d.visible or not target_2d.global_position.is_finite():
+			continue
+		if target is GameZombie and ((target as GameZombie).dead \
+				or (target as GameZombie).hp <= 0.0):
+			continue
+		if target is GamePlayer and ((target as GamePlayer)._dead \
+				or (target as GamePlayer).hp <= 0.0 \
+				or (target as GamePlayer).is_airborne):
+			continue
+		var distance: float = world_position.distance_to(target_2d.global_position)
+		var damage: float = blast_damage_for_distance(distance, blast_radius,
+			max_damage, min_damage) * damage_multiplier
+		if damage <= 0.0 or not _blast_has_line_of_sight(world_position, target_2d):
+			continue
+		var knockback: float = blast_knockback_for_distance(distance,
+			blast_radius, max_knockback)
+		var source_position: Vector2 = world_position
+		if distance < 1.0:
+			source_position = target_2d.global_position - Vector2.RIGHT
+		target.call("take_damage", damage, source_position, knockback)
+		hits += 1
+	return hits
+
+
+func _blast_has_line_of_sight(world_position: Vector2, target: Node2D) -> bool:
+	var distance: float = world_position.distance_to(target.global_position)
+	if distance < 1.0:
+		return true
+	var query := PhysicsRayQueryParameters2D.create(world_position,
+		target.global_position, 1)
+	if target is CollisionObject2D:
+		query.exclude = [(target as CollisionObject2D).get_rid()]
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	var hit: Dictionary = get_world_2d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return true
+	var hit_position: Vector2 = hit.get("position", target.global_position)
+	return world_position.distance_to(hit_position) >= distance - 10.0
 
 
 func place_inventory_item(player: GamePlayer, item_id: String, slot_index: int, aim_direction: Vector2) -> void:
@@ -1756,6 +1908,18 @@ func sync_sentry_tower_removed(tower_id: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func sync_resin_patch(p_position: Vector2, duration: float, slow: float) -> void:
 	_spawn_resin_patch(p_position, duration, slow)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_bomb_explosion(p_position: Vector2, blast_radius: float,
+		scorch_duration: float, explosion_id: String, start_age: float) -> void:
+	if not NetworkManager.is_client or not p_position.is_finite():
+		return
+	if not is_finite(blast_radius) or not is_finite(scorch_duration) \
+			or not is_finite(start_age):
+		return
+	_spawn_bomb_explosion(p_position, blast_radius, scorch_duration,
+		explosion_id, start_age, start_age < GameBombExplosion.ANIMATION_SECONDS)
 
 
 func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_velocity: Vector2 = Vector2.ZERO, p_pickup_id: String = "") -> GamePickup:

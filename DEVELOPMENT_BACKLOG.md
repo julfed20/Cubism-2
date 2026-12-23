@@ -16,6 +16,24 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Tar-bomb explosion zone + scorch mark 2026-12-23 (owner playtest:
+  the bomb had no visible damage zone, explosion animation or trace).
+  Root cause found by screenshot: ground effects used z -1/-2 while the
+  opaque tilemap sat at z 0, so resin/warning/shadow marks were hidden
+  under the grass. Map tiles now load at z -3 (scorch -2, resin/blast
+  warning/parachute shadow -1, characters 0). While the bomb flies, a
+  pulsing dashed ring marks the exact 118 px blast radius at the landing
+  point; detonation deals 55 damage in the centre falling to 18 on the
+  edge (zero outside), knockback 560 -> 179, walls block the blast, and
+  the thrower's Power upgrade scales damage. Animation: flash, layered
+  fireball, exact-radius shockwave, CPU sparks/smoke, synthesized boom,
+  distance camera shake. The irregular resin puddle still slows for 6 s;
+  a cracked scorched crater with debris/embers remains for 18 s.
+  Host-authoritative damage; warning/explosion/resin/scorch sync to
+  clients and late joiners. tests/bomb_explosion_test.gd in run_all;
+  harness tools/bomb_shot.tscn, screenshots bomb-zone/explosion/
+  resin-scorch/scorch in goal hidden_files/bomb-explosion/screenshots.
+
 - Weapon melee 2026-12-23 (owner playtest): an empty magazine used to
   mean punching with a generic slash while the gun sat still, and the
   gun hit for LESS than fists (10 vs 15). Now the hero swings the gun
@@ -50,6 +68,7 @@ Rules agreed with the owner (2026-12-22):
   hero it strikes, and the runner's 1.45x cycle no longer speeds up
   the attack clock. tests/zombie_animation_test.gd in run_all;
   31 tests pass in a clean tree.
+
 
 - Ammo economy + wave pacing 2026-12-23 (hourly sprint, backlog #4):
   chest weapons were dead loot (empty magazine, no reserve) and ammo
