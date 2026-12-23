@@ -824,7 +824,7 @@ static func _boss_sprite_frames() -> SpriteFrames:
 	frames.remove_animation("default")
 	var sheets: Dictionary = {
 		"idle": [BOSS_IDLE_SHEET, 4, true, 4.0, []],
-		"walk": [BOSS_WALK_SHEET, 6, true, 7.0, []],
+		"walk": [BOSS_WALK_SHEET, 4, true, 7.0, []],
 		"attack": [BOSS_BAT_SHEET, 5, false, 1.0,
 				[0.16, 0.19, 0.20, 0.10, 0.42]],
 		"throw": [BOSS_THROW_SHEET, 5, false, 1.0,

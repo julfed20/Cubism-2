@@ -16,6 +16,19 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Creative Studio pumped boss 2026-12-23 (owner direction: generate
+  it through Creative Studio properly, truly pumped with abs).
+  Generated a 4x4 sprite sheet in Creative Studio (image_edit
+  skill, two iterations: first too skinny, second massive
+  bodybuilder), source kept at tools/boss_sheet_source.jpg.
+  tools/generate_boss_sprites.py now slices it: white background
+  removed by flood fill, idle/walk/bat/throw rows into 128 px
+  frames (walk 4 frames), death derived by squash+cubes. Square
+  cube face, teal shirt torn over a six-pack, huge arms, navy
+  pants, stone backpack, bat, no crown. All tests pass;
+  screenshots in goal hidden_files/zombie-boss/screenshots
+  (incl. boss-creative-studio-sheet.jpg).
+
 - Pumped boss with muscles through clothes 2026-12-23 (owner
   clarification: not a widened/square zombie -- the same square
   face, same shirt and pants style, but big and pumped with
