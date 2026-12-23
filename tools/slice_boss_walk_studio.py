@@ -42,7 +42,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "sprites", "zombie")
 F = 128
-BODY_H = 120  # target body height in px, matched across sheets
+BODY_H = 112  # target body height in px, matched across sheets;
+# leaves headroom above the cube for the winter Santa hat crown
+# (at 120 the hat top clipped against the frame edge)
 
 
 def remove_background(img):

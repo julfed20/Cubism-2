@@ -129,7 +129,15 @@ Rules agreed with the owner (2026-12-22):
   regenerated again with the cube head as the top requirement
   (flat top/sides, 90-degree corners, as wide as tall, like the
   normal zombie); winter hat widened for the cube, bat head
-  anchors pinned. Not published yet;
+  anchors pinned. Hat geometry pass (owner 2026-12-24 00:58,
+  "шапка кривая, адаптируй под геометрию головы"): the hat anchor
+  clamp left it shifted left of the cube (head x59-90, centre
+  right of the clamp) with the cube corner poking out; the winter
+  generator now measures the cube head per frame (first wide
+  green run = flat top, median bounds = head width, corner at the
+  side/front edge) and the brim spans the full cube width.
+  Boss body height 120->112 px in the slicer so the hat crown
+  fits inside the frame. Not published yet;
   ships in the next morning build.
 - Owner playtest fixes 2026-12-23 (video 22:47): (1) HUD panel
   stacks now form one visual rectangle -- match/boss/portal plates
