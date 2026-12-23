@@ -67,6 +67,23 @@ Rules agreed with the owner (2026-12-22):
   build, devlog line once upload is actually live in players' hands.
   Remainder in Next #4: Muse's read access + first retention report.
 
+- Field shop fits the phone screen 2026-12-24 (owner playtest
+  screenshot "Ne pomeshchaetsya": fixed 1060-wide panel overflowed
+  the 768-high logical viewport on wide phones and clipped the
+  "Back to battle!" button). Shop and perk panels now fit to the
+  actual viewport on open and on size_changed (wide phones get a
+  wider panel, cards wrap into fewer lines), empty card space
+  compressed (icon 80->48, tighter margins/separation), buy and
+  close buttons raised to 88 high; text stays >= 24. Panel is
+  1480x717 logical on 2048x921 / 2400x1080 and 1326x717 on
+  1366x768, ~25 px margin top/bottom. Meta shop and perk choice
+  verified fitting at the same aspect. Guard checks added to
+  tests/mobile_layout_test.gd (worst-case RU card texts, panel and
+  buttons inside viewport); run_all ALL TESTS PASS. Harness
+  tools/shop_fit_shot (26 coins, nothing affordable), screenshots
+  hidden_files/shop-fit/screenshots/ before/after. Not published
+  yet; ships in the next morning build.
+
 - In-run perk builds, first playable slice 2026-12-24 (hourly sprint,
   backlog #1, roadmap height layer; Game Designer subagent pool,
   spec hidden_files/perks/SPEC.md): at wave milestones (classic
