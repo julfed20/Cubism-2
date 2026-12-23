@@ -565,8 +565,8 @@ BOSS_SWAY = {
 # Studio-regenerated throw frames: the head leaves the anchor
 # region (extended arm contaminates it in frame 2, the follow-
 # through head sits low/right in frame 3), so pin (cx, head top).
-BOSS_HEAD_OVERRIDE = {("throw", 2): (48.0, 14.0),
-                      ("throw", 3): (90.0, 20.0)}
+BOSS_HEAD_OVERRIDE = {("bat", 3): (78.0, 26.0),
+                      ("bat", 4): (82.0, 34.0)}
 
 
 def _restore_bat(frame, original):
@@ -629,10 +629,10 @@ def boss_sheets():
             else:
                 brim_y = y0 + 8.0
                 clear_region(frame, (cx - 20, 0, cx + 20, brim_y - 4))
-                draw_hat(frame, cx, brim_y=brim_y, half=13, crown_h=17,
+                draw_hat(frame, cx, brim_y=brim_y, half=15, crown_h=19,
                          tip_side=-1, tip_drop=0.55,
                          sway=BOSS_SWAY[anim][i], seed=60 + i, style="boss",
-                         head=(cx - 13, cx + 13, cx - 6))
+                         head=(cx - 15, cx + 15, cx - 6))
             _restore_bat(frame, original)
         save_sheet(frames, size, 128, 128, f"boss_{anim}.png")
 
