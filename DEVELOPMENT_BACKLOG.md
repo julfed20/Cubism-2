@@ -33,6 +33,19 @@ Rules agreed with the owner (2026-12-22):
   tools/boss_shot.tscn, screenshots in goal
   hidden_files/zombie-boss/screenshots.
 
+- Echo Beacon stuns zombies 2026-12-23 (owner playtest: "эхо-маяк не
+  действует на зомби"). Root cause: the pulse only sampled the "player"
+  group for opponents hiding in stealth bushes, so in classic mode --
+  no hidden opponents -- the item did literally nothing. The pulse now
+  also stuns every living zombie inside its 280 px radius for 1.8 s
+  (item_database stun_duration): frozen mid-pose, bite windup
+  interrupted, cyan echo tint + dizzy sway + "* * *" over the head,
+  knockback still shoves, host-authoritative with a client visual RPC.
+  Description/translations updated (RU/SAH). pulse_beacon_test extended
+  (radius/edge/outside/dead, windup interrupt, frozen movement, expiry,
+  client cannot stun); 42 tests pass. Screenshot harness
+  tools/echo_shot.tscn. Merged into main after the zombie boss landed;
+  the boss shrugs the pulse off faster (0.45x stun).
 - QA sweep + wave spawn validation 2026-12-23 (hourly sprint, backlog
   #6 + two known bugs): four existing tests (wave_system, tap_shoot,
   audio_assets, publisher_readiness — the latter also covers version

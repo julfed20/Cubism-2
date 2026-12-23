@@ -291,6 +291,11 @@ var _can_attack: bool = true
 var knockback_velocity: Vector2 = Vector2.ZERO
 var _resin_slows: Dictionary = {}
 var _hurt_flash_timer: float = 0.0
+## Echo Beacon stun: seconds left standing scrambled in place. Set by
+## the host/single game; clients only mirror it for the visual.
+var _echo_stun_timer: float = 0.0
+var _echo_stun_elapsed: float = 0.0
+var _echo_stun_label: Label = null
 var _invuln_timer: float = 0.0
 var _last_network_health: float = 30.0
 var _noise_lures: Dictionary = {}
@@ -337,6 +342,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_nav_target_refresh_timer = maxf(0.0, _nav_target_refresh_timer - delta)
 	_player_target_refresh_timer = maxf(0.0, _player_target_refresh_timer - delta)
+	_tick_echo_stun(delta)
 	_process_hurt(delta)
 	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
 	if knockback_velocity.length_squared() > 1.0:
@@ -362,6 +368,9 @@ func _process(delta: float) -> void:
 				if is_winding_up else (1.0 if boss_action_code \
 				== BOSS_ACTION_BAT_SWING else 0.0)
 	if NetworkManager.is_client:
+		# Clients mirror the stun timer for the visual only; the host
+		# ticks the authoritative one in _physics_process.
+		_tick_echo_stun(delta)
 		_process_hurt(delta)
 	if not NetworkManager.is_client:
 		return
@@ -387,6 +396,76 @@ func remove_resin_slow(source_id: int) -> void:
 	_resin_slows.erase(source_id)
 
 
+func is_echo_stunned() -> bool:
+	return _echo_stun_timer > 0.0
+
+
+## Echo Beacon pulse caught this zombie: freeze it in place and cancel
+## a bite that was already winding up. Host/single only; clients get
+## the visual through show_echo_stun. Returns true when applied.
+func apply_echo_stun(duration: float) -> bool:
+	if not NetworkManager.is_single and not NetworkManager.is_host:
+		return false
+	if dead or hp <= 0.0 or not is_finite(duration) or duration <= 0.0:
+		return false
+	# The boss shrugs the echo off faster: a beacon buys a breath,
+	# not a free kill window.
+	var effective: float = duration * (0.45 if is_boss else 1.0)
+	_echo_stun_timer = maxf(_echo_stun_timer, effective)
+	_echo_stun_elapsed = 0.0
+	_show_echo_stun_label()
+	if is_winding_up:
+		_windup_interrupted = true
+	velocity = Vector2.ZERO
+	if NetworkManager.is_host:
+		show_echo_stun.rpc(effective)
+	return true
+
+
+@rpc("authority", "call_local", "reliable")
+func show_echo_stun(duration: float) -> void:
+	# Visual mirror for clients (call_local also lands on the host,
+	# where the timer is already set -- maxf keeps it harmless).
+	if dead or not is_finite(duration) or duration <= 0.0:
+		return
+	_echo_stun_timer = maxf(_echo_stun_timer, duration)
+	_echo_stun_elapsed = 0.0
+	_show_echo_stun_label()
+
+
+func _show_echo_stun_label() -> void:
+	if is_instance_valid(_echo_stun_label):
+		return
+	var label := Label.new()
+	label.name = "EchoStunLabel"
+	label.text = "* * *"
+	label.add_theme_font_size_override("font_size", 40)
+	label.add_theme_color_override("font_color", Color(0.45, 0.95, 1.0))
+	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	label.add_theme_constant_override("outline_size", 8)
+	label.z_index = 11
+	add_child(label)
+	label.position = Vector2(-45.0, -150.0 if is_boss else -68.0)
+	_echo_stun_label = label
+
+
+func _clear_echo_stun_label() -> void:
+	if is_instance_valid(_echo_stun_label):
+		_echo_stun_label.queue_free()
+	_echo_stun_label = null
+
+
+func _tick_echo_stun(delta: float) -> void:
+	if _echo_stun_timer <= 0.0:
+		return
+	_echo_stun_timer = maxf(0.0, _echo_stun_timer - delta)
+	_echo_stun_elapsed += delta
+	if _echo_stun_timer <= 0.0:
+		_clear_echo_stun_label()
+		if animated_sprite != null:
+			animated_sprite.rotation = 0.0
+
+
 func _resin_speed_multiplier() -> float:
 	var multiplier: float = 1.0
 	for value: Variant in _resin_slows.values():
@@ -402,6 +481,13 @@ func set_trajectory(pos: Vector2, vel: Vector2) -> void:
 
 func _process_authoritative_ai() -> void:
 	if not NetworkManager.is_single and not NetworkManager.is_host:
+		return
+	if is_echo_stunned():
+		# Scrambled by the Echo Beacon: no hunting, no biting, planted
+		# in place until the pulse wears off. Knockback still shoves.
+		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
+		_update_animation(false)
 		return
 	if is_attacking:
 		# Winding up / recovering: planted in place so the telegraph
@@ -632,6 +718,12 @@ func _die() -> void:
 	if _boss_gear != null:
 		_boss_gear.visible = false
 	_noise_lures.clear()
+	_echo_stun_timer = 0.0
+	_clear_echo_stun_label()
+	if animated_sprite != null:
+		# Death must play even if the zombie died frozen mid-stun.
+		animated_sprite.rotation = 0.0
+		animated_sprite.speed_scale = 1.0
 	network_alive = false
 	hp = 0.0
 	network_health = 0.0
@@ -705,6 +797,20 @@ func _apply_runner_look() -> void:
 func _update_telegraph_visual(delta: float) -> void:
 	if _hurt_flash_timer > 0.0:
 		modulate = Color(1.5, 0.3, 0.3, 1.0)
+	elif is_echo_stunned():
+		# Cyan echo tint, frozen pose, dizzy sway: readable at a glance
+		# that this zombie is out of the fight for a moment.
+		var echo_pulse: float = 0.5 + 0.5 * sin(_echo_stun_elapsed * 14.0)
+		modulate = _base_modulate.lerp(Color(0.2, 1.9, 2.2), 0.6 + 0.35 * echo_pulse)
+		if is_instance_valid(_echo_stun_label):
+			_echo_stun_label.position = Vector2(
+				-45.0 + sin(_echo_stun_elapsed * 9.0) * 8.0,
+				(-150.0 if is_boss else -68.0) + cos(_echo_stun_elapsed * 11.0) * 4.0)
+		if animated_sprite != null:
+			animated_sprite.rotation = sin(_echo_stun_elapsed * 9.0) * 0.13
+			if not is_equal_approx(animated_sprite.scale.x, _base_sprite_scale):
+				animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		return
 	elif is_winding_up:
 		_windup_time += delta
 		var pulse: float = 0.5 + 0.5 * sin(_windup_time * 28.0)
@@ -757,6 +863,11 @@ func _show_alert_label() -> void:
 
 func _update_animation(moving: bool) -> void:
 	animated_sprite.flip_h = facing_left
+	if is_echo_stunned():
+		# Frozen mid-pose while scrambled; the sway in the telegraph
+		# visual carries the read.
+		animated_sprite.speed_scale = 0.0
+		return
 	# Attack frames are timed to the windup/strike/cooldown clock
 	# (ZombieFrames.tres), so they always play at 1x -- the runner's
 	# 1.45x cycle speed would land the swipe before the damage does.
