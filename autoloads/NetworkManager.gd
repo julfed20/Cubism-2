@@ -133,6 +133,10 @@ func _ready() -> void:
 
 
 func set_mode(new_mode: Mode) -> void:
+	# The daily challenge is a single-player run; going online can
+	# never carry its mutator into a shared match.
+	if new_mode != Mode.SINGLE:
+		GameState.clear_daily_challenge()
 	mode = new_mode
 	is_single = new_mode == Mode.SINGLE
 	is_host = new_mode == Mode.HOST

@@ -82,26 +82,40 @@ func _build_cards() -> void:
 
 func _create_card(contract: Dictionary, index: int) -> void:
 	var id: String = str(contract["id"])
-	var accent: Color = ACCENTS[index % ACCENTS.size()]
+	var is_daily: bool = id == "daily_challenge"
+	var mutator: Dictionary = GameState.daily_mutator_today() if is_daily else {}
+	# The daily card is gold: it is the one that changes tomorrow.
+	var accent: Color = Color(0.949, 0.651, 0.149) if is_daily \
+			else ACCENTS[index % ACCENTS.size()]
 	var panel := PanelContainer.new()
 	panel.name = id
-	panel.custom_minimum_size = Vector2(300, 440)
+	panel.custom_minimum_size = Vector2(300, 0)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", _box(accent.darkened(0.36)))
 	cards.add_child(panel)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
+	content.add_theme_constant_override("separation", 8)
 	panel.add_child(content)
-	content.add_child(_label(tr("CONTRACT %02d") % (index + 1), 24, accent.lightened(0.5)))
-	content.add_child(_label(tr(str(contract["title"])).to_upper(), 30))
-	var description := _label(tr(str(DESCRIPTIONS.get(id, "Complete match contracts to earn coins."))), 26)
+	if is_daily:
+		# Reward rides the kicker line: the daily card has two big
+		# buttons and must still fit a wide phone's 768 logical height.
+		content.add_child(_label(tr("Daily challenge").to_upper()
+				+ "  •  " + tr("+%d COINS") % int(contract["reward"]),
+				24, accent.lightened(0.5)))
+		content.add_child(_label(tr(str(mutator["title"])).to_upper(), 34))
+	else:
+		content.add_child(_label(tr("CONTRACT %02d") % (index + 1), 24, accent.lightened(0.5)))
+		content.add_child(_label(tr(str(contract["title"])).to_upper(), 30))
+	var description := _label(tr(str(mutator["desc"])) if is_daily \
+			else tr(str(DESCRIPTIONS.get(id, "Complete match contracts to earn coins."))),
+			24 if is_daily else 26)
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	content.add_child(description)
 	var progress_text := _label("", 26)
 	content.add_child(progress_text)
 	var progress := ProgressBar.new()
-	progress.custom_minimum_size.y = 32
+	progress.custom_minimum_size.y = 24
 	progress.show_percentage = false
 	var background := _box(INK, 10)
 	background.content_margin_top = 0.0
@@ -114,13 +128,23 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	fill.content_margin_bottom = 0.0
 	progress.add_theme_stylebox_override("fill", fill)
 	content.add_child(progress)
-	content.add_child(_label(tr("+%d COINS") % int(contract["reward"]), 30, GOLD))
+	if not is_daily:
+		content.add_child(_label(tr("+%d COINS") % int(contract["reward"]), 30, GOLD))
 	var claim := Button.new()
-	claim.custom_minimum_size.y = 80
+	claim.custom_minimum_size.y = 88
 	claim.add_theme_font_size_override("font_size", 30)
 	_style_button(claim, GOLD)
 	claim.pressed.connect(_claim.bind(id))
 	content.add_child(claim)
+	if is_daily:
+		var play := Button.new()
+		play.name = "PlayDaily"
+		play.text = tr("PLAY CHALLENGE")
+		play.custom_minimum_size.y = 88
+		play.add_theme_font_size_override("font_size", 30)
+		_style_button(play, accent)
+		play.pressed.connect(_on_play_daily_pressed)
+		content.add_child(play)
 	_rows[id] = {"progress": progress, "text": progress_text, "claim": claim}
 
 
@@ -167,10 +191,25 @@ func _refresh() -> void:
 		var claimed: bool = bool(contract["claimed"])
 		progress.max_value = target
 		progress.value = current
-		progress_text.text = "%d / %d" % [current, target]
+		if id == "daily_challenge":
+			# Progress IS today's best wave; the all-time record rides
+			# the same line so the card fits the phone height.
+			progress_text.text = tr("Wave %d / %d • Record: wave %d") % [
+					current, target, GameState.daily_best_wave_ever]
+		else:
+			progress_text.text = "%d / %d" % [current, target]
 		claim.disabled = claimed or current < target
 		claim.text = tr("CLAIMED") if claimed else (tr("CLAIM") if current >= target else tr("IN PROGRESS"))
 	coins_label.text = tr("COINS: %d") % GameState.coins
+
+
+## Start today's challenge: classic Island, single player, mutator
+## armed in GameState. Playing again after claiming is allowed --
+## the record is the point then.
+func _on_play_daily_pressed() -> void:
+	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
+	GameState.start_daily_challenge()
+	get_tree().change_scene_to_file("res://scenes/Game.tscn")
 
 
 func _claim(contract_id: String) -> void:

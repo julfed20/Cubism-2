@@ -306,7 +306,11 @@ func apply_upgrades(levels: Dictionary) -> void:
 	for upgrade_id: String in upgrade_levels.keys():
 		upgrade_levels[upgrade_id] = clampi(int(levels.get(upgrade_id, 0)), 0, 5)
 	damage_multiplier = 1.0 + 0.05 * float(upgrade_levels["power"])
+	if GameState.is_daily_mutator("glass_hero"):
+		damage_multiplier *= 1.3
 	speed = _base_speed * (1.0 + 0.03 * float(upgrade_levels["speed"]))
+	if GameState.is_daily_mutator("dash_fury"):
+		speed *= 1.10
 	var new_max: float = _base_max_health + 10.0 * float(upgrade_levels["vitality"])
 	var old_max: float = float(health.get("max_health"))
 	if not is_equal_approx(new_max, old_max):
@@ -320,7 +324,10 @@ func apply_upgrades(levels: Dictionary) -> void:
 
 ## Full dash recharge with the Dash upgrade applied.
 func dash_cooldown_total() -> float:
-	return DASH_COOLDOWN * pow(0.92, float(upgrade_levels.get("dash", 0)))
+	var total: float = DASH_COOLDOWN * pow(0.92, float(upgrade_levels.get("dash", 0)))
+	if GameState.is_daily_mutator("dash_fury"):
+		total *= 0.55
+	return total
 
 
 ## How far coins start flying to this hero (Magnet upgrade, plus the
@@ -413,9 +420,18 @@ func _perk_coin_collected(amount: int) -> void:
 		heal(2.0)
 
 
-## Incoming-damage factor from the Toughness upgrade alone.
+## Incoming-damage factor from the Toughness upgrade (and the
+## Glass Hero daily mutator, which makes every hit hurt more).
 func toughness_damage_multiplier() -> float:
-	return pow(0.97, float(upgrade_levels.get("toughness", 0)))
+	var factor: float = pow(0.97, float(upgrade_levels.get("toughness", 0)))
+	if GameState.is_daily_mutator("glass_hero"):
+		factor *= 1.5
+	return factor
+
+
+## Rich Run daily mutator: picked-up coins count double.
+func daily_coin_amount(amount: int) -> int:
+	return amount * 2 if GameState.is_daily_mutator("rich_run") else amount
 
 
 func apply_movement_snapshot(revision: int, server_position: Vector2) -> bool:
@@ -1104,8 +1120,9 @@ func use_item(slot_index: int, action_direction: Vector2 = Vector2.ZERO) -> void
 		return
 	elif str(data.get("type", "")) == "currency":
 		var coin_amount: int = int(item.get("amount", 0))
-		coins += coin_amount
-		_perk_coin_collected(coin_amount)
+		var collected: int = daily_coin_amount(coin_amount)
+		coins += collected
+		_perk_coin_collected(collected)
 		inventory.remove_item(item_id, coin_amount)
 		return
 	elif use_action == "throw" or str(data.get("type", "")) == "throwable":
@@ -1139,6 +1156,7 @@ func collect_item(item_id: String, amount: int = 1) -> bool:
 	if amount <= 0 or ItemDB.get_item(item_id).is_empty():
 		return false
 	if item_id == "coin":
+		amount = daily_coin_amount(amount)
 		coins += amount
 		_perk_coin_collected(amount)
 		return true

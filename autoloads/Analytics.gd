@@ -44,7 +44,7 @@ const EVENTS: Array[String] = [
 	"session_start", "session_end", "match_start", "match_end",
 	"wave_reached", "boss_reached", "boss_defeated", "player_death",
 	"shop_opened", "upgrade_bought", "perk_offered", "perk_chosen",
-	"ftue_step",
+	"ftue_step", "daily_run",
 ]
 const PROP_KEYS: Array[String] = [
 	"mode", "map", "level", "online", "opening", "tutorial", "won",
@@ -54,6 +54,8 @@ const PROP_KEYS: Array[String] = [
 	# FTUE funnel + tech metrics (owner expansion 2026-12-24).
 	"step", "first_time", "first_launch", "load_ms", "fps_avg",
 	"fps_bucket", "prev_crashed",
+	# Daily challenge (roadmap layer 3).
+	"mutator", "target_wave", "reached",
 ]
 
 var state_path: String = "user://analytics.cfg"

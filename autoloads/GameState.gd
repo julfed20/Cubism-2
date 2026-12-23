@@ -8,6 +8,31 @@ const CONTRACT_DEFINITIONS: Array[Dictionary] = [
 	{"id": "win_matches", "title": "Win matches", "target": 3, "reward": 150},
 ]
 
+## Daily challenge (roadmap layer 3, "a reason to return tomorrow"):
+## one date-seeded mutator run per UTC day, same for every player that
+## day, rotating through the pool so tomorrow always plays differently.
+## Started only from the Contracts screen (classic Island, single
+## player); normal and online matches never see the mutator. Reach
+## the target wave to complete the day's contract and claim coins;
+## the best wave today and ever is the personal record.
+const DAILY_MUTATORS: Array[Dictionary] = [
+	{"id": "swift_horde", "title": "Swift Horde",
+		"desc": "Zombies move 18% faster. Reach the target wave!",
+		"target_wave": 6, "reward": 150},
+	{"id": "rich_run", "title": "Rich Run",
+		"desc": "Every coin you pick up counts double. Reach the target wave!",
+		"target_wave": 7, "reward": 120},
+	{"id": "dash_fury", "title": "Dash Fury",
+		"desc": "Dash recharges almost twice as fast, and you run 10% faster. Reach the target wave!",
+		"target_wave": 7, "reward": 120},
+	{"id": "no_shop", "title": "No Shop",
+		"desc": "The field shop is closed today. Survive on what you find!",
+		"target_wave": 5, "reward": 180},
+	{"id": "glass_hero", "title": "Glass Hero",
+		"desc": "You hit 30% harder, but take 50% more damage. Reach the target wave!",
+		"target_wave": 6, "reward": 170},
+]
+
 ## Veteran-or-newcomer test (owner design 2026-12-23, final form):
 ## the first launch is the action scene -- hero already surrounded,
 ## no help at all. Win it and the game smoothly goes to the menu,
@@ -47,6 +72,14 @@ var classic_best_wave: int = 0
 var classic_best_kills: int = 0
 var classic_best_seconds: int = 0
 var contracts: Array[Dictionary] = []
+# Daily challenge state. daily_active_mutator is runtime-only: set by
+# start_daily_challenge(), cleared when the run is recorded or a
+# normal match starts, never saved (quitting mid-run cannot leak the
+# mutator into tomorrow or into online).
+var daily_active_mutator: String = ""
+var daily_best_wave_today: int = 0
+var daily_best_wave_ever: int = 0
+var daily_record_date: int = 0
 # Permanent upgrades bought with banked coins (the coin sink): each level
 # costs base_cost * (level + 1), capped at max_level.
 const UPGRADE_DEFINITIONS: Array[Dictionary] = [
@@ -88,6 +121,9 @@ func load_settings() -> void:
 				"progress", "onboarding_stage", STAGE_RING)),
 				STAGE_RING, STAGE_DONE)
 		contracts_last_reset_date = maxi(0, int(config.get_value("contracts", "last_reset_date", 0)))
+		daily_best_wave_today = maxi(0, int(config.get_value("daily", "best_wave_today", 0)))
+		daily_best_wave_ever = maxi(0, int(config.get_value("daily", "best_wave_ever", 0)))
+		daily_record_date = maxi(0, int(config.get_value("daily", "record_date", 0)))
 		for definition: Dictionary in UPGRADE_DEFINITIONS:
 			var upgrade_id: String = definition["id"]
 			upgrades[upgrade_id] = clampi(
@@ -215,6 +251,79 @@ func _initialize_contracts() -> void:
 		contract["progress"] = 0
 		contract["claimed"] = false
 		contracts.append(contract)
+	# The daily challenge is a contract too, so progress/claim/reward
+	# ride the same saved flow; only its target and reward come from
+	# today's mutator instead of a fixed definition.
+	var mutator: Dictionary = daily_mutator_today()
+	contracts.append({
+		"id": "daily_challenge", "title": "Daily challenge",
+		"target": int(mutator["target_wave"]),
+		"reward": int(mutator["reward"]),
+		"progress": 0, "claimed": false,
+	})
+
+
+## Pure date seed: the mutator for a UTC day index (unix / 86400).
+## Rotates the whole pool, so consecutive days never repeat and every
+## player gets the same challenge on the same day.
+static func daily_mutator_for_day(day_index: int) -> Dictionary:
+	return DAILY_MUTATORS[posmod(day_index, DAILY_MUTATORS.size())].duplicate(true)
+
+
+static func daily_mutator_for_unix(unix_time: int) -> Dictionary:
+	return daily_mutator_for_day(int(unix_time / CONTRACT_PERIOD_SECONDS))
+
+
+func daily_mutator_today() -> Dictionary:
+	return daily_mutator_for_unix(int(Time.get_unix_time_from_system()))
+
+
+## Arm today's challenge run. The caller switches to single player
+## and opens the Game scene; mode/level are pinned here so the run
+## is always classic Island whatever was played before.
+func start_daily_challenge() -> Dictionary:
+	var mutator: Dictionary = daily_mutator_today()
+	daily_active_mutator = str(mutator["id"])
+	current_mode = "classic"
+	current_level = 1
+	return mutator
+
+
+func clear_daily_challenge() -> void:
+	daily_active_mutator = ""
+
+
+static func daily_mutator_by_id(mutator_id: String) -> Dictionary:
+	for mutator: Dictionary in DAILY_MUTATORS:
+		if str(mutator["id"]) == mutator_id:
+			return mutator.duplicate(true)
+	return {}
+
+
+func is_daily_mutator(mutator_id: String) -> bool:
+	return not daily_active_mutator.is_empty() \
+			and daily_active_mutator == mutator_id
+
+
+## The daily run ended at this wave: update today's and all-time
+## best, advance the daily contract to the best wave reached.
+## Returns true on a new all-time record. No-op without an armed
+## challenge, so normal matches can call it unconditionally.
+func record_daily_run(wave: int) -> bool:
+	if daily_active_mutator.is_empty() or wave <= 0:
+		return false
+	refresh_contracts()
+	var new_record: bool = wave > daily_best_wave_ever
+	daily_best_wave_today = maxi(daily_best_wave_today, wave)
+	daily_best_wave_ever = maxi(daily_best_wave_ever, wave)
+	for contract: Dictionary in contracts:
+		if contract["id"] == "daily_challenge":
+			contract["progress"] = clampi(
+					maxi(int(contract["progress"]), wave),
+					0, int(contract["target"]))
+	_save_progress()
+	contracts_changed.emit()
+	return new_record
 
 # Call before reading or changing contracts, including after returning from a match.
 # UTC calendar days keep the reset independent of the device's time zone.
@@ -222,9 +331,17 @@ func refresh_contracts() -> bool:
 	var now: int = int(Time.get_unix_time_from_system())
 	var period_start: int = now - now % CONTRACT_PERIOD_SECONDS
 	if contracts_last_reset_date > 0 and period_start < contracts_last_reset_date + CONTRACT_PERIOD_SECONDS:
+		# Same contract day; still roll the daily record if it is
+		# stamped with an older day (e.g. first launch after update).
+		if daily_record_date < period_start:
+			daily_best_wave_today = 0
+			daily_record_date = period_start
+			_save_progress()
 		return false
 	_initialize_contracts()
 	contracts_last_reset_date = period_start
+	daily_best_wave_today = 0
+	daily_record_date = period_start
 	_save_progress()
 	contracts_changed.emit()
 	return true
@@ -389,6 +506,9 @@ func _save_progress() -> Error:
 			",".join(PackedStringArray(context_tips_done.keys())))
 	config.set_value("progress", "onboarding_stage", onboarding_stage)
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
+	config.set_value("daily", "best_wave_today", daily_best_wave_today)
+	config.set_value("daily", "best_wave_ever", daily_best_wave_ever)
+	config.set_value("daily", "record_date", daily_record_date)
 	for definition: Dictionary in UPGRADE_DEFINITIONS:
 		var upgrade_id: String = definition["id"]
 		config.set_value("upgrades", upgrade_id, get_upgrade_level(upgrade_id))

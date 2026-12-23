@@ -1973,6 +1973,17 @@ func _update_shop_button() -> void:
 	if _shop_button == null:
 		return
 	_shop_button.visible = not _drop_mode and _tutorial_step < 0
+	if GameState.is_daily_mutator("no_shop"):
+		# No Shop daily mutator: the button stays as the explanation,
+		# disabled, instead of leaving a hole in the left column.
+		_shop_button.disabled = true
+		_shop_button.scale = Vector2.ONE
+		_shop_button.modulate = Color.WHITE
+		var closed_text: String = tr("Shop closed").to_upper()
+		if _shop_button.text != closed_text:
+			_shop_button.text = closed_text
+		return
+	_shop_button.disabled = false
 	if _drop_mode or not is_instance_valid(player):
 		return
 	var weapon_id: String = player.equipped_weapon_id()
@@ -2155,6 +2166,8 @@ func toggle_shop() -> void:
 
 
 func open_shop() -> void:
+	if GameState.is_daily_mutator("no_shop"):
+		return
 	if _drop_mode or _pause_open or _perk_open or _tutorial_step >= 0 \
 			or not is_instance_valid(player) \
 			or player._dead or player.hp <= 0.0 or player.is_airborne:

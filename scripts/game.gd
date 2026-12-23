@@ -1596,6 +1596,10 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
 	zombie.position = at
+	# Swift Horde daily mutator (single player only by construction:
+	# the challenge is armed from Contracts and cleared online).
+	if NetworkManager.is_single and GameState.is_daily_mutator("swift_horde"):
+		speed *= 1.18
 	zombie.speed = speed
 	zombie.attack_damage = damage
 	zombie.is_runner = is_runner
@@ -1718,6 +1722,17 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 		if not is_battle_royale_mode():
 			_classic_new_record = GameState.record_classic_run(
 				wave_number, zombies_defeated, int(match_elapsed))
+		if not GameState.daily_active_mutator.is_empty():
+			var mutator: Dictionary = GameState.daily_mutator_by_id(
+					GameState.daily_active_mutator)
+			Analytics.track("daily_run", {
+				"mutator": GameState.daily_active_mutator,
+				"wave": wave_number,
+				"target_wave": int(mutator.get("target_wave", 0)),
+				"reached": wave_number >= int(mutator.get("target_wave", 0)),
+			})
+			GameState.record_daily_run(wave_number)
+			GameState.clear_daily_challenge()
 	_bank_match_coins()
 	for pair: PortalPair in _portal_pairs.values():
 		pair._set_open(false)

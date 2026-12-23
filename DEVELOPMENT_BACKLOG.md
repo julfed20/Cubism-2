@@ -16,6 +16,33 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Daily challenge, first slice 2026-12-24 (hourly sprint, backlog #3,
+  roadmap "return tomorrow" layer): the Contracts screen gained a
+  gold Daily Challenge card -- one date-seeded mutator run per UTC
+  day, same for every player, rotating a pool of five so tomorrow
+  always plays differently (Swift Horde zombies +18% speed, Rich
+  Run coins x2, Dash Fury dash cd x0.55 + run speed +10%, No Shop
+  field shop closed with the button left disabled as the
+  explanation, Glass Hero +30% damage dealt / +50% taken). Classic
+  Island single player only, armed from the card's PLAY CHALLENGE
+  button; normal level-select matches and online clear the mutator,
+  so it can never leak. Reach the mutator's target wave (5-7) to
+  complete the daily contract and claim 120-180 coins once; best
+  wave today is the contract progress, all-time best wave is the
+  personal record on the card, both persisted and reset with the
+  contract day. Analytics daily_run (mutator/wave/target/reached)
+  whitelisted + ANALYTICS.md (14 events). RU/SAH texts. Card fits
+  2400x1080 and 1366x768 (first screenshot overflowed the bottom --
+  reward moved to the kicker line, record merged into the progress
+  line, claim buttons raised to 88). tests/daily_challenge_test.gd
+  in run_all (seed rotation, contract target/reward, unarmed no-op,
+  record/claim once, mutator math, No Shop HUD guard, online
+  clears); run_all ALL TESTS PASS. Screenshots
+  hidden_files/daily-challenge/screenshots/, harness
+  tools/contracts_shot. Not published yet; ships in the next
+  morning build + devlog ("a new challenge every day"). Remainder
+  in Next #3.
+
 - Analytics dictionary + FTUE funnel + tech metrics 2026-12-24
   (hourly sprint, backlog #4 owner expansion): ANALYTICS.md at the
   repo root is the single agreed dictionary -- 13 events with props,
@@ -1503,12 +1530,14 @@ next game.
    chest before a set wave). Enemy variety means new behaviour and
    combinations, not just more HP. Analytics event per situation so we
    can see which moments players actually reach and survive.
-3. [Return tomorrow] Turn Contracts into a daily contract/challenge: a
-   date-seeded mutator (e.g. dash-only damage, double boss, no shop),
-   personal record, and a modest reward (coins/cosmetic). Add secret
-   collection tracking so discoveries persist between sessions.
-   Leaderboards only after a backend + privacy decision (same gate as
-   analytics upload, #4); local records first.
+3. [Return tomorrow, remainder] Daily challenge slice done
+   2026-12-24 (see Completed). Remainder: secret collection
+   tracking so discoveries persist between sessions; a streak
+   counter / cosmetic reward if daily_run analytics show players
+   returning for it; more mutators only when the five prove out
+   (dash-only damage and double boss are the named candidates).
+   Leaderboards only after a backend + privacy decision (same gate
+   as analytics upload, #4); local records first.
 4. [Analytics, reading remainder] Upload implemented 2026-12-24
    (see Completed). Remaining: Muse creates a PostHog personal API
    key for read access (secure storage only, never in repo/chat),

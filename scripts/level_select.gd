@@ -28,6 +28,8 @@ func _on_level_4_pressed() -> void:
 
 
 func _open_level(level: int) -> void:
+	# A normal match never inherits the daily mutator.
+	GameState.clear_daily_challenge()
 	GameState.current_level = level
 	get_tree().change_scene_to_file("res://scenes/Game.tscn")
 

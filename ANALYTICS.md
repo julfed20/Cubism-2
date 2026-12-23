@@ -9,7 +9,7 @@ profiles, no IP, no geo, no names; the only id is a random on-device
 install token. Players can opt out in Settings (stops recording,
 deletes the unsent queue). Keep this file and the whitelist in sync.
 
-## Events (13)
+## Events (14)
 
 | Event | When | Properties |
 |---|---|---|
@@ -26,6 +26,7 @@ deletes the unsent queue). Keep this file and the whitelist in sync.
 | `perk_offered` | perk draft shown | `wave`, `mode`, `perk` (first card) |
 | `perk_chosen` | perk picked | `wave`, `mode`, `perk` |
 | `ftue_step` | tutorial step done / tutorial ends | `step` (`move`/`aim`/`dash`/`reload`/`done`/`skipped`), `duration_s` |
+| `daily_run` | daily-challenge run ends | `mutator` (slug), `wave`, `target_wave`, `reached` |
 
 `first_time` is true exactly once per install for that milestone
 (first real match, first shop visit, first upgrade bought), so FTUE
