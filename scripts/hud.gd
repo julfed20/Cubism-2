@@ -30,6 +30,10 @@ const GlowButton := preload("res://scripts/glow_button.gd")
 var slot_panels: Array[Panel] = []
 var slot_icons: Array[TextureRect] = []
 var slot_amounts: Array[Label] = []
+var slot_badges: Array[Label] = []
+var armor_panel: Panel
+var armor_label: Label
+var _last_armor_reduction: float = -1.0
 var _normal_style: StyleBoxFlat
 var _selected_style: StyleBoxFlat
 var _health_bg_style: StyleBoxFlat
@@ -60,6 +64,7 @@ const LOW_HP_THRESHOLD: float = 0.3
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_low_hp_warning()
+	_build_armor_panel()
 	_build_zone_warning()
 	_build_pause_overlay()
 	_build_pause_button()
@@ -125,10 +130,66 @@ func _ready() -> void:
 				if child_control is Control:
 					(child_control as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_add_gloss(panel, 16.0)
+			var badge := Label.new()
+			badge.name = "EquippedBadge"
+			badge.text = "★"
+			badge.position = Vector2(4, 0)
+			badge.size = Vector2(40, 40)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			badge.add_theme_font_size_override("font_size", 30)
+			badge.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
+			badge.add_theme_color_override("font_outline_color",
+					Color(0.016, 0.043, 0.098))
+			badge.add_theme_constant_override("outline_size", 7)
+			badge.visible = false
+			panel.add_child(badge)
+			slot_badges.append(badge)
 			panel.mouse_filter = Control.MOUSE_FILTER_STOP
 			panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			panel.gui_input.connect(_on_slot_gui_input.bind(slot_index))
 	_layout_hud()
+
+
+## Armor plate under the coins: total worn defense, only while the
+## hero actually wears a piece. Big text, same candy plate style.
+func _build_armor_panel() -> void:
+	armor_panel = Panel.new()
+	armor_panel.name = "ArmorPanel"
+	armor_panel.position = Vector2(24, 140)
+	armor_panel.size = Vector2(216, 52)
+	armor_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	armor_panel.add_theme_stylebox_override("panel",
+			_make_panel_style(Color(0.05, 0.13, 0.26, 0.94),
+					Color(0.35, 0.8, 0.95, 1.0), 3))
+	armor_label = Label.new()
+	armor_label.name = "ArmorLabel"
+	armor_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	armor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	armor_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	armor_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	armor_label.add_theme_font_size_override("font_size", 28)
+	armor_label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+	armor_label.add_theme_color_override("font_outline_color",
+			Color(0.016, 0.043, 0.098))
+	armor_label.add_theme_constant_override("outline_size", 7)
+	armor_panel.add_child(armor_label)
+	armor_panel.visible = false
+	hud_root.add_child(armor_panel)
+
+
+func _update_armor_panel() -> void:
+	if armor_panel == null or not is_instance_valid(player):
+		return
+	var reduction: float = player.get_armor_reduction()
+	if is_equal_approx(reduction, _last_armor_reduction):
+		return
+	_last_armor_reduction = reduction
+	armor_panel.visible = reduction > 0.001
+	if armor_panel.visible:
+		armor_label.text = tr("Armor -%d%%") % roundi(reduction * 100.0)
+	# The low-HP label sits where the plate is; step it down.
+	if _low_hp_label != null:
+		_low_hp_label.position.y = 200.0 if armor_panel.visible else 144.0
 
 
 ## BR drop (plane cutscene / flight / parachute): the whole HUD
@@ -335,6 +396,7 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(player.health):
 		update_low_hp(clampf(float(player.health.current_health) / maxf(float(player.health.max_health), 1.0), 0.0, 1.0))
 	_set_text(coins_label, str(player.coins))
+	_update_armor_panel()
 	if player.coins > _last_coins and _last_coins >= 0:
 		# A coin landed: pulse the plate so the reward registers.
 		coins_panel.pivot_offset = coins_panel.size * 0.5
@@ -555,10 +617,15 @@ func _on_inventory_changed() -> void:
 		var is_selected: bool = i == player.inventory.selected_slot
 		slot_panels[i].add_theme_stylebox_override("panel", _selected_style if is_selected else _normal_style)
 		slot_panels[i].modulate = Color.WHITE if is_selected or not item.is_empty() else Color(1, 1, 1, 0.55)
+		if i < slot_badges.size():
+			slot_badges[i].visible = not item_id.is_empty() \
+					and player.is_armor_equipped(item_id)
 		slot_panels[i].pivot_offset = slot_panels[i].size * 0.5
 		slot_panels[i].scale = Vector2.ONE * (1.08 if is_selected else 1.0)
 		slot_panels[i].z_index = 2 if is_selected else 0
 	_update_selected_item_label()
+	_last_armor_reduction = -1.0
+	_update_armor_panel()
 
 
 func _on_slot_gui_input(event: InputEvent, index: int) -> void:
@@ -588,6 +655,14 @@ func _update_selected_item_label() -> void:
 		var seconds: int = roundi(float(data.get("puddle_duration", 6.0)))
 		var blast_damage: int = roundi(float(data.get("blast_damage", 55.0)))
 		selected_item_label.text = tr("%s ×%d • blast %d • %d s slow") % [item_name, amount, blast_damage, seconds]
+	elif str(data.get("type", "")) == "armor":
+		var defense_percent: int = roundi(
+				float(data.get("defense", 0.0)) * 100.0)
+		var worn_text: String = tr("Equipped") \
+				if player.is_armor_equipped(str(item.get("id", ""))) \
+				else tr("Not equipped")
+		selected_item_label.text = tr("%s • -%d%% damage • %s") % [
+				item_name, defense_percent, worn_text]
 	elif str(item.get("id", "")) == "noise_lure":
 		var lure_seconds: int = roundi(float(data.get("duration", 7.0)))
 		var lure_radius: int = roundi(float(data.get("attraction_radius", 360.0)))

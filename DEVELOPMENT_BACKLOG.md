@@ -54,6 +54,25 @@ Rules agreed with the owner (2026-12-22):
   your_files/cubism2-weapon-melee-swing.png, harness
   tools/weapon_melee_shot.tscn.
 
+- Armor equipment 2026-12-23 (owner request): helmets and chestplates
+  are worn on the hero skin. Four pieces in ItemDB -- Miner Helmet
+  (head, -10% damage), Combat Helmet (head, -18%), Bulletproof Vest
+  (chest, -20%), Steel Chestplate (chest, -30%); head+chest stack
+  multiplicatively, capped at -45%. 45% of chests drop one piece on
+  top of the normal loot (weighted tiers, better = rarer). Looting
+  auto-equips a bare/weaker slot; swapping and unequipping go through
+  the inventory (select piece, action button / E / right-click), worn
+  pieces keep their slot with a gold star badge, the HUD shows an
+  "Armor -28%" plate and the selected label spells out defense +
+  worn state (ru/sah). Overlay sheets (tools/generate_armor_sprites.py)
+  share the hero sheet's frame layout and pose table, so armor tracks
+  idle/walk/dash, flip and dash ghosts; equipped_armor replicates via
+  the StateSynchronizer, duplicate pieces stay on the ground for a
+  teammate, death drops all armor like weapons. tests/
+  armor_equipment_test.gd in run_all; screenshots armor-miner-vest /
+  armor-combat-steel-walk-2400x1080.png (goal hidden_files), harness
+  tools/armor_shot.tscn.
+
 - Zombie animation identity 2026-12-23 (owner playtest): idle, attack
   and death sheets were three different zombies (pale front-facing /
   dark-green beige-shirt / pale), so the character changed identity

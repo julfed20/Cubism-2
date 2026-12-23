@@ -6,6 +6,13 @@ signal player_died(player_id: int)
 signal last_stand_triggered(player_id: int)
 
 const WEAPON_IDS: Array[String] = ["pistol", "smg", "shotgun", "rifle"]
+# Armor: one worn piece per slot (head/chest), looted from chests and
+# equipped from the inventory. The overlay sheet shares the hero
+# sheet's frame layout, so the piece tracks the skin's animation.
+# Head and chest defense stack multiplicatively, capped so a full
+# steel set never turns the hero into a tank.
+const ARMOR_SLOTS: Array[String] = ["head", "chest"]
+const MAX_ARMOR_REDUCTION: float = 0.45
 const MELEE_WEAPON_IDS: Array[String] = []
 const SNAPSHOT_INTERVAL: float = 0.033
 # 140 px: still outranges the zombie strike (72), no longer a 200 px
@@ -105,6 +112,31 @@ var _base_speed: float = 0.0
 var _base_max_health: float = 100.0
 var hp: float = 100.0
 var max_hp: float = 100.0
+# Worn armor item ids per slot ("" = bare). Replicated by the
+# StateSynchronizer, so every peer sees the same helmet/chestplate on
+# the skin and the host applies the same defense it shows.
+var equipped_armor: Dictionary = {"head": "", "chest": ""}:
+	set(value):
+		var previous: Dictionary = equipped_armor
+		equipped_armor = value
+		_refresh_armor_visual()
+		# The worn star / selected label in the HUD follow the
+		# inventory signal; equipping changes no slot contents, so
+		# announce it explicitly (also covers the client receiving
+		# equipped_armor by replication).
+		if _armor_ready and inventory != null:
+			inventory.changed.emit()
+		# Feedback only for a real change on our own hero (not the
+		# spawn snapshot, not a remote hero the host is simulating).
+		if _armor_ready and is_local and previous != value:
+			for slot_name: String in ARMOR_SLOTS:
+				var item_id: String = str(value.get(slot_name, ""))
+				if not item_id.is_empty() \
+						and item_id != str(previous.get(slot_name, "")):
+					_spawn_armor_label(item_id)
+					UISoundManager.play_ui_sound("pickup.wav")
+var _armor_sprites: Dictionary = {}
+var _armor_ready: bool = false
 var network_weapon_id: String = ""
 var network_aim_angle: float = 0.0
 var network_inventory: Array = []
@@ -204,6 +236,7 @@ func _ready() -> void:
 	_body_base_scale = body_sprite.scale
 	_last_anim_position = global_position
 	_setup_muzzle_flash()
+	_setup_armor_visual()
 	_setup_drop_visual()
 	_setup_melee_animation()
 	melee_sprite.animation_finished.connect(_on_melee_animation_finished)
@@ -230,6 +263,8 @@ func _ready() -> void:
 			joystick.aim_position_changed.connect(_on_aim_position_changed)
 			joystick.aim_fire_changed.connect(_on_aim_fire_changed)
 	_update_stealth_visual()
+	_refresh_armor_visual()
+	_armor_ready = true
 	_on_inventory_changed()
 	# on_weapon_picked (via inventory) loads the magazine and grants
 	# the reserve, same as any weapon picked up from a chest.
@@ -426,6 +461,27 @@ func _spawn_dash_ghost() -> void:
 	ghost.z_index = 1
 	ghost.modulate = Color(0.45, 0.9, 1.0, 0.55)
 	parent.add_child(ghost)
+	for slot_name: String in ARMOR_SLOTS:
+		var armor_sprite: Sprite2D = _armor_sprites.get(slot_name) as Sprite2D
+		if armor_sprite == null or not armor_sprite.visible \
+				or armor_sprite.texture == null:
+			continue
+		var armor_ghost := Sprite2D.new()
+		armor_ghost.texture = armor_sprite.texture
+		armor_ghost.hframes = armor_sprite.hframes
+		armor_ghost.vframes = armor_sprite.vframes
+		armor_ghost.frame = armor_sprite.frame
+		armor_ghost.flip_h = armor_sprite.flip_h
+		armor_ghost.texture_filter = armor_sprite.texture_filter
+		armor_ghost.global_position = global_position
+		armor_ghost.global_rotation = global_rotation
+		armor_ghost.scale = armor_sprite.scale
+		armor_ghost.z_index = 1
+		armor_ghost.modulate = Color(0.45, 0.9, 1.0, 0.55)
+		parent.add_child(armor_ghost)
+		var armor_tween: Tween = armor_ghost.create_tween()
+		armor_tween.tween_property(armor_ghost, "modulate:a", 0.0, 0.28)
+		armor_tween.tween_callback(armor_ghost.queue_free)
 	var tween: Tween = ghost.create_tween()
 	tween.tween_property(ghost, "modulate:a", 0.0, 0.28)
 	tween.tween_callback(ghost.queue_free)
@@ -465,6 +521,7 @@ func _update_body_animation(delta: float) -> void:
 		body_sprite.frame = HERO_IDLE_FRAME_BASE
 		body_sprite.rotation = 0.0
 		_anim_walking = false
+		_sync_armor_visual()
 		return
 	if _dash_timer > 0.0:
 		# Lunge poses, not a sped-up walk cycle (0.18 s would spin it).
@@ -525,6 +582,7 @@ func _update_body_animation(delta: float) -> void:
 		aim_sign = signf(cos(network_aim_angle))
 	if aim_sign != 0.0:
 		body_sprite.flip_h = aim_sign < 0.0
+	_sync_armor_visual()
 
 
 func _update_recoil(delta: float) -> void:
@@ -611,12 +669,17 @@ func _set_hidden_state(value: bool) -> void:
 	_update_stealth_visual()
 
 
-func _update_stealth_visual() -> void:
+func _is_concealed() -> bool:
 	var revealed: bool = is_pulse_detected_by(NetworkManager.get_local_player_id())
-	var concealed: bool = is_hidden and not is_local and not revealed
+	return is_hidden and not is_local and not revealed
+
+
+func _update_stealth_visual() -> void:
+	var concealed: bool = _is_concealed()
 	# Root visible is server-replicated and used by combat; keep it unchanged.
 	$Sprite2D.visible = not concealed
 	weapon_pivot.visible = not concealed
+	_refresh_armor_visual()
 	self_modulate = Color(1.0, 1.0, 1.0, 0.48 if is_hidden and is_local else 1.0)
 
 
@@ -892,6 +955,8 @@ func use_item(slot_index: int, action_direction: Vector2 = Vector2.ZERO) -> void
 		health.call("heal", float(data.get("heal", 50.0)))
 		inventory.remove_item(item_id, 1)
 		UISoundManager.play_ui_sound("heal.wav")
+	elif _is_armor_id(item_id):
+		toggle_armor(slot_index)
 	elif _is_weapon_id(item_id):
 		select_inventory_slot(slot_index)
 	elif str(data.get("type", "")) == "ammo":
@@ -936,6 +1001,21 @@ func collect_item(item_id: String, amount: int = 1) -> bool:
 	if item_id == "coin":
 		coins += amount
 		return true
+	if _is_armor_id(item_id):
+		# A second copy of the same piece is dead loot: leave it on
+		# the ground for a teammate instead of eating a slot.
+		if _inventory_has_item(item_id):
+			return false
+		if not inventory.add_item(item_id, 1):
+			return false
+		# Wear it right away when the slot is bare or this piece is
+		# stronger; swapping/unequipping stays in the inventory.
+		var slot_name: String = armor_slot_of(item_id)
+		var worn_id: String = str(equipped_armor.get(slot_name, ""))
+		if worn_id.is_empty() \
+				or armor_defense_of(item_id) > armor_defense_of(worn_id):
+			equip_armor(item_id)
+		return true
 	if _is_weapon_id(item_id) and _inventory_has_item(item_id):
 		# Duplicate weapon: convert it into a bundle of its ammo
 		# instead of leaving un-pickable dead loot on the ground.
@@ -953,6 +1033,11 @@ func get_selected_action_info() -> Dictionary:
 		return {"action": "melee", "icon": "melee", "label": tr("MELEE"), "enabled": _melee_timer <= 0.0}
 	var item_id: String = str(item.get("id", ""))
 	var data: Dictionary = ItemDB.get_item(item_id)
+	if _is_armor_id(item_id):
+		var worn: bool = is_armor_equipped(item_id)
+		return {"action": "use", "icon": "generic",
+				"label": tr("UNEQUIP") if worn else tr("EQUIP"),
+				"enabled": true}
 	if _is_weapon_id(item_id):
 		var loaded: int = int(magazine.get(item_id, 0))
 		if loaded > 0:
@@ -1489,7 +1574,8 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 		var direction: Vector2 = (global_position - source_pos).normalized()
 		apply_knockback(direction * knockback_force)
 	_start_hurt_flash()
-	var effective: float = mercy_adjusted_damage(amount, hp, max_hp)
+	var effective: float = mercy_adjusted_damage(
+			amount * armor_damage_multiplier(), hp, max_hp)
 	var last_stand: bool = effective >= hp and not _last_stand_used
 	if last_stand:
 		_last_stand_used = true
@@ -1750,9 +1836,164 @@ func get_current_weapon_data() -> Dictionary:
 	return data
 
 
+## --- Armor -------------------------------------------------------
+## Pieces live in the inventory like any loot; equipping marks one
+## piece per slot as worn. The worn piece stays in its slot (gold
+## star in the HUD), so swapping is just using another piece.
+
+func _is_armor_id(item_id: String) -> bool:
+	return str(ItemDB.get_item(item_id).get("type", "")) == "armor"
+
+
+func armor_slot_of(item_id: String) -> String:
+	return str(ItemDB.get_item(item_id).get("armor_slot", ""))
+
+
+func armor_defense_of(item_id: String) -> float:
+	if item_id.is_empty():
+		return 0.0
+	return clampf(float(ItemDB.get_item(item_id).get("defense", 0.0)), 0.0, 0.9)
+
+
+func is_armor_equipped(item_id: String) -> bool:
+	var slot_name: String = armor_slot_of(item_id)
+	return not slot_name.is_empty() \
+			and str(equipped_armor.get(slot_name, "")) == item_id
+
+
+## Total incoming-damage reduction from both worn pieces (0..0.45).
+func get_armor_reduction() -> float:
+	var remaining: float = 1.0
+	for slot_name: String in ARMOR_SLOTS:
+		remaining *= 1.0 - armor_defense_of(str(equipped_armor.get(slot_name, "")))
+	return minf(1.0 - remaining, MAX_ARMOR_REDUCTION)
+
+
+func armor_damage_multiplier() -> float:
+	return 1.0 - get_armor_reduction()
+
+
+func equip_armor(item_id: String) -> bool:
+	var slot_name: String = armor_slot_of(item_id)
+	if slot_name.is_empty() or not _inventory_has_item(item_id):
+		return false
+	var next: Dictionary = equipped_armor.duplicate()
+	next[slot_name] = item_id
+	equipped_armor = next
+	return true
+
+
+func unequip_armor(slot_name: String) -> void:
+	if str(equipped_armor.get(slot_name, "")).is_empty():
+		return
+	var next: Dictionary = equipped_armor.duplicate()
+	next[slot_name] = ""
+	equipped_armor = next
+	if is_local:
+		UISoundManager.play_ui_sound("click.wav")
+
+
+## Inventory use on an armor piece: wear it, or take it off if worn.
+func toggle_armor(slot_index: int) -> void:
+	var item_id: String = str(inventory.get_slot(slot_index).get("id", ""))
+	if not _is_armor_id(item_id):
+		return
+	if is_armor_equipped(item_id):
+		unequip_armor(armor_slot_of(item_id))
+	else:
+		equip_armor(item_id)
+
+
+func _setup_armor_visual() -> void:
+	# Chest under the head piece, both above the body (z 0) and below
+	# the melee slash (z 3). Same frame grid/scale as the body sprite.
+	for slot_name: String in ARMOR_SLOTS:
+		var sprite := Sprite2D.new()
+		sprite.name = "ArmorSprite_%s" % slot_name
+		sprite.hframes = body_sprite.hframes
+		sprite.vframes = body_sprite.vframes
+		sprite.texture_filter = body_sprite.texture_filter
+		sprite.z_index = 1 if slot_name == "chest" else 2
+		sprite.visible = false
+		add_child(sprite)
+		_armor_sprites[slot_name] = sprite
+	_sync_armor_visual()
+
+
+func _refresh_armor_visual() -> void:
+	if _armor_sprites.is_empty():
+		return
+	var concealed: bool = _is_concealed()
+	for slot_name: String in ARMOR_SLOTS:
+		var sprite: Sprite2D = _armor_sprites.get(slot_name) as Sprite2D
+		if sprite == null:
+			continue
+		var item_id: String = str(equipped_armor.get(slot_name, ""))
+		var overlay_path: String = str(
+				ItemDB.get_item(item_id).get("overlay", ""))
+		if item_id.is_empty() or overlay_path.is_empty() \
+				or not ResourceLoader.exists(overlay_path):
+			sprite.texture = null
+			sprite.visible = false
+			continue
+		sprite.texture = load(overlay_path) as Texture2D
+		sprite.visible = sprite.texture != null and not concealed
+	_sync_armor_visual()
+
+
+func _sync_armor_visual() -> void:
+	if _armor_sprites.is_empty() or body_sprite == null:
+		return
+	for slot_name: String in ARMOR_SLOTS:
+		var sprite: Sprite2D = _armor_sprites.get(slot_name) as Sprite2D
+		if sprite == null:
+			continue
+		sprite.frame = body_sprite.frame
+		sprite.flip_h = body_sprite.flip_h
+		sprite.position = body_sprite.position
+		sprite.scale = body_sprite.scale
+		sprite.rotation = body_sprite.rotation
+
+
+## "Steel Chestplate -30%" floats over the hero when a piece goes on,
+## so the equip (and what it is worth) registers mid-fight.
+func _spawn_armor_label(item_id: String) -> void:
+	var world: Node = get_parent()
+	if world == null:
+		return
+	var data: Dictionary = ItemDB.get_item(item_id)
+	# One label at a time: looting a helmet and a vest back to back
+	# must not stack two texts into an unreadable blob.
+	var previous_label: Node = world.get_node_or_null("ArmorEquipLabel")
+	if previous_label != null:
+		previous_label.queue_free()
+	var label := Label.new()
+	label.name = "ArmorEquipLabel"
+	label.size = Vector2(420, 44)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.text = "%s -%d%%" % [tr(str(data.get("name", item_id))),
+			roundi(armor_defense_of(item_id) * 100.0)]
+	label.add_theme_font_size_override("font_size", 32)
+	label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+	label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
+	label.add_theme_constant_override("outline_size", 8)
+	label.z_index = 90
+	label.position = global_position + Vector2(-210, -96)
+	world.add_child(label)
+	var tween: Tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 40.0, 1.1)
+	tween.tween_property(label, "modulate:a", 0.0, 0.45).set_delay(0.65)
+	tween.chain().tween_callback(label.queue_free)
+
+
 func _on_inventory_changed() -> void:
 	if not _applying_network_inventory and not NetworkManager.is_client:
 		network_inventory = inventory.make_snapshot()
+		for slot_name: String in ARMOR_SLOTS:
+			var worn_id: String = str(equipped_armor.get(slot_name, ""))
+			if not worn_id.is_empty() and not _inventory_has_item(worn_id):
+				unequip_armor(slot_name)
 	_refresh_ammo_reserve()
 
 
@@ -1836,6 +2077,7 @@ func _drop_inventory_on_death() -> void:
 	var game: Node = get_tree().current_scene
 	if game == null or not game.has_method("spawn_pickup"):
 		return
+	equipped_armor = {"head": "", "chest": ""}
 	var slots: Array = inventory.make_snapshot()
 	for slot_index: int in range(slots.size()):
 		var slot_value: Variant = slots[slot_index]
@@ -1843,7 +2085,8 @@ func _drop_inventory_on_death() -> void:
 			continue
 		var slot: Dictionary = slot_value as Dictionary
 		var item_id: String = str(slot.get("id", ""))
-		if not (item_id in WEAPON_IDS or item_id.begins_with("ammo_")):
+		if not (item_id in WEAPON_IDS or item_id.begins_with("ammo_")
+				or _is_armor_id(item_id)):
 			continue
 		var amount: int = int(slot.get("amount", 1))
 		var direction: Vector2 = Vector2.from_angle(randf_range(0.0, TAU))

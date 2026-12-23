@@ -25,6 +25,16 @@ const LOOT_TABLE: Array[Dictionary] = [
 ]
 
 const WEAPON_IDS: Array[String] = ["pistol", "smg", "shotgun", "rifle"]
+# Armor is the exciting find, so it rides on top of the normal loot:
+# 45% of chests also drop one piece (head or chest, better tiers
+# rarer). It is worn on the skin and equipped from the inventory.
+const ARMOR_CHANCE: float = 0.45
+const ARMOR_LOOT_TABLE: Array[Dictionary] = [
+	{"id": "miner_helmet", "weight": 30},
+	{"id": "bulletproof_vest", "weight": 30},
+	{"id": "combat_helmet", "weight": 22},
+	{"id": "steel_chestplate", "weight": 18},
+]
 const CONSUMABLE_LOOT_TABLE: Array[Dictionary] = [
 	{"id": "medkit", "weight": 25},
 	{"id": "tar_bomb", "weight": 12},
@@ -78,11 +88,13 @@ func _spawn_loot() -> void:
 		loot.append(_pick_random_consumable())
 	while loot.size() < count:
 		loot.append(_pick_random_loot())
+	if randf() < ARMOR_CHANCE:
+		loot.append(pick_armor_id(randi() % 100))
 	loot.shuffle()
 	for index in loot.size():
 		var item_id := loot[index]
 		var amount: int = loot_amount(item_id, randi_range(1, 3))
-		var angle := TAU * float(index) / float(count) + randf_range(-0.25, 0.25)
+		var angle := TAU * float(index) / float(loot.size()) + randf_range(-0.25, 0.25)
 		var offset := Vector2.from_angle(angle) * randf_range(28.0, 58.0)
 		game.spawn_pickup(item_id, amount, global_position + offset)
 
@@ -101,6 +113,20 @@ static func loot_amount(item_id: String, stack_roll: int) -> int:
 		return 1
 	var stack_limit: int = maxi(1, int(item_data.get("max_stack", 1)))
 	return clampi(stack_roll, 1, mini(3, stack_limit))
+
+
+## Weighted armor pick from a 0-99 roll. Pure, unit-tested.
+static func pick_armor_id(roll: int) -> String:
+	var total := 0
+	for item: Dictionary in ARMOR_LOOT_TABLE:
+		total += int(item.get("weight", 0))
+	var clamped_roll: int = clampi(roll, 0, maxi(0, total - 1))
+	var acc := 0
+	for item: Dictionary in ARMOR_LOOT_TABLE:
+		acc += int(item.get("weight", 0))
+		if clamped_roll < acc:
+			return str(item.get("id", "miner_helmet"))
+	return "miner_helmet"
 
 
 func _pick_random_loot() -> String:

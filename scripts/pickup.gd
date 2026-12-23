@@ -62,8 +62,8 @@ func _process(delta: float) -> void:
 		sprite.scale = Vector2.ONE * 0.55 * _pop * pulse
 		sprite.position.y = sin(_age * 4.0) * 3.0
 	elif item_id in ["pistol", "smg", "shotgun", "rifle"] \
-			or str(ItemDB.get_item(item_id).get("type", "")) == "ammo":
-		# Weapon/ammo loot gently bobs so it reads as "take me" on grass.
+			or str(ItemDB.get_item(item_id).get("type", "")) in ["ammo", "armor"]:
+		# Weapon/ammo/armor loot gently bobs so it reads as "take me" on grass.
 		var pulse: float = 1.0 + 0.06 * sin(_age * 5.0)
 		sprite.scale = Vector2.ONE * _loot_base_scale * pulse
 		sprite.position.y = sin(_age * 3.5) * 3.0
@@ -127,7 +127,13 @@ func apply_item_visual() -> void:
 		sprite.texture = load(sprite_path) as Texture2D
 	# Weapon art is 32-50 px wide — at native size a chest shotgun is
 	# nearly invisible on grass next to the 59 px hero. Double it.
-	_loot_base_scale = 2.0 if item_id in ["pistol", "smg", "shotgun", "rifle"] else 1.0
+	if item_id in ["pistol", "smg", "shotgun", "rifle"]:
+		_loot_base_scale = 2.0
+	elif str(data.get("type", "")) == "armor":
+		# 64 px armor art at full size is as big as the hero.
+		_loot_base_scale = 0.75
+	else:
+		_loot_base_scale = 1.0
 	sprite.scale = Vector2.ONE * _loot_base_scale
 
 
@@ -168,7 +174,7 @@ func play_collected() -> void:
 	UISoundManager.play_ui_sound("pickup.wav")
 	if _is_coin():
 		_spawn_coin_label()
-	elif str(ItemDB.get_item(item_id).get("type", "")) == "ammo" \
+	elif str(ItemDB.get_item(item_id).get("type", "")) in ["ammo", "armor"] \
 			or item_id in ["pistol", "smg", "shotgun", "rifle"]:
 		_spawn_loot_label()
 	queue_free()
@@ -183,8 +189,14 @@ func _spawn_loot_label() -> void:
 	var data: Dictionary = ItemDB.get_item(item_id)
 	var item_name: String = tr(str(data.get("name", item_id)))
 	var label := Label.new()
-	label.text = "+%d %s" % [amount, item_name] \
-			if str(data.get("type", "")) == "ammo" else item_name
+	if str(data.get("type", "")) == "ammo":
+		label.text = "+%d %s" % [amount, item_name]
+	elif str(data.get("type", "")) == "armor":
+		# "Bulletproof Vest -20%" — the defense is the point of the find.
+		label.text = "%s -%d%%" % [item_name,
+				roundi(float(data.get("defense", 0.0)) * 100.0)]
+	else:
+		label.text = item_name
 	label.add_theme_font_size_override("font_size", 30)
 	label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
 	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
