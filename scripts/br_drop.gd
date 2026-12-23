@@ -7,7 +7,13 @@ extends Control
 ## strobe, exhaust puffs and bobbing are separate animated parts drawn
 ## in-engine over it, so Web/APK stay light. The match tree is paused
 ## during the drop (single player), so waves/zone/timer wait. No HUD
-## or labels during the drop: only the big JUMP button in flight.
+## or labels during the drop: only the big JUMP button in flight
+## and, under the parachute, one big steering joystick (the HUD
+## joystick is hidden with the rest of the HUD, so without this
+## the descent had no visible control on a phone -- owner
+## playtest 2026-12-24). The cutscene follows the winter event:
+## snow ground, twilight sky and the frosted plane sprites, never
+## summer grass under a winter map.
 
 signal landed
 
@@ -33,6 +39,11 @@ const LANDING_SHIELD_SECONDS := 2.5
 ## no baked propeller blades — the propeller is an animated part below).
 const PLANE_SIDE: Texture2D = preload("res://sprites/plane_side.png")
 const PLANE_TOP: Texture2D = preload("res://sprites/plane_top.png")
+## Frosted winter twins (already in WinterTheme.TEXTURE_SWAPS, but
+## _draw() textures are not Sprite2D/TextureRect, so the winter
+## driver never swapped them and the plane flew summer all event).
+const PLANE_SIDE_WINTER: Texture2D = preload("res://sprites/winter/plane_side.png")
+const PLANE_TOP_WINTER: Texture2D = preload("res://sprites/winter/plane_top.png")
 ## Spinner centre as a fraction of each sprite (measured on the art).
 const SIDE_PROP_ANCHOR := Vector2(0.872, 0.514)
 const TOP_PROP_ANCHOR := Vector2(0.985, 0.5)
@@ -44,6 +55,12 @@ const PROP_SPEED := 34.0
 ## strobing frame to frame (no real motion blur in compatibility).
 const PROP_GHOSTS := 3
 const PLANE_GHOSTS := 3
+## Parachute steering joystick: same size as the HUD movement
+## joystick (radius 92 / knob 36), so the thumb finds the same
+## control it uses in combat, in the same bottom-left spot.
+const JOYSTICK_RADIUS := 92.0
+const JOYSTICK_KNOB_RADIUS := 36.0
+const JOYSTICK_DEADZONE := 0.12
 
 
 ## Propeller rotation angle at time t (separate animated part).
@@ -73,6 +90,24 @@ static func cutscene_plane_width(viewport_width: float) -> float:
 static func flight_wingspan() -> float:
 	return 302.0
 
+
+## Cutscene ground: green island in summer, snowfield in the
+## winter event (owner 2026-12-24: "когда самолёт летит там у
+## него зелёная трава, а не снежная").
+static func cutscene_ground_color(winter: bool) -> Color:
+	return Color("#edf5f8") if winter else Color("#69a057")
+
+
+static func cutscene_ground_outline(winter: bool) -> Color:
+	return Color("#9fc6d8") if winter else Color("#4d7843")
+
+
+## Analog steering vector from a joystick drag: offset from the
+## base over the radius, deadzoned, clamped to length 1.
+static func joystick_vector(base: Vector2, at: Vector2) -> Vector2:
+	var value: Vector2 = ((at - base) / JOYSTICK_RADIUS).limit_length(1.0)
+	return Vector2.ZERO if value.length() < JOYSTICK_DEADZONE else value
+
 var phase: int = Phase.CUTSCENE
 var _online: bool = false
 var _player: GamePlayer
@@ -84,8 +119,13 @@ var _elapsed: float = 0.0
 var _base_zoom: Vector2 = Vector2(1.5, 1.5)
 var _base_smoothing_enabled: bool = true
 var _base_smoothing_speed: float = 5.0
+var _winter: bool = false
 var _touch_dir: Vector2 = Vector2.ZERO
 var _touch_active: bool = false
+var _stick_base: Vector2 = Vector2.ZERO
+var _stick_touch_index: int = -1
+var _stick_mouse: bool = false
+var _keyboard_dir: Vector2 = Vector2.ZERO
 
 var _jump_button: Button
 var _audio: AudioStreamPlayer
@@ -94,6 +134,7 @@ var _loop_audio: AudioStreamPlayer
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_winter = WinterTheme.is_active()
 	# Child of a CanvasLayer: anchors alone leave size at zero, so pin
 	# the rect to the viewport explicitly (also re-checked in _process).
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -156,6 +197,8 @@ func start(player: GamePlayer, center: Vector2, online: bool = false,
 	var half_span := 1300.0 if _drop_radius > 1300.0 else 880.0
 	_path_from = center + Vector2(-half_span, -half_span * 0.34)
 	_path_to = center + Vector2(half_span, half_span * 0.34)
+	_winter = WinterTheme.is_active()
+	_reset_stick()
 	phase = Phase.CUTSCENE
 	_elapsed = 0.0
 	_player.drop_phase = 1
@@ -181,6 +224,7 @@ func jump() -> void:
 		return
 	phase = Phase.PARACHUTE
 	_elapsed = 0.0
+	_reset_stick()
 	_jump_button.visible = false
 	_player.drop_phase = 2
 	_player.scale = Vector2(1.7, 1.7)
@@ -210,6 +254,44 @@ func _play(path: String) -> void:
 		_audio.play()
 
 
+## Idle joystick spot: the HUD movement joystick's ghost centre
+## (zone 32% x 45% at the bottom-left, 24px margin), so the
+## parachute stick sits exactly where the combat stick will
+## reappear on landing.
+func _stick_home() -> Vector2:
+	return Vector2(size.x * 0.16 + 12.0, size.y * 0.775 - 12.0)
+
+
+func _reset_stick() -> void:
+	_touch_active = false
+	_touch_dir = Vector2.ZERO
+	_stick_touch_index = -1
+	_stick_mouse = false
+	_keyboard_dir = Vector2.ZERO
+	_stick_base = _stick_home()
+
+
+func _begin_stick(at: Vector2) -> void:
+	# Floating base where the thumb lands, clamped so the whole
+	# ring stays on screen; steering is the drag offset from
+	# there, like the combat joystick. The old scheme measured
+	# the finger's distance from screen centre with no visible
+	# control at all, so on a phone there was nothing to grab.
+	var pad: float = JOYSTICK_RADIUS + 16.0
+	_stick_base = Vector2(clampf(at.x, pad, maxf(size.x - pad, pad)),
+		clampf(at.y, pad, maxf(size.y - pad, pad)))
+	_touch_active = true
+	_touch_dir = joystick_vector(_stick_base, at)
+
+
+func _plane_side_texture() -> Texture2D:
+	return PLANE_SIDE_WINTER if _winter else PLANE_SIDE
+
+
+func _plane_top_texture() -> Texture2D:
+	return PLANE_TOP_WINTER if _winter else PLANE_TOP
+
+
 func _input(event: InputEvent) -> void:
 	if phase == Phase.CUTSCENE:
 		if event is InputEventScreenTouch and event.pressed:
@@ -221,17 +303,34 @@ func _input(event: InputEvent) -> void:
 		return
 	if phase == Phase.PARACHUTE:
 		if event is InputEventScreenTouch:
-			_touch_active = event.pressed
-			if not event.pressed:
-				_touch_dir = Vector2.ZERO
+			if event.pressed and _stick_touch_index == -1 and not _stick_mouse:
+				_stick_touch_index = event.index
+				_begin_stick(event.position)
+			elif not event.pressed and event.index == _stick_touch_index:
+				_reset_stick()
 		elif event is InputEventScreenDrag:
-			_touch_dir = ((event.position - size * 0.5) / 260.0).limit_length(1.0)
+			if event.index == _stick_touch_index:
+				_touch_dir = joystick_vector(_stick_base, event.position)
+			elif _stick_touch_index == -1 and not _stick_mouse:
+				# The finger that pressed JUMP is still down and
+				# dragging: its press happened in the flight phase,
+				# so adopt the drag as the stick instead of
+				# ignoring it until the next touch.
+				_stick_touch_index = event.index
+				_begin_stick(event.position)
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-			_touch_active = event.pressed
-			if not event.pressed:
-				_touch_dir = Vector2.ZERO
-		elif event is InputEventMouseMotion and _touch_active:
-			_touch_dir = ((event.position - size * 0.5) / 260.0).limit_length(1.0)
+			if event.pressed and _stick_touch_index == -1 and not _stick_mouse:
+				_stick_mouse = true
+				_begin_stick(event.position)
+			elif not event.pressed and _stick_mouse:
+				_reset_stick()
+		elif event is InputEventMouseMotion:
+			if _stick_mouse:
+				_touch_dir = joystick_vector(_stick_base, event.position)
+			elif _stick_touch_index == -1 \
+					and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+				_stick_mouse = true
+				_begin_stick(event.position)
 
 
 func _to_flight() -> void:
@@ -258,7 +357,8 @@ func _process(delta: float) -> void:
 			if t >= 1.0:
 				jump()
 		Phase.PARACHUTE:
-			var dir: Vector2 = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+			_keyboard_dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+			var dir: Vector2 = _keyboard_dir
 			if dir.length_squared() < 0.01 and _touch_active:
 				dir = _touch_dir
 			var drift: Vector2 = (_path_to - _path_from).normalized() * DRIFT_SPEED
@@ -368,13 +468,42 @@ func _draw() -> void:
 			_draw_parachute()
 
 
+func _cutscene_hill_y(x_fraction: float) -> float:
+	return size.y * 0.9 - sin(x_fraction * PI) * size.y * 0.13
+
+
 func _draw_cutscene() -> void:
-	# Sky bands, sun, drifting clouds, island silhouette, chunky plane.
-	var bands: Array[Color] = [Color("#539dbf"), Color("#73b5d4"), Color("#a2d4e5"), Color("#c6eaf0")]
-	for i: int in bands.size():
-		draw_rect(Rect2(0, size.y * i / bands.size(), size.x, size.y / bands.size() + 2), bands[i])
-	draw_circle(Vector2(size.x * 0.84, size.y * 0.16), 52, Color("#e1b868"))
-	draw_circle(Vector2(size.x * 0.84, size.y * 0.16), 68, Color(0.89, 0.784, 0.408, 0.25))
+	# Sky bands, sun (moon + stars in winter), drifting clouds,
+	# island silhouette far below, chunky plane. Winter matches
+	# the menu/map dressing: twilight sky, snow ground with firs
+	# and a snowman, falling snow -- never green grass.
+	var bands: Array[Color] = [Color("#539dbf"), Color("#73b5d4"),
+		Color("#a2d4e5"), Color("#c6eaf0")]
+	if _winter:
+		bands = [Color("#2f4e6d"), Color("#4a7196"),
+			Color("#7fb0cc"), Color("#a2d4e5")]
+	# 48 interpolated bands: 4 hard stripes read as steps in the
+	# darker winter sky.
+	for i: int in 48:
+		var band_t: float = float(i) / 47.0
+		var seg: float = band_t * float(bands.size() - 1)
+		var band_color: Color = bands[mini(int(seg), bands.size() - 2)].lerp(
+			bands[mini(int(seg) + 1, bands.size() - 1)], seg - floorf(seg))
+		draw_rect(Rect2(0, size.y * i / 48.0, size.x, size.y / 48.0 + 2), band_color)
+	if _winter:
+		for i: int in 40:
+			var sx: float = fmod(float(i) * 173.0 + 61.0, size.x)
+			var sy: float = fmod(float(i) * 97.0 + 23.0, size.y * 0.55)
+			var twinkle: float = 0.35 + 0.65 * absf(sin(_elapsed * 1.7 + float(i) * 1.3))
+			draw_circle(Vector2(sx, sy), 2.2, Color(1, 1, 1, 0.75 * twinkle))
+		# Crescent moon where the summer sun sits.
+		var moon := Vector2(size.x * 0.84, size.y * 0.16)
+		draw_circle(moon, 68, Color(0.85, 0.93, 0.98, 0.18))
+		draw_circle(moon, 50, Color("#eef6fa"))
+		draw_circle(moon + Vector2(24, -12), 44, bands[0].lerp(bands[1], 0.35))
+	else:
+		draw_circle(Vector2(size.x * 0.84, size.y * 0.16), 52, Color("#e1b868"))
+		draw_circle(Vector2(size.x * 0.84, size.y * 0.16), 68, Color(0.89, 0.784, 0.408, 0.25))
 	for i: int in 7:
 		var cx: float = fmod(float(i) * 263.0 - _elapsed * (36.0 + i * 7.0), size.x + 320.0) - 160.0
 		var cy: float = size.y * (0.12 + 0.11 * float(i % 4))
@@ -383,12 +512,46 @@ func _draw_cutscene() -> void:
 	var island := PackedVector2Array()
 	for i: int in 25:
 		var x: float = size.x * float(i) / 24.0
-		var y: float = size.y * 0.9 - sin(float(i) / 24.0 * PI) * size.y * 0.13
-		island.append(Vector2(x, y))
+		island.append(Vector2(x, _cutscene_hill_y(float(i) / 24.0)))
 	island.append(Vector2(size.x, size.y))
 	island.append(Vector2(0, size.y))
-	draw_colored_polygon(island, Color("#69a057"))
-	draw_polyline(island, Color("#4d7843"), 5.0)
+	draw_colored_polygon(island, cutscene_ground_color(_winter))
+	if _winter:
+		# Blue snow shade under the crest + soft drifts, so the
+		# hill reads as snow volume, not a white void.
+		var shade := PackedVector2Array()
+		for i: int in 25:
+			var x: float = size.x * float(i) / 24.0
+			shade.append(Vector2(x, _cutscene_hill_y(float(i) / 24.0) + size.y * 0.045))
+		shade.append(Vector2(size.x, size.y))
+		shade.append(Vector2(0, size.y))
+		draw_colored_polygon(shade, Color("#c8e1eb"))
+		for i: int in 6:
+			var fx: float = 0.08 + 0.16 * float(i)
+			var drift := Vector2(size.x * fx, _cutscene_hill_y(fx) + size.y * 0.085)
+			# Flattened ellipses: round white circles read as bubbles.
+			for part: Array in [[Vector2.ZERO, 74.0], [Vector2(66, 10), 52.0]]:
+				var centre: Vector2 = drift + (part[0] as Vector2)
+				var rx: float = float(part[1])
+				var ellipse := PackedVector2Array()
+				for k: int in 24:
+					var a: float = TAU * float(k) / 24.0
+					ellipse.append(centre + Vector2(cos(a) * rx, sin(a) * rx * 0.30))
+				draw_colored_polygon(ellipse, Color(1, 1, 1, 0.38))
+		draw_polyline(island, cutscene_ground_outline(_winter), 5.0)
+		# Decorated firs + snowman standing on the crest.
+		for spot: Array in [[0.14, 128.0], [0.30, 94.0], [0.66, 112.0], [0.84, 144.0]]:
+			var fx2: float = float(spot[0])
+			var tree_h: float = float(spot[1])
+			var tree_w: float = tree_h * 0.72
+			var base := Vector2(size.x * fx2, _cutscene_hill_y(fx2) + 6.0)
+			draw_texture_rect(WinterTheme.CHRISTMAS_TREE,
+				Rect2(base.x - tree_w * 0.5, base.y - tree_h, tree_w, tree_h), false)
+		var snowman_base := Vector2(size.x * 0.47, _cutscene_hill_y(0.47) + 8.0)
+		draw_texture_rect(WinterTheme.SNOWMAN,
+			Rect2(snowman_base.x - 40.0, snowman_base.y - 112.0, 80.0, 112.0), false)
+	else:
+		draw_polyline(island, cutscene_ground_outline(_winter), 5.0)
 	# Plane flies left -> right, large in frame, bobbing and tilting.
 	var t: float = clampf(_elapsed / CUTSCENE_SECONDS, 0.0, 1.0)
 	var plane_w: float = cutscene_plane_width(size.x)
@@ -396,6 +559,14 @@ func _draw_cutscene() -> void:
 		lerpf(-plane_w * 0.55, size.x + plane_w * 0.55, t),
 		size.y * 0.45 + sin(_elapsed * 2.1) * 12.0)
 	_draw_plane_side(pos, plane_w)
+	if _winter:
+		# Snowfall in front of the plane, like the match overlay.
+		for i: int in 70:
+			var speed: float = 55.0 + fmod(float(i) * 37.0, 70.0)
+			var fx3: float = fmod(float(i) * 211.0 + sin(_elapsed * 0.9 + float(i)) * 26.0, size.x)
+			var fy: float = fmod(float(i) * 149.0 + _elapsed * speed, size.y)
+			draw_circle(Vector2(fx3, fy), 2.0 + fmod(float(i) * 13.0, 2.6),
+				Color(1, 1, 1, 0.8))
 
 
 func _draw_cloud(at: Vector2, scale_factor: float) -> void:
@@ -407,7 +578,7 @@ func _draw_cloud(at: Vector2, scale_factor: float) -> void:
 
 
 func _draw_plane_side(at: Vector2, plane_w: float) -> void:
-	var tex_size: Vector2 = PLANE_SIDE.get_size()
+	var tex_size: Vector2 = _plane_side_texture().get_size()
 	var plane_h: float = plane_w * tex_size.y / tex_size.x
 	var tilt: float = sin(_elapsed * 1.7) * 0.028
 	# Exhaust puffs trailing behind/below the nose, expanding and fading.
@@ -430,11 +601,11 @@ func _draw_plane_side(at: Vector2, plane_w: float) -> void:
 		var back: float = float(g + 1) * plane_w * 0.035
 		draw_set_transform(at + Vector2(-back, sin((_elapsed - 0.03 * float(g + 1)) * 2.1) * 12.0
 			- sin(_elapsed * 2.1) * 12.0), tilt, Vector2.ONE)
-		draw_texture_rect(PLANE_SIDE,
+		draw_texture_rect(_plane_side_texture(),
 			Rect2(-plane_w * 0.5, -plane_h * 0.5, plane_w, plane_h), false,
 			Color(1, 1, 1, 0.16 - 0.04 * float(g)))
 	draw_set_transform(at, tilt, Vector2.ONE)
-	draw_texture_rect(PLANE_SIDE,
+	draw_texture_rect(_plane_side_texture(),
 		Rect2(-plane_w * 0.5, -plane_h * 0.5, plane_w, plane_h), false)
 	# Separate animated propeller over the spinner: translucent blur
 	# disc (seen edge-on, so squashed), two spinning blades, hub.
@@ -499,7 +670,7 @@ func _world_to_screen(world: Vector2) -> Vector2:
 
 
 func _draw_plane_top(at: Vector2, heading: float) -> void:
-	var tex_size: Vector2 = PLANE_TOP.get_size()
+	var tex_size: Vector2 = _plane_top_texture().get_size()
 	var s: float = flight_wingspan() / tex_size.y
 	var bob: float = 1.0 + sin(_elapsed * 2.3) * 0.015
 	# Gentle bank: wingspan squashes a touch as the plane rolls.
@@ -514,10 +685,10 @@ func _draw_plane_top(at: Vector2, heading: float) -> void:
 		draw_circle(puff, lerpf(6.0, 26.0, age), Color(1, 1, 1, 0.3 * (1.0 - age)))
 	# Soft shadow on the ground far below, offset from the plane.
 	draw_set_transform(at + Vector2(34, 48), heading, Vector2(s, s * bank) * bob)
-	draw_texture_rect(PLANE_TOP, rect, false, Color(0, 0, 0, 0.2))
+	draw_texture_rect(_plane_top_texture(), rect, false, Color(0, 0, 0, 0.2))
 	# The plane itself, drawn in texture-pixel coordinates.
 	draw_set_transform(at, heading, Vector2(s, s * bank) * bob)
-	draw_texture_rect(PLANE_TOP, rect, false)
+	draw_texture_rect(_plane_top_texture(), rect, false)
 	# Separate animated propeller at the nose: blur disc + 2 blades.
 	var prop_at := Vector2((TOP_PROP_ANCHOR.x - 0.5) * tex_size.x, 0.0)
 	var prop_r: float = tex_size.y * 0.19
@@ -579,3 +750,40 @@ func _draw_parachute() -> void:
 		var a: float = PI + PI * float(i) / 4.0
 		var edge: Vector2 = canopy_center + Vector2(cos(a), sin(a) * 0.62) * radius
 		draw_line(edge, hero + Vector2(0, -18), Color(0.157, 0.224, 0.29, 0.8), 3.0)
+	_draw_steering_joystick()
+
+
+## The one control under the parachute: a big visible joystick,
+## same look/size/spot as the combat movement joystick. Idle it
+## pulses with direction ticks so it reads as "grab and steer";
+## held, the knob follows the thumb (or WASD/arrows on desktop).
+func _draw_steering_joystick() -> void:
+	var base: Vector2 = _stick_base if _touch_active else _stick_home()
+	var steer: Vector2 = _keyboard_dir if _keyboard_dir.length_squared() > 0.01 \
+		else _touch_dir
+	var active: bool = _touch_active or steer.length_squared() > 0.01
+	var pulse: float = 0.5 + 0.5 * sin(_elapsed * 3.2)
+	draw_circle(base + Vector2(0, 4), JOYSTICK_RADIUS + 4.0,
+		Color(0.012, 0.024, 0.031, 0.32))
+	draw_circle(base, JOYSTICK_RADIUS,
+		Color(0.039, 0.063, 0.078, 0.44 if active else 0.30 + 0.10 * pulse))
+	draw_arc(base, JOYSTICK_RADIUS, 0.0, TAU, 64,
+		Color(0.561, 0.729, 0.808, 0.9 if active else 0.55 + 0.3 * pulse), 4.0, true)
+	if not active:
+		# Four direction ticks: this stick steers the descent.
+		for i: int in 4:
+			var dir := Vector2.from_angle(TAU * float(i) / 4.0)
+			var tip: Vector2 = base + dir * (JOYSTICK_RADIUS - 14.0)
+			var side: Vector2 = dir.orthogonal() * 13.0
+			draw_colored_polygon(PackedVector2Array([
+				tip, tip - dir * 24.0 + side, tip - dir * 24.0 - side]),
+				Color(0.882, 0.953, 0.976, 0.55 + 0.35 * pulse))
+	var knob: Vector2 = base + steer.limit_length(1.0) * JOYSTICK_RADIUS * 0.56
+	draw_circle(knob, JOYSTICK_KNOB_RADIUS, Color(0.882, 0.953, 0.976, 0.95))
+	draw_arc(knob, JOYSTICK_KNOB_RADIUS, 0.0, TAU, 48,
+		Color(0.169, 0.306, 0.373, 0.95), 3.0, true)
+	# Parachute glyph on the knob: this stick flies the canopy.
+	draw_arc(knob + Vector2(0, 2), 17.0, PI, TAU, 20, Color("#d76554"), 5.0, true)
+	draw_line(knob + Vector2(-16, 2), knob + Vector2(0, 16), Color("#2b3746"), 3.0)
+	draw_line(knob + Vector2(16, 2), knob + Vector2(0, 16), Color("#2b3746"), 3.0)
+	draw_circle(knob + Vector2(0, 17), 4.5, Color("#2b3746"))

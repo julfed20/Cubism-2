@@ -82,6 +82,63 @@ func _run() -> void:
 	drop.jump()
 	_check(drop.phase == BrDrop.Phase.PARACHUTE, "JUMP opens parachute")
 	_check(not drop._jump_button.visible, "JUMP button gone under parachute")
+	# Visible steering joystick under the parachute (owner
+	# 2026-12-24: descent had no control on the phone -- the HUD
+	# joystick hides with the HUD and the old drag-from-centre
+	# scheme showed nothing to grab).
+	_check(BrDrop.JOYSTICK_RADIUS >= 88.0, "parachute joystick is a big thumb target")
+	_check(BrDrop.joystick_vector(Vector2(300, 700), Vector2(392, 700)).x > 0.99,
+		"joystick drag right steers right")
+	_check(BrDrop.joystick_vector(Vector2(300, 700), Vector2(305, 700)) == Vector2.ZERO,
+		"joystick deadzone holds still")
+	var stick_press := InputEventScreenTouch.new()
+	stick_press.index = 0
+	stick_press.pressed = true
+	stick_press.position = Vector2(300, 700)
+	drop._input(stick_press)
+	_check(drop._touch_active and drop._stick_base == Vector2(300, 700),
+		"touch plants the joystick base under the thumb")
+	var stick_drag := InputEventScreenDrag.new()
+	stick_drag.index = 0
+	stick_drag.position = Vector2(392, 700)
+	drop._input(stick_drag)
+	_check(drop._touch_dir.x > 0.99, "dragging the joystick steers, got %s" % drop._touch_dir)
+	var stick_release := InputEventScreenTouch.new()
+	stick_release.index = 0
+	stick_release.pressed = false
+	stick_release.position = Vector2(392, 700)
+	drop._input(stick_release)
+	_check(not drop._touch_active and drop._touch_dir == Vector2.ZERO,
+		"releasing the joystick stops steering")
+	# Finger still down from pressing JUMP: its press was in the
+	# flight phase, so the first parachute drag must adopt it.
+	var held_drag := InputEventScreenDrag.new()
+	held_drag.index = 1
+	held_drag.position = Vector2(300, 700)
+	drop._input(held_drag)
+	held_drag.position = Vector2(208, 700)
+	drop._input(held_drag)
+	_check(drop._touch_active and drop._touch_dir.x < -0.99,
+		"drag held over from JUMP press steers too, got %s" % drop._touch_dir)
+	var held_release := InputEventScreenTouch.new()
+	held_release.index = 1
+	held_release.pressed = false
+	held_release.position = Vector2(208, 700)
+	drop._input(held_release)
+	# Winter cutscene: snow ground + frosted plane, no green grass
+	# (owner 2026-12-24). Summer keeps the green island.
+	var winter_ground: Color = BrDrop.cutscene_ground_color(true)
+	_check(winter_ground.r > 0.85 and winter_ground.g > 0.9 and winter_ground.b > 0.9,
+		"winter cutscene ground is snow, got %s" % winter_ground)
+	_check(BrDrop.cutscene_ground_color(false).g > BrDrop.cutscene_ground_color(false).r,
+		"summer cutscene ground stays green")
+	drop._winter = true
+	_check(drop._plane_side_texture() == BrDrop.PLANE_SIDE_WINTER
+		and drop._plane_top_texture() == BrDrop.PLANE_TOP_WINTER,
+		"winter event flies the frosted plane sprites")
+	drop._winter = false
+	_check(drop._plane_side_texture() == BrDrop.PLANE_SIDE,
+		"summer flies the summer plane")
 	hud._process(0.016)
 	_check(not hud.hud_root.visible, "HUD hidden under parachute")
 	_check(player.visible, "hero visible under parachute")
