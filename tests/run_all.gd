@@ -59,6 +59,7 @@ const TESTS: Array[String] = [
 	"res://tests/dash_threats_test.gd",
 	"res://tests/perf_assets_test.gd",
 	"res://tests/hook_instant_start_test.gd",
+	"res://tests/winter_event_test.gd",
 ]
 
 var _finished_code: int = -1

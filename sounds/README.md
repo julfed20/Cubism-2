@@ -37,6 +37,7 @@ script).
 | `music/battle_cynic.ogg` (BR/boss, 26.5 s loop) | [Cynic Battle Loop](https://opengameart.org/content/cynic-battle-loop) | `cynicbattleloop.ogg` | Ferk, after cynicmusic (Alex Smith) | CC0 |
 | `music/boss_epic.ogg` (boss, 54.5 s loop) | [Boss Battle Music](https://opengameart.org/content/boss-battle-music) | `Juhani Junkala - Epic Boss Battle [Seamlessly Looping].wav` | SubspaceAudio (Juhani Junkala) | CC0 |
 | `music/ending_chip.ogg` (match finished, 44.7 s) | [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) | `Ending.wav` | SubspaceAudio (Juhani Junkala) | CC0 |
+| `music/menu_winter_bells.ogg` (winter event menu/lobby, 48 s loop) | Original, synthesized for Cubism 2 by `tools/generate_winter_music.py` (music box + sleigh bells, no samples) | — | Cubism 2 team | Original work |
 
 ## Gunshots - The Free Firearm Sound Library
 

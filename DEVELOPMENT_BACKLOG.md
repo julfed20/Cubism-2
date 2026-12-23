@@ -16,6 +16,35 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- New Year / winter event 2026-12-23 (owner: prepare the game for
+  New Year, everything winter, menu included, for a winter sale /
+  festival slot). Date-driven: December-January winter, summer the
+  rest of the year (WinterTheme.is_active; --winter-event /
+  CUBISM_WINTER_EVENT pin it for screenshots/tests). Menu: twilight
+  sky, aurora, stars (one baked texture), moon, snow-capped islands
+  with icicles, decorated Christmas tree, snowman, gifts, Santa hats
+  on hero/zombie, red event ribbon "NEW YEAR - ZOMBIES IN SANTA
+  HATS" (RU/SAH translated), snowfall + twinkling garland overlay on
+  every menu screen (MultiMesh: 2 draw calls), winter card art and
+  lobby backdrop. Maps: winter atlases generated from the summer art
+  with identical layout (tools/generate_winter_tiles.py: snowfield
+  island, icy shores, snow roofs/cars/plazas in City, frosted
+  bushes/plane), swapped at runtime on a deep-duplicated TileSet so
+  collision/navigation and the shared summer set are untouched;
+  Christmas trees/snowmen/gifts/snow drifts scattered deterministically
+  on walkable cells (WinterMapDecor, MultiMesh drifts/shadows/lights);
+  light snowfall over the match; Santa hats on hero and every zombie
+  incl. boss (flip/death aware). Original sleigh-bell menu loop
+  "Winter Bells" (tools/generate_winter_music.py) leads menu/lobby
+  playlists in season. Draw calls: winter menu 323 vs summer 256,
+  winter match 101 vs summer 96. Also fixed scene_changed handlers
+  (WinterEvent + LanguageManager) to the 0-arg signal. Festival pack:
+  winter cover 1260x1000 + 630x500, menu/island/city screenshots,
+  RU+EN devlog draft and submission checklist in your_files
+  (cubism2-winter-*). tests/winter_event_test.gd in run_all; full
+  suite green. Not yet published: goes into the next morning build
+  unless the owner asks for an immediate one.
+
 - Map backdrop past the boundary 2026-12-23 (owner feedback: at
   the map edge the camera still saw the grey void past the shore /
   roadworks). Both maps gained a collision-free Backdrop

@@ -13,7 +13,7 @@ var _http_request: HTTPRequest
 
 const TRANSLATIONS: Dictionary = {
 	"ru": {
-		"Play": "Играть", "Find Match": "Найти игру", "Create Room": "Создать комнату", "Settings": "Настройки", "Contracts": "Контракты",
+		"Play": "Играть", "NEW YEAR • ZOMBIES IN SANTA HATS": "НОВЫЙ ГОД • ЗОМБИ В ШАПКАХ ДЕДА МОРОЗА", "Find Match": "Найти игру", "Create Room": "Создать комнату", "Settings": "Настройки", "Contracts": "Контракты",
 		"Music Volume": "Громкость музыки", "Now playing: %s": "Сейчас играет: %s", "Next track": "Следующий трек", "Sound Effects Volume": "Громкость эффектов", "Footstep Volume": "Громкость шагов", "Controls": "Управление", "Language": "Язык",
 		"Nickname:": "Никнейм:", "Enter nickname": "Введите никнейм", "Room name": "Название комнаты", "Room": "Комната", "Room ID": "ID комнаты", "Exit": "Выход", "Coins: 0": "Монеты: 0", "Respawn in: 5": "Возрождение через: 5", "SPARK ROUTE: CHARGING": "ИСКРОВОЙ МАРШРУТ: ЗАРЯДКА", "Paired portals in 12 s": "Парные порталы через 12 с", "Seeker Contracts": "Контракты искателя", "Play matches, complete contracts, and earn coins!": "Играй в матчах, выполняй контракты и зарабатывай монеты!", "Classic\nTeam battle and respawns": "Классика\nКомандный бой и возрождение", "Battle Royale\nLast survivor": "Королевская битва\nПоследний выживший", "← Back to modes": "← Назад к режимам", "Match starting": "Матч начинается",
 		"Auto (device)": "Авто (по устройству)", "PC": "Компьютер", "Mobile": "Мобильное",
@@ -35,7 +35,7 @@ const TRANSLATIONS: Dictionary = {
 		"Field Shop": "Полевой магазин", "Spend match coins now — or save them for permanent upgrades": "Трать монеты матча сейчас — или сохрани их на постоянные улучшения", "Back to battle!": "В бой!", "Zombies drop ammo and coins — the boss drops a whole supply!": "Зомби роняют патроны и монеты — а босс роняет целое снабжение!", "For: %s\nReloads right away": "Для: %s\nСразу перезаряжает", "Ammo: %d": "Патронов: %d", "Heals +%d HP": "Лечит +%d HP", "Owned: %d": "Есть: %d", "Blast zone + slowing resin": "Зона взрыва + замедляющая смола", "Stuns zombies around you": "Оглушает зомби вокруг", "Not enough coins": "Не хватает монет", "FULL": "ПОЛНО", "BUY • %d": "КУПИТЬ • %d", "Buying…": "Покупаем…", "Bought!": "Куплено!", "Could not buy — check coins and free space": "Не получилось купить — проверь монеты и место", "Medkit": "Аптечка", "Wave %d cleared — supply dropped!": "Волна %d отбита — снабжение сброшено!",
 	},
 	"sah": {
-		"Play": "Оонньоо", "Find Match": "Оонньуу бул", "Create Room": "Бөлөх төрүттээ", "Settings": "Туруоруу", "Contracts": "Кэпсэтии",
+		"Play": "Оонньоо", "NEW YEAR • ZOMBIES IN SANTA HATS": "САҤА ДЬЫЛ • САНТА БЭРГЭҺЭЛЭЭХ ЗОМБИЛАР", "Find Match": "Оонньуу бул", "Create Room": "Бөлөх төрүттээ", "Settings": "Туруоруу", "Contracts": "Кэпсэтии",
 		"Music Volume": "Ырыа тыаһын таҥаһыыта", "Now playing: %s": "Ырыа: %s", "Next track": "Аныгы ырыа", "Sound Effects Volume": "Тыаһынан эффект таҥаһыыта", "Footstep Volume": "Атах тыаһын таҥаһыыта", "Controls": "Салалталар", "Language": "Тыл",
 		"Nickname:": "Аат:", "Enter nickname": "Аатыҥ киллэр", "Room name": "Бөлөх аата", "Room": "Бөлөх", "Room ID": "Бөлөх ID", "Exit": "Тахсыы", "Coins: 0": "Монета: 0", "Respawn in: 5": "Төрүттэн эргиллии: 5", "SPARK ROUTE: CHARGING": "СЫЛЛЫК СУОЛ: ТОГУРУЙАР", "Paired portals in 12 s": "Хос портал 12 с кэннэ", "Seeker Contracts": "Көрдөөччү кэпсэтии", "Play matches, complete contracts, and earn coins!": "Матчтарга оонньоо, кэпсэтиини толор уонна монета хомуй!", "Classic\nTeam battle and respawns": "Классика\nХамаанда охсуһуута уонна төрүттэн эргиллии", "Battle Royale\nLast survivor": "Кыайыы күрэҕэ\nБүтэһик тириинигэр хаалыы", "← Back to modes": "← Режимнэргэ төнүн", "Match starting": "Матч саҕаланар",
 		"Auto (device)": "Автомат (туттууругар көрөн)", "PC": "Компьютер", "Mobile": "Телефон",
@@ -72,7 +72,7 @@ func _ready() -> void:
 		_start_region_detection()
 
 
-func _on_scene_changed(_scene: Node) -> void:
+func _on_scene_changed(_scene: Node = null) -> void:
 	_apply_scene_translation_mode()
 
 

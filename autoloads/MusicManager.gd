@@ -139,8 +139,19 @@ var _bags: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 
 
+## Winter event: the original sleigh-bell loop joins (and leads) the
+## menu and lobby playlists in December-January.
+const WINTER_TRACK: Dictionary = {
+	"path": "res://sounds/music/menu_winter_bells.ogg",
+	"title": "Winter Bells", "repeats": 2,
+}
+
+
 static func playlist_for(context: String) -> Array:
-	return PLAYLISTS.get(context, [])
+	var playlist: Array = PLAYLISTS.get(context, [])
+	if context in [CONTEXT_MENU, CONTEXT_LOBBY] and WinterTheme.is_active():
+		return [WINTER_TRACK] + playlist
+	return playlist
 
 
 static func all_track_paths() -> Array[String]:

@@ -1,0 +1,144 @@
+extends SceneTree
+# godot --headless --path . res://tests/run_all.tscn (included in run_all)
+# Regression (owner request 2026-12-23): the New Year / winter event.
+# December-January the whole game is winter -- menu snowfall/garland and
+# event ribbon, winter map atlases + decor, Santa hats on hero/zombies,
+# winter menu music -- and the rest of the year it is summer again.
+
+var failures: int = 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(message)
+
+
+func _run() -> void:
+	_check_season_logic()
+	_check_winter_art_exists()
+	await _check_menu_dressed()
+	await _check_map_dressed()
+	_check_winter_music()
+	print("Winter event regression failures: %d" % failures)
+	quit(1 if failures > 0 else 0)
+
+
+func _check_season_logic() -> void:
+	_check(WinterTheme.is_active_on(12), "December must be winter")
+	_check(WinterTheme.is_active_on(1), "January must be winter")
+	_check(not WinterTheme.is_active_on(6), "June must be summer")
+	_check(not WinterTheme.is_active_on(11), "November must be summer")
+	_check(not WinterTheme.is_active_on(2), "February must be summer")
+	WinterTheme.force_override = 1
+	_check(WinterTheme.is_active(), "force_override=1 must enable winter")
+	WinterTheme.force_override = 0
+	_check(not WinterTheme.is_active(), "force_override=0 must disable winter")
+	WinterTheme.force_override = -1
+
+
+func _check_winter_art_exists() -> void:
+	for summer_path: String in WinterTheme.TEXTURE_SWAPS:
+		var winter_path: String = WinterTheme.winter_path(summer_path)
+		_check(ResourceLoader.exists(winter_path),
+			"Winter twin missing: " + winter_path)
+		var summer: Texture2D = load(summer_path) as Texture2D
+		var winter: Texture2D = load(winter_path) as Texture2D
+		_check(summer != null and winter != null,
+			"Texture does not load: " + winter_path)
+		if summer != null and winter != null \
+				and not summer_path.ends_with("lobby_bg.jpg"):
+			# Atlas layout must be identical or tile UVs/collision shift.
+			_check(winter.get_size() == summer.get_size(),
+				"Winter atlas size differs: %s %s vs %s" % [
+					winter_path, winter.get_size(), summer.get_size()])
+	for sprite: Texture2D in [WinterTheme.SANTA_HAT,
+			WinterTheme.CHRISTMAS_TREE, WinterTheme.SNOWMAN,
+			WinterTheme.GIFT]:
+		_check(sprite != null and sprite.get_width() > 0,
+			"Winter sprite missing")
+
+
+func _check_menu_dressed() -> void:
+	WinterTheme.force_override = 1
+	var scene: PackedScene = load("res://scenes/MainMenu.tscn") as PackedScene
+	_check(scene != null, "MainMenu scene failed to load")
+	if scene == null:
+		WinterTheme.force_override = -1
+		return
+	var menu: Control = scene.instantiate() as Control
+	root.add_child(menu)
+	# WinterEvent polls root children; give it a few frames.
+	for i in range(30):
+		await process_frame
+		if menu.get_node_or_null("WinterSnowfall") != null:
+			break
+	_check(menu.get_node_or_null("WinterSnowfall") != null,
+		"Winter menu has no snowfall/garland overlay")
+	var subtitle: Label = menu.get_node_or_null(
+		"Center/Buttons/Subtitle") as Label
+	_check(subtitle != null
+		and subtitle.text == "NEW YEAR • ZOMBIES IN SANTA HATS",
+		"Winter menu subtitle is not the event ribbon")
+	var background: Control = menu.get_node_or_null("Background") as Control
+	_check(background != null and bool(background.get("_winter")),
+		"Menu background is not in winter mode")
+	menu.queue_free()
+	await process_frame
+	WinterTheme.force_override = -1
+
+
+func _check_map_dressed() -> void:
+	WinterTheme.force_override = 1
+	for map_path: String in ["res://scenes/maps/Island.tscn",
+			"res://scenes/maps/City.tscn"]:
+		var packed: PackedScene = load(map_path) as PackedScene
+		_check(packed != null, "Map failed to load: " + map_path)
+		if packed == null:
+			continue
+		var map: Node = packed.instantiate()
+		root.add_child(map)
+		await process_frame
+		var swapped: int = WinterTheme.apply_to_map(map)
+		_check(swapped >= 2,
+			"%s winter atlas swap too small: %d" % [map_path, swapped])
+		# Shared summer TileSet must be untouched by the swap.
+		var shared: TileSet = load("res://tilemaps/tileset.tres") as TileSet
+		var shared_paths: Array[String] = []
+		for source_index: int in shared.get_source_count():
+			var source_id: int = shared.get_source_id(source_index)
+			var source := shared.get_source(source_id) as TileSetAtlasSource
+			if source != null and source.texture != null:
+				shared_paths.append(source.texture.resource_path)
+		_check("res://sprites/island_tiles.png" in shared_paths,
+			"Shared TileSet was mutated to winter")
+		var decor := WinterMapDecor.new()
+		map.add_child(decor)
+		var items: int = decor.setup(map, map.name)
+		_check(items >= 8,
+			"%s winter decor too sparse: %d" % [map_path, items])
+		map.queue_free()
+		await process_frame
+	WinterTheme.force_override = -1
+
+
+func _check_winter_music() -> void:
+	var music_script: GDScript = load("res://autoloads/MusicManager.gd")
+	WinterTheme.force_override = 1
+	var winter_menu: Array = music_script.playlist_for("menu")
+	_check(not winter_menu.is_empty()
+		and String(winter_menu[0]["path"]).ends_with("menu_winter_bells.ogg"),
+		"Winter menu playlist must lead with Winter Bells")
+	_check(ResourceLoader.exists(
+		"res://sounds/music/menu_winter_bells.ogg"),
+		"Winter Bells track missing")
+	WinterTheme.force_override = 0
+	var summer_menu: Array = music_script.playlist_for("menu")
+	for entry: Dictionary in summer_menu:
+		_check(not String(entry["path"]).ends_with("menu_winter_bells.ogg"),
+			"Summer menu playlist must not contain Winter Bells")
+	WinterTheme.force_override = -1
