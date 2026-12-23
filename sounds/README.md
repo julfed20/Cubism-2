@@ -11,13 +11,32 @@ loads them by name through `UISoundManager`.
 
 ## Music
 
+The soundtrack is a rotating set of CC0 loops managed by the
+`MusicManager` autoload: menu, lobby, classic, intense classic
+(wave 6+), Battle Royale, boss and match-finished each have their own
+playlist, tracks shuffle without repeats and crossfade, a new wave
+rotates the track, and Settings shows the current track with a
+"Next track" button. Long sources were cut to a repeating musical
+section with a crossfaded loop seam and loudness-matched to about
+-14 LUFS by `tools/prepare_music.py` (segment timings are in that
+script).
+
 | File | Source | Original file | Author | License |
 | --- | --- | --- | --- | --- |
-| `music/lobby_music.ogg` (menu/lobby loop, 51.7 s) | [Two Simple Game Music Loops](https://opengameart.org/content/two-simple-game-music-loops) | `menumusicloop-tiggo.ogg` | qubodup | CC0 |
-| `music/match_music.ogg` (in-game loop, 41.3 s) | [Two Simple Game Music Loops](https://opengameart.org/content/two-simple-game-music-loops) | `levelmusicloop-tigrun.ogg` | qubodup | CC0 |
-
-Menu music is played by the `MusicManager` autoload across menu screens;
-Lobby and Game scenes have their own players on the Music bus.
+| `music/lobby_music.ogg` (menu/lobby, 51.7 s) | [Two Simple Game Music Loops](https://opengameart.org/content/two-simple-game-music-loops) | `menumusicloop-tiggo.ogg` | qubodup | CC0 |
+| `music/match_music.ogg` (classic, 41.3 s) | [Two Simple Game Music Loops](https://opengameart.org/content/two-simple-game-music-loops) | `levelmusicloop-tigrun.ogg` | qubodup | CC0 |
+| `music/menu_zombie_groove.ogg` (menu, 27 s loop) | [Chill Main Menu music](https://opengameart.org/content/chill-main-menu-music) | `zombie main music.ogg` | Augmentality (Brandon Morris) | CC0 |
+| `music/menu_banana_jazz.ogg` (menu, 45 s loop) | [Banana Track](https://opengameart.org/content/banana-track) | `banana_track.ogg` | skrjablin | CC0 |
+| `music/menu_swing.ogg` (menu, 24.9 s) | [Short Loops Background Music Pack](https://opengameart.org/content/short-loops-background-music-pack) | `Swinging Sweet.ogg` | hernandack | CC0 |
+| `music/lobby_wisdom.ogg` (lobby, 16.6 s) | [Short Loops Background Music Pack](https://opengameart.org/content/short-loops-background-music-pack) | `A Brand New Wisdom.ogg` | hernandack | CC0 |
+| `music/lobby_just_saying.ogg` (lobby, 24.1 s) | [Short Loops Background Music Pack](https://opengameart.org/content/short-loops-background-music-pack) | `Just Saying Tho.ogg` | hernandack | CC0 |
+| `music/classic_chip_1.ogg` (classic, 30.5 s loop) | [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) | `Level 1.wav` | SubspaceAudio (Juhani Junkala) | CC0 |
+| `music/classic_chip_2.ogg` (classic, 29 s loop) | [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) | `Level 2.wav` | SubspaceAudio (Juhani Junkala) | CC0 |
+| `music/classic_chip_3.ogg` (intense/BR, 29 s loop) | [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) | `Level 3.wav` | SubspaceAudio (Juhani Junkala) | CC0 |
+| `music/battle_techno.ogg` (BR/intense, 48 s loop) | [Technological Messup](https://opengameart.org/content/technological-messup) | `tecnological_messup_v2.ogg` | Centurion_of_war | CC0 |
+| `music/battle_cynic.ogg` (BR/boss, 26.5 s loop) | [Cynic Battle Loop](https://opengameart.org/content/cynic-battle-loop) | `cynicbattleloop.ogg` | Ferk, after cynicmusic (Alex Smith) | CC0 |
+| `music/boss_epic.ogg` (boss, 54.5 s loop) | [Boss Battle Music](https://opengameart.org/content/boss-battle-music) | `Juhani Junkala - Epic Boss Battle [Seamlessly Looping].wav` | SubspaceAudio (Juhani Junkala) | CC0 |
+| `music/ending_chip.ogg` (match finished, 44.7 s) | [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action) | `Ending.wav` | SubspaceAudio (Juhani Junkala) | CC0 |
 
 ## Gunshots - The Free Firearm Sound Library
 

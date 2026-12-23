@@ -22,12 +22,12 @@ F = 128  # frame size
 OUT = os.path.join(os.path.dirname(__file__), "..", "sprites", "zombie")
 
 OUTLINE = (29, 43, 31, 255)
-SKIN_L = (154, 205, 112, 255)
-SKIN = (112, 168, 80, 255)
-SKIN_D = (76, 122, 56, 255)
+SKIN_L = (138, 188, 96, 255)
+SKIN = (94, 150, 66, 255)
+SKIN_D = (62, 106, 46, 255)
 SKIN_XD = (53, 89, 42, 255)
 SHIRT_L = (46, 163, 160, 255)
-SHIRT = (31, 122, 120, 255)
+SHIRT = (24, 102, 100, 255)
 SHIRT_D = (20, 82, 79, 255)
 PANTS = (44, 53, 80, 255)
 PANTS_D = (29, 36, 56, 255)
@@ -140,175 +140,223 @@ def hand(d, pos, r=8):
 
 
 def draw_boss(pose):
+    """Buff boss: huge shoulders/arms/chest, small heavy head.
+
+    Proportions are deliberately anti-chibi -- the head is narrow
+    and low between trapezius muscles, the torso is a wide V of
+    torn shirt over pecs and abs, arms and legs are thick.
+    """
     img = Image.new("RGBA", (F, F), (0, 0, 0, 0))
     d = ImageDraw.Draw(img, "RGBA")
     bob = pose.get("bob", 0)
-    lean = pose.get("lean", 0)          # x shift of the upper body
+    lean = pose.get("lean", 0)
     pack_bob = pose.get("pack_bob", bob)
     blink = pose.get("blink", False)
     grit = pose.get("grit", False)
-    leg_swing = pose.get("leg_swing", 0)  # -1..1
+    leg_swing = pose.get("leg_swing", 0)
     foot_lift = pose.get("foot_lift", 0)
-    hand_l = pose.get("hand_l", (34, 86 + bob))
-    hand_r = pose.get("hand_r", (94, 78 + bob))
-    bat_angle = pose.get("bat_angle", -62)
-    held_stone = pose.get("held_stone")  # (x, y, r) or None
+    hand_l = pose.get("hand_l", (24, 90 + bob))
+    hand_r = pose.get("hand_r", (104, 82 + bob))
+    bat_angle = pose.get("bat_angle", -58)
+    held_stone = pose.get("held_stone")
     swoosh = pose.get("swoosh", False)
-
     cx = 64 + lean
-    # ---- backpack (behind everything) ----
-    py = pack_bob
-    stone(d, 31, 36 + py, 15, 0.4)
-    stone(d, 97, 34 + py, 16, 1.7)
-    stone(d, 64, 27 + py, 11, 2.6)
-    # Grass block poking out.
-    rrect(d, [86, 32 + py, 110, 54 + py], 3, DIRT, width=3)
-    d.rectangle([86, 32 + py, 110, 41 + py], fill=GRASS)
-    d.line([(86, 41 + py), (110, 41 + py)], fill=OUTLINE, width=2)
-    for gx in (90, 97, 104):
-        d.line([(gx, 33 + py), (gx - 2, 27 + py)], fill=GRASS, width=2)
-    rrect(d, [19, 42 + py, 109, 96 + py], 12, PACK, width=3)
-    rrect(d, [19, 42 + py, 109, 62 + py], 12, PACK_L, width=3)
-    d.rectangle([19, 54 + py, 109, 62 + py], fill=PACK_L)
-    d.line([(19, 62 + py), (109, 62 + py)], fill=PACK_D, width=3)
-    # Side pockets + stitching.
-    rrect(d, [21, 70 + py, 39, 92 + py], 5, PACK_D, width=2)
-    rrect(d, [89, 70 + py, 107, 92 + py], 5, PACK_D, width=2)
-    for sx in range(27, 104, 8):
-        d.line([(sx, 57 + py), (sx + 4, 57 + py)], fill=STRAP, width=2)
-    d.ellipse([58, 48 + py, 70, 60 + py], fill=GOLD, outline=OUTLINE, width=2)
-    d.ellipse([62, 52 + py, 66, 56 + py], fill=GOLD_D)
 
-    # ---- legs ----
-    hip_y = 94 + bob
-    foot_l = (50 - leg_swing * 13, 118 - max(0, leg_swing) * foot_lift)
-    foot_r = (78 + leg_swing * 13, 118 - max(0, -leg_swing) * foot_lift)
-    knee_l = ((52 + foot_l[0]) / 2 - 3, (hip_y + foot_l[1]) / 2)
-    knee_r = ((76 + foot_r[0]) / 2 + 3, (hip_y + foot_r[1]) / 2)
-    limb(d, (52, hip_y), knee_l, 15, PANTS)
-    limb(d, knee_l, (foot_l[0], foot_l[1] - 4), 13, PANTS_D)
-    limb(d, (76, hip_y), knee_r, 15, PANTS)
-    limb(d, knee_r, (foot_r[0], foot_r[1] - 4), 13, PANTS_D)
+    # ---- backpack: wider than the shoulders, stones on top ----
+    py = pack_bob
+    stone(d, 24, 34 + py, 16, 0.4)
+    stone(d, 104, 32 + py, 17, 1.7)
+    stone(d, 64, 24 + py, 12, 2.6)
+    rrect(d, [90, 30 + py, 116, 54 + py], 3, DIRT, width=3)
+    d.rectangle([90, 30 + py, 116, 40 + py], fill=GRASS)
+    d.line([(90, 40 + py), (116, 40 + py)], fill=OUTLINE, width=2)
+    for gx in (95, 103, 111):
+        d.line([(gx, 31 + py), (gx - 2, 25 + py)], fill=GRASS, width=2)
+    rrect(d, [12, 42 + py, 116, 98 + py], 14, PACK, width=3)
+    rrect(d, [12, 42 + py, 116, 64 + py], 14, PACK_L, width=3)
+    d.rectangle([12, 56 + py, 116, 64 + py], fill=PACK_L)
+    d.line([(12, 64 + py), (116, 64 + py)], fill=PACK_D, width=3)
+    rrect(d, [14, 72 + py, 32, 94 + py], 5, PACK_D, width=2)
+    rrect(d, [96, 72 + py, 114, 94 + py], 5, PACK_D, width=2)
+    for sx in range(20, 112, 8):
+        d.line([(sx, 59 + py), (sx + 4, 59 + py)], fill=STRAP, width=2)
+
+    # ---- thick legs, wide stance ----
+    hip_y = 96 + bob
+    foot_l = (44 - leg_swing * 14, 119 - max(0, leg_swing) * foot_lift)
+    foot_r = (84 + leg_swing * 14, 119 - max(0, -leg_swing) * foot_lift)
+    knee_l = ((48 + foot_l[0]) / 2 - 4, (hip_y + foot_l[1]) / 2)
+    knee_r = ((80 + foot_r[0]) / 2 + 4, (hip_y + foot_r[1]) / 2)
+    limb(d, (48, hip_y), knee_l, 19, PANTS)
+    limb(d, knee_l, (foot_l[0], foot_l[1] - 4), 16, PANTS_D)
+    limb(d, (80, hip_y), knee_r, 19, PANTS)
+    limb(d, knee_r, (foot_r[0], foot_r[1] - 4), 16, PANTS_D)
     for foot in (foot_l, foot_r):
-        d.ellipse([foot[0] - 11, foot[1] - 7, foot[0] + 12, foot[1] + 3],
+        d.ellipse([foot[0] - 13, foot[1] - 8, foot[0] + 14, foot[1] + 3],
                   fill=SHOE, outline=OUTLINE, width=3)
-        d.rectangle([foot[0] - 11, foot[1] - 1, foot[0] + 12, foot[1] + 3],
+        d.rectangle([foot[0] - 13, foot[1] - 1, foot[0] + 14, foot[1] + 3],
                     fill=(70, 60, 66, 255))
 
-    # ---- torso ----
+    # ---- torso: wide V, torn shirt over pecs/abs ----
     ty = bob
-    poly(d, [(cx - 27, 62 + ty), (cx + 27, 62 + ty), (cx + 24, 96 + ty),
-             (cx - 24, 96 + ty)], SHIRT, width=3)
-    d.polygon([(cx + 8, 62 + ty), (cx + 27, 62 + ty), (cx + 24, 96 + ty),
-               (cx + 6, 96 + ty)], fill=SHIRT_D)
-    d.polygon([(cx - 27, 62 + ty), (cx - 12, 62 + ty), (cx - 14, 96 + ty),
-               (cx - 24, 96 + ty)], fill=SHIRT_L)
-    # Belly + torn hole with skin + patch.
-    d.ellipse([cx - 15, 76 + ty, cx + 15, 98 + ty], fill=SHIRT)
-    poly(d, [(cx - 16, 74 + ty), (cx - 4, 71 + ty), (cx - 6, 82 + ty),
-             (cx - 15, 84 + ty)], SKIN_D, width=2)
-    rrect(d, [cx + 8, 80 + ty, cx + 20, 90 + ty], 2, (196, 120, 60, 255),
-          width=2)
-    for sx in range(int(cx + 9), int(cx + 20), 4):
-        d.line([(sx, 81 + ty), (sx + 2, 81 + ty)], fill=STRAP, width=1)
-    # Backpack straps over the chest + buckles.
-    for sx in (cx - 20, cx + 14):
-        d.polygon([(sx, 62 + ty), (sx + 9, 62 + ty), (sx + 7, 94 + ty),
-                   (sx - 2, 94 + ty)], fill=STRAP)
-        rrect(d, [sx - 1, 76 + ty, sx + 8, 84 + ty], 2, GOLD, width=2)
-    # Belt.
-    d.rectangle([cx - 24, 92 + ty, cx + 24, 99 + ty], fill=STRAP)
-    d.line([(cx - 24, 92 + ty), (cx + 24, 92 + ty)], fill=OUTLINE, width=2)
-    rrect(d, [cx - 6, 92 + ty, cx + 6, 100 + ty], 2, GOLD, width=2)
+    poly(d, [(cx - 36, 58 + ty), (cx + 36, 58 + ty), (cx + 24, 98 + ty),
+             (cx - 24, 98 + ty)], SHIRT, width=3)
+    d.polygon([(cx + 14, 58 + ty), (cx + 36, 58 + ty), (cx + 24, 98 + ty),
+               (cx + 10, 98 + ty)], fill=SHIRT_D)
+    d.polygon([(cx - 36, 58 + ty), (cx - 20, 58 + ty), (cx - 16, 98 + ty),
+               (cx - 24, 98 + ty)], fill=SHIRT_L)
+    # Open chest: skin wedge with pecs and abs.
+    poly(d, [(cx - 15, 60 + ty), (cx + 15, 60 + ty), (cx + 9, 96 + ty),
+             (cx - 9, 96 + ty)], SKIN, width=2)
+    d.arc([cx - 15, 62 + ty, cx - 1, 78 + ty], start=10, end=170,
+          fill=SKIN_XD, width=3)
+    d.arc([cx + 1, 62 + ty, cx + 15, 78 + ty], start=10, end=170,
+          fill=SKIN_XD, width=3)
+    d.line([(cx, 64 + ty), (cx, 94 + ty)], fill=SKIN_XD, width=2)
+    for ay in (80, 87):
+        d.line([(cx - 8, ay + ty), (cx + 8, ay + ty)], fill=SKIN_XD, width=2)
+    d.ellipse([cx - 12, 66 + ty, cx - 5, 71 + ty], fill=SKIN_L)
+    # Torn shirt edges.
+    for tx, flip in ((cx - 16, 1), (cx + 16, -1)):
+        for i in range(4):
+            yy = 64 + ty + i * 8
+            d.polygon([(tx, yy), (tx + flip * 6, yy + 4), (tx, yy + 8)],
+                      fill=SHIRT_D if flip < 0 else SHIRT_L)
+    # Backpack straps + buckles over the shoulders.
+    for sx in (cx - 30, cx + 21):
+        d.polygon([(sx, 58 + ty), (sx + 10, 58 + ty), (sx + 8, 96 + ty),
+                   (sx - 2, 96 + ty)], fill=STRAP)
+        rrect(d, [sx - 1, 78 + ty, sx + 9, 87 + ty], 2, GOLD, width=2)
+    # Belt with a big buckle.
+    d.rectangle([cx - 25, 94 + ty, cx + 25, 101 + ty], fill=STRAP)
+    d.line([(cx - 25, 94 + ty), (cx + 25, 94 + ty)], fill=OUTLINE, width=2)
+    rrect(d, [cx - 8, 93 + ty, cx + 8, 102 + ty], 2, GOLD, width=2)
+    d.ellipse([cx - 3, 95 + ty, cx + 3, 100 + ty], fill=GOLD_D)
 
-    # ---- arms (behind bat, in front of torso sides) ----
-    shoulder_l = (cx - 25, 68 + ty)
-    shoulder_r = (cx + 25, 68 + ty)
-    elbow_l = ((shoulder_l[0] + hand_l[0]) / 2 - 6,
-               (shoulder_l[1] + hand_l[1]) / 2 + 4)
-    elbow_r = ((shoulder_r[0] + hand_r[0]) / 2 + 6,
-               (shoulder_r[1] + hand_r[1]) / 2 + 4)
-    limb(d, shoulder_l, elbow_l, 15, SHIRT)
-    limb(d, elbow_l, hand_l, 12, SKIN)
-    limb(d, shoulder_r, elbow_r, 15, SHIRT_D)
-    limb(d, elbow_r, hand_r, 12, SKIN_D)
+    # ---- massive arms: deltoids, biceps, forearms ----
+    shoulder_l = (cx - 34, 64 + ty)
+    shoulder_r = (cx + 34, 64 + ty)
+    elbow_l = ((shoulder_l[0] + hand_l[0]) / 2 - 8,
+               (shoulder_l[1] + hand_l[1]) / 2 + 5)
+    elbow_r = ((shoulder_r[0] + hand_r[0]) / 2 + 8,
+               (shoulder_r[1] + hand_r[1]) / 2 + 5)
+    limb(d, shoulder_l, elbow_l, 21, SKIN)
+    limb(d, elbow_l, hand_l, 16, SKIN_D)
+    limb(d, shoulder_r, elbow_r, 21, SKIN_D)
+    limb(d, elbow_r, hand_r, 16, SKIN_D)
+    # Deltoid caps + bicep shading + veins.
+    for sh, col in ((shoulder_l, SKIN_L), (shoulder_r, SKIN)):
+        d.ellipse([sh[0] - 13, sh[1] - 12, sh[0] + 13, sh[1] + 12],
+                  fill=col, outline=OUTLINE, width=3)
+        d.arc([sh[0] - 10, sh[1] - 9, sh[0] + 10, sh[1] + 9],
+              start=200, end=330, fill=SKIN_XD, width=2)
+    for elbow, hand_pos in ((elbow_l, hand_l), (elbow_r, hand_r)):
+        mx = (elbow[0] + hand_pos[0]) / 2
+        my = (elbow[1] + hand_pos[1]) / 2
+        d.line([(mx - 4, my - 6), (mx + 2, my), (mx - 3, my + 6)],
+               fill=SKIN_XD, width=2)
+    # Torn sleeves at the shoulders.
+    for sh in (shoulder_l, shoulder_r):
+        d.polygon([(sh[0] - 13, sh[1] - 6), (sh[0] + 13, sh[1] - 6),
+                   (sh[0] + 9, sh[1] + 6), (sh[0] + 3, sh[1] + 1),
+                   (sh[0] - 3, sh[1] + 7), (sh[0] - 9, sh[1] + 1)],
+                  fill=SHIRT_D)
 
-    # ---- head ----
+    # ---- trapezius + thick neck ----
+    poly(d, [(cx - 26, 62 + ty), (cx - 11, 48 + ty), (cx + 11, 48 + ty),
+             (cx + 26, 62 + ty), (cx + 16, 64 + ty), (cx - 16, 64 + ty)],
+         SKIN_D, width=2)
+    d.rectangle([cx - 10, 48 + ty, cx + 10, 62 + ty], fill=SKIN_D)
+
+    # ---- head: narrow, heavy jaw, angry ----
     hy = ty
-    # Ears.
-    d.ellipse([cx - 27, 40 + hy, cx - 17, 52 + hy], fill=SKIN_D,
+    d.ellipse([cx - 23, 36 + hy, cx - 14, 48 + hy], fill=SKIN_D,
               outline=OUTLINE, width=3)
-    d.ellipse([cx + 17, 40 + hy, cx + 27, 52 + hy], fill=SKIN_D,
+    d.ellipse([cx + 14, 36 + hy, cx + 23, 48 + hy], fill=SKIN_D,
               outline=OUTLINE, width=3)
-    rrect(d, [cx - 23, 22 + hy, cx + 23, 64 + hy], 9, SKIN, width=3)
-    d.polygon([(cx + 9, 22 + hy), (cx + 23, 26 + hy), (cx + 23, 60 + hy),
-               (cx + 9, 64 + hy)], fill=SKIN_D)
-    d.polygon([(cx - 23, 26 + hy), (cx - 13, 22 + hy), (cx - 13, 64 + hy),
-               (cx - 23, 60 + hy)], fill=SKIN_L)
-    # Jaw shading.
-    d.rectangle([cx - 18, 56 + hy, cx + 18, 63 + hy], fill=SKIN_D)
-    # Scar stitches on the cheek.
-    d.line([(cx + 12, 48 + hy), (cx + 19, 55 + hy)], fill=SKIN_XD, width=2)
-    for t in (0.2, 0.5, 0.8):
-        sx = cx + 12 + 7 * t
-        sy = 48 + hy + 7 * t
+    # Skull + jaw block.
+    rrect(d, [cx - 19, 18 + hy, cx + 19, 50 + hy], 7, SKIN, width=3)
+    poly(d, [(cx - 17, 44 + hy), (cx + 17, 44 + hy), (cx + 14, 60 + hy),
+             (cx - 14, 60 + hy)], SKIN_D, width=3)
+    d.polygon([(cx + 7, 18 + hy), (cx + 19, 22 + hy), (cx + 19, 48 + hy),
+               (cx + 7, 50 + hy)], fill=SKIN_D)
+    d.polygon([(cx - 19, 22 + hy), (cx - 11, 18 + hy), (cx - 11, 50 + hy),
+               (cx - 19, 48 + hy)], fill=SKIN_L)
+    # Stubble on the jaw.
+    for sx in range(int(cx - 13), int(cx + 14), 4):
+        d.line([(sx, 56 + hy), (sx + 2, 59 + hy)], fill=SKIN_XD, width=2)
+    # Scar across the cheek.
+    d.line([(cx + 9, 40 + hy), (cx + 16, 48 + hy)], fill=SKIN_XD, width=2)
+    for t in (0.25, 0.55, 0.85):
+        sx = cx + 9 + 7 * t
+        sy = 40 + hy + 8 * t
         d.line([(sx - 2, sy + 2), (sx + 2, sy - 2)], fill=OUTLINE, width=2)
-    # Eyes: angry brows, glowing pupils (blink = closed lids).
-    for ex, brow_dy in ((cx - 11, 0), (cx + 11, 0)):
+    # Heavy brow ridge, small glowing eyes underneath.
+    d.polygon([(cx - 17, 30 + hy), (cx + 17, 30 + hy), (cx + 15, 37 + hy),
+               (cx - 15, 37 + hy)], fill=SKIN_XD)
+    for ex in (cx - 9, cx + 9):
         if blink:
-            d.line([(ex - 6, 43 + hy), (ex + 6, 43 + hy)],
+            d.line([(ex - 5, 40 + hy), (ex + 5, 40 + hy)],
                    fill=OUTLINE, width=3)
         else:
-            d.ellipse([ex - 6, 37 + hy, ex + 6, 48 + hy], fill=WHITE,
-                      outline=OUTLINE, width=2)
-            d.ellipse([ex - 3, 40 + hy, ex + 3, 47 + hy], fill=(40, 26, 20, 255))
-            d.ellipse([ex - 1, 41 + hy, ex + 1, 43 + hy], fill=RED)
-    d.line([(cx - 18, 34 + hy), (cx - 4, 38 + hy)], fill=OUTLINE, width=4)
-    d.line([(cx + 18, 34 + hy), (cx + 4, 38 + hy)], fill=OUTLINE, width=4)
-    # Nose + mouth with teeth.
-    d.polygon([(cx - 3, 46 + hy), (cx + 3, 46 + hy), (cx, 51 + hy)],
-              fill=SKIN_XD)
+            d.ellipse([ex - 5, 36 + hy, ex + 5, 44 + hy],
+                      fill=(30, 20, 16, 255), outline=OUTLINE, width=2)
+            d.ellipse([ex - 2, 38 + hy, ex + 2, 42 + hy], fill=RED)
+            d.ellipse([ex - 1, 38 + hy, ex + 1, 40 + hy], fill=WHITE)
+    d.line([(cx - 16, 31 + hy), (cx - 3, 35 + hy)], fill=OUTLINE, width=4)
+    d.line([(cx + 16, 31 + hy), (cx + 3, 35 + hy)], fill=OUTLINE, width=4)
+    # Broken nose + snarling mouth with big fangs.
+    d.polygon([(cx - 4, 41 + hy), (cx + 3, 41 + hy), (cx + 1, 47 + hy),
+               (cx - 3, 47 + hy)], fill=SKIN_XD)
     if grit:
-        rrect(d, [cx - 11, 53 + hy, cx + 11, 60 + hy], 3, TEETH, width=2)
-        for tx in range(int(cx - 7), int(cx + 11), 5):
-            d.line([(tx, 53 + hy), (tx, 60 + hy)], fill=OUTLINE, width=1)
-        d.line([(cx - 11, 56 + hy), (cx + 11, 56 + hy)], fill=OUTLINE, width=1)
+        rrect(d, [cx - 12, 49 + hy, cx + 12, 57 + hy], 3, TEETH, width=2)
+        for tx in range(int(cx - 8), int(cx + 12), 5):
+            d.line([(tx, 49 + hy), (tx, 57 + hy)], fill=OUTLINE, width=1)
+        d.line([(cx - 12, 53 + hy), (cx + 12, 53 + hy)], fill=OUTLINE, width=1)
     else:
-        d.arc([cx - 11, 49 + hy, cx + 11, 62 + hy], start=15, end=165,
-              fill=OUTLINE, width=3)
-        for tx, th in ((cx - 8, 5), (cx - 2, 7), (cx + 5, 5)):
-            d.polygon([(tx, 56 + hy), (tx + 4, 56 + hy),
-                       (tx + 2, 56 + hy + th)], fill=TEETH)
-    # ---- crown ----
+        d.polygon([(cx - 12, 49 + hy), (cx + 12, 49 + hy),
+                   (cx + 9, 57 + hy), (cx - 9, 57 + hy)],
+                  fill=(74, 30, 28, 255))
+        d.line([(cx - 12, 49 + hy), (cx + 12, 49 + hy)],
+               fill=OUTLINE, width=3)
+        for tx, th in ((cx - 10, 7), (cx - 3, 5), (cx + 4, 8)):
+            d.polygon([(tx, 50 + hy), (tx + 5, 50 + hy),
+                       (tx + 2, 50 + hy + th)], fill=TEETH)
+        for tx in (cx - 6, cx + 7):
+            d.polygon([(tx, 57 + hy), (tx + 4, 57 + hy),
+                       (tx + 2, 52 + hy)], fill=TEETH)
+    # ---- crown: heavy, spiky, one big red gem ----
     cy = hy
-    crown_pts = [(cx - 20, 26 + cy), (cx - 20, 12 + cy), (cx - 11, 20 + cy),
-                 (cx - 4, 8 + cy), (cx + 3, 19 + cy), (cx + 11, 10 + cy),
-                 (cx + 17, 20 + cy), (cx + 20, 13 + cy), (cx + 20, 26 + cy)]
+    crown_pts = [(cx - 19, 22 + cy), (cx - 21, 6 + cy), (cx - 12, 15 + cy),
+                 (cx - 6, 3 + cy), (cx + 1, 14 + cy), (cx + 8, 4 + cy),
+                 (cx + 14, 15 + cy), (cx + 20, 7 + cy), (cx + 19, 22 + cy)]
     poly(d, crown_pts, GOLD, width=3)
-    d.rectangle([cx - 20, 21 + cy, cx + 20, 26 + cy], fill=GOLD_D)
-    d.line([(cx - 20, 21 + cy), (cx + 20, 21 + cy)], fill=OUTLINE, width=2)
-    for gx, gem in ((cx - 12, TEAL_GEM), (cx, RED), (cx + 12, PURPLE)):
-        d.polygon([(gx, 16 + cy), (gx + 4, 21 + cy), (gx, 25 + cy),
-                   (gx - 4, 21 + cy)], fill=gem)
-    for gx in (cx - 18, cx - 6, cx + 6, cx + 18):
-        d.ellipse([gx - 2, 22 + cy, gx + 2, 26 + cy], fill=GOLD_L)
+    d.rectangle([cx - 19, 17 + cy, cx + 19, 22 + cy], fill=GOLD_D)
+    d.line([(cx - 19, 17 + cy), (cx + 19, 17 + cy)], fill=OUTLINE, width=2)
+    d.polygon([(cx, 12 + cy), (cx + 5, 17 + cy), (cx, 22 + cy),
+               (cx - 5, 17 + cy)], fill=RED)
+    for gx, gem in ((cx - 12, TEAL_GEM), (cx + 12, PURPLE)):
+        d.polygon([(gx, 14 + cy), (gx + 3, 18 + cy), (gx, 22 + cy),
+                   (gx - 3, 18 + cy)], fill=gem)
+    for gx in (cx - 17, cx - 7, cx + 7, cx + 17):
+        d.ellipse([gx - 2, 18 + cy, gx + 2, 22 + cy], fill=GOLD_L)
 
-    # ---- swoosh, bat, hands, held stone ----
+    # ---- swoosh, bat, big hands, held stone ----
     if swoosh:
         overlay = Image.new("RGBA", (F, F), (0, 0, 0, 0))
         od = ImageDraw.Draw(overlay)
         for i, alpha in enumerate((50, 90, 140)):
-            r = 36 + i * 8
+            r = 38 + i * 8
             od.arc([hand_r[0] - r, hand_r[1] - r, hand_r[0] + r,
                     hand_r[1] + r], start=-115, end=38,
                    fill=(255, 255, 255, alpha), width=6)
         img.alpha_composite(overlay)
         d = ImageDraw.Draw(img, "RGBA")
-    bat(d, hand_r, bat_angle)
-    hand(d, hand_r, 8)
+    bat(d, hand_r, bat_angle, length=58)
+    hand(d, hand_r, 10)
     if held_stone:
         stone(d, held_stone[0], held_stone[1], held_stone[2], 0.7)
-    hand(d, hand_l, 8)
+    hand(d, hand_l, 10)
     return img
 
 
@@ -330,7 +378,7 @@ def main():
         idle.append(draw_boss({
             "bob": bob, "pack_bob": bob,
             "bat_angle": -62 + [0, -3, -5, -3][i],
-            "hand_l": (34, 86 + bob), "hand_r": (94, 78 + bob),
+            "hand_l": (24, 90 + bob), "hand_r": (104, 82 + bob),
             "blink": i == 3,
         }))
     walk = []
@@ -342,40 +390,40 @@ def main():
             "lean": phase * 2,
             "leg_swing": phase, "foot_lift": 7,
             "bat_angle": -58 + phase * 9,
-            "hand_l": (34 + phase * 7, 84 + bob),
-            "hand_r": (94 - phase * 4, 78 + bob),
+            "hand_l": (24 + phase * 7, 88 + bob),
+            "hand_r": (104 - phase * 4, 82 + bob),
         }))
     bat_frames = [
         draw_boss({"bob": 2, "lean": 2, "bat_angle": -38,
-                   "hand_r": (96, 62), "hand_l": (32, 88), "grit": True}),
+                   "hand_r": (104, 64), "hand_l": (22, 92), "grit": True}),
         draw_boss({"bob": 1, "lean": 3, "bat_angle": -96,
-                   "hand_r": (94, 42), "hand_l": (30, 86), "grit": True}),
+                   "hand_r": (100, 40), "hand_l": (20, 90), "grit": True}),
         draw_boss({"bob": 0, "lean": 4, "bat_angle": -128,
-                   "hand_r": (90, 34), "hand_l": (28, 84), "grit": True}),
+                   "hand_r": (96, 32), "hand_l": (18, 88), "grit": True}),
         draw_boss({"bob": 3, "lean": -4, "bat_angle": 34,
-                   "hand_r": (98, 74), "hand_l": (36, 90),
+                   "hand_r": (104, 76), "hand_l": (26, 94),
                    "grit": True, "swoosh": True}),
         draw_boss({"bob": 4, "lean": -2, "bat_angle": 68,
-                   "hand_r": (94, 86), "hand_l": (34, 92)}),
+                   "hand_r": (102, 90), "hand_l": (24, 96)}),
     ]
     throw_frames = [
         draw_boss({"bob": 1, "lean": 3, "bat_angle": -30,
-                   "hand_r": (95, 84), "hand_l": (32, 48)}),
+                   "hand_r": (103, 88), "hand_l": (24, 50)}),
         draw_boss({"bob": 1, "lean": 3, "bat_angle": -30,
-                   "hand_r": (95, 84), "hand_l": (30, 40),
-                   "held_stone": (29, 32, 15)}),
+                   "hand_r": (103, 88), "hand_l": (22, 42),
+                   "held_stone": (21, 34, 15)}),
         draw_boss({"bob": 0, "lean": 2, "bat_angle": -36,
-                   "hand_r": (95, 82), "hand_l": (32, 26),
-                   "held_stone": (31, 17, 16), "grit": True}),
+                   "hand_r": (103, 86), "hand_l": (24, 28),
+                   "held_stone": (23, 19, 16), "grit": True}),
         draw_boss({"bob": 2, "lean": -4, "bat_angle": -24,
-                   "hand_r": (96, 84), "hand_l": (24, 52),
+                   "hand_r": (104, 88), "hand_l": (16, 54),
                    "grit": True}),
         draw_boss({"bob": 3, "lean": -1, "bat_angle": -40,
-                   "hand_r": (94, 84), "hand_l": (32, 88)}),
+                   "hand_r": (102, 88), "hand_l": (24, 92)}),
     ]
     # Death: squash toward the ground, crown tips off, cubes pop out.
     death = []
-    base = draw_boss({"bob": 2, "bat_angle": 55, "hand_r": (94, 86),
+    base = draw_boss({"bob": 2, "bat_angle": 55, "hand_r": (102, 90),
                       "blink": True})
     for i, squash in enumerate((0.92, 0.74, 0.55, 0.38, 0.3)):
         frame = Image.new("RGBA", (F, F), (0, 0, 0, 0))

@@ -6,6 +6,13 @@ class_name GameChest
 
 var opened: bool = false
 var _open_requested: bool = false
+var _request_generation: int = 0
+# A client request can be silently dropped by the host (its copy of
+# the hero was still >100 px away when the action arrived, lag, a
+# lost packet). Without a retry the chest stayed _open_requested
+# forever and could never be opened again, so an unanswered request
+# expires and re-asks while the hero is still standing on the chest.
+var open_request_timeout: float = 2.5
 
 const LOOT_TABLE: Array[Dictionary] = [
 	{"id": "pistol", "weight": 20},
@@ -60,7 +67,20 @@ func _on_body_entered(body: Node2D) -> void:
 		_open()
 	elif NetworkManager.is_client:
 		_open_requested = true
+		_request_generation += 1
 		NetworkManager.request_open_chest(chest_id)
+		_watch_open_request(_request_generation)
+
+
+func _watch_open_request(generation: int) -> void:
+	await get_tree().create_timer(open_request_timeout).timeout
+	if opened or generation != _request_generation or not is_inside_tree():
+		return
+	_open_requested = false
+	for body in get_overlapping_bodies():
+		if body is GamePlayer:
+			_on_body_entered(body)
+			break
 
 
 func _open() -> void:

@@ -47,9 +47,15 @@ const TESTS: Array[String] = [
 	"res://tests/wave_system_test.gd",
 	"res://tests/tap_shoot_test.gd",
 	"res://tests/audio_assets_test.gd",
+	"res://tests/music_variety_test.gd",
 	"res://tests/publisher_readiness_test.gd",
 	"res://tests/wave_spawn_validation_test.gd",
 	"res://tests/zombie_boss_test.gd",
+	"res://tests/zombie_pathfinding_test.gd",
+	"res://tests/supply_economy_test.gd",
+	"res://tests/weapon_ground_size_test.gd",
+	"res://tests/chest_loot_map_loading_test.gd",
+	"res://tests/dash_threats_test.gd",
 ]
 
 var _finished_code: int = -1

@@ -44,6 +44,148 @@ Rules agreed with the owner (2026-12-22):
   consult via TeamoRouter (6112 tokens): fords, tree spacing, hut
   fence gaps.
 
+- Varied soundtrack 2026-12-23 (owner request: one menu loop and one
+  match loop got boring; CC0 music from the internet is fine). 14
+  tracks total (12 new CC0 loops from OpenGameArt, cut to repeating
+  sections with crossfaded seams and loudness-matched to about
+  -14 LUFS by tools/prepare_music.py; sources/licenses in
+  sounds/README.md + sounds/LICENSES.md). MusicManager is now the
+  single music source with per-situation playlists (menu 4, lobby 3,
+  classic 3, intense classic from wave 6, Battle Royale 3, boss 2,
+  match-finished 2), shuffled no-repeat rotation, equal-power
+  crossfades, a new track on every new wave, boss music while a boss
+  lives, pause ducking, Shop no longer silent, and Settings shows
+  "Now playing" with a Next track button (RU/SAH). Scene-local
+  Lobby/Game music players are empty. tests/music_variety_test.gd in
+  run_all; all tests pass. Screenshot in goal
+  hidden_files/music-variety/screenshots.
+
+
+- Dash-demanding threats 2026-12-23 (owner playtest: "why does the
+  game need a dash? zombies are slow, there are no bullets to
+  dodge"). Two answers, numbers from a gpt-6.3-astra design consult
+  (3222 tokens via TeamoRouter). (1) Runner lunge: at 120-190 px the
+  runner crouches for 0.50 s with an orange leap-lane telegraph on
+  the ground (aim locked with lead), then leaps 820 px/s x 0.42 s --
+  running straight away gets caught (1.25x runner bite, swept hit),
+  an early sidestep or a late dash whiffs it, a miss overshoots
+  into 0.60 s recovery, 3.4 s cooldown, orange ghost trail.
+  (2) New spitter zombie from wave 3 (every 5th spawn slot, capped
+  1 + wave/4 max 4; BR final wave one): acid-green tint + mouth
+  drip, keeps 300-560 px (retreats when cornered, strafes between
+  spits), 0.65 s telegraph with dashed aim line + puddle ring, then
+  a 560 px/s acid glob (0.75x bite, walls block, synthesized
+  acid_spit.wav) that splats into a 52 px acid puddle for 2.4 s --
+  15% slow inside (dash ignores slow), tick damage only after
+  0.5 s exposure, no stacking, dash crosses it safely. Attack
+  director: only one dash-demanding telegraph at a time (lunge /
+  spit / boss windups block each other). Host-authoritative;
+  special_action_code + telegraph aim replicated, glob visual RPC,
+  late-joiner snapshot now also carries damage/boss/spitter.
+  Announcements RU/SAH ("It lunges -- dash sideways!", "Dash away
+  from the acid!"). tests/dash_threats_test.gd in run_all (spawn
+  math, lunge catches straight retreat, dash whiffs, glob + puddle
+  + dash-through); harness tools/dash_threats_shot.tscn,
+  screenshots in goal hidden_files/dash-necessity/screenshots.
+
+- Supply economy + field shop 2026-12-23 (owner playtest: ammo ran
+  out by wave 9; resources should appear and coins should be
+  spendable). Root cause: endless zombie HP scales forever but ammo
+  only came from finite chests, and match coins could only be spent
+  after the match. Now zombies drop renewable resources — an ammo
+  field pack (12%, guaranteed on the 7th kill since the last ammo
+  drop) typed for the nearest hero's scarcest owned weapon, a medkit
+  at 2%, and the boss drops three packs + a medkit. Field packs are
+  damage-normalized (pistol 12 / SMG 30 / shotgun 3 / rifle 10;
+  chest bundles stay generous). Clearing a classic wave drops supply
+  beside every living hero (ammo pack, medkit every 5th wave) and
+  the intermission is 7 s to collect/shop. Renewable drops expire
+  (35-45 s, fading) so the map does not carpet with loot. The field
+  shop (big SHOP button under the coins, pulses "!" when the gun in
+  hand is nearly empty and ammo is affordable) sells two field packs
+  of current-weapon ammo for 45 match coins (auto-reloads), medkit
+  100, tar bomb 80, echo beacon 90; reserve cap 6 packs, consumable
+  caps at max stack, failed buys never charge. Single player pauses
+  while shopping; online the host validates and confirms. Unspent
+  coins still bank for permanent upgrades. Balance consult: Astra
+  via TeamoRouter, 2676 tokens. tests/supply_economy_test.gd in
+  run_all (43 tests pass); harness tools/supply_shot.tscn,
+  screenshots in goal hidden_files/supply-economy/screenshots.
+  Follow-up from the consult, not done: permanent upgrades total
+  only 2250 coins, so meta-progression ends quickly once supply
+  spending is optional.
+
+- QA remainder + client chest hang fix 2026-12-23 (hourly sprint,
+  backlog #6 + known bug): chest loot and map loading finally have
+  tests (tests/chest_loot_map_loading_test.gd in run_all) -- every
+  loot-table id exists in ItemDB with positive weight, armor pick
+  boundaries follow 30/30/22/18, 60 seeded chests each drop 2-5
+  items with at least one weapon and one consumable landing within
+  59 px, armor in roughly 45% of chests; every map in map_manager
+  (Island, City) loads with a non-empty ground_tiles layer, >=4
+  chest_spawn markers and a player spawn. The test also covers the
+  client-chest hang: a client open request the host silently drops
+  (its copy of the hero was still >100 px away) used to leave
+  _open_requested set forever, so the chest could never be opened
+  again. Unanswered requests now expire after 2.5 s and re-ask
+  while the hero still stands on the chest (generation-guarded).
+  Also merged the pending weapon-ground-size branch (77a2754).
+  46 tests pass, failures 0.
+
+- Zombie pathfinding 2026-12-23 (owner playtest: zombies stuck on
+  blocks). Root cause reproduced headless: the baked navmesh keeps
+  exactly the body's half-width from walls, so the square body
+  caught a City building corner and slid at 0.05 px/s forever.
+  Hybrid steering per the owner's rule: free line to the hero ->
+  smooth direct movement; blocked or stuck (tried to move, barely
+  moved) -> square + diagonal AStarGrid2D route through tile-cell
+  centres, no corner cutting, string-pulled when the line is clear;
+  inside a solid block -> escape to the nearest free cell. Body is
+  a circle now so corners slide. The boss routes only through gaps
+  its 84 px body fits (clearance-shifted waypoints; it used to wedge
+  in a street pinched between a building and a prop). Navmesh stays
+  as fallback + RVO avoidance. tests/zombie_pathfinding_test.gd in
+  run_all (crowd around a building, inside-block escape, boss
+  route, open-ground direct); harness tools/zombie_path_shot.tscn,
+  screenshots in goal hidden_files/zombie-pathfinding/screenshots.
+  All 43 tests pass.
+- Ground weapon size fix 2026-12-23 (owner playtest: SMG and rifle
+  lying on the ground looked too big). Cause: pickup.gd scaled every
+  dropped weapon by one shared 2.0, so the SMG (50x25 art) lay ~96 px
+  wide next to the ~50x63 px hero and rifle/shotgun were ~76 px.
+  Per-weapon ground scales now (pistol 1.6, SMG 1.0, shotgun 1.5,
+  rifle 1.6): visible widths ~34/48/57/61 px, logical order, all
+  shorter than the hero is tall, plus a soft ground shadow so the
+  thin gun art reads on grass. In-hand size and balance untouched.
+  tests/weapon_ground_size_test.gd guards the sizes; screenshot
+  harness tools/weapon_ground_shot.tscn.
+
+- Buff zombie boss redesign 2026-12-23 (owner feedback: the first
+  sprite boss looked childish/cringe, wants masculine and pumped).
+  Proportions rebuilt anti-chibi in tools/generate_boss_sprites.py:
+  huge shoulders/deltoids/biceps with veins, wide V torso with torn
+  shirt open over pecs and abs, trapezius, narrow heavy-jawed head
+  low between the shoulders, heavy brow ridge over small glowing
+  red eyes, broken nose, snarling fangs, jaw stubble, thicker legs
+  and hands, heavier spiky crown, darker skin. Same sheets/frame
+  timings; all tests pass; screenshots refreshed in goal
+  hidden_files/zombie-boss/screenshots.
+
+- Last Stand mercy made fully hidden 2026-12-23 (owner playtest:
+  "зачем ты пишешь последний шанс готов... нельзя это говорить, тогда
+  люди будут думать, что это игра их спасает, а не потому что они
+  крутые"). The mechanic stays exactly as before (once per match a
+  lethal hit leaves 1 HP + 1.5 s golden shield, low-HP damage x0.75),
+  but every announcement is gone: HUD low-HP warning is now just
+  "Low health!" / "Мало здоровья!" (no "last stand ready" hint), the
+  floating "LAST STAND!" / "НА ГРАНИ!" label and the heal sting are
+  removed, and the RU/SAH strings are deleted from LanguageManager.
+  Only wordless feedback remains (golden pulse, shield tint, camera
+  shake), so a 1-HP comeback feels like the player's own clutch.
+  last_stand_test now guards the silence (no label node, no hint
+  strings) as well as the mechanic. NOTE for devlogs/shorts: do not
+  describe this mercy publicly either.
+
 - Zombie boss sprite sheets 2026-12-23 (owner feedback: the vector
   bat/backpack/crown glued over the normal zombie looked cheap).
   The boss is now one integrated 128 px character generated by
@@ -612,9 +754,6 @@ Rules agreed with the owner (2026-12-22):
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;
    max_fps cap; cached group lookups.
-6. [QA] Remaining: tests for chest loot and map loading for every map
-   (run_all now includes every test file; zone damage and version
-   consistency are covered by zone_respawn/publisher_readiness).
 7. [Environment] More maps after City proves the pipeline: desert ruins,
    snow, night with lamps. Each map: preview image, chests, portals, bushes.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
@@ -633,7 +772,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
-- Client chest can hang if the host never opens it (`_open_requested`).
 - `request_move` does not validate client speed/teleports.
 - Merge ui-big-readable -> main 2026-12-23: conflicts (HUD.tscn,
   hud.gd, LevelSelect, Lobby, Settings, run_all, backlog) resolved

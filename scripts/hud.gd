@@ -55,6 +55,19 @@ var _pause_title: Label
 var _pause_resume_button: Button
 var _pause_exit_button: Button
 var _pause_button: Button
+var _shop_button: Button
+var _shop_overlay: Control
+var _shop_open: bool = false
+var _shop_cards: Dictionary = {}
+var _shop_offer_weapons: Dictionary = {}
+var _shop_coins_label: Label
+var _shop_title_label: Label
+var _shop_subtitle_label: Label
+var _shop_feedback_label: Label
+var _shop_close_button: Button
+var _shop_pending_offer: String = ""
+var _shop_refresh_timer: float = 0.0
+var _shop_signal_game: Node
 var _low_hp_vignette: TextureRect
 var _low_hp_label: Label
 var _zone_warning_label: Label
@@ -74,6 +87,8 @@ func _ready() -> void:
 	_build_zone_warning()
 	_build_pause_overlay()
 	_build_pause_button()
+	_build_shop_button()
+	_build_shop_overlay()
 	_apply_control_mode()
 	_layout_hud()
 	if not SettingsManager.control_mode_changed.is_connected(_on_control_mode_changed):
@@ -111,6 +126,9 @@ func _ready() -> void:
 	coins_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.13, 0.26, 0.94), Color(1.0, 0.72, 0.15, 1.0), 3))
 	portal_toast.add_theme_stylebox_override("panel", _make_panel_style(Color("211450"), Color("8e68e8"), 3))
 	debug_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.025, 0.035, 0.05, 0.9), Color(0.25, 0.55, 0.68, 0.9), 1))
+	# Below the shop button / armor plate instead of covering them.
+	debug_panel.offset_top = 340.0
+	debug_panel.offset_bottom = 488.0
 	portal_toast.hide()
 	debug_panel.hide()
 	# Candy gloss shine on the plates (design v2); labels move back on top.
@@ -161,7 +179,7 @@ func _ready() -> void:
 func _build_armor_panel() -> void:
 	armor_panel = Panel.new()
 	armor_panel.name = "ArmorPanel"
-	armor_panel.position = Vector2(24, 140)
+	armor_panel.position = Vector2(24, 236)
 	armor_panel.size = Vector2(216, 52)
 	armor_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	armor_panel.add_theme_stylebox_override("panel",
@@ -277,7 +295,7 @@ func _update_armor_panel() -> void:
 		armor_label.text = tr("Armor -%d%%") % roundi(reduction * 100.0)
 	# The low-HP label sits where the plate is; step it down.
 	if _low_hp_label != null:
-		_low_hp_label.position.y = 200.0 if armor_panel.visible else 144.0
+		_low_hp_label.position.y = 300.0 if armor_panel.visible else 236.0
 
 
 ## BR drop (plane cutscene / flight / parachute): the whole HUD
@@ -291,6 +309,10 @@ func set_drop_mode(active: bool) -> void:
 	if active:
 		_pause_open = false
 		_exit_confirm_armed = false
+		_shop_open = false
+		_shop_pending_offer = ""
+		if _shop_overlay != null:
+			_shop_overlay.visible = false
 		if _pause_overlay != null:
 			_pause_overlay.visible = false
 		if debug_panel != null:
@@ -467,6 +489,12 @@ func _process(_delta: float) -> void:
 			_update_debug_info()
 	_update_portal_hint(game)
 	_update_boss_panel(game)
+	_update_shop_button()
+	if _shop_open:
+		_shop_refresh_timer -= _delta
+		if _shop_refresh_timer <= 0.0:
+			_shop_refresh_timer = 0.25
+			_refresh_shop()
 	if game != null and game.has_method("get_match_time_text"):
 		_set_text(match_time_label, str(game.call("get_match_time_text")))
 		var source_status: String = str(game.get("match_status"))
@@ -593,6 +621,17 @@ func _update_action_button() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _drop_mode:
+		return
+	if event is InputEventKey:
+		var shop_key: InputEventKey = event as InputEventKey
+		if shop_key.pressed and not shop_key.echo \
+				and shop_key.keycode == KEY_B and not _pause_open:
+			toggle_shop()
+			get_viewport().set_input_as_handled()
+			return
+	if _shop_open and event.is_action_pressed("ui_cancel"):
+		close_shop()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
 		toggle_pause()
@@ -723,6 +762,8 @@ func _on_inventory_changed() -> void:
 	_update_selected_item_label()
 	_last_armor_reduction = -1.0
 	_update_armor_panel()
+	if _shop_open:
+		_refresh_shop()
 
 
 func _on_slot_gui_input(event: InputEvent, index: int) -> void:
@@ -850,6 +891,8 @@ func toggle_pause() -> void:
 func open_pause(confirm_exit: bool) -> void:
 	if _drop_mode:
 		return
+	if _shop_open:
+		close_shop()
 	_pause_open = true
 	_exit_confirm_armed = confirm_exit
 	_pause_overlay.visible = true
@@ -932,7 +975,7 @@ func _build_low_hp_warning() -> void:
 	_low_hp_label = Label.new()
 	_low_hp_label.name = "LowHpLabel"
 	_low_hp_label.text = tr("Low health!")
-	_low_hp_label.position = Vector2(24, 144)
+	_low_hp_label.position = Vector2(24, 236)
 	_low_hp_label.add_theme_font_size_override("font_size", 28)
 	_low_hp_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.3))
 	_low_hp_label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
@@ -950,10 +993,11 @@ func update_low_hp(ratio: float) -> void:
 	if _low_hp_label != null:
 		_low_hp_label.visible = active
 		if active:
-			# Teach the mercy rule exactly when it matters: while the
-			# once-per-match Last Stand is still armed, say so.
-			var armed: bool = is_instance_valid(player) and player.is_last_stand_available()
-			_low_hp_label.text = tr("Low health! Last stand ready") if armed else tr("Low health!")
+			# Owner rule (2026-12-23): the once-per-match Last Stand
+			# mercy stays, but the game must never say so -- no "last
+			# chance ready" hint. If we announce it, players feel the
+			# game saved them instead of feeling clutch themselves.
+			_low_hp_label.text = tr("Low health!")
 
 
 func is_low_hp_warning_active() -> bool:
@@ -1079,6 +1123,396 @@ func _update_dash_indicator() -> void:
 	else:
 		dash_button.text = "%.1f" % player.dash_cooldown_remaining()
 		dash_button.modulate = Color(1.0, 1.0, 1.0, 0.55 + 0.45 * player.dash_cooldown_ratio())
+
+
+## --- Field shop -----------------------------------------------------
+## Match coins buy ammo/medkit/bomb/beacon mid-run (owner playtest:
+## ammo ended by wave 9 and coins could not be spent in the match).
+## Big candy cards, big text, thumb-sized buy buttons. Single player
+## pauses while shopping; online the match goes on and the host
+## validates the purchase (game.buy_supply_authoritative).
+
+const SHOP_OFFER_ORDER: Array[String] = [
+	"ammo", "medkit", "tar_bomb", "echo_beacon"]
+const SHOP_ACCENTS: Dictionary = {
+	"ammo": Color(1.0, 0.62, 0.15),
+	"medkit": Color(0.35, 0.85, 0.3),
+	"tar_bomb": Color(0.72, 0.45, 1.0),
+	"echo_beacon": Color(0.15, 0.75, 1.0),
+}
+
+
+func _shop_label(text: String, font_size: int,
+		color: Color = Color.WHITE, wrap: bool = true) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Header/owned/feedback labels must not wrap: an autowrap label in
+	# an HBox reports a tiny minimum width and stacks letter by letter.
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap \
+			else TextServer.AUTOWRAP_OFF
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color",
+			Color(0.016, 0.043, 0.098))
+	label.add_theme_constant_override("outline_size", 7)
+	return label
+
+
+## Big SHOP button under the coin plate; pulses with a "!" when the
+## gun in hand is nearly empty and the hero can afford ammo.
+func _build_shop_button() -> void:
+	_shop_button = Button.new()
+	_shop_button.name = "ShopButton"
+	_shop_button.text = tr("Shop").to_upper()
+	_shop_button.tooltip_text = tr("Field Shop")
+	_shop_button.focus_mode = Control.FOCUS_NONE
+	_shop_button.position = Vector2(24, 140)
+	_shop_button.size = Vector2(240, 88)
+	_shop_button.custom_minimum_size = Vector2(240, 88)
+	_shop_button.add_theme_font_size_override("font_size", 30)
+	_shop_button.pressed.connect(toggle_shop)
+	hud_root.add_child(_shop_button)
+	GlowButton.decorate(_shop_button, Color("f875a3"), Color("d83c70"),
+			Color("95244e"), Color(1.0, 0.5, 0.75), "chest", false, 0.0)
+	_shop_button.pivot_offset = _shop_button.size * 0.5
+
+
+func _update_shop_button() -> void:
+	if _shop_button == null:
+		return
+	_shop_button.visible = not _drop_mode
+	if _drop_mode or not is_instance_valid(player):
+		return
+	var weapon_id: String = player.equipped_weapon_id()
+	var low_ammo: bool = not weapon_id.is_empty() \
+			and player.total_ammo_for(weapon_id) \
+					<= GamePlayer.field_ammo_pack(weapon_id)
+	var urgent: bool = low_ammo and player.coins >= 45
+	var shop_text: String = tr("Shop").to_upper() + (" !" if urgent else "")
+	if _shop_button.text != shop_text:
+		_shop_button.text = shop_text
+	if urgent:
+		var pulse: float = 1.0 + 0.045 * sin(
+				float(Time.get_ticks_msec()) / 1000.0 * 7.0)
+		_shop_button.scale = Vector2.ONE * pulse
+		_shop_button.modulate = Color(1.25, 1.1, 0.75)
+	elif _shop_button.scale != Vector2.ONE:
+		_shop_button.scale = Vector2.ONE
+		_shop_button.modulate = Color.WHITE
+
+
+func _build_shop_overlay() -> void:
+	_shop_overlay = Control.new()
+	_shop_overlay.name = "ShopOverlay"
+	_shop_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shop_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Above the selected inventory slot (z_index 2), like a real modal.
+	_shop_overlay.z_index = 20
+	_shop_overlay.visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.03, 0.07, 0.78)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shop_overlay.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shop_overlay.add_child(center)
+	var panel := PanelContainer.new()
+	panel.name = "ShopPanel"
+	panel.custom_minimum_size = Vector2(1060, 620)
+	panel.add_theme_stylebox_override("panel",
+			_make_panel_style(Color(0.05, 0.13, 0.26, 0.98),
+					Color(1.0, 0.72, 0.15), 5))
+	center.add_child(panel)
+	var margin := MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	panel.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	margin.add_child(box)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 16)
+	box.add_child(header)
+	_shop_title_label = _shop_label(tr("Field Shop").to_upper(), 44,
+			Color(1.0, 0.82, 0.2), false)
+	_shop_title_label.custom_minimum_size.y = 54
+	_shop_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_shop_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_shop_title_label)
+	_shop_coins_label = _shop_label("", 36, Color(1.0, 0.82, 0.2), false)
+	_shop_coins_label.custom_minimum_size = Vector2(300, 54)
+	_shop_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	header.add_child(_shop_coins_label)
+	_shop_subtitle_label = _shop_label(
+			tr("Spend match coins now — or save them for permanent upgrades"),
+			26, Color(0.85, 0.93, 1.0))
+	box.add_child(_shop_subtitle_label)
+	var cards := HBoxContainer.new()
+	cards.name = "ShopCards"
+	cards.add_theme_constant_override("separation", 16)
+	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(cards)
+	for offer_id: String in SHOP_OFFER_ORDER:
+		cards.add_child(_build_shop_card(offer_id))
+	_shop_feedback_label = _shop_label("", 26, Color(0.65, 1.0, 0.55), false)
+	_shop_feedback_label.custom_minimum_size.y = 38
+	box.add_child(_shop_feedback_label)
+	var close_center := CenterContainer.new()
+	box.add_child(close_center)
+	_shop_close_button = Button.new()
+	_shop_close_button.name = "ShopCloseButton"
+	_shop_close_button.text = tr("Back to battle!")
+	_shop_close_button.custom_minimum_size = Vector2(440, 76)
+	_shop_close_button.add_theme_font_size_override("font_size", 32)
+	_shop_close_button.focus_mode = Control.FOCUS_NONE
+	_shop_close_button.pressed.connect(close_shop)
+	close_center.add_child(_shop_close_button)
+	GlowButton.decorate(_shop_close_button, Color("60d458"),
+			Color("299c43"), Color("17652e"), Color(0.45, 0.95, 0.4),
+			"play", false, 0.0)
+	add_child(_shop_overlay)
+
+
+func _build_shop_card(offer_id: String) -> PanelContainer:
+	var accent: Color = SHOP_ACCENTS.get(offer_id, Color.WHITE)
+	var panel := PanelContainer.new()
+	panel.name = "ShopCard_" + offer_id
+	panel.custom_minimum_size = Vector2(232, 318)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel",
+			_make_panel_style(accent.darkened(0.58), accent, 4))
+	var margin := MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 16)
+	panel.add_child(margin)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	margin.add_child(content)
+	var icon := TextureRect.new()
+	icon.name = "Icon"
+	icon.custom_minimum_size = Vector2(0, 80)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(icon)
+	var name_label := _shop_label("", 28)
+	name_label.custom_minimum_size.y = 64
+	content.add_child(name_label)
+	var detail_label := _shop_label("", 26, Color(0.88, 0.95, 1.0))
+	detail_label.custom_minimum_size.y = 58
+	detail_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.add_child(detail_label)
+	var owned_label := _shop_label("", 26, Color(1.0, 0.82, 0.2), false)
+	content.add_child(owned_label)
+	var buy := Button.new()
+	buy.name = "BuyButton"
+	buy.custom_minimum_size.y = 72
+	buy.add_theme_font_size_override("font_size", 28)
+	buy.focus_mode = Control.FOCUS_NONE
+	buy.pressed.connect(_on_shop_buy_pressed.bind(offer_id))
+	content.add_child(buy)
+	GlowButton.decorate(buy, accent.lightened(0.18), accent.darkened(0.08),
+			accent.darkened(0.45), Color(accent, 0.8), "", false, 0.0)
+	_shop_cards[offer_id] = {
+		"panel": panel, "icon": icon, "name": name_label,
+		"detail": detail_label, "owned": owned_label, "buy": buy,
+	}
+	return panel
+
+
+func _game_node() -> Node:
+	var game: Node = get_tree().current_scene
+	if game != null and game.has_method("get_supply_shop_state"):
+		return game
+	var parent: Node = get_parent()
+	if parent != null and parent.has_method("get_supply_shop_state"):
+		return parent
+	return null
+
+
+func toggle_shop() -> void:
+	if _shop_open:
+		close_shop()
+	else:
+		open_shop()
+
+
+func open_shop() -> void:
+	if _drop_mode or _pause_open or not is_instance_valid(player) \
+			or player._dead or player.hp <= 0.0 or player.is_airborne:
+		return
+	var game: Node = _game_node()
+	if game != null and bool(game.get("match_finished")):
+		return
+	_shop_open = true
+	_shop_overlay.visible = true
+	_shop_refresh_timer = 0.25
+	_connect_shop_signal()
+	_refresh_shop()
+	if _shop_feedback_label.text.is_empty():
+		_shop_feedback_label.text = tr(
+				"Zombies drop ammo and coins — the boss drops a whole supply!")
+	UISoundManager.play_ui_sound("menu_open.wav")
+	# Only freeze the world offline; in multiplayer the match goes on.
+	if NetworkManager.is_single:
+		get_tree().paused = true
+
+
+func close_shop() -> void:
+	_shop_open = false
+	_shop_pending_offer = ""
+	if _shop_overlay != null:
+		_shop_overlay.visible = false
+	if NetworkManager.is_single and not _pause_open:
+		get_tree().paused = false
+
+
+func is_shop_open() -> bool:
+	return _shop_open
+
+
+func _connect_shop_signal() -> void:
+	var game: Node = _game_node()
+	if game == null or game == _shop_signal_game:
+		return
+	if game.has_signal("supply_purchase_confirmed") \
+			and not game.supply_purchase_confirmed.is_connected(
+					_on_supply_purchase_confirmed):
+		game.supply_purchase_confirmed.connect(
+				_on_supply_purchase_confirmed)
+	_shop_signal_game = game
+
+
+func _refresh_shop() -> void:
+	if not _shop_open or not is_instance_valid(player):
+		return
+	_connect_shop_signal()
+	_shop_title_label.text = tr("Field Shop").to_upper()
+	_shop_subtitle_label.text = tr(
+			"Spend match coins now — or save them for permanent upgrades")
+	_shop_close_button.text = tr("Back to battle!")
+	_shop_coins_label.text = tr("COINS: %d") % player.coins
+	var game: Node = _game_node()
+	if game == null:
+		return
+	var offers: Array = game.call("get_supply_shop_state", player)
+	for offer_value: Variant in offers:
+		var offer: Dictionary = offer_value
+		var offer_id: String = str(offer.get("id", ""))
+		if not _shop_cards.has(offer_id):
+			continue
+		var card: Dictionary = _shop_cards[offer_id]
+		var item_id: String = str(offer.get("item_id", ""))
+		var amount: int = int(offer.get("amount", 1))
+		var price: int = int(offer.get("price", 0))
+		var owned: int = int(offer.get("owned", 0))
+		var reason: String = str(offer.get("reason", ""))
+		_shop_offer_weapons[offer_id] = str(offer.get("weapon_id", ""))
+		var item_data: Dictionary = ItemDB.get_item(item_id)
+		var sprite_path: String = str(item_data.get("sprite", ""))
+		var icon: TextureRect = card["icon"]
+		icon.texture = load(sprite_path) as Texture2D \
+				if not sprite_path.is_empty() \
+						and ResourceLoader.exists(sprite_path) else null
+		var item_name: String = tr(str(item_data.get("name", item_id)))
+		var name_label: Label = card["name"]
+		var detail_label: Label = card["detail"]
+		var owned_label: Label = card["owned"]
+		match offer_id:
+			"ammo":
+				name_label.text = "%s ×%d" % [item_name, amount]
+				var weapon_name: String = tr(str(ItemDB.get_item(
+						str(offer.get("weapon_id", ""))).get(
+								"name", "")))
+				detail_label.text = tr("For: %s\nReloads right away") \
+						% weapon_name
+				owned_label.text = tr("Ammo: %d") % owned
+			"medkit":
+				name_label.text = item_name
+				detail_label.text = tr("Heals +%d HP") \
+						% int(item_data.get("heal", 50))
+				owned_label.text = tr("Owned: %d") % owned
+			"tar_bomb":
+				name_label.text = item_name
+				detail_label.text = tr("Blast zone + slowing resin")
+				owned_label.text = tr("Owned: %d") % owned
+			"echo_beacon":
+				name_label.text = item_name
+				detail_label.text = tr("Stuns zombies around you")
+				owned_label.text = tr("Owned: %d") % owned
+		if reason == "coins":
+			detail_label.text += "\n" + tr("Not enough coins")
+		var buy: Button = card["buy"]
+		buy.disabled = not bool(offer.get("can_buy", false)) \
+				or not _shop_pending_offer.is_empty()
+		match reason:
+			"full":
+				buy.text = tr("FULL")
+			"no_weapon":
+				buy.text = tr("NO WEAPON")
+			"unavailable":
+				buy.text = tr("Not available")
+			_:
+				buy.text = tr("BUY • %d") % price
+
+
+func _on_shop_buy_pressed(offer_id: String) -> void:
+	if not _shop_open or not _shop_pending_offer.is_empty() \
+			or not is_instance_valid(player):
+		return
+	var game: Node = _game_node()
+	if game == null:
+		return
+	var weapon_id: String = str(_shop_offer_weapons.get(offer_id, ""))
+	if NetworkManager.is_client:
+		_shop_pending_offer = offer_id
+		_shop_feedback_label.text = tr("Buying…")
+		NetworkManager.send_action({"type": "buy_supply",
+				"offer": offer_id, "weapon_id": weapon_id})
+		_refresh_shop()
+		return
+	var player_id: int = 1 if NetworkManager.is_single \
+			else NetworkManager.get_local_player_id()
+	var success: bool = bool(game.call("buy_supply_authoritative",
+			player_id, offer_id, weapon_id))
+	_show_shop_result(success, offer_id)
+	_refresh_shop()
+
+
+func _on_supply_purchase_confirmed(success: bool, offer_id: String) -> void:
+	_shop_pending_offer = ""
+	_show_shop_result(success, offer_id)
+	if _shop_open:
+		_refresh_shop()
+
+
+func _show_shop_result(success: bool, offer_id: String) -> void:
+	if success:
+		UISoundManager.play_ui_sound("pickup.wav")
+		var game: Node = _game_node()
+		var bought: String = ""
+		if game != null and is_instance_valid(player):
+			for offer_value: Variant in game.call(
+					"get_supply_shop_state", player):
+				var offer: Dictionary = offer_value
+				if str(offer.get("id", "")) == offer_id:
+					var item_data: Dictionary = ItemDB.get_item(
+							str(offer.get("item_id", "")))
+					bought = "+%d • %s" % [int(offer.get("amount", 1)),
+							tr(str(item_data.get("name", offer_id)))]
+		_shop_feedback_label.text = bought if not bought.is_empty() \
+				else tr("Bought!")
+		_shop_feedback_label.add_theme_color_override("font_color",
+				Color(0.65, 1.0, 0.55))
+	else:
+		_shop_feedback_label.text = tr(
+				"Could not buy — check coins and free space")
+		_shop_feedback_label.add_theme_color_override("font_color",
+				Color(1.0, 0.62, 0.5))
 
 
 func _on_dash_pressed() -> void:

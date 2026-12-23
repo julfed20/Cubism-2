@@ -15,6 +15,26 @@ const AGGRO_RADIUS: float = 950.0
 const RUNNER_TINT := Color(1.4, 0.72, 0.42)
 const NAV_TARGET_REFRESH_INTERVAL: float = 0.15
 const PLAYER_TARGET_REFRESH_INTERVAL: float = 0.2
+# Hybrid pathfinding (owner playtest 2026-12-23: zombies got stuck
+# on blocks and stood there dumbly). Reproduced headless: the baked
+# navmesh keeps exactly the body's half-width (20 px) from walls, so
+# the old square 40x40 body caught a building corner and slid at
+# 0.05 px/s forever (the body is a circle now, so corners slide).
+# Steering follows the owner's rule: free
+# line to the target -> smooth direct ("circular") movement; blocked
+# or stuck -> square + diagonal grid path over the tile cells
+# (AStarGrid2D, no corner cutting) through cell centres, which keep
+# 25 px clearance. A stuck detector (tried to move, barely moved)
+# forces the grid route, and a zombie standing inside a solid block
+# first escapes to the nearest free cell.
+const GRID_DECISION_INTERVAL: float = 0.15
+const GRID_REPATH_INTERVAL: float = 0.45
+const GRID_WAYPOINT_REACH: float = 20.0
+const BOSS_WAYPOINT_REACH: float = 26.0
+const STUCK_CHECK_INTERVAL: float = 0.7
+const STUCK_MIN_PROGRESS: float = 14.0
+const FORCE_GRID_AFTER_STUCK: float = 1.4
+const ESCAPE_TIMEOUT: float = 1.6
 # Zombie boss (owner request 2026-12-23): a huge zombie with a
 # backpack full of stones. Up close it swings a bat; at mid range it
 # pulls a stone out of the backpack and lobs it in an arc onto a
@@ -35,6 +55,40 @@ const BOSS_ACTION_NONE: int = 0
 const BOSS_ACTION_BAT_WINDUP: int = 1
 const BOSS_ACTION_THROW_WINDUP: int = 2
 const BOSS_ACTION_BAT_SWING: int = 3
+# Dash-demanding threats (owner playtest 2026-12-23: "why dash?
+# zombies are slow, there are no bullets to dodge"). The runner now
+# lunges faster than the hero can run, and the spitter shoots acid
+# globs that leave a puddle dash i-frames cross safely. Numbers from
+# a strong-model design consult (gpt-6.3-astra via TeamoRouter):
+# walking straight away from a lunge gets caught, an early sidestep
+# works, a late reaction needs the dash.
+const SPECIAL_NONE: int = 0
+const SPECIAL_LUNGE_WINDUP: int = 1
+const SPECIAL_LUNGE_LEAP: int = 2
+const SPECIAL_SPIT_WINDUP: int = 3
+const LUNGE_MIN_RANGE: float = 120.0
+const LUNGE_MAX_RANGE: float = 190.0
+const LUNGE_WINDUP: float = 0.50
+const LUNGE_SPEED: float = 820.0
+const LUNGE_DURATION: float = 0.42
+const LUNGE_HIT_RADIUS: float = 44.0
+const LUNGE_DAMAGE_MULTIPLIER: float = 1.25
+const LUNGE_COOLDOWN: float = 3.4
+const LUNGE_RECOVERY: float = 0.60
+const SPITTER_TINT := Color(0.88, 1.20, 0.60)
+const SPIT_MIN_RANGE: float = 300.0
+const SPIT_MAX_RANGE: float = 560.0
+const SPIT_WINDUP: float = 0.65
+const SPIT_COOLDOWN: float = 4.0
+const ACID_GLOB_SPEED: float = 560.0
+const ACID_GLOB_RADIUS: float = 22.0
+const ACID_GLOB_HIT_RADIUS: float = 42.0
+const ACID_GLOB_MAX_RANGE: float = 760.0
+const ACID_DAMAGE_MULTIPLIER: float = 0.75
+const ACID_PUDDLE_RADIUS: float = 52.0
+const ACID_PUDDLE_DURATION: float = 2.4
+const ACID_PUDDLE_SLOW: float = 0.85
+const ACID_PUDDLE_TICK: float = 0.5
 
 
 ## Ground shadow + enrage aura under the boss sprite. The crown,
@@ -166,6 +220,278 @@ class BossCrater:
 					Color(0.78, 0.7, 0.58, 0.5 * (1.0 - dust_radius / 150.0)),
 					12.0, true)
 
+## Ground telegraph for the dash-demanding attacks, drawn along +X
+## and rotated to the locked aim: an orange leap lane for the runner
+## lunge, a dashed green aim line + puddle ring for the spitter.
+## The lane/ring are the exact danger area, so the read is honest.
+class AttackTelegraph:
+	extends Node2D
+	var kind: int = 0
+	var length: float = 0.0
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		if kind == 0 or length <= 0.0:
+			return
+		var pulse: float = 0.5 + 0.5 * sin(_time * 16.0)
+		if kind == 1:
+			# Runner lunge lane.
+			var half_width: float = 44.0
+			var lane := PackedVector2Array([
+				Vector2(24, -half_width * 0.45), Vector2(length, -half_width),
+				Vector2(length, half_width), Vector2(24, half_width * 0.45)])
+			draw_colored_polygon(lane, Color(1.0, 0.42, 0.10, 0.16 + 0.10 * pulse))
+			draw_polyline(PackedVector2Array([lane[0], lane[1], lane[2], lane[3], lane[0]]),
+					Color(1.0, 0.55, 0.15, 0.55 + 0.40 * pulse), 4.0, true)
+			var dash_x: float = 40.0
+			while dash_x < length - 30.0:
+				draw_line(Vector2(dash_x, 0), Vector2(minf(dash_x + 26.0, length - 24.0), 0),
+						Color(1.0, 0.85, 0.35, 0.75), 6.0, true)
+				dash_x += 44.0
+			draw_arc(Vector2(length, 0), 44.0, 0.0, TAU, 40,
+					Color(1.0, 0.45, 0.12, 0.65 + 0.35 * pulse), 5.0, true)
+		elif kind == 3:
+			# Spitter aim line + exact puddle ring at the target point.
+			var dash_x: float = 36.0
+			while dash_x < length - 20.0:
+				var dash_end: float = minf(dash_x + 24.0, length)
+				draw_line(Vector2(dash_x, 0), Vector2(dash_end, 0),
+						Color(0.08, 0.30, 0.06, 0.75), 9.0, true)
+				draw_line(Vector2(dash_x, 0), Vector2(dash_end, 0),
+						Color(0.60, 1.0, 0.30, 0.70 + 0.30 * pulse), 5.0, true)
+				dash_x += 42.0
+			draw_circle(Vector2(length, 0), 52.0, Color(0.35, 0.95, 0.25, 0.13 + 0.08 * pulse))
+			draw_arc(Vector2(length, 0), 52.0, 0.0, TAU, 44,
+					Color(0.50, 1.0, 0.30, 0.65 + 0.35 * pulse), 5.0, true)
+			draw_arc(Vector2(length, 0), 52.0 * (0.35 + 0.55 * pulse), 0.0, TAU, 36,
+					Color(0.85, 1.0, 0.45, 0.8), 4.0, true)
+
+
+## Acid drip from the mouth so the spitter reads as a different
+## zombie at a glance, on top of its acid-green tint.
+class SpitterMark:
+	extends Node2D
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = 2
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		# Vector cheek circles read as glued-on balloons over the
+		# pixel sprite (screenshot QA), so the mark is just the acid
+		# drip from the mouth; tint + behaviour carry the identity.
+		var drip_y: float = -6.0 + fmod(_time * 22.0, 14.0)
+		draw_circle(Vector2(0, -13), 4.0, Color(0.40, 0.95, 0.25, 0.95))
+		draw_circle(Vector2(0, drip_y), 2.8, Color(0.45, 1.0, 0.30, 0.75))
+
+
+## Acid glob spat by the spitter: fast, swept collision so it cannot
+## tunnel through the hero, walls block it, and wherever it splats
+## it leaves an acid puddle. Damage is host/single only; clients
+## spawn the same visual from an RPC and splat it locally.
+class AcidGlob:
+	extends Node2D
+	var velocity: Vector2 = Vector2.ZERO
+	var damage: float = 8.0
+	var authoritative: bool = false
+	var _traveled: float = 0.0
+	var _age: float = 0.0
+
+	func _ready() -> void:
+		z_index = 6
+		add_to_group("acid_glob")
+
+	func _physics_process(delta: float) -> void:
+		_age += delta
+		var from_pos: Vector2 = global_position
+		var to_pos: Vector2 = from_pos + velocity * delta
+		# Walls block the glob: splat on the wall face.
+		var query := PhysicsRayQueryParameters2D.create(from_pos, to_pos, 1)
+		query.collide_with_bodies = true
+		query.collide_with_areas = false
+		var wall_hit: Dictionary = get_world_2d().direct_space_state.intersect_ray(query)
+		if not wall_hit.is_empty():
+			global_position = Vector2(wall_hit.get("position", to_pos)) - velocity.normalized() * 10.0
+			_splat(null)
+			return
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			if not hero.visible or hero.is_hidden or hero.is_airborne or hero.hp <= 0.0:
+				continue
+			if _segment_distance(hero.global_position, from_pos, to_pos) <= 42.0:
+				global_position = hero.global_position
+				_splat(hero)
+				return
+		global_position = to_pos
+		_traveled += velocity.length() * delta
+		if _traveled >= 760.0:
+			_splat(null)
+			return
+		queue_redraw()
+
+	static func _segment_distance(point: Vector2, a: Vector2, b: Vector2) -> float:
+		var ab: Vector2 = b - a
+		var length_sq: float = ab.length_squared()
+		if length_sq <= 0.001:
+			return point.distance_to(a)
+		var t: float = clampf((point - a).dot(ab) / length_sq, 0.0, 1.0)
+		return point.distance_to(a + ab * t)
+
+	func _draw() -> void:
+		var dir: Vector2 = velocity.normalized()
+		for i: int in 4:
+			var back: Vector2 = -dir * (18.0 + float(i) * 16.0)
+			draw_circle(back, 15.0 - float(i) * 3.0,
+					Color(0.40, 0.95, 0.25, 0.28 - 0.06 * float(i)))
+		var wobble: float = 1.0 + 0.10 * sin(_age * 30.0)
+		draw_circle(Vector2.ZERO, 22.0 * wobble, Color(0.52, 0.90, 0.16, 0.95))
+		draw_circle(Vector2(-7, -8), 9.0, Color(0.72, 1.0, 0.42, 0.95))
+		draw_circle(Vector2(8, 6), 5.0, Color(0.20, 0.55, 0.12, 0.9))
+
+	func _splat(hero: GamePlayer) -> void:
+		var parent: Node = get_parent()
+		if parent != null:
+			var puddle := AcidPuddle.new()
+			puddle.damage = damage
+			puddle.authoritative = authoritative
+			parent.add_child(puddle)
+			puddle.global_position = global_position
+		UISoundManager.play_ui_sound("hit.wav")
+		if authoritative and hero != null:
+			# Dash i-frames make this a whiff: the glob still splats,
+			# but the hero crosses the puddle unharmed.
+			hero.take_contact_damage(damage,
+					global_position - velocity.normalized() * 30.0, 170.0)
+		queue_free()
+
+
+## Acid puddle left by a splat: exact-radius boundary, 15% slow
+## while standing in it (dash ignores slow), tick damage only after
+## 0.5 s of exposure so crossing it is safe but camping is not.
+## Slow applies locally on every peer; damage is host/single only.
+class AcidPuddle:
+	extends Node2D
+	var damage: float = 8.0
+	var authoritative: bool = false
+	var _age: float = 0.0
+	var _exposure: Dictionary = {}
+	var _slowed: Dictionary = {}
+
+	func _ready() -> void:
+		z_index = -1
+		add_to_group("acid_puddle")
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= 2.4:
+			_clear_slows()
+			queue_free()
+			return
+		_update_slows()
+		queue_redraw()
+
+	func _physics_process(delta: float) -> void:
+		if not authoritative:
+			return
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			var hero_id: int = hero.get_instance_id()
+			if not _covers(hero) or not _is_primary_for(hero):
+				_exposure.erase(hero_id)
+				continue
+			var exposed: float = float(_exposure.get(hero_id, 0.0)) + delta
+			if exposed >= 0.5:
+				exposed -= 0.5
+				hero.take_contact_damage(maxf(1.0, damage * 0.22),
+						global_position, 0.0)
+			_exposure[hero_id] = exposed
+
+	func _covers(hero: GamePlayer) -> bool:
+		return hero.visible and not hero.is_hidden and not hero.is_airborne \
+				and hero.hp > 0.0 \
+				and hero.global_position.distance_to(global_position) <= 52.0
+
+	## Overlapping puddles never stack ticks: the oldest one owns it.
+	func _is_primary_for(hero: GamePlayer) -> bool:
+		for node: Node in get_tree().get_nodes_in_group("acid_puddle"):
+			if node == self or not node is AcidPuddle:
+				continue
+			var other := node as AcidPuddle
+			if other.authoritative and other.get_instance_id() < get_instance_id() \
+					and other._covers(hero):
+				return false
+		return true
+
+	func _update_slows() -> void:
+		var inside_now: Dictionary = {}
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			# Clients slow only their own hero (movement is local);
+			# the host/single puddle slows every copy it owns.
+			if not authoritative and not hero.is_local:
+				continue
+			if not _covers(hero):
+				continue
+			inside_now[hero.get_instance_id()] = hero
+			if not _slowed.has(hero.get_instance_id()):
+				_slowed[hero.get_instance_id()] = weakref(hero)
+				hero.add_resin_slow(get_instance_id(), 0.85)
+		for hero_id: int in _slowed.keys():
+			if not inside_now.has(hero_id):
+				_remove_slow(hero_id)
+
+	func _remove_slow(hero_id: int) -> void:
+		var ref: WeakRef = _slowed.get(hero_id)
+		if ref != null:
+			var hero: Object = ref.get_ref()
+			if hero != null and is_instance_valid(hero) \
+					and hero.has_method("remove_resin_slow"):
+				hero.call("remove_resin_slow", get_instance_id())
+		_slowed.erase(hero_id)
+
+	func _clear_slows() -> void:
+		for hero_id: int in _slowed.keys():
+			_remove_slow(hero_id)
+
+	func _exit_tree() -> void:
+		_clear_slows()
+
+	func _draw() -> void:
+		var fade: float = clampf((2.4 - _age) / 0.5, 0.0, 1.0)
+		var grow: float = clampf(_age / 0.18, 0.0, 1.0)
+		var radius: float = 52.0 * lerpf(0.45, 1.0, grow)
+		var points := PackedVector2Array()
+		for i: int in 26:
+			var a: float = TAU * float(i) / 26.0
+			var r: float = radius * (0.90 + 0.10 * sin(float(i) * 2.7 + _age * 2.0))
+			points.append(Vector2(cos(a) * r, sin(a) * r * 0.82))
+		draw_colored_polygon(points, Color(0.52, 0.72, 0.10, 0.58 * fade))
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 44,
+				Color(0.55, 1.0, 0.32, 0.85 * fade), 4.0, true)
+		for i: int in 5:
+			var bubble_pos := Vector2(sin(float(i) * 2.4 + _age * 1.7) * radius * 0.55,
+					cos(float(i) * 3.1) * radius * 0.38)
+			var bubble_r: float = 4.0 + 2.5 * (0.5 + 0.5 * sin(_age * 6.0 + float(i) * 1.9))
+			draw_circle(bubble_pos, bubble_r, Color(0.70, 1.0, 0.40, 0.75 * fade))
+
+
 @export var speed: float = 80.0
 @export var attack_range: float = 72.0
 @export var attack_damage: float = 10.0
@@ -188,7 +514,21 @@ var network_alive: bool = true
 var is_attacking: bool = false
 var is_winding_up: bool = false
 var is_runner: bool = false
+var is_spitter: bool = false
 var is_boss: bool = false
+## Replicated dash-threat state so clients draw the same telegraph:
+## which special attack is winding up, its locked aim and length.
+var special_action_code: int = SPECIAL_NONE
+var telegraph_direction: Vector2 = Vector2.ZERO
+var telegraph_length: float = 0.0
+var _lunge_cooldown: float = 0.8
+var _spit_cooldown: float = 1.4
+var _lunge_timer: float = 0.0
+var _lunge_direction: Vector2 = Vector2.ZERO
+var _lunge_has_hit: bool = false
+var _leap_ghost_timer: float = 0.0
+var _telegraph: AttackTelegraph
+var _spitter_mark: SpitterMark
 ## Replicated so clients animate the bat / held stone too.
 var boss_action_code: int = BOSS_ACTION_NONE
 var boss_stone_damage: float = 18.0
@@ -224,6 +564,26 @@ var _windup_time: float = 0.0
 var _last_hit_physics_frame: int = -1
 var _base_modulate: Color = Color.WHITE
 var _base_sprite_scale: float = 1.0
+## Hybrid steering state (see GRID_* constants). The solid-cell grid
+## is shared by every zombie on the same tilemap.
+static var _grid_cache: Dictionary = {}
+var _tilemap_ref: WeakRef
+var _grid_path: Array[Vector2] = []
+var _grid_path_index: int = 0
+var _grid_target_cell: Vector2i = Vector2i.ZERO
+var _has_grid_target_cell: bool = false
+var _use_grid_path: bool = false
+var _grid_decision_timer: float = 0.0
+var _grid_repath_timer: float = 0.0
+var _force_grid_timer: float = 0.0
+var _no_pull_timer: float = 0.0
+var _escape_active: bool = false
+var _escape_point: Vector2 = Vector2.ZERO
+var _escape_timer: float = 0.0
+var _escape_attempt: int = 0
+var _stuck_anchor: Vector2 = Vector2.ZERO
+var _stuck_timer: float = 0.0
+var _stuck_tracking: bool = false
 
 
 func _ready() -> void:
@@ -242,6 +602,12 @@ func _ready() -> void:
 		_apply_boss_look()
 	elif is_runner:
 		_apply_runner_look()
+	elif is_spitter:
+		_apply_spitter_look()
+	# Stagger steering decisions so a whole wave does not repath on
+	# the same physics frame.
+	_grid_decision_timer = randf() * GRID_DECISION_INTERVAL
+	_grid_repath_timer = randf() * GRID_REPATH_INTERVAL
 	if network_position == Vector2.ZERO:
 		network_position = global_position
 	_last_network_health = float(health.get("current_health"))
@@ -250,6 +616,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var was_moving: bool = _ai_moving
 	_ai_moving = false
 	if dead:
 		return
@@ -257,9 +624,20 @@ func _physics_process(delta: float) -> void:
 		return
 	_nav_target_refresh_timer = maxf(0.0, _nav_target_refresh_timer - delta)
 	_player_target_refresh_timer = maxf(0.0, _player_target_refresh_timer - delta)
+	_grid_decision_timer = maxf(0.0, _grid_decision_timer - delta)
+	_grid_repath_timer = maxf(0.0, _grid_repath_timer - delta)
+	_force_grid_timer = maxf(0.0, _force_grid_timer - delta)
+	_no_pull_timer = maxf(0.0, _no_pull_timer - delta)
+	_escape_timer = maxf(0.0, _escape_timer - delta)
+	_update_stuck_tracking(delta, was_moving)
 	_tick_echo_stun(delta)
 	_process_hurt(delta)
 	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
+	_lunge_cooldown = maxf(0.0, _lunge_cooldown - delta)
+	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
+	if _lunge_timer > 0.0:
+		_process_lunge_leap(delta)
+		return
 	if knockback_velocity.length_squared() > 1.0:
 		velocity = knockback_velocity
 		move_and_slide()
@@ -273,6 +651,9 @@ func _process(delta: float) -> void:
 		return
 	if is_boss and _boss_shadow == null:
 		_apply_boss_look()
+	if is_spitter and _spitter_mark == null:
+		_apply_spitter_look()
+	_update_attack_telegraph(delta)
 	_update_telegraph_visual(delta)
 	if _boss_shadow != null:
 		_boss_shadow.enraged = boss_enraged
@@ -325,6 +706,11 @@ func apply_echo_stun(duration: float) -> bool:
 	_show_echo_stun_label()
 	if is_winding_up:
 		_windup_interrupted = true
+	if _lunge_timer > 0.0:
+		# The pulse also stops a leap already in the air.
+		_lunge_timer = 0.0
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
 	velocity = Vector2.ZERO
 	if NetworkManager.is_host:
 		show_echo_stun.rpc(effective)
@@ -402,6 +788,7 @@ func _process_authoritative_ai() -> void:
 		# Winding up / recovering: planted in place so the telegraph
 		# reads and the hero can step out of the strike.
 		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
 		_update_animation(false)
 		return
 	var lure: NoiseLure = _find_noise_lure()
@@ -419,6 +806,7 @@ func _process_authoritative_ai() -> void:
 	var target: GamePlayer = _current_target
 	if target == null:
 		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
 		_update_animation(false)
 		return
 	var offset: Vector2 = target.global_position - global_position
@@ -434,7 +822,23 @@ func _process_authoritative_ai() -> void:
 			_boss_throw_attack(target)
 			_update_animation(false)
 			return
-	if offset.length() <= attack_range:
+	var distance: float = offset.length()
+	# Runner lunge: the dash-demanding attack. Inside LUNGE_MIN_RANGE
+	# the normal bite takes over; beyond LUNGE_MAX_RANGE it just runs.
+	if is_runner and _can_attack and _lunge_cooldown <= 0.0 \
+			and distance >= LUNGE_MIN_RANGE and distance <= LUNGE_MAX_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_runner_lunge_attack(target)
+			_update_animation(false)
+			return
+		# Another dash-threat is already telegraphing: stagger this
+		# one so two attacks never demand the dash at the same time.
+		_lunge_cooldown = 0.3
+	if is_spitter and distance > attack_range:
+		_process_spitter_ai(target, offset, distance)
+		return
+	if distance <= attack_range:
 		velocity = Vector2.ZERO
 		if _can_attack:
 			_attack(target)
@@ -442,6 +846,53 @@ func _process_authoritative_ai() -> void:
 		return
 	_move_toward_position(target.global_position,
 			BOSS_BAT_RANGE * 0.8 if is_boss else attack_range * 0.75)
+
+
+## Spitter positioning: keep the acid range band. Too close and it
+## backpedals (the hero can still corner it and melee-interrupt the
+## spit); in band it strafes slowly between spits instead of
+## standing as a free target.
+func _process_spitter_ai(target: GamePlayer, offset: Vector2,
+		distance: float) -> void:
+	if distance < SPIT_MIN_RANGE:
+		_move_toward_position(
+				global_position - offset.normalized() * 280.0, 12.0)
+		return
+	if distance > SPIT_MAX_RANGE:
+		_move_toward_position(target.global_position, SPIT_MAX_RANGE * 0.85)
+		return
+	if _can_attack and _spit_cooldown <= 0.0:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_spitter_attack(target)
+			_update_animation(false)
+			return
+		_spit_cooldown = 0.3
+	var strafe_sign: float = 1.0 if absi(hash(zombie_id)) % 2 == 0 else -1.0
+	velocity = offset.normalized().orthogonal() * strafe_sign \
+			* speed * 0.45 * _resin_speed_multiplier()
+	facing_left = offset.x < 0.0
+	move_and_slide()
+	network_position = global_position
+	_update_animation(true)
+
+
+## Attack director: only one dash-demanding telegraph at a time
+## (lunge, spit, boss windups), so the hero is never asked to dash
+## in two directions during one cooldown.
+func _dash_threat_slot_free() -> bool:
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead:
+			continue
+		if other.special_action_code != SPECIAL_NONE:
+			return false
+		if other.boss_action_code == BOSS_ACTION_BAT_WINDUP \
+				or other.boss_action_code == BOSS_ACTION_THROW_WINDUP:
+			return false
+	return true
 
 
 func hear_noise_lure(lure: NoiseLure) -> void:
@@ -478,23 +929,389 @@ func _move_toward_position(at: Vector2, stopping_distance: float) -> void:
 	var offset: Vector2 = at - global_position
 	if not is_equal_approx(navigation_agent.target_desired_distance, stopping_distance):
 		navigation_agent.target_desired_distance = stopping_distance
-	var target_changed: bool = navigation_agent.target_position.distance_squared_to(at) >= 24.0 * 24.0
-	if _nav_target_refresh_timer <= 0.0 or target_changed:
-		navigation_agent.target_position = at
-		_nav_target_refresh_timer = NAV_TARGET_REFRESH_INTERVAL
 	if offset.length() <= stopping_distance:
 		velocity = Vector2.ZERO
 		navigation_agent.velocity = Vector2.ZERO
 		_update_animation(false)
 		return
-	var next_position: Vector2 = navigation_agent.get_next_path_position()
-	var direction: Vector2 = (next_position - global_position).normalized()
+	# Keep the agent's target current: avoidance (velocity_computed)
+	# only runs while the agent has an active navigation target, and
+	# the navmesh route stays warm as the fallback.
+	var target_changed: bool = navigation_agent.target_position.distance_squared_to(at) >= 24.0 * 24.0
+	if _nav_target_refresh_timer <= 0.0 or target_changed:
+		navigation_agent.target_position = at
+		_nav_target_refresh_timer = NAV_TARGET_REFRESH_INTERVAL
+	var direction: Vector2 = _steering_direction(at)
 	if direction == Vector2.ZERO:
 		direction = offset.normalized()
-	facing_left = direction.x < 0.0
+	if absf(direction.x) > 0.05:
+		facing_left = direction.x < 0.0
 	_ai_moving = true
+	# The NavigationAgent is kept for RVO avoidance between zombies;
+	# the desired direction itself comes from the hybrid steering.
 	navigation_agent.velocity = direction * speed * _resin_speed_multiplier()
 	_update_animation(true)
+
+
+## Free line -> direct smooth movement; blocked or stuck -> square +
+## diagonal grid path. Falls back to the baked navmesh when there is
+## no tilemap or the grid has no route (target off-map, sealed room).
+func _steering_direction(at: Vector2) -> Vector2:
+	var tm: TileMapLayer = _ground_tilemap()
+	if tm == null:
+		return _nav_agent_direction(at)
+	var margin: float = 42.0 if is_boss else 20.0
+	var data: Dictionary = _grid_data(tm)
+	var solid: Dictionary = data["solid"]
+	var my_cell: Vector2i = tm.local_to_map(tm.to_local(global_position))
+	# Standing inside a solid block (knocked in, spawned in): get out
+	# to the nearest free cell centre before doing anything else.
+	if solid.has(my_cell) or _escape_active:
+		if not _escape_active:
+			_start_escape(tm, data, my_cell)
+		if _escape_active:
+			var reach: float = BOSS_WAYPOINT_REACH if is_boss else GRID_WAYPOINT_REACH
+			if not solid.has(my_cell) \
+					and global_position.distance_to(_escape_point) <= reach:
+				_escape_active = false
+				_escape_attempt = 0
+				_force_grid_timer = maxf(_force_grid_timer, 0.6)
+				_grid_repath_timer = 0.0
+			elif _escape_timer > 0.0:
+				return (_escape_point - global_position).normalized()
+			else:
+				# That exit did not work; try the next candidate.
+				_escape_active = false
+				_escape_attempt += 1
+	if _grid_decision_timer <= 0.0:
+		_grid_decision_timer = GRID_DECISION_INTERVAL
+		_use_grid_path = _force_grid_timer > 0.0 \
+				or not has_clear_line(tm, global_position, at, margin + 4.0)
+		if not _use_grid_path:
+			_grid_path.clear()
+			_grid_path_index = 0
+	if not _use_grid_path:
+		return (at - global_position).normalized()
+	var target_cell: Vector2i = tm.local_to_map(tm.to_local(at))
+	if _grid_path.is_empty() or _grid_repath_timer <= 0.0 \
+			or not _has_grid_target_cell \
+			or _grid_target_cell.distance_squared_to(target_cell) >= 4:
+		_recompute_grid_path(tm, at, target_cell, margin)
+	if _grid_path.is_empty():
+		return _nav_agent_direction(at)
+	_advance_grid_waypoints(tm, margin)
+	if _grid_path_index >= _grid_path.size():
+		return (at - global_position).normalized()
+	var direction: Vector2 = (_grid_path[_grid_path_index] - global_position).normalized()
+	return direction if direction != Vector2.ZERO \
+			else (at - global_position).normalized()
+
+
+func _recompute_grid_path(tm: TileMapLayer, at: Vector2,
+		target_cell: Vector2i, margin: float) -> void:
+	_grid_repath_timer = GRID_REPATH_INTERVAL
+	_grid_target_cell = target_cell
+	_has_grid_target_cell = true
+	var my_cell: Vector2i = tm.local_to_map(tm.to_local(global_position))
+	var cells: Array[Vector2i] = grid_path_cells(tm, my_cell, target_cell, is_boss)
+	if cells.is_empty() and is_boss:
+		# No corridor wide enough for the boss body; squeeze through
+		# the normal grid instead of giving up.
+		cells = grid_path_cells(tm, my_cell, target_cell, false)
+	_grid_path.clear()
+	_grid_path_index = 0
+	var solid: Dictionary = _grid_data(tm)["solid"]
+	for cell: Vector2i in cells:
+		# Shift waypoints away from neighbouring blocks: a cell
+		# centre is only 25 px from the next cell's wall, less than
+		# the boss body's 42 px radius, so unshifted centres wedge
+		# the boss on building corners. Normal zombies (20 px) need
+		# no shift.
+		var point: Vector2 = tm.to_global(tm.map_to_local(cell)) \
+				+ _clearance_offset(solid, cell, margin)
+		_grid_path.append(point)
+	if not _grid_path.is_empty():
+		_grid_path.append(at)
+		_advance_grid_waypoints(tm, margin)
+
+
+static func _clearance_offset(solid: Dictionary, cell: Vector2i,
+		margin: float) -> Vector2:
+	var push: float = clampf(margin + 4.0 - 25.0, 0.0, 24.0)
+	if push <= 0.0:
+		return Vector2.ZERO
+	var offset := Vector2.ZERO
+	if solid.has(cell + Vector2i(0, 1)):
+		offset.y -= push
+	if solid.has(cell + Vector2i(0, -1)):
+		offset.y += push
+	if solid.has(cell + Vector2i(1, 0)):
+		offset.x -= push
+	if solid.has(cell + Vector2i(-1, 0)):
+		offset.x += push
+	return offset
+
+
+## Drop waypoints already reached, and string-pull: skip ahead while
+## the line to the next waypoint is clear for the whole body, so the
+## square/diagonal route still reads as smooth movement.
+func _advance_grid_waypoints(tm: TileMapLayer, margin: float) -> void:
+	var reach: float = BOSS_WAYPOINT_REACH if is_boss else GRID_WAYPOINT_REACH
+	var advanced: bool = true
+	while advanced and _grid_path_index < _grid_path.size():
+		advanced = false
+		if global_position.distance_to(_grid_path[_grid_path_index]) <= reach:
+			_grid_path_index += 1
+			advanced = true
+		elif _no_pull_timer <= 0.0 \
+				and _grid_path_index + 1 < _grid_path.size() \
+				and has_clear_line(tm, global_position,
+						_grid_path[_grid_path_index + 1], margin + 6.0, 0.0):
+			_grid_path_index += 1
+			advanced = true
+
+
+func _start_escape(tm: TileMapLayer, data: Dictionary, my_cell: Vector2i) -> void:
+	var candidates: Array[Vector2i] = _escape_candidates(data, my_cell)
+	if candidates.is_empty():
+		return
+	var cell: Vector2i = candidates[mini(_escape_attempt, candidates.size() - 1)]
+	_escape_point = tm.to_global(tm.map_to_local(cell))
+	_escape_active = true
+	_escape_timer = ESCAPE_TIMEOUT
+	_grid_path.clear()
+	_grid_path_index = 0
+
+
+## Tried to move but barely moved: pressed against a block corner,
+## wedged in a crowd, or inside a wall. Force the grid route; if
+## already on it, skip the waypoint we are pressed against.
+func _update_stuck_tracking(delta: float, was_moving: bool) -> void:
+	if not was_moving or is_attacking or is_echo_stunned() \
+			or knockback_velocity.length_squared() > 1.0:
+		_stuck_tracking = false
+		_stuck_timer = 0.0
+		return
+	if not _stuck_tracking:
+		_stuck_tracking = true
+		_stuck_anchor = global_position
+		_stuck_timer = 0.0
+		return
+	_stuck_timer += delta
+	if _stuck_timer < STUCK_CHECK_INTERVAL:
+		return
+	var progress: float = global_position.distance_to(_stuck_anchor)
+	_stuck_anchor = global_position
+	_stuck_timer = 0.0
+	if progress >= STUCK_MIN_PROGRESS:
+		return
+	_force_grid_timer = FORCE_GRID_AFTER_STUCK
+	# Follow cell centres strictly for a while: string-pulling is
+	# what shaved the corner we just wedged on.
+	_no_pull_timer = FORCE_GRID_AFTER_STUCK
+	_grid_decision_timer = 0.0
+	if _escape_active:
+		_escape_active = false
+		_escape_attempt += 1
+		_grid_path.clear()
+		_grid_path_index = 0
+		_grid_repath_timer = 0.0
+	elif _use_grid_path and _grid_path_index < _grid_path.size() - 1:
+		_grid_path_index += 1
+		_grid_repath_timer = GRID_REPATH_INTERVAL
+	else:
+		_grid_path.clear()
+		_grid_path_index = 0
+		_grid_repath_timer = 0.0
+
+
+func _ground_tilemap() -> TileMapLayer:
+	if _tilemap_ref != null:
+		var cached: Object = _tilemap_ref.get_ref()
+		if cached is TileMapLayer and is_instance_valid(cached):
+			return cached as TileMapLayer
+	var tm: TileMapLayer = get_tree().get_first_node_in_group("ground_tiles") as TileMapLayer
+	_tilemap_ref = weakref(tm) if tm != null else null
+	return tm
+
+
+## Old navmesh steering, kept as the fallback route.
+func _nav_agent_direction(at: Vector2) -> Vector2:
+	var target_changed: bool = navigation_agent.target_position.distance_squared_to(at) >= 24.0 * 24.0
+	if _nav_target_refresh_timer <= 0.0 or target_changed:
+		navigation_agent.target_position = at
+		_nav_target_refresh_timer = NAV_TARGET_REFRESH_INTERVAL
+	var next_position: Vector2 = navigation_agent.get_next_path_position()
+	var direction: Vector2 = (next_position - global_position).normalized()
+	return direction if direction != Vector2.ZERO \
+			else (at - global_position).normalized()
+
+
+## Shared solid-cell grid for a tilemap, built once per map. A cell
+## is solid when it has no tile or its tile carries a collision
+## polygon -- the same definition physics uses. The boss grid also
+## marks cells whose clearance-shifted centre would come within the
+## 84 px boss body's radius of a block, so the boss only routes
+## through gaps it actually fits (a street pinched between a
+## building and a prop is fine for a normal zombie, not the boss).
+static func _grid_data(tm: TileMapLayer) -> Dictionary:
+	var key: int = tm.get_instance_id()
+	var cached: Dictionary = _grid_cache.get(key, {})
+	if not cached.is_empty():
+		var ref: WeakRef = cached.get("tilemap_ref")
+		if ref != null and ref.get_ref() == tm:
+			return cached
+	var rect: Rect2i = tm.get_used_rect()
+	var solid: Dictionary = {}
+	for y: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			var cell := Vector2i(x, y)
+			var tile_data: TileData = tm.get_cell_tile_data(cell)
+			if tile_data == null or tile_data.get_collision_polygons_count(0) > 0:
+				solid[cell] = true
+	var built: Dictionary = {
+		"tilemap_ref": weakref(tm),
+		"rect": rect,
+		"solid": solid,
+		"astar": _make_astar(tm, rect, solid, false),
+		"astar_boss": _make_astar(tm, rect, solid, true),
+	}
+	_grid_cache[key] = built
+	return built
+
+
+static func _make_astar(tm: TileMapLayer, rect: Rect2i,
+		solid: Dictionary, boss_body: bool) -> AStarGrid2D:
+	var astar := AStarGrid2D.new()
+	astar.region = rect
+	astar.cell_size = Vector2(tm.tile_set.tile_size) if tm.tile_set != null \
+			else Vector2(50.0, 50.0)
+	# Square + diagonal steps, but never cut a solid corner.
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	astar.update()
+	for cell: Vector2i in solid.keys():
+		astar.set_point_solid(cell, true)
+	if boss_body:
+		for y: int in range(rect.position.y, rect.end.y):
+			for x: int in range(rect.position.x, rect.end.x):
+				var cell := Vector2i(x, y)
+				if not solid.has(cell) \
+						and not _boss_fits_at(solid, cell):
+					astar.set_point_solid(cell, true)
+	return astar
+
+
+## Can the boss body (radius 42) sit at this cell's clearance-
+## shifted centre without touching a neighbouring block?
+static func _boss_fits_at(solid: Dictionary, cell: Vector2i) -> bool:
+	var point: Vector2 = _clearance_offset(solid, cell, 42.0)
+	for dy: int in range(-1, 2):
+		for dx: int in range(-1, 2):
+			if not solid.has(cell + Vector2i(dx, dy)):
+				continue
+			var rect_min := Vector2(float(dx) * 50.0 - 25.0,
+					float(dy) * 50.0 - 25.0)
+			var rect_max := rect_min + Vector2(50.0, 50.0)
+			var gap := Vector2(
+					maxf(maxf(rect_min.x - point.x, point.x - rect_max.x), 0.0),
+					maxf(maxf(rect_min.y - point.y, point.y - rect_max.y), 0.0))
+			if gap.length() < 40.0:
+				return false
+	return true
+
+
+## Square/diagonal cell route between two cells. Start or goal
+## inside a solid block resolves to the nearest free cell, so a
+## zombie in a wall still gets a route out.
+static func grid_path_cells(tm: TileMapLayer, from_cell: Vector2i,
+		to_cell: Vector2i, wide: bool = false) -> Array[Vector2i]:
+	var data: Dictionary = _grid_data(tm)
+	var rect: Rect2i = data["rect"]
+	if not rect.has_point(from_cell) or not rect.has_point(to_cell):
+		return []
+	var astar: AStarGrid2D = data["astar_boss"] if wide else data["astar"]
+	var start: Variant = from_cell if not astar.is_point_solid(from_cell) \
+			else _nearest_free_cell(data, from_cell, wide)
+	var goal: Variant = to_cell if not astar.is_point_solid(to_cell) \
+			else _nearest_free_cell(data, to_cell, wide)
+	if start == null or goal == null:
+		return []
+	return astar.get_id_path(start, goal)
+
+
+static func _nearest_free_cell(data: Dictionary, origin: Vector2i,
+		wide: bool) -> Variant:
+	var rect: Rect2i = data["rect"]
+	var solid: Dictionary = data["solid"]
+	var astar: AStarGrid2D = data["astar_boss"] if wide else data["astar"]
+	for radius: int in range(0, 9):
+		var best: Variant = null
+		var best_distance: float = INF
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var cell: Vector2i = origin + Vector2i(dx, dy)
+				if not rect.has_point(cell):
+					continue
+				var blocked: bool = astar.is_point_solid(cell) if wide \
+						else solid.has(cell)
+				if blocked:
+					continue
+				var distance: float = float(dx * dx + dy * dy)
+				if distance < best_distance:
+					best_distance = distance
+					best = cell
+		if best != null:
+			return best
+	return null
+
+
+## Free cells near a point, nearest first: escape exits from inside
+## a solid block, in the order to try them.
+static func _escape_candidates(data: Dictionary,
+		origin: Vector2i) -> Array[Vector2i]:
+	var rect: Rect2i = data["rect"]
+	var solid: Dictionary = data["solid"]
+	var candidates: Array[Vector2i] = []
+	for dy: int in range(-6, 7):
+		for dx: int in range(-6, 7):
+			var cell: Vector2i = origin + Vector2i(dx, dy)
+			if rect.has_point(cell) and not solid.has(cell):
+				candidates.append(cell)
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.distance_squared_to(origin) < b.distance_squared_to(origin))
+	return candidates
+
+
+## Is the straight line clear for a square body of half-width
+## `margin`? Samples the four body corners along the segment; the
+## first/last few px are skipped so a wall right behind the zombie
+## or right behind the hero does not force the grid route.
+static func has_clear_line(tm: TileMapLayer, from_pos: Vector2,
+		to_pos: Vector2, margin: float, endpoint_skip: float = 12.0) -> bool:
+	var data: Dictionary = _grid_data(tm)
+	var solid: Dictionary = data["solid"]
+	var distance: float = from_pos.distance_to(to_pos)
+	if distance < 1.0:
+		return true
+	var steps: int = maxi(1, int(ceil(distance / 12.0)))
+	var corners: Array[Vector2] = [
+		Vector2(-margin, -margin), Vector2(margin, -margin),
+		Vector2(-margin, margin), Vector2(margin, margin),
+	]
+	for i: int in range(steps + 1):
+		var travelled: float = distance * float(i) / float(steps)
+		if travelled < endpoint_skip or travelled > distance - endpoint_skip:
+			continue
+		var point: Vector2 = from_pos.lerp(to_pos, float(i) / float(steps))
+		for corner: Vector2 in corners:
+			var cell: Vector2i = tm.local_to_map(tm.to_local(point + corner))
+			if solid.has(cell):
+				return false
+	return true
 
 
 func _on_safe_velocity_computed(safe_velocity: Vector2) -> void:
@@ -603,9 +1420,12 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	# Authoritative death (host/single only; clients get die_network):
 	# the game drops the coin reward so it replicates via the spawner.
 	var game: Node = get_tree().current_scene
-	if game != null and game.has_method("drop_zombie_coins"):
+	if game != null and game.has_method("drop_zombie_rewards"):
+		game.call("drop_zombie_rewards", global_position,
+				70 if is_boss else (4 if is_runner else 0), is_boss)
+	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (4 if is_runner else 0))
+				70 if is_boss else (6 if is_spitter else (4 if is_runner else 0)))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated")
 	if NetworkManager.is_single:
@@ -624,6 +1444,12 @@ func _die() -> void:
 		return
 	dead = true
 	boss_action_code = BOSS_ACTION_NONE
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	_lunge_timer = 0.0
+	if _telegraph != null:
+		_telegraph.visible = false
 	if _boss_shadow != null:
 		_boss_shadow.visible = false
 	_noise_lures.clear()
@@ -691,6 +1517,207 @@ func _attack(target: GamePlayer) -> void:
 		is_attacking = false
 
 
+## Runner lunge: crouch telegraph with the leap lane on the ground,
+## aim locked at telegraph start (with lead, so running straight
+## away still gets caught), then a leap faster than the hero runs.
+## An early sidestep or a late dash both whiff it; a miss overshoots
+## into a vulnerable recovery.
+func _runner_lunge_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_LUNGE_WINDUP
+	var distance: float = global_position.distance_to(target.global_position)
+	var lead_time: float = (LUNGE_WINDUP + distance / LUNGE_SPEED) * 0.85
+	var predicted: Vector2 = target.global_position + target.velocity * lead_time
+	telegraph_direction = (predicted - global_position).normalized()
+	telegraph_length = LUNGE_SPEED * LUNGE_DURATION
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	await get_tree().create_timer(LUNGE_WINDUP).timeout
+	is_winding_up = false
+	var leapt: bool = false
+	if is_instance_valid(self) and not dead and not _windup_interrupted \
+			and not is_echo_stunned():
+		leapt = true
+		special_action_code = SPECIAL_LUNGE_LEAP
+		_lunge_direction = telegraph_direction
+		_lunge_timer = LUNGE_DURATION
+		_lunge_has_hit = false
+		_lunge_cooldown = LUNGE_COOLDOWN
+		UISoundManager.play_ui_sound("weapon_swing.wav")
+		await get_tree().create_timer(LUNGE_DURATION + 0.05).timeout
+	else:
+		_lunge_cooldown = maxf(_lunge_cooldown, 1.6)
+	if not is_instance_valid(self):
+		return
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	await get_tree().create_timer(LUNGE_RECOVERY if leapt else 0.25).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+## Leap movement, host/single physics: swept hit check so 820 px/s
+## cannot tunnel through the hero, one hit per leap (dash i-frames
+## turn it into a whiff), walls stop the leap early.
+func _process_lunge_leap(delta: float) -> void:
+	var from_pos: Vector2 = global_position
+	velocity = _lunge_direction * LUNGE_SPEED
+	move_and_slide()
+	network_position = global_position
+	if not _lunge_has_hit:
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			if not hero.visible or hero.is_hidden or hero.is_airborne \
+					or hero.hp <= 0.0:
+				continue
+			if AcidGlob._segment_distance(hero.global_position,
+					from_pos, global_position) <= LUNGE_HIT_RADIUS:
+				_lunge_has_hit = true
+				hero.take_contact_damage(
+						attack_damage * LUNGE_DAMAGE_MULTIPLIER,
+						global_position - _lunge_direction * 40.0, 320.0)
+				break
+	_lunge_timer = maxf(0.0, _lunge_timer - delta)
+	for i: int in get_slide_collision_count():
+		var collision: KinematicCollision2D = get_slide_collision(i)
+		if collision.get_normal().dot(_lunge_direction) < -0.5:
+			_lunge_timer = 0.0
+	if _lunge_timer <= 0.0:
+		velocity = Vector2.ZERO
+	_update_animation(false)
+
+
+## Spitter attack: swell telegraph with a dashed aim line and the
+## puddle ring at the predicted point, then a fast acid glob.
+## Keeping running in a straight line gets hit; changing direction
+## early or dashing late both dodge it.
+func _spitter_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_SPIT_WINDUP
+	var distance: float = global_position.distance_to(target.global_position)
+	var lead_time: float = (SPIT_WINDUP + distance / ACID_GLOB_SPEED) * 0.8
+	var predicted: Vector2 = target.global_position + target.velocity * lead_time
+	telegraph_direction = (predicted - global_position).normalized()
+	telegraph_length = global_position.distance_to(predicted)
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	await get_tree().create_timer(SPIT_WINDUP).timeout
+	is_winding_up = false
+	special_action_code = SPECIAL_NONE
+	if is_instance_valid(self) and not dead and not _windup_interrupted \
+			and not is_echo_stunned():
+		_spit_cooldown = SPIT_COOLDOWN
+		_launch_acid_glob(telegraph_direction)
+	else:
+		_spit_cooldown = maxf(_spit_cooldown, 1.6)
+	if not is_instance_valid(self):
+		return
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	await get_tree().create_timer(0.45).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+func _launch_acid_glob(direction: Vector2) -> void:
+	var from_pos: Vector2 = global_position + Vector2(0, -34)
+	_spawn_acid_glob(from_pos, direction * ACID_GLOB_SPEED, true)
+	UISoundManager.play_ui_sound("acid_spit.wav")
+	if NetworkManager.is_host:
+		sync_acid_glob.rpc(from_pos, direction * ACID_GLOB_SPEED)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_acid_glob(from_pos: Vector2, glob_velocity: Vector2) -> void:
+	_spawn_acid_glob(from_pos, glob_velocity, false)
+	UISoundManager.play_ui_sound("acid_spit.wav")
+
+
+func _spawn_acid_glob(from_pos: Vector2, glob_velocity: Vector2,
+		authoritative: bool) -> void:
+	var parent: Node = get_parent()
+	if parent == null:
+		return
+	var glob := AcidGlob.new()
+	glob.velocity = glob_velocity
+	glob.damage = attack_damage * ACID_DAMAGE_MULTIPLIER
+	glob.authoritative = authoritative and not NetworkManager.is_client
+	parent.add_child(glob)
+	glob.global_position = from_pos
+
+
+## Ground telegraph node follows the replicated special-attack
+## state, so host and clients draw the same lane/aim line. During
+## the leap itself the runner leaves orange ghosts instead.
+func _update_attack_telegraph(delta: float) -> void:
+	if _telegraph == null:
+		_telegraph = AttackTelegraph.new()
+		_telegraph.name = "AttackTelegraph"
+		add_child(_telegraph)
+	var winding: bool = special_action_code == SPECIAL_LUNGE_WINDUP \
+			or special_action_code == SPECIAL_SPIT_WINDUP
+	_telegraph.visible = winding and telegraph_direction != Vector2.ZERO \
+			and not dead
+	if _telegraph.visible:
+		_telegraph.kind = special_action_code
+		_telegraph.length = telegraph_length
+		_telegraph.rotation = telegraph_direction.angle()
+	if special_action_code == SPECIAL_LUNGE_LEAP and not dead:
+		_leap_ghost_timer -= delta
+		if _leap_ghost_timer <= 0.0:
+			_leap_ghost_timer = 0.03
+			_spawn_leap_ghost()
+
+
+func _spawn_leap_ghost() -> void:
+	var parent: Node = get_parent()
+	if parent == null or animated_sprite == null \
+			or animated_sprite.sprite_frames == null:
+		return
+	var texture: Texture2D = animated_sprite.sprite_frames.get_frame_texture(
+			animated_sprite.animation, animated_sprite.frame)
+	if texture == null:
+		return
+	var ghost := Sprite2D.new()
+	ghost.texture = texture
+	ghost.flip_h = animated_sprite.flip_h
+	ghost.global_position = global_position
+	ghost.scale = animated_sprite.scale
+	ghost.z_index = 1
+	ghost.modulate = Color(1.0, 0.55, 0.20, 0.45)
+	parent.add_child(ghost)
+	var tween: Tween = ghost.create_tween()
+	tween.tween_property(ghost, "modulate:a", 0.0, 0.22)
+	tween.tween_callback(ghost.queue_free)
+
+
+func _apply_spitter_look() -> void:
+	if _spitter_mark != null:
+		return
+	_base_modulate = SPITTER_TINT
+	_base_sprite_scale = 1.08
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 0.9
+	_spitter_mark = SpitterMark.new()
+	_spitter_mark.name = "SpitterMark"
+	add_child(_spitter_mark)
+
+
 func _apply_runner_look() -> void:
 	# Runners bite softer than the wave's normal zombie (10 -> 8 at
 	# wave 1) at every wave, instead of a flat 8 forever.
@@ -723,10 +1750,26 @@ func _update_telegraph_visual(delta: float) -> void:
 	elif is_winding_up:
 		_windup_time += delta
 		var pulse: float = 0.5 + 0.5 * sin(_windup_time * 28.0)
-		modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25), 0.45 + 0.45 * pulse)
-		if animated_sprite != null:
-			var swell: float = _base_sprite_scale * (1.0 + 0.16 * pulse)
-			animated_sprite.scale = Vector2.ONE * swell
+		if special_action_code == SPECIAL_SPIT_WINDUP:
+			# Acid-green swell: cheeks inflate before the glob.
+			modulate = _base_modulate.lerp(Color(0.70, 1.70, 0.70),
+					0.25 + 0.30 * pulse)
+			if animated_sprite != null:
+				var swell: float = _base_sprite_scale * (1.0 + 0.20 * pulse)
+				animated_sprite.scale = Vector2.ONE * swell
+		elif special_action_code == SPECIAL_LUNGE_WINDUP:
+			# Crouch squash before the leap, orange flash.
+			modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25),
+					0.45 + 0.45 * pulse)
+			if animated_sprite != null:
+				animated_sprite.scale = _base_sprite_scale \
+						* Vector2(1.0 + 0.18 * pulse, 1.0 - 0.22 * pulse)
+		else:
+			modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25),
+					0.45 + 0.45 * pulse)
+			if animated_sprite != null:
+				var swell: float = _base_sprite_scale * (1.0 + 0.16 * pulse)
+				animated_sprite.scale = Vector2.ONE * swell
 		return
 	else:
 		modulate = _base_modulate
@@ -781,7 +1824,7 @@ func _update_animation(moving: bool) -> void:
 	# (ZombieFrames.tres), so they always play at 1x -- the runner's
 	# 1.45x cycle speed would land the swipe before the damage does.
 	animated_sprite.speed_scale = 1.0 if is_attacking else \
-			(1.45 if is_runner else 1.0)
+			(1.45 if is_runner else (0.9 if is_spitter else 1.0))
 	if is_attacking and is_boss:
 		# Bat and stone throw have their own sheets, timed to the
 		# windup clocks; during recovery the action code clears, so
