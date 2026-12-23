@@ -78,6 +78,17 @@ max_value = 1.0
 step = 0.01
 value = 0.7
 
+[node name="NowPlaying" type="Label" parent="Scroll/Center/Form"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Now playing:"
+
+[node name="NextTrack" type="Button" parent="Scroll/Center/Form"]
+custom_minimum_size = Vector2(0, 76)
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "Next track"
+
 [node name="SFXLabel" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 text = "Sound Effects Volume"
@@ -134,6 +145,7 @@ text = "←"
 
 [connection signal="text_changed" from="Scroll/Center/Form/NicknameInput" to="." method="_on_nickname_text_changed"]
 [connection signal="value_changed" from="Scroll/Center/Form/MusicVolume" to="." method="_on_music_volume_value_changed"]
+[connection signal="pressed" from="Scroll/Center/Form/NextTrack" to="." method="_on_next_track_pressed"]
 [connection signal="value_changed" from="Scroll/Center/Form/SFXVolume" to="." method="_on_sfx_volume_value_changed"]
 [connection signal="value_changed" from="Scroll/Center/Form/FootstepsVolume" to="." method="_on_footsteps_volume_value_changed"]
 [connection signal="item_selected" from="Scroll/Center/Form/ControlMode" to="." method="_on_control_mode_item_selected"]

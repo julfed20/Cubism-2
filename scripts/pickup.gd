@@ -4,6 +4,10 @@ class_name GamePickup
 @export var item_id: String = "medkit"
 @export var amount: int = 1
 @export var pickup_id: String = ""
+## Seconds before the drop fades away; 0 = permanent (chest loot,
+## dropped inventory). Renewable zombie/supply drops expire so an
+## endless run does not carpet the map with stale loot.
+@export var lifetime_seconds: float = 0.0
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var pickup_audio: AudioStreamPlayer2D = $PickupAudio
@@ -20,6 +24,25 @@ var throw_velocity: Vector2 = Vector2.ZERO
 # nearest living player so kills pay out without pixel-hunting pickups.
 const COIN_MAGNET_RADIUS: float = 175.0
 const COIN_MAGNET_MAX_SPEED: float = 560.0
+# Ground-loot scale per weapon. The art canvases differ (pistol 32x16,
+# SMG 50x25, shotgun/rifle 40x16) and the hero is ~50x63 px on screen,
+# so one shared scale made the SMG ~96 px wide on the ground — bigger
+# than the hero — and the rifle/shotgun ~76 px sticks. These scales
+# keep every dropped gun shorter than the hero is tall, in logical
+# order pistol < SMG < shotgun < rifle, close to the in-hand size
+# (scale 1.0) but still readable on grass.
+const WEAPON_GROUND_SCALES: Dictionary = {
+	"pistol": 1.6,
+	"smg": 1.0,
+	"shotgun": 1.5,
+	"rifle": 1.6,
+}
+
+
+static func weapon_ground_scale(item_id: String) -> float:
+	return float(WEAPON_GROUND_SCALES.get(item_id, 1.0))
+
+
 var _age: float = 0.0
 var _pop: float = 0.0
 var _magnet_speed: float = 0.0
@@ -56,12 +79,21 @@ func _process(delta: float) -> void:
 	if _collected:
 		return
 	_age += delta
+	if lifetime_seconds > 0.0:
+		if _age >= lifetime_seconds:
+			queue_free()
+			return
+		# Blink-fade over the last 5 s: "grab me now or lose me".
+		var remaining: float = lifetime_seconds - _age
+		if remaining < 5.0:
+			modulate.a = clampf(remaining / 5.0, 0.15, 1.0) \
+					* (0.75 + 0.25 * sin(_age * 10.0))
 	if _is_coin():
 		var pulse: float = 1.0 + 0.10 * sin(_age * 6.0)
 		# 50 px coin art at full size dwarfs the hero; 0.55 reads as loot.
 		sprite.scale = Vector2.ONE * 0.55 * _pop * pulse
 		sprite.position.y = sin(_age * 4.0) * 3.0
-	elif item_id in ["pistol", "smg", "shotgun", "rifle"] \
+	elif item_id in ["pistol", "smg", "shotgun", "rifle", "medkit"] \
 			or str(ItemDB.get_item(item_id).get("type", "")) in ["ammo", "armor"]:
 		# Weapon/ammo/armor loot gently bobs so it reads as "take me" on grass.
 		var pulse: float = 1.0 + 0.06 * sin(_age * 5.0)
@@ -125,16 +157,41 @@ func apply_item_visual() -> void:
 	var sprite_path: String = str(data.get("sprite", ""))
 	if not sprite_path.is_empty() and ResourceLoader.exists(sprite_path):
 		sprite.texture = load(sprite_path) as Texture2D
-	# Weapon art is 32-50 px wide — at native size a chest shotgun is
-	# nearly invisible on grass next to the 59 px hero. Double it.
-	if item_id in ["pistol", "smg", "shotgun", "rifle"]:
-		_loot_base_scale = 2.0
+	if item_id in WEAPON_GROUND_SCALES:
+		_loot_base_scale = weapon_ground_scale(item_id)
 	elif str(data.get("type", "")) == "armor":
 		# 64 px armor art at full size is as big as the hero.
 		_loot_base_scale = 0.75
 	else:
 		_loot_base_scale = 1.0
 	sprite.scale = Vector2.ONE * _loot_base_scale
+	queue_redraw()
+
+
+## Soft ground shadow under a dropped weapon: the thin dark gun art
+## would otherwise vanish into the grass at its true-to-hero size.
+## The sprite bobs above it, so the loot still reads as "take me".
+func _draw() -> void:
+	if not item_id in WEAPON_GROUND_SCALES or sprite == null \
+			or sprite.texture == null or _collected:
+		return
+	var drawn_width: float = sprite.texture.get_size().x * _loot_base_scale
+	# Layered ellipses fake a soft edge (no hard "plate" outline).
+	for layer in 3:
+		var t: float = float(layer) / 3.0
+		_draw_ellipse(Vector2(0.0, 10.0),
+				Vector2(drawn_width * lerpf(0.56, 0.42, t),
+						lerpf(8.5, 5.0, t)),
+				Color(0.02, 0.08, 0.03, 0.09))
+
+
+func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 24:
+		var angle: float = TAU * float(i) / 24.0
+		points.append(center + Vector2(cos(angle) * radii.x,
+				sin(angle) * radii.y))
+	draw_colored_polygon(points, color)
 
 
 func _on_body_entered(body: Node2D) -> void:
@@ -175,7 +232,7 @@ func play_collected() -> void:
 	if _is_coin():
 		_spawn_coin_label()
 	elif str(ItemDB.get_item(item_id).get("type", "")) in ["ammo", "armor"] \
-			or item_id in ["pistol", "smg", "shotgun", "rifle"]:
+			or item_id in ["pistol", "smg", "shotgun", "rifle", "medkit"]:
 		_spawn_loot_label()
 	queue_free()
 
