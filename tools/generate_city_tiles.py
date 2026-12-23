@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate sprites/city_tiles.png — original city atlas for Cubism 2.
 
-Layout: 9 columns x 7 rows of 50x50 tiles, no separation.
+Layout: 9 columns x 12 rows of 50x50 tiles, no separation.
 Row 0 (ground): asphalt, asphalt variant, road dash (horizontal road),
   road dash (vertical road), zebra (vertical stripes), zebra (horizontal
   stripes), sidewalk, sidewalk variant, plaza.
@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw
 
 TILE = 50
 COLS = 9
-ROWS = 7
+ROWS = 12
 SS = 4
 
 ASPHALT = (58, 62, 74)
@@ -321,6 +321,235 @@ def park_grass(variant):
     return img
 
 
+
+# --- Rows 7-11: shopfronts, parking, roof details, park extras, cars ---
+def shopfront(variant):
+    img = canvas((238, 226, 208)); draw = ImageDraw.Draw(img, "RGBA")
+    awnings = [(216,84,84),(64,170,170),(240,190,70),(90,140,220),(230,120,180),
+               (120,200,110),(240,140,60),(150,120,220),(70,190,220)]
+    c = awnings[variant]
+    draw.rectangle([0,0,TILE*SS,14*SS], fill=c+(255,))  # sign band
+    for x in range(4,48,8):
+        draw.rectangle([x*SS,3*SS,(x+4)*SS,11*SS], fill=(255,255,255,220))
+    if variant == 7:  # shutter
+        draw.rectangle([4*SS,16*SS,46*SS,48*SS], fill=(150,156,166,255))
+        for y in range(20,48,5):
+            draw.line([(4*SS,y*SS),(46*SS,y*SS)], fill=(118,124,136,255), width=SS)
+    elif variant == 8:  # mall glass entrance
+        draw.rectangle([2*SS,14*SS,48*SS,50*SS], fill=(110,200,230,255))
+        for x in range(2,50,8):
+            draw.line([(x*SS,14*SS),(x*SS,50*SS)], fill=(240,250,255,255), width=2*SS)
+        draw.rectangle([18*SS,30*SS,32*SS,50*SS], fill=(70,150,190,255))
+    else:
+        draw.rectangle([4*SS,18*SS,30*SS,46*SS], fill=(120,205,235,255),
+                       outline=(80,90,105,255), width=2*SS)  # window
+        draw.line([(8*SS,44*SS),(24*SS,20*SS)], fill=(235,250,255,200), width=3*SS)
+        draw.rectangle([34*SS,18*SS,46*SS,48*SS], fill=(110,76,50,255),
+                       outline=(78,52,34,255), width=2*SS)  # door
+        draw.ellipse([41*SS,31*SS,44*SS,34*SS], fill=(245,200,80,255))
+        # striped awning over window
+        for i,x in enumerate(range(2,32,6)):
+            draw.polygon([(x*SS,14*SS),((x+6)*SS,14*SS),((x+4)*SS,20*SS),((x+2)*SS,20*SS)],
+                         fill=(c if i%2==0 else (246,240,228))+(255,))
+    return img
+
+def parking(variant):
+    img = asphalt(0); draw = ImageDraw.Draw(img, "RGBA")
+    W=(240,244,248,255); Y=(245,200,80,255)
+    if variant == 0:  # bay, horizontal row
+        draw.line([(2*SS,2*SS),(2*SS,48*SS)], fill=W, width=2*SS)
+        draw.line([(48*SS,2*SS),(48*SS,48*SS)], fill=W, width=2*SS)
+        draw.line([(2*SS,48*SS),(48*SS,48*SS)], fill=W, width=2*SS)
+    elif variant == 1:
+        draw.line([(2*SS,2*SS),(48*SS,2*SS)], fill=W, width=2*SS)
+        draw.line([(2*SS,48*SS),(48*SS,48*SS)], fill=W, width=2*SS)
+        draw.line([(48*SS,2*SS),(48*SS,48*SS)], fill=W, width=2*SS)
+    elif variant == 2:  # arrow
+        draw.polygon([(25*SS,6*SS),(38*SS,26*SS),(29*SS,26*SS),(29*SS,44*SS),
+                      (21*SS,44*SS),(21*SS,26*SS),(12*SS,26*SS)], fill=W)
+    elif variant == 3:  # disabled bay
+        draw.rectangle([3*SS,3*SS,47*SS,47*SS], outline=(90,160,240,255), width=2*SS)
+        draw.ellipse([18*SS,8*SS,32*SS,22*SS], fill=(90,160,240,255))
+        draw.rectangle([21*SS,22*SS,29*SS,38*SS], fill=(90,160,240,255))
+    elif variant == 4:  # island with shrub
+        rng=random.Random(5100)
+        draw.rounded_rectangle([3*SS,3*SS,47*SS,47*SS], radius=6*SS,
+            fill=(190,194,200,255), outline=(140,146,156,255), width=2*SS)
+        draw.rounded_rectangle([8*SS,8*SS,42*SS,42*SS], radius=5*SS, fill=(96,70,48,255))
+        _canopy(draw, rng, r=15)
+    elif variant == 5:  # diagonal hatch
+        for i in range(-2,6):
+            draw.line([((i*12)*SS,50*SS),((i*12+50)*SS,0)], fill=Y, width=3*SS)
+    elif variant == 6:  # speed bump
+        draw.rectangle([0,20*SS,50*SS,30*SS], fill=(240,200,70,255))
+        for x in range(0,50,10):
+            draw.rectangle([x*SS,20*SS,(x+5)*SS,30*SS], fill=(50,52,60,255))
+    elif variant == 7:  # P sign
+        draw.rectangle([22*SS,24*SS,28*SS,48*SS], fill=(120,126,136,255))
+        draw.rounded_rectangle([8*SS,3*SS,42*SS,27*SS], radius=3*SS,
+            fill=(50,110,210,255), outline=(255,255,255,255), width=2*SS)
+        draw.rectangle([17*SS,8*SS,23*SS,22*SS], fill=(255,255,255,255))
+        draw.rectangle([17*SS,8*SS,32*SS,14*SS], fill=(255,255,255,255))
+        draw.rectangle([26*SS,11*SS,32*SS,17*SS], fill=(255,255,255,255))
+    else:  # oil stain
+        rng=random.Random(5200)
+        for _ in range(8):
+            x,y=rng.uniform(10,40),rng.uniform(12,38); r=rng.uniform(4,10)
+            draw.ellipse([(x-r)*SS,(y-r/2)*SS,(x+r)*SS,(y+r/2)*SS], fill=(38,40,48,170))
+    return img
+
+def roof_detail(variant):
+    roofs=[(196,96,72),(64,150,150),(96,116,158),(214,168,84)]
+    img=canvas(roofs[variant%4]); draw=ImageDraw.Draw(img,"RGBA")
+    draw.line([(0,25*SS),(50*SS,25*SS)], fill=(0,0,0,50), width=SS)
+    if variant==0:  # AC units
+        for x,y in [(6,8),(28,26)]:
+            draw.rounded_rectangle([x*SS,y*SS,(x+18)*SS,(y+16)*SS],radius=2*SS,
+                fill=(205,212,220,255),outline=(140,148,160,255),width=2*SS)
+            draw.ellipse([(x+4)*SS,(y+3)*SS,(x+14)*SS,(y+13)*SS],outline=(120,128,140,255),width=2*SS)
+    elif variant==1:  # vent fan
+        draw.ellipse([8*SS,8*SS,42*SS,42*SS],fill=(190,198,208,255),outline=(130,138,150,255),width=2*SS)
+        for a in range(0,360,60):
+            import math
+            draw.line([(25*SS,25*SS),((25+14*math.cos(math.radians(a)))*SS,(25+14*math.sin(math.radians(a)))*SS)],fill=(110,118,130,255),width=3*SS)
+    elif variant==2:  # solar panels
+        for x in [4,27]:
+            draw.rectangle([x*SS,8*SS,(x+20)*SS,42*SS],fill=(40,80,160,255),outline=(200,220,245,255),width=2*SS)
+            for yy in range(16,42,8):
+                draw.line([(x*SS,yy*SS),((x+20)*SS,yy*SS)],fill=(120,180,235,255),width=SS)
+    elif variant==3:  # skylight
+        draw.rounded_rectangle([8*SS,10*SS,42*SS,40*SS],radius=3*SS,fill=(150,220,245,255),outline=(240,250,255,255),width=2*SS)
+        draw.line([(14*SS,38*SS),(34*SS,12*SS)],fill=(255,255,255,210),width=4*SS)
+    elif variant==4:  # antenna
+        draw.ellipse([18*SS,18*SS,32*SS,32*SS],fill=(90,96,108,255))
+        draw.line([(25*SS,25*SS),(25*SS,4*SS)],fill=(60,64,74,255),width=2*SS)
+        for y,w in [(10,12),(16,9),(22,6)]:
+            draw.line([((25-w)*SS,y*SS),((25+w)*SS,y*SS)],fill=(60,64,74,255),width=2*SS)
+        draw.ellipse([22*SS,2*SS,28*SS,8*SS],fill=(235,70,70,255))
+    elif variant==5:  # hatch
+        draw.rectangle([10*SS,10*SS,40*SS,40*SS],fill=(120,126,138,255),outline=(80,86,98,255),width=2*SS)
+        draw.rectangle([15*SS,15*SS,35*SS,35*SS],outline=(170,178,190,255),width=2*SS)
+        draw.ellipse([22*SS,22*SS,28*SS,28*SS],fill=(245,200,80,255))
+    elif variant==6:  # pipes
+        for y in [14,25,36]:
+            draw.rounded_rectangle([3*SS,(y-4)*SS,47*SS,(y+4)*SS],radius=4*SS,fill=(170,178,190,255),outline=(120,128,140,255),width=SS)
+        for x in [12,25,38]:
+            draw.rectangle([x*SS,8*SS,(x+4)*SS,42*SS],fill=(140,148,160,255))
+    elif variant==7:  # water tank
+        draw.ellipse([7*SS,7*SS,43*SS,43*SS],fill=(176,120,80,255),outline=(128,84,54,255),width=2*SS)
+        draw.ellipse([14*SS,14*SS,36*SS,36*SS],outline=(210,160,115,255),width=2*SS)
+        draw.polygon([(25*SS,14*SS),(36*SS,32*SS),(14*SS,32*SS)],fill=(196,140,96,255))
+    else:  # helipad
+        draw.ellipse([4*SS,4*SS,46*SS,46*SS],outline=(250,240,180,255),width=3*SS)
+        draw.rectangle([16*SS,13*SS,21*SS,37*SS],fill=(250,240,180,255))
+        draw.rectangle([29*SS,13*SS,34*SS,37*SS],fill=(250,240,180,255))
+        draw.rectangle([16*SS,22*SS,34*SS,27*SS],fill=(250,240,180,255))
+    return img
+
+def park_extra(variant):
+    rng=random.Random(5300+variant)
+    if variant==0:  # pond
+        img=park_grass(1); draw=ImageDraw.Draw(img,"RGBA")
+        draw.ellipse([2*SS,6*SS,48*SS,44*SS],fill=(86,178,214,255),outline=(196,178,138,255),width=3*SS)
+        draw.ellipse([10*SS,13*SS,40*SS,37*SS],fill=(120,204,232,255))
+        speckles(draw,rng,[(220,248,255)],count=16,rmax=1.2)
+        return img
+    if variant==1:  # flowerbed
+        img=park_grass(2); draw=ImageDraw.Draw(img,"RGBA")
+        draw.rounded_rectangle([5*SS,8*SS,45*SS,42*SS],radius=8*SS,fill=(96,70,48,255))
+        for _ in range(26):
+            x,y=rng.uniform(9,41),rng.uniform(12,38)
+            draw.ellipse([(x-2.4)*SS,(y-2.4)*SS,(x+2.4)*SS,(y+2.4)*SS],
+                fill=rng.choice([(244,110,150),(250,220,90),(250,250,250),(180,130,240),(240,120,80)])+(255,))
+        return img
+    if variant==2:  # bench on path
+        img=sidewalk(0); draw=ImageDraw.Draw(img,"RGBA")
+        for y in [12,20,28]:
+            draw.rounded_rectangle([6*SS,y*SS,44*SS,(y+6)*SS],radius=2*SS,fill=(150,104,66,255),outline=(104,70,44,255),width=SS)
+        return img
+    if variant==3:  # lamp
+        img=sidewalk(1); draw=ImageDraw.Draw(img,"RGBA")
+        draw.ellipse([12*SS,12*SS,38*SS,38*SS],fill=(250,240,180,90))
+        draw.ellipse([19*SS,19*SS,31*SS,31*SS],fill=(70,76,88,255))
+        draw.ellipse([21*SS,21*SS,29*SS,29*SS],fill=(255,246,200,255))
+        return img
+    if variant==4:  # playground
+        img=canvas((240,190,110)); draw=ImageDraw.Draw(img,"RGBA")
+        speckles(draw,rng,[(220,168,92),(252,212,140)],count=30,rmax=1.2)
+        draw.polygon([(8*SS,40*SS),(24*SS,12*SS),(30*SS,12*SS),(18*SS,40*SS)],fill=(230,90,80,255))  # slide
+        draw.rectangle([30*SS,10*SS,44*SS,16*SS],fill=(80,150,220,255))
+        draw.line([(33*SS,16*SS),(33*SS,34*SS)],fill=(90,96,108,255),width=2*SS)
+        draw.line([(41*SS,16*SS),(41*SS,34*SS)],fill=(90,96,108,255),width=2*SS)
+        draw.rectangle([29*SS,32*SS,45*SS,36*SS],fill=(240,190,70,255))
+        return img
+    if variant==5:  # sports court
+        img=canvas((84,150,110)); draw=ImageDraw.Draw(img,"RGBA")
+        draw.rectangle([3*SS,3*SS,47*SS,47*SS],outline=(245,248,250,255),width=2*SS)
+        draw.line([(25*SS,3*SS),(25*SS,47*SS)],fill=(245,248,250,255),width=2*SS)
+        draw.ellipse([16*SS,16*SS,34*SS,34*SS],outline=(245,248,250,255),width=2*SS)
+        return img
+    if variant==6:  # gazebo
+        img=park_grass(0); draw=ImageDraw.Draw(img,"RGBA")
+        _shadow(draw,[6,10,48,46])
+        draw.polygon([(25*SS,4*SS),(46*SS,20*SS),(40*SS,44*SS),(10*SS,44*SS),(4*SS,20*SS)],fill=(196,96,72,255),outline=(140,64,46,255))
+        draw.polygon([(25*SS,12*SS),(38*SS,22*SS),(34*SS,38*SS),(16*SS,38*SS),(12*SS,22*SS)],fill=(222,130,100,255))
+        draw.ellipse([21*SS,21*SS,29*SS,29*SS],fill=(250,230,190,255))
+        return img
+    if variant==7:  # billboard
+        img=sidewalk(0); draw=ImageDraw.Draw(img,"RGBA")
+        draw.rectangle([22*SS,30*SS,28*SS,48*SS],fill=(110,116,128,255))
+        draw.rounded_rectangle([3*SS,5*SS,47*SS,32*SS],radius=2*SS,fill=(250,250,252,255),outline=(90,96,108,255),width=2*SS)
+        draw.rectangle([7*SS,9*SS,30*SS,17*SS],fill=(240,140,60,255))
+        draw.rectangle([7*SS,20*SS,43*SS,24*SS],fill=(90,160,220,255))
+        draw.ellipse([34*SS,8*SS,44*SS,18*SS],fill=(250,220,90,255))
+        return img
+    # bus stop
+    img=sidewalk(1); draw=ImageDraw.Draw(img,"RGBA")
+    draw.rounded_rectangle([5*SS,8*SS,45*SS,20*SS],radius=3*SS,fill=(70,170,180,255),outline=(44,120,128,255),width=2*SS)
+    draw.rectangle([8*SS,20*SS,42*SS,38*SS],fill=(170,220,240,180),outline=(120,150,170,255),width=SS)
+    draw.rectangle([10*SS,38*SS,40*SS,43*SS],fill=(150,104,66,255))
+    return img
+
+def car_extra(variant):
+    # variants: colour cars H/V, van, truck, police, taxi
+    seeds=[4400,4401,4402,4403]
+    if variant<4:
+        return car(variant%2==0, seed=seeds[variant])
+    img=canvas(ASPHALT); draw=ImageDraw.Draw(img,"RGBA")
+    speckles(draw,random.Random(5400+variant),SPECKLE,count=22)
+    _shadow(draw,[3,12,49,41])
+    if variant==4:  # van
+        draw.rounded_rectangle([3*SS,9*SS,47*SS,41*SS],radius=6*SS,fill=(238,240,244,255),outline=(160,166,178,255),width=2*SS)
+        draw.rectangle([36*SS,13*SS,45*SS,37*SS],fill=(52,72,96,255))
+        draw.rectangle([8*SS,13*SS,32*SS,37*SS],outline=(190,196,206,255),width=2*SS)
+    elif variant==5:  # truck with cargo
+        draw.rectangle([3*SS,7*SS,32*SS,43*SS],fill=(210,214,220,255),outline=(150,156,168,255),width=2*SS)
+        for x in range(8,32,6):
+            draw.line([(x*SS,9*SS),(x*SS,41*SS)],fill=(178,184,194,255),width=SS)
+        draw.rounded_rectangle([33*SS,11*SS,48*SS,39*SS],radius=5*SS,fill=(214,84,72,255),outline=(150,56,48,255),width=2*SS)
+        draw.rectangle([40*SS,15*SS,46*SS,35*SS],fill=(52,72,96,255))
+    elif variant==6:  # police
+        draw.rounded_rectangle([3*SS,11*SS,47*SS,39*SS],radius=9*SS,fill=(245,247,250,255),outline=(60,66,80,255),width=2*SS)
+        draw.rectangle([3*SS,11*SS,15*SS,39*SS],fill=(50,70,140,255))
+        draw.rectangle([35*SS,11*SS,47*SS,39*SS],fill=(50,70,140,255))
+        draw.rounded_rectangle([17*SS,15*SS,33*SS,35*SS],radius=5*SS,fill=(52,72,96,255))
+        draw.rectangle([20*SS,21*SS,25*SS,29*SS],fill=(235,70,70,255))
+        draw.rectangle([25*SS,21*SS,30*SS,29*SS],fill=(70,130,240,255))
+    elif variant==7:  # taxi
+        draw.rounded_rectangle([3*SS,11*SS,47*SS,39*SS],radius=9*SS,fill=(250,200,50,255),outline=(190,150,36,255),width=2*SS)
+        draw.rounded_rectangle([15*SS,14*SS,34*SS,36*SS],radius=6*SS,fill=(52,72,96,255))
+        draw.rectangle([20*SS,20*SS,29*SS,30*SS],fill=(250,250,250,255))
+        for x in range(5,46,6):
+            draw.rectangle([x*SS,35*SS,(x+3)*SS,38*SS],fill=(40,42,50,255))
+    else:  # bus
+        draw.rounded_rectangle([2*SS,7*SS,48*SS,43*SS],radius=7*SS,fill=(90,190,170,255),outline=(58,140,124,255),width=2*SS)
+        for x in range(6,40,8):
+            draw.rectangle([x*SS,11*SS,(x+6)*SS,20*SS],fill=(150,220,240,255))
+            draw.rectangle([x*SS,30*SS,(x+6)*SS,39*SS],fill=(150,220,240,255))
+        draw.rectangle([41*SS,12*SS,47*SS,38*SS],fill=(52,72,96,255))
+    return img
+
+
 def main():
     atlas = Image.new("RGBA", (TILE * COLS, TILE * ROWS))
     ground = [asphalt(0), asphalt(1), road_dash(True), road_dash(False),
@@ -340,6 +569,11 @@ def main():
     for col in range(8):
         atlas.paste(park_grass(col).resize((TILE, TILE), Image.LANCZOS),
                     (col * TILE, 6 * TILE))
+    for row, fn in [(7, shopfront), (8, parking), (9, roof_detail),
+                    (10, park_extra), (11, car_extra)]:
+        for col in range(9):
+            atlas.paste(fn(col).resize((TILE, TILE), Image.LANCZOS),
+                        (col * TILE, row * TILE))
     atlas.save("sprites/city_tiles.png")
     print("wrote sprites/city_tiles.png", atlas.size)
 

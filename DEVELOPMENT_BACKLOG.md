@@ -245,6 +245,22 @@ Rules agreed with the owner (2026-12-22):
   BFS reachability, plane visibility, zone/drop/wave-anchor rules);
   21 tests pass. Screenshots: city-big-flight/landing/street-2400x1080
   in goal hidden_files. Fresh city preview. Not published yet.
+- Varied City redesign 2026-12-23 (owner feedback: huge city was too
+  square/monotonous): irregular avenue spacing/widths (2-3 tiles),
+  stepped diagonal boulevard SW->NE with planted median, ring road
+  with stepped corners around downtown, roundabout with fountain,
+  two built-over avenue segments (T-junctions). Atlas expanded to
+  12 rows: shopfronts with signs/awnings/glass (161 tiles), parking
+  bays/arrows/disabled/islands/P-signs (110) + 103 parked cars
+  (van/truck/police/taxi/bus), roof details (AC/vents/solar/skylight/
+  antenna/helipad, 87), park extras (pond/playground/court/gazebo/
+  flowerbed/bench/lamp/billboard/bus stop, 68). Buildings: L/U/
+  courtyard/stepped patterns, mall with glass entrance + parking,
+  winding park paths. One TileMapLayer/one atlas kept; flight draw
+  calls 126, preview 4. Opus 5.5 layout consult via Ocean API,
+  8142 tokens. city_map_test now guards variety counts; run_all
+  ALL TESTS PASS. Screenshots city-varied-flight/landing/street/
+  preview-2400x1080 in goal hidden_files; fresh city preview.
 - Big-readable UI redesign 2026-12-23 (branch ui-big-readable, owner
   request: interface must not be overloaded, no small texts/buttons,
   everything big and immediately visible): main menu Play is now the huge

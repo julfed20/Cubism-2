@@ -9,11 +9,17 @@ extends SceneTree
 ## full width/height and edge blocks are buildings cut off by the border,
 ## so the city reads as continuing past the playable area.
 ##
-## Layout is deterministic: a grid of blocks between 2-tile avenues,
-## each block filled by district (downtown / residential NW / industrial
-## NE / park SW / commercial SE) with buildings, parks, plazas, alleys
-## and street props (trees, parked cars, containers, fountains, stalls,
-## hedges, crates — row 5 of the city atlas, solid cover tiles).
+## Layout is deterministic but deliberately irregular (owner feedback:
+## the first huge city read as a monotonous square grid): avenues have
+## uneven spacing and widths (2-3 tiles), a stepped diagonal boulevard
+## with a planted median cuts SW->NE, a ring road with stepped corners
+## circles downtown, a roundabout and two closed avenue segments make
+## T-junctions. Blocks vary in size and fill by district (downtown /
+## old-town residential NW / industrial NE / park SW / commercial SE):
+## L/U/stepped/courtyard buildings, shopfront strips with signs and
+## awnings, a mall with glass entrance, parking lots with bay markings
+## and cars, parks with winding paths, ponds, playgrounds and courts,
+## roof details (AC, solar, skylights, antennas, helipads).
 ## Everything is tiles on one TileMapLayer; the only nodes are the
 ## spawn, 16 chest markers, one portal pair, 36 bushes and 10 zombie
 ## wave anchors, all placed on recorded walkable feature cells.
@@ -22,9 +28,13 @@ extends SceneTree
 ## canvas batching (measured 515 draw calls from the plane vs 1).
 
 const BOUNDS := Rect2i(-72, -34, 144, 68)
-# Avenue pairs: left/top edge of each 2-tile avenue.
-const V_AVENUES: Array[int] = [-62, -48, -34, -20, -6, 8, 22, 36, 50, 64]
-const H_AVENUES: Array[int] = [-26, -18, -10, -2, 6, 14, 22]
+# Avenues as [left/top edge, width]: uneven spacing and widths break
+# the square grid; the pair around the centre (-6/8, -2/6) frames the
+# grand plaza block that holds the spawn.
+const V_AVENUES: Array = [[-63, 2], [-48, 3], [-34, 2], [-22, 2],
+		[-14, 3], [-6, 2], [8, 2], [20, 3], [34, 2], [47, 3], [60, 2]]
+const H_AVENUES: Array = [[-27, 2], [-18, 3], [-8, 2], [-2, 2],
+		[6, 2], [14, 3], [23, 2]]
 const SRC_CITY := 2
 
 # City atlas row 0: asphalt, asphalt variant, dash H, dash V,
@@ -76,13 +86,13 @@ func _block_hash(block: Rect2i, salt: int) -> int:
 	return posmod(block.position.x * 131 + block.position.y * 57 + salt * 911, 9973)
 
 
-func _segments(avenues: Array[int], lo: int, hi: int) -> Array:
+func _segments(avenues: Array, lo: int, hi: int) -> Array:
 	# [start, end) spans between avenue pairs, including partial edge spans.
 	var spans: Array = []
 	var start := lo
 	for avenue in avenues:
-		spans.append([start, avenue])
-		start = avenue + 2
+		spans.append([start, avenue[0]])
+		start = avenue[0] + avenue[1]
 	spans.append([start, hi])
 	return spans
 
@@ -147,13 +157,77 @@ func _fill_sidewalk(tm: TileMapLayer, rect: Rect2i) -> void:
 			tm.set_cell(Vector2i(x, y), SRC_CITY, tile)
 
 
-func _paint_building(tm: TileMapLayer, rect: Rect2i, colour_row: int) -> void:
+func _paint_building(tm: TileMapLayer, rect: Rect2i, colour_row: int,
+		district := "") -> void:
 	if rect.size.x <= 0 or rect.size.y <= 0:
 		return
 	for y in range(rect.position.y, rect.end.y):
 		for x in range(rect.position.x, rect.end.x):
 			var cell := Vector2i(x, y)
 			tm.set_cell(cell, SRC_CITY, _building_tile(cell, rect, colour_row))
+	# Roof details on interior cells: AC, vents, solar, skylights,
+	# antennas, hatches, pipes, tanks, rare helipad on big roofs.
+	if rect.size.x >= 4 and rect.size.y >= 3:
+		for y in range(rect.position.y + 1, rect.end.y - 1):
+			for x in range(rect.position.x + 1, rect.end.x - 1):
+				var cell := Vector2i(x, y)
+				var roll := _hash(cell + Vector2i(31, 7)) % 11
+				if roll == 0:
+					tm.set_cell(cell, SRC_CITY,
+							Vector2i(_hash(cell) % 8, 9))
+				elif roll == 1 and rect.size.x * rect.size.y > 90:
+					tm.set_cell(cell, SRC_CITY, Vector2i(8, 9))
+	# Shopfront strip on the street-facing south edge: signs, awnings,
+	# glass and doors instead of a plain parapet.
+	if district in ["commercial", "downtown", "residential", "industrial"] and rect.end.y < BOUNDS.end.y \
+			and rect.size.x >= 4:
+		for x in range(rect.position.x, rect.end.x):
+			var cell := Vector2i(x, rect.end.y - 1)
+			tm.set_cell(cell, SRC_CITY,
+					Vector2i(_hash(cell + Vector2i(3, 19)) % 8, 7))
+			if district in ["commercial", "downtown"] and rect.size.y >= 4:
+				var north := Vector2i(x, rect.position.y)
+				tm.set_cell(north, SRC_CITY,
+						Vector2i(_hash(north + Vector2i(7, 3)) % 8, 7))
+
+
+func _paint_parking(tm: TileMapLayer, rect: Rect2i, block: Rect2i) -> void:
+	# Parking lot: marked bays, parked cars, islands, P sign, arrows.
+	_fill(tm, rect, T_ASPHALT)
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var cell := Vector2i(x, y)
+			if _hash(cell) % 9 == 0:
+				tm.set_cell(cell, SRC_CITY, Vector2i(8, 8))  # oil stain
+	var bay_rows: Array[int] = []
+	var y := rect.position.y
+	while y < rect.end.y:
+		bay_rows.append(y)
+		y += 2  # bay row + driving aisle
+	for row_y in bay_rows:
+		for x in range(rect.position.x, rect.end.x):
+			var cell := Vector2i(x, row_y)
+			if _reserved.has(cell):
+				continue
+			var roll := _hash(cell + Vector2i(13, 5)) % 10
+			if roll < 5:
+				tm.set_cell(cell, SRC_CITY,
+						Vector2i([0, 2, 4, 6, 7][_hash(cell) % 5], 11))
+			elif roll == 4:
+				tm.set_cell(cell, SRC_CITY, Vector2i(4, 8))  # island
+			elif roll == 5:
+				tm.set_cell(cell, SRC_CITY, Vector2i(3, 8))  # disabled bay
+			else:
+				tm.set_cell(cell, SRC_CITY, Vector2i(0, 8))  # bay lines
+		for x in range(rect.position.x, rect.end.x):
+			var aisle := Vector2i(x, row_y + 1)
+			if aisle.y < rect.end.y and _hash(aisle + Vector2i(1, 23)) % 7 == 0 \
+					and not _reserved.has(aisle):
+				tm.set_cell(aisle, SRC_CITY, Vector2i(2, 8))  # arrow
+	if not _reserved.has(rect.position):
+		tm.set_cell(rect.position, SRC_CITY, Vector2i(7, 8))  # P sign
+	_feature_cells.append(rect.get_center())
+	_bush_cells.append(Vector2i(rect.end.x - 1, rect.end.y - 1))
 
 
 func _paint_park(tm: TileMapLayer, rect: Rect2i, block: Rect2i) -> void:
@@ -162,17 +236,49 @@ func _paint_park(tm: TileMapLayer, rect: Rect2i, block: Rect2i) -> void:
 			var cell := Vector2i(x, y)
 			var variant := 7 if _hash(cell) % 13 == 0 else _hash(cell) % 7
 			tm.set_cell(cell, SRC_CITY, Vector2i(variant, 6))
-	# Paved cross paths; trees off-path, bushes near the corners.
+	# Winding path instead of a straight cross: the column drifts by a
+	# deterministic wave, with a branch to one corner.
 	var mid := rect.get_center()
-	_fill_sidewalk(tm, Rect2i(rect.position.x, mid.y, rect.size.x, 1))
-	_fill_sidewalk(tm, Rect2i(mid.x, rect.position.y, 1, rect.size.y))
+	var phase := _block_hash(block, 71) % 6
+	for y in range(rect.position.y, rect.end.y):
+		var drift := int(round(sin(float(y - rect.position.y + phase) * 0.55)
+				* float(maxi(1, rect.size.x / 5))))
+		var px := clampi(mid.x + drift, rect.position.x, rect.end.x - 1)
+		tm.set_cell(Vector2i(px, y), SRC_CITY, T_SIDEWALK)
+	for x in range(rect.position.x, mid.x):
+		var py := clampi(mid.y + int(round(sin(float(x + phase) * 0.5) * 1.5)),
+				rect.position.y, rect.end.y - 1)
+		tm.set_cell(Vector2i(x, py), SRC_CITY, T_SIDEWALK)
+	# Park features by block roll: pond, playground, court, gazebo,
+	# flowerbeds; benches and lamps along the path.
+	var feature := _block_hash(block, 72) % 5
+	var spots := [Vector2i(rect.position.x + 1, rect.position.y + 1),
+			Vector2i(rect.end.x - 2, rect.position.y + 1),
+			Vector2i(rect.position.x + 1, rect.end.y - 2),
+			Vector2i(rect.end.x - 2, rect.end.y - 2)]
+	for i in spots.size():
+		var cell: Vector2i = spots[i]
+		if _reserved.has(cell):
+			continue
+		match (feature + i) % 5:
+			0: tm.set_cell(cell, SRC_CITY, Vector2i(0, 10))  # pond
+			1: tm.set_cell(cell, SRC_CITY, Vector2i(4, 10))  # playground
+			2: tm.set_cell(cell, SRC_CITY, Vector2i(5, 10))  # sports court
+			3: tm.set_cell(cell, SRC_CITY, Vector2i(6, 10))  # gazebo
+			4: tm.set_cell(cell, SRC_CITY, Vector2i(1, 10))  # flowerbed
 	for y in range(rect.position.y, rect.end.y):
 		for x in range(rect.position.x, rect.end.x):
 			var cell := Vector2i(x, y)
-			if x == mid.x or y == mid.y or _reserved.has(cell):
+			if _reserved.has(cell):
 				continue
-			if _hash(cell + Vector2i(7, 3)) % 5 == 0:
+			var atlas := tm.get_cell_atlas_coords(cell)
+			if atlas.y != 6:
+				continue  # path/feature already painted
+			var roll := _hash(cell + Vector2i(7, 3)) % 11
+			if roll == 0 or roll == 1:
 				tm.set_cell(cell, SRC_CITY, T_TREE_GRASS)
+			elif roll == 2:
+				tm.set_cell(cell, SRC_CITY, Vector2i(3, 10))  # lamp
 	_feature_cells.append(mid)
 	_bush_cells.append(Vector2i(rect.position.x, rect.position.y))
 	_bush_cells.append(Vector2i(rect.end.x - 1, rect.end.y - 1))
@@ -197,6 +303,9 @@ func _paint_plaza(tm: TileMapLayer, rect: Rect2i, block: Rect2i, grand := false)
 			tm.set_cell(cell, SRC_CITY, T_STALL if i % 2 == 0 else T_HEDGE)
 		elif roll == 1:
 			tm.set_cell(cell, SRC_CITY, T_TREE_PLANTER)
+		else:
+			tm.set_cell(cell, SRC_CITY,
+					Vector2i([2, 3, 7, 8][_block_hash(block, 44 + i) % 4], 10))
 	_feature_cells.append(Vector2i(mid.x, rect.position.y))
 	_feature_cells.append(Vector2i(mid.x, rect.end.y - 1))
 	_bush_cells.append(Vector2i(rect.position.x, mid.y))
@@ -241,15 +350,42 @@ func _paint_block(tm: TileMapLayer, block: Rect2i) -> void:
 		_paint_plaza(tm, inner, block)
 		return
 
+	# Parking lots and the mall: open asphalt with marked bays instead
+	# of another roof, mostly where cars belong.
+	var parking_chance: int = {"downtown": 18, "residential": 20,
+			"industrial": 30, "park": 8, "commercial": 45, "edge": 0}[district]
+	if roll < park_chance + plaza_chance + parking_chance \
+			and inner.size.x >= 5 and inner.size.y >= 3:
+		if district == "commercial" and inner.size.y >= 5 \
+				and _block_hash(block, 80) % 2 == 0:
+			# Mall: big store on top, glass entrance strip, parking in
+			# front, billboard at the corner.
+			var split_y := inner.position.y + inner.size.y * 3 / 5
+			var mall := Rect2i(inner.position,
+					Vector2i(inner.size.x, split_y - inner.position.y))
+			_paint_building(tm, mall, _roof_colour(block, district, 81), district)
+			for x in range(mall.position.x, mall.end.x):
+				tm.set_cell(Vector2i(x, mall.end.y - 1), SRC_CITY, Vector2i(8, 7))
+			_paint_parking(tm, Rect2i(Vector2i(inner.position.x, split_y),
+					Vector2i(inner.size.x, inner.end.y - split_y)), block)
+			var sign := Vector2i(inner.end.x - 1, split_y)
+			if not _reserved.has(sign):
+				tm.set_cell(sign, SRC_CITY, Vector2i(7, 10))  # billboard
+		else:
+			_paint_parking(tm, inner, block)
+		return
+
 	var colour := _roof_colour(block, district, 2)
-	var pattern := _block_hash(block, 3) % 4
-	if district in ["industrial", "edge"] or inner.size.x < 7 or inner.size.y < 4:
+	var pattern := _block_hash(block, 3) % 7
+	if district == "edge" or inner.size.x < 7 or inner.size.y < 4:
 		pattern = 0  # edge: one building flush to the border, no alley gaps
 	if pattern == 2 and inner.size.y < 6:
 		pattern = 1  # quad buildings need height or they read as strips
+	if pattern in [4, 5, 6] and (inner.size.x < 9 or inner.size.y < 6):
+		pattern = 1
 	match pattern:
 		0:  # One big building; yard props on the sidewalk corners.
-			_paint_building(tm, inner, colour)
+			_paint_building(tm, inner, colour, district)
 			var yard := [block.position, Vector2i(block.end.x - 1, block.position.y),
 					Vector2i(block.position.x, block.end.y - 1), block.end - Vector2i.ONE]
 			for i in yard.size():
@@ -262,10 +398,10 @@ func _paint_block(tm: TileMapLayer, block: Rect2i) -> void:
 		1:  # Two buildings split by a 2-tile alley.
 			var alley_x := inner.position.x + inner.size.x / 2 - 1
 			_paint_building(tm, Rect2i(inner.position,
-					Vector2i(alley_x - inner.position.x, inner.size.y)), colour)
+					Vector2i(alley_x - inner.position.x, inner.size.y)), colour, district)
 			_paint_building(tm, Rect2i(Vector2i(alley_x + 2, inner.position.y),
 					Vector2i(inner.end.x - alley_x - 2, inner.size.y)),
-					_roof_colour(block, district, 4))
+					_roof_colour(block, district, 4), district)
 			var crate_cell := Vector2i(alley_x, inner.position.y)
 			if not _reserved.has(crate_cell) and _block_hash(block, 60) % 2 == 0:
 				tm.set_cell(crate_cell, SRC_CITY, T_CRATES)
@@ -276,36 +412,79 @@ func _paint_block(tm: TileMapLayer, block: Rect2i) -> void:
 				Rect2i(inner.position, Vector2i(mid_x - 1 - inner.position.x,
 						mid_y - 1 - inner.position.y)),
 				Rect2i(Vector2i(mid_x + 1, inner.position.y),
-						Vector2i(inner.end.x - mid_x - 1, mid_y - 1 - inner.position.y)),
+					Vector2i(inner.end.x - mid_x - 1, mid_y - 1 - inner.position.y)),
 				Rect2i(Vector2i(inner.position.x, mid_y + 1),
-						Vector2i(mid_x - 1 - inner.position.x, inner.end.y - mid_y - 1)),
+					Vector2i(mid_x - 1 - inner.position.x, inner.end.y - mid_y - 1)),
 				Rect2i(Vector2i(mid_x + 1, mid_y + 1),
-						Vector2i(inner.end.x - mid_x - 1, inner.end.y - mid_y - 1)),
+					Vector2i(inner.end.x - mid_x - 1, inner.end.y - mid_y - 1)),
 			]
 			for i in quads.size():
-				_paint_building(tm, quads[i], _roof_colour(block, district, 10 + i))
+				_paint_building(tm, quads[i], _roof_colour(block, district, 10 + i), district)
 			_feature_cells.append(Vector2i(mid_x, mid_y))
 		3:  # Building beside a pocket park / plaza.
 			var split := inner.position.x + inner.size.x * 3 / 5
 			_paint_building(tm, Rect2i(inner.position,
-					Vector2i(split - inner.position.x, inner.size.y)), colour)
+					Vector2i(split - inner.position.x, inner.size.y)), colour, district)
 			var side := Rect2i(Vector2i(split + 1, inner.position.y),
 					Vector2i(inner.end.x - split - 1, inner.size.y))
 			if district == "commercial":
 				_paint_plaza(tm, side, block)
 			else:
 				_paint_park(tm, side, block)
+		4:  # L-shaped building; the notch is a yard park or parking.
+			var wing_x := inner.position.x + inner.size.x * 3 / 5
+			var wing_y := inner.position.y + inner.size.y * 3 / 5
+			_paint_building(tm, Rect2i(inner.position,
+					Vector2i(wing_x - inner.position.x, inner.size.y)), colour, district)
+			_paint_building(tm, Rect2i(Vector2i(wing_x, wing_y),
+					Vector2i(inner.end.x - wing_x, inner.end.y - wing_y)),
+					_roof_colour(block, district, 4), district)
+			var notch := Rect2i(Vector2i(wing_x + 1, inner.position.y),
+					Vector2i(inner.end.x - wing_x - 1, wing_y - inner.position.y - 1))
+			if notch.size.x >= 3 and notch.size.y >= 3:
+				if district in ["commercial", "industrial"]:
+					_paint_parking(tm, notch, block)
+				else:
+					_paint_park(tm, notch, block)
+		5:  # U / courtyard building: roof ring, green courtyard, entrance.
+			_paint_building(tm, inner, colour, district)
+			var court := Rect2i(inner.position + Vector2i(2, 2),
+					inner.size - Vector2i(4, 4))
+			_paint_park(tm, court, block)
+			var gate_x := inner.get_center().x
+			for y in range(court.end.y, inner.end.y):
+				tm.set_cell(Vector2i(gate_x, y), SRC_CITY, T_SIDEWALK)
+			_feature_cells.append(court.get_center())
+		6:  # Stepped building: three offset bands, mall/warehouse feel.
+			var band_h := maxi(2, inner.size.y / 3)
+			for i in 3:
+				var y0 := inner.position.y + i * band_h
+				var y1 := inner.end.y if i == 2 else y0 + band_h
+				var inset: int = [0, 2, 1][i] if _block_hash(block, 90) % 2 == 0 \
+						else [2, 0, 1][i]
+				_paint_building(tm, Rect2i(Vector2i(inner.position.x + inset, y0),
+						Vector2i(inner.size.x - inset * 2, y1 - y0)),
+						_roof_colour(block, district, 20 + i), district)
+
+
+func _road_cells(avenues: Array) -> Array[int]:
+	var cells: Array[int] = []
+	for avenue in avenues:
+		for i in avenue[1]:
+			cells.append(avenue[0] + i)
+	return cells
 
 
 func _paint_avenues(tm: TileMapLayer) -> void:
-	var h_roads: Array[int] = []
+	var h_roads := _road_cells(H_AVENUES)
+	var v_roads := _road_cells(V_AVENUES)
+	# Centre lane of each avenue carries the dashes.
+	var h_dash: Array[int] = []
 	for avenue in H_AVENUES:
-		h_roads.append(avenue)
-		h_roads.append(avenue + 1)
-	var v_roads: Array[int] = []
+		h_dash.append(avenue[0] + avenue[1] / 2)
+	var v_dash: Array[int] = []
 	for avenue in V_AVENUES:
-		v_roads.append(avenue)
-		v_roads.append(avenue + 1)
+		v_dash.append(avenue[0] + avenue[1] / 2)
 	for y in h_roads:
 		for x in range(BOUNDS.position.x, BOUNDS.end.x):
 			var cell := Vector2i(x, y)
@@ -313,7 +492,7 @@ func _paint_avenues(tm: TileMapLayer) -> void:
 				tm.set_cell(cell, SRC_CITY, T_ASPHALT)
 			elif (x + 1) in v_roads or (x - 1) in v_roads:
 				tm.set_cell(cell, SRC_CITY, T_ZEBRA_H)
-			elif posmod(y, 2) == 0 and x % 2 == 0:
+			elif y in h_dash and x % 2 == 0:
 				tm.set_cell(cell, SRC_CITY, T_DASH_H)
 			else:
 				tm.set_cell(cell, SRC_CITY,
@@ -325,23 +504,102 @@ func _paint_avenues(tm: TileMapLayer) -> void:
 			var cell := Vector2i(x, y)
 			if (y + 1) in h_roads or (y - 1) in h_roads:
 				tm.set_cell(cell, SRC_CITY, T_ZEBRA_V)
-			elif posmod(x, 2) == 0 and y % 2 == 0:
+			elif x in v_dash and y % 2 == 0:
 				tm.set_cell(cell, SRC_CITY, T_DASH_V)
 			else:
 				tm.set_cell(cell, SRC_CITY,
 						T_ASPHALT_VAR if _hash(cell) % 5 == 0 else T_ASPHALT)
 	# Parked cars in the outer lane, mid-block: street cover that never
-	# blocks an avenue (the other lane stays open) or a zebra crossing.
+	# blocks an avenue (the other lanes stay open) or a zebra crossing.
 	for avenue in H_AVENUES:
 		for span in _segments(V_AVENUES, BOUNDS.position.x, BOUNDS.end.x):
-			var cell := Vector2i((span[0] + span[1]) / 2, avenue + 1)
+			var cell := Vector2i((span[0] + span[1]) / 2, avenue[0] + avenue[1] - 1)
 			if _hash(cell + Vector2i(11, 0)) % 2 == 0 and not _reserved.has(cell):
-				tm.set_cell(cell, SRC_CITY, T_CAR_H)
+				tm.set_cell(cell, SRC_CITY,
+						Vector2i([0, 2, 6, 7][_hash(cell) % 4], 11)
+						if _hash(cell) % 3 == 0 else T_CAR_H)
 	for avenue in V_AVENUES:
 		for span in _segments(H_AVENUES, BOUNDS.position.y, BOUNDS.end.y):
-			var cell := Vector2i(avenue, (span[0] + span[1]) / 2)
+			var cell := Vector2i(avenue[0], (span[0] + span[1]) / 2)
 			if _hash(cell + Vector2i(0, 13)) % 2 == 0 and not _reserved.has(cell):
-				tm.set_cell(cell, SRC_CITY, T_CAR_V)
+				tm.set_cell(cell, SRC_CITY,
+						Vector2i([1, 3][_hash(cell) % 2], 11)
+						if _hash(cell) % 3 == 0 else T_CAR_V)
+
+
+func _paint_diagonal(tm: TileMapLayer) -> void:
+	# Stepped diagonal boulevard SW->NE with a planted median: the
+	# single strongest break in the square grid. Passes south of the
+	# grand plaza so the spawn stays clear.
+	for x in range(BOUNDS.position.x, BOUNDS.end.x):
+		var cy := int(round(-0.35 * float(x) + 14.0))
+		for dy in [-1, 0, 1]:
+			var cell := Vector2i(x, cy + dy)
+			if not BOUNDS.has_point(cell) or _reserved.has(cell):
+				continue
+			if dy == 0:
+				# Median: sidewalk with planter trees and lamps.
+				if _hash(cell + Vector2i(5, 5)) % 6 == 0:
+					tm.set_cell(cell, SRC_CITY, T_TREE_PLANTER)
+				elif _hash(cell + Vector2i(9, 1)) % 9 == 0:
+					tm.set_cell(cell, SRC_CITY, Vector2i(3, 10))
+				else:
+					tm.set_cell(cell, SRC_CITY, Vector2i(_hash(cell) % 7, 6))
+			elif absi(dy) == 1 and x % 3 == 0:
+				tm.set_cell(cell, SRC_CITY, T_DASH_H)
+			else:
+				tm.set_cell(cell, SRC_CITY,
+						T_ASPHALT_VAR if _hash(cell) % 5 == 0 else T_ASPHALT)
+		# Occasional parked car on the outer lane.
+		var car := Vector2i(x, cy + 1)
+		if BOUNDS.has_point(car) and _hash(car + Vector2i(17, 0)) % 23 == 0 \
+				and not _reserved.has(car):
+			tm.set_cell(car, SRC_CITY, Vector2i([0, 2, 7][_hash(car) % 3], 11))
+
+
+func _paint_ring(tm: TileMapLayer) -> void:
+	# Ring road around downtown with stepped (cut) corners.
+	var ring := Rect2i(-30, -20, 61, 41)
+	for y in range(ring.position.y, ring.end.y):
+		for x in range(ring.position.x, ring.end.x):
+			var cell := Vector2i(x, y)
+			var dx := mini(x - ring.position.x, ring.end.x - 1 - x)
+			var dy := mini(y - ring.position.y, ring.end.y - 1 - y)
+			var on_ring := (dx < 2 and dy >= 4 - dx) or (dy < 2 and dx >= 4 - dy)
+			if not on_ring or _reserved.has(cell):
+				continue
+			if (dx == 0 and y % 2 == 0) or (dy == 0 and x % 2 == 0):
+				tm.set_cell(cell, SRC_CITY, T_DASH_V if dx == 0 else T_DASH_H)
+			else:
+				tm.set_cell(cell, SRC_CITY,
+						T_ASPHALT_VAR if _hash(cell) % 5 == 0 else T_ASPHALT)
+
+
+func _paint_roundabout(tm: TileMapLayer) -> void:
+	# Roundabout where the diagonal meets the east avenues: road ring,
+	# plaza island with a fountain.
+	var centre := Vector2i(34, 2)
+	for y in range(centre.y - 5, centre.y + 6):
+		for x in range(centre.x - 5, centre.x + 6):
+			var cell := Vector2i(x, y)
+			if not BOUNDS.has_point(cell) or _reserved.has(cell):
+				continue
+			var dist := Vector2(cell - centre).length()
+			if dist <= 2.2:
+				tm.set_cell(cell, SRC_CITY, T_PLAZA)
+			elif dist <= 4.6:
+				tm.set_cell(cell, SRC_CITY,
+						T_DASH_H if _hash(cell) % 3 == 0 else T_ASPHALT)
+	tm.set_cell(centre, SRC_CITY, T_FOUNTAIN)
+	_feature_cells.append(centre + Vector2i(0, 5))
+
+
+func _close_avenue_segments(tm: TileMapLayer) -> void:
+	# Two avenue segments are built over, turning crossings into
+	# T-junctions; the grid stays connected through other avenues.
+	_paint_park(tm, Rect2i(34, 17, 2, 6), Rect2i(34, 17, 2, 6))
+	_paint_building(tm, Rect2i(-48, -18, 11, 3), 3, "industrial")
+	_paint_parking(tm, Rect2i(20, -18, 3, 7), Rect2i(20, -18, 3, 7))
 
 
 func _spread_pick(candidates: Array[Vector2i], count: int,
@@ -484,11 +742,18 @@ func _run() -> void:
 					x_span[1] - x_span[0], y_span[1] - y_span[0])
 			_paint_block(tm, block)
 	_paint_avenues(tm)
+	_paint_diagonal(tm)
+	_paint_ring(tm)
+	_paint_roundabout(tm)
+	_close_avenue_segments(tm)
 	# Props may have landed on recorded feature/bush cells (a tree in a
 	# park corner); only walkable cells may hold objects.
 	var walkable := func(cell: Vector2i) -> bool:
 		var data := tm.get_cell_tile_data(cell)
-		return data != null and data.get_collision_polygons_count(0) == 0
+		if data == null or data.get_collision_polygons_count(0) > 0:
+			return false
+		var atlas := tm.get_cell_atlas_coords(cell)
+		return not (atlas.y == 0 and atlas.x <= 5)  # not on a road
 	_feature_cells = _feature_cells.filter(walkable)
 	_bush_cells = _bush_cells.filter(walkable)
 	var places := _placements()

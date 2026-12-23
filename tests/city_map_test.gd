@@ -61,6 +61,11 @@ func _run() -> void:
 		var grass := 0
 		var building := 0
 		var props := 0
+		var shopfronts := 0
+		var parking := 0
+		var roof_details := 0
+		var park_extras := 0
+		var cars := 0
 		var roof_colours := {}
 		var border_building_or_road := 0
 		var border_total := 0
@@ -89,9 +94,31 @@ func _run() -> void:
 			elif source == 2 and atlas.y == 5:
 				props += 1
 				_check(_is_solid(tm, cell), "Prop cell %s lost collision" % cell)
+			elif source == 2 and atlas.y == 7:
+				shopfronts += 1
+				_check(_is_solid(tm, cell), "Shopfront cell %s lost collision" % cell)
+			elif source == 2 and atlas.y == 8:
+				parking += 1
+				if atlas.x in [4, 7]:
+					_check(_is_solid(tm, cell), "Parking island/sign %s lost collision" % cell)
+				else:
+					_check(not _is_solid(tm, cell), "Parking bay %s is solid" % cell)
+			elif source == 2 and atlas.y == 9:
+				roof_details += 1
+				_check(_is_solid(tm, cell), "Roof detail %s lost collision" % cell)
+			elif source == 2 and atlas.y == 10:
+				park_extras += 1
+				if atlas.x in [0, 2, 3, 6, 7, 8]:
+					_check(_is_solid(tm, cell), "Park extra %s lost collision" % cell)
+				else:
+					_check(not _is_solid(tm, cell), "Playground/court %s is solid" % cell)
+			elif source == 2 and atlas.y == 11:
+				cars += 1
+				_check(_is_solid(tm, cell), "Car cell %s lost collision" % cell)
 			else:
 				_check(false, "Unexpected tile at %s: source %d atlas %s" % [cell, source, atlas])
-			if source == 2 and atlas != Vector2i(0, 5) and atlas.y != 6:
+			if source == 2 and atlas != Vector2i(0, 5) and atlas.y != 6 \
+					and atlas not in [Vector2i(1, 10), Vector2i(4, 10)]:
 				_check(data != null and str(data.get_custom_data("surface")) == "stone",
 						"City cell %s lost surface=stone" % cell)
 			if cell.x == rect.position.x or cell.y == rect.position.y \
@@ -100,12 +127,21 @@ func _run() -> void:
 				if atlas.y >= 1 or (atlas.y == 0 and atlas.x <= 5):
 					border_building_or_road += 1
 		# District fill must stay dense and varied, not a stretched arena.
-		_check(road > 2400, "Too few road cells: %d" % road)
-		_check(sidewalk > 2000, "Too few sidewalk cells: %d" % sidewalk)
-		_check(plaza > 200, "Too few plaza cells: %d" % plaza)
-		_check(grass > 250, "Too few park grass cells: %d" % grass)
+		_check(road > 2200, "Too few road cells: %d" % road)
+		_check(sidewalk > 1500, "Too few sidewalk cells: %d" % sidewalk)
+		_check(plaza > 140, "Too few plaza cells: %d" % plaza)
+		_check(grass > 200, "Too few park grass cells: %d" % grass)
 		_check(building > 2000, "Too few building cells: %d" % building)
-		_check(props > 200, "Too few street props: %d" % props)
+		_check(props > 150, "Too few street props: %d" % props)
+		# Variety (owner feedback: square/monotonous city): shopfront
+		# streets, marked parking, roof details, park features, cars.
+		_check(shopfronts > 120, "Too few shopfronts: %d" % shopfronts)
+		_check(parking > 100, "Too few parking cells: %d" % parking)
+		_check(roof_details > 60, "Too few roof details: %d" % roof_details)
+		_check(park_extras > 60, "Too few park extras: %d" % park_extras)
+		_check(cars > 80, "Too few parked cars: %d" % cars)
+		print("City variety: shopfronts=%d parking=%d roof=%d park=%d cars=%d road=%d building=%d"
+				% [shopfronts, parking, roof_details, park_extras, cars, road, building])
 		_check(roof_colours.size() == 4, "Expected 4 roof colours, got %d" % roof_colours.size())
 		_check(border_building_or_road > border_total * 3 / 4,
 				"Border should read as buildings/avenues running off-edge: %d/%d"
