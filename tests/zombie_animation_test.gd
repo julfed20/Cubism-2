@@ -9,7 +9,8 @@ extends SceneTree
 # timing (swipe frame starts when the strike lands) and facing.
 
 var failures: int = 0
-const TEAL_SHIRT := Color8(37, 136, 129)
+# Cartoon palette 2026-12-23: same teal shirt, softer (was 37,136,129).
+const TEAL_SHIRT := Color8(42, 131, 117)
 const OLD_ATTACK_BEIGE := Color8(134, 125, 102)
 
 

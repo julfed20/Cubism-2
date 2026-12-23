@@ -2,7 +2,7 @@ extends Control
 ## Main menu (design v2): living background scene, extruded 3D title with a
 ## golden tilted "2", orange ribbon subtitle, candy buttons (glow_button).
 
-const INK := Color(0.094, 0.141, 0.239)
+const INK := Color(0.098, 0.165, 0.235)
 
 @onready var title: Label = $Center/Buttons/Title
 @onready var subtitle: Label = $Center/Buttons/Subtitle
@@ -52,7 +52,7 @@ func _build_title_extrude() -> void:
 		layer.add_theme_font_size_override("font_size",
 			title.get_theme_font_size("font_size"))
 		layer.add_theme_color_override("font_color",
-			Color(0, 0, 0, 0.35) if i == 2 else Color("3d6db3"))
+			Color(0, 0, 0, 0.35) if i == 2 else Color("4883a8"))
 		layer.add_theme_color_override("font_outline_color", INK)
 		layer.add_theme_constant_override("outline_size", 10)
 		title.add_child(layer)
@@ -67,7 +67,7 @@ func _build_title_extrude() -> void:
 	_gold_two.mouse_filter = MOUSE_FILTER_IGNORE
 	_gold_two.add_theme_font_size_override("font_size",
 		title.get_theme_font_size("font_size"))
-	_gold_two.add_theme_color_override("font_color", Color("ffd455"))
+	_gold_two.add_theme_color_override("font_color", Color("e2b773"))
 	_gold_two.add_theme_color_override("font_outline_color", INK)
 	_gold_two.add_theme_constant_override("outline_size", 10)
 	title.add_child(_gold_two)

@@ -74,23 +74,23 @@ func _draw() -> void:
 		shadow.append(point * patch_radius + Vector2(0, 7))
 		blob.append(point * patch_radius)
 		inner.append(point * patch_radius * 0.72)
-	draw_colored_polygon(shadow, Color(0.04, 0.02, 0.01, 0.30 * alpha))
-	draw_colored_polygon(blob, Color(0.30, 0.10, 0.035, 0.88 * alpha))
-	draw_colored_polygon(inner, Color(0.42, 0.16, 0.045, 0.55 * alpha))
+	draw_colored_polygon(shadow, Color(0.039, 0.02, 0.012, 0.30 * alpha))
+	draw_colored_polygon(blob, Color(0.275, 0.114, 0.059, 0.88 * alpha))
+	draw_colored_polygon(inner, Color(0.38, 0.169, 0.082, 0.55 * alpha))
 	var rim := PackedVector2Array(blob)
 	rim.append(blob[0])
-	draw_polyline(rim, Color(1.0, 0.46, 0.08, 0.75 * alpha), 3.0, true)
+	draw_polyline(rim, Color(0.855, 0.463, 0.224, 0.75 * alpha), 3.0, true)
 	for bubble: Vector3 in _bubbles:
 		var center := Vector2(bubble.x, bubble.y) * patch_radius
 		var bubble_radius: float = bubble.z * (0.85 + 0.15 * sin(_phase * 2.4 + bubble.x * 9.0))
-		draw_circle(center, bubble_radius, Color(1.0, 0.62, 0.12, 0.72 * alpha))
+		draw_circle(center, bubble_radius, Color(0.863, 0.58, 0.259, 0.72 * alpha))
 		draw_circle(center + Vector2(-bubble_radius * 0.3, -bubble_radius * 0.3),
-			bubble_radius * 0.34, Color(1.0, 0.88, 0.38, 0.82 * alpha))
+			bubble_radius * 0.34, Color(0.902, 0.816, 0.478, 0.82 * alpha))
 	if _age < 0.55:
 		var ring: float = lerpf(18.0, radius * 0.92, clampf(_age / 0.55, 0.0, 1.0))
-		draw_arc(Vector2.ZERO, ring, 0.0, TAU, 40, Color(1.0, 0.82, 0.28, (1.0 - _age / 0.55) * 0.9), 4.0, true)
+		draw_arc(Vector2.ZERO, ring, 0.0, TAU, 40, Color(0.886, 0.753, 0.392, (1.0 - _age / 0.55) * 0.9), 4.0, true)
 	if not _entered_bodies.is_empty() and fade > 0.0:
-		draw_arc(Vector2.ZERO, patch_radius * 0.72, -_phase, -_phase + PI * 0.7, 24, Color(0.48, 0.9, 1.0, 0.85 * fade), 3.0, true)
+		draw_arc(Vector2.ZERO, patch_radius * 0.72, -_phase, -_phase + PI * 0.7, 24, Color(0.561, 0.906, 0.918, 0.85 * fade), 3.0, true)
 
 func _on_body_entered(body: Node2D) -> void:
 	if body.has_method("add_resin_slow") and not _affected.has(body.get_instance_id()):

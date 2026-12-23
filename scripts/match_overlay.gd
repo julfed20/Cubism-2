@@ -25,7 +25,7 @@ func _draw() -> void:
 	if not zone_enabled:
 		return
 	# The ring stays readable above the tilemap without hiding the arena.
-	draw_arc(zone_center, zone_radius, 0.0, TAU, 96, Color(0.22, 0.86, 1.0, 0.9), 8.0)
-	draw_arc(zone_center, zone_radius + 7.0, 0.0, TAU, 96, Color(0.05, 0.23, 0.38, 0.45), 3.0)
+	draw_arc(zone_center, zone_radius, 0.0, TAU, 96, Color(0.341, 0.859, 0.878, 0.9), 8.0)
+	draw_arc(zone_center, zone_radius + 7.0, 0.0, TAU, 96, Color(0.078, 0.267, 0.353, 0.45), 3.0)
 	if danger_alpha > 0.01:
-		draw_circle(zone_center, zone_radius, Color(0.15, 0.5, 0.72, danger_alpha))
+		draw_circle(zone_center, zone_radius, Color(0.173, 0.573, 0.698, danger_alpha))

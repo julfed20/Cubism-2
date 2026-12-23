@@ -9,12 +9,12 @@ extends Button
 ## node types:  GlowButton.decorate_all(self)  in _ready().
 
 const CandyFace := preload("res://scripts/candy_face.gd")
-const INK := Color(0.094, 0.141, 0.239)
+const INK := Color(0.098, 0.165, 0.235)
 
 @export var accent_color: Color = Color(0, 0, 0, 0) # gradient bottom
 @export var gradient_top: Color = Color(0, 0, 0, 0)
 @export var face_color: Color = Color(0, 0, 0, 0) # dark 3D bottom face
-@export var glow_color: Color = Color(0.35, 0.82, 1.0, 1.0)
+@export var glow_color: Color = Color(0.451, 0.847, 0.898, 1.0)
 @export var icon_kind: String = ""
 @export var breathing: bool = false
 @export var entrance_delay: float = 0.0
@@ -23,7 +23,7 @@ const INK := Color(0.094, 0.141, 0.239)
 
 
 func _ready() -> void:
-	var bottom := accent_color if accent_color.a > 0.0 else Color("2862ce")
+	var bottom := accent_color if accent_color.a > 0.0 else Color("4883a8")
 	var top := gradient_top if gradient_top.a > 0.0 else bottom.lightened(0.28)
 	var face := face_color if face_color.a > 0.0 else bottom.darkened(0.42)
 	decorate(self, top, bottom, face, glow_color, icon_kind, breathing,
@@ -90,7 +90,7 @@ static func decorate(button: Button, top: Color, bottom: Color, face_col: Color,
 	button.add_theme_color_override(&"font_hover_color", Color.WHITE)
 	button.add_theme_color_override(&"font_pressed_color", Color.WHITE)
 	button.add_theme_color_override(&"font_focus_color", Color.WHITE)
-	button.add_theme_color_override(&"font_disabled_color", Color(0.82, 0.86, 0.92))
+	button.add_theme_color_override(&"font_disabled_color", Color(0.824, 0.871, 0.918))
 	button.add_theme_color_override(&"font_outline_color", INK)
 	button.add_theme_constant_override(&"outline_size", 7)
 	button.set_meta("candy_breathing", breathe)
@@ -197,9 +197,9 @@ static func decorate_all(root: Node) -> void:
 	var buttons: Array[Button] = []
 	_collect_buttons(root, buttons)
 	var cycle: Array[Array] = [
-		[Color("499fff"), Color("2862ce"), Color("193e91")],
-		[Color("ae79f5"), Color("7743cc"), Color("49268f")],
-		[Color("3fd8c8"), Color("159a94"), Color("0b5f63")],
+		[Color("73b5d4"), Color("4883a8"), Color("325f7b")],
+		[Color("66b09b"), Color("428771"), Color("2e6354")],
+		[Color("45d2b9"), Color("208f80"), Color("135b56")],
 	]
 	for i in range(buttons.size()):
 		var button := buttons[i]
@@ -210,15 +210,15 @@ static func decorate_all(root: Node) -> void:
 		var breathe := false
 		if key.contains("back") or key.contains("exit") or key.contains("close") \
 				or key.contains("cancel") or key.contains("settings"):
-			palette = [Color("7187a5"), Color("465c7b"), Color("293b55")]
+			palette = [Color("8ea8b6"), Color("5f7a8a"), Color("425a69")]
 		elif key.contains("start") or key.contains("create") or key.contains("play") \
 				or key.contains("resume") or key.contains("claim") or key.contains("buy"):
-			palette = [Color("60d458"), Color("299c43"), Color("17652e")]
+			palette = [Color("80bf69"), Color("5ea450"), Color("427738")]
 			breathe = key.contains("start") or key.contains("play")
 		elif key.contains("shop"):
-			palette = [Color("f875a3"), Color("d83c70"), Color("95244e")]
+			palette = [Color("e59e87"), Color("d47057"), Color("9f4e3c")]
 		elif key.contains("contract"):
-			palette = [Color("ffb547"), Color("e57822"), Color("a34416")]
+			palette = [Color("e2b773"), Color("d59445"), Color("a46b2d")]
 		else:
 			palette = cycle[i % cycle.size()]
 		decorate(button, palette[0], palette[1], palette[2],

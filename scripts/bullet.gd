@@ -49,8 +49,8 @@ func _setup_trail() -> void:
 	taper.add_point(Vector2(1.0, 1.0))
 	_trail.width_curve = taper
 	var fade := Gradient.new()
-	fade.set_color(0, Color(1.0, 0.55, 0.1, 0.0))
-	fade.set_color(1, Color(1.0, 0.9, 0.45, 0.9))
+	fade.set_color(0, Color(0.859, 0.529, 0.243, 0.0))
+	fade.set_color(1, Color(0.914, 0.847, 0.537, 0.9))
 	_trail.gradient = fade
 	add_child(_trail)
 	_trail_points = [global_position]
@@ -93,11 +93,11 @@ func _spawn_hit_burst(at: Vector2, collider: Object) -> void:
 	burst.scale_amount_max = 4.2
 	burst.z_index = 6
 	if collider is GameZombie:
-		burst.color = Color(0.55, 0.95, 0.3)
+		burst.color = Color(0.565, 0.871, 0.376)
 	elif collider is GamePlayer:
-		burst.color = Color(1.0, 0.3, 0.25)
+		burst.color = Color(0.882, 0.424, 0.369)
 	else:
-		burst.color = Color(1.0, 0.72, 0.25)
+		burst.color = Color(0.882, 0.675, 0.369)
 	parent.add_child(burst)
 	burst.global_position = at
 	burst.emitting = true

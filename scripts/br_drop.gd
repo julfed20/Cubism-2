@@ -108,8 +108,8 @@ func _ready() -> void:
 	_jump_button.visible = false
 	_jump_button.focus_mode = Control.FOCUS_NONE
 	var jump_style := StyleBoxFlat.new()
-	jump_style.bg_color = Color("#ff8c2e")
-	jump_style.border_color = Color("#22304a")
+	jump_style.bg_color = Color("#d7794e")
+	jump_style.border_color = Color("#2b3746")
 	jump_style.set_border_width_all(5)
 	jump_style.set_corner_radius_all(30)
 	jump_style.shadow_color = Color(0, 0, 0, 0.35)
@@ -117,7 +117,7 @@ func _ready() -> void:
 	jump_style.shadow_offset = Vector2(0, 4)
 	_jump_button.add_theme_stylebox_override("normal", jump_style)
 	var jump_hover := jump_style.duplicate() as StyleBoxFlat
-	jump_hover.bg_color = Color("#ffa04d")
+	jump_hover.bg_color = Color("#e0996c")
 	_jump_button.add_theme_stylebox_override("hover", jump_hover)
 	_jump_button.add_theme_stylebox_override("pressed", jump_hover)
 	_jump_button.add_theme_color_override("font_color", Color.WHITE)
@@ -324,7 +324,7 @@ func _spawn_landing_fx() -> void:
 	dust.gravity = Vector2(0, 260)
 	dust.scale_amount_min = 3.0
 	dust.scale_amount_max = 6.0
-	dust.color = Color(0.85, 0.8, 0.65, 0.8)
+	dust.color = Color(0.843, 0.792, 0.659, 0.8)
 	world.add_child(dust)
 	dust.emitting = true
 	dust.finished.connect(dust.queue_free)
@@ -337,7 +337,7 @@ func _spawn_landing_fx() -> void:
 	var label := Label.new()
 	label.text = tr("Landing shield!")
 	label.add_theme_font_size_override("font_size", 34)
-	label.add_theme_color_override("font_color", Color("#7df9ff"))
+	label.add_theme_color_override("font_color", Color("#abe1e9"))
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	label.add_theme_constant_override("outline_size", 8)
 	label.position = _player.global_position + Vector2(-110, -96)
@@ -370,11 +370,11 @@ func _draw() -> void:
 
 func _draw_cutscene() -> void:
 	# Sky bands, sun, drifting clouds, island silhouette, chunky plane.
-	var bands: Array[Color] = [Color("#2e7fd9"), Color("#4aa3e8"), Color("#79c4f2"), Color("#a8dcf7")]
+	var bands: Array[Color] = [Color("#539dbf"), Color("#73b5d4"), Color("#a2d4e5"), Color("#c6eaf0")]
 	for i: int in bands.size():
 		draw_rect(Rect2(0, size.y * i / bands.size(), size.x, size.y / bands.size() + 2), bands[i])
-	draw_circle(Vector2(size.x * 0.84, size.y * 0.16), 52, Color("#ffd94d"))
-	draw_circle(Vector2(size.x * 0.84, size.y * 0.16), 68, Color(1, 0.85, 0.3, 0.25))
+	draw_circle(Vector2(size.x * 0.84, size.y * 0.16), 52, Color("#e1b868"))
+	draw_circle(Vector2(size.x * 0.84, size.y * 0.16), 68, Color(0.89, 0.784, 0.408, 0.25))
 	for i: int in 7:
 		var cx: float = fmod(float(i) * 263.0 - _elapsed * (36.0 + i * 7.0), size.x + 320.0) - 160.0
 		var cy: float = size.y * (0.12 + 0.11 * float(i % 4))
@@ -387,8 +387,8 @@ func _draw_cutscene() -> void:
 		island.append(Vector2(x, y))
 	island.append(Vector2(size.x, size.y))
 	island.append(Vector2(0, size.y))
-	draw_colored_polygon(island, Color("#3f9e4d"))
-	draw_polyline(island, Color("#2c7a38"), 5.0)
+	draw_colored_polygon(island, Color("#69a057"))
+	draw_polyline(island, Color("#4d7843"), 5.0)
 	# Plane flies left -> right, large in frame, bobbing and tilting.
 	var t: float = clampf(_elapsed / CUTSCENE_SECONDS, 0.0, 1.0)
 	var plane_w: float = cutscene_plane_width(size.x)
@@ -442,8 +442,8 @@ func _draw_plane_side(at: Vector2, plane_w: float) -> void:
 		(SIDE_PROP_ANCHOR.y - 0.5) * plane_h)
 	var prop_r: float = plane_h * 0.44
 	draw_set_transform(at + prop_at.rotated(tilt), tilt, Vector2(0.2, 1.0))
-	draw_circle(Vector2.ZERO, prop_r, Color(0.1, 0.14, 0.24, 0.15))
-	draw_arc(Vector2.ZERO, prop_r, 0, TAU, 40, Color(0.1, 0.14, 0.24, 0.35), 3.0)
+	draw_circle(Vector2.ZERO, prop_r, Color(0.106, 0.165, 0.235, 0.15))
+	draw_arc(Vector2.ZERO, prop_r, 0, TAU, 40, Color(0.106, 0.165, 0.235, 0.35), 3.0)
 	var angle: float = prop_angle(_elapsed)
 	for g: int in PROP_GHOSTS + 1:
 		var ghost_angle: float = angle - float(g) * 0.38
@@ -451,18 +451,18 @@ func _draw_plane_side(at: Vector2, plane_w: float) -> void:
 		for k: int in 2:
 			var dir := Vector2.from_angle(ghost_angle + PI * float(k))
 			draw_line(-dir * prop_r * 0.96, dir * prop_r * 0.96,
-				Color(0.09, 0.13, 0.23, alpha), plane_h * 0.045)
+				Color(0.094, 0.157, 0.227, alpha), plane_h * 0.045)
 			if g == 0:
-				draw_circle(dir * prop_r * 0.92, plane_h * 0.032, Color("#ff8c2e"))
+				draw_circle(dir * prop_r * 0.92, plane_h * 0.032, Color("#d7794e"))
 	draw_set_transform(at, tilt, Vector2.ONE)
-	draw_circle(prop_at, plane_h * 0.05, Color("#ff8c2e"))
-	draw_arc(prop_at, plane_h * 0.05, 0, TAU, 24, Color("#22304a"), 3.0)
+	draw_circle(prop_at, plane_h * 0.05, Color("#d7794e"))
+	draw_arc(prop_at, plane_h * 0.05, 0, TAU, 24, Color("#2b3746"), 3.0)
 	# Pulsing red beacon on the cabin roof + white tail strobe.
 	var beacon := Vector2(plane_w * 0.17, -plane_h * 0.17)
 	var level: float = beacon_level(_elapsed)
 	if level > 0.03:
-		draw_circle(beacon, 26.0 * level + 6.0, Color(1, 0.16, 0.16, 0.4 * level))
-		draw_circle(beacon, 7.0, Color(1, 0.3, 0.3, 0.95))
+		draw_circle(beacon, 26.0 * level + 6.0, Color(0.867, 0.329, 0.294, 0.4 * level))
+		draw_circle(beacon, 7.0, Color(0.89, 0.439, 0.408, 0.95))
 	if strobe_on(_elapsed):
 		var tail := Vector2(-plane_w * 0.47, -plane_h * 0.06)
 		draw_circle(tail, 30.0, Color(1, 1, 1, 0.45))
@@ -490,7 +490,7 @@ func _draw_flight() -> void:
 	for i: int in 12:
 		var a0: float = _elapsed * 0.7 + TAU * float(i) / 12.0
 		draw_arc(plane_at, reticle_r, a0, a0 + TAU / 24.0, 12,
-			Color(1, 0.85, 0.3, 0.75), 5.0)
+			Color(0.89, 0.784, 0.408, 0.75), 5.0)
 	_draw_plane_top(plane_at, heading)
 
 func _world_to_screen(world: Vector2) -> Vector2:
@@ -521,8 +521,8 @@ func _draw_plane_top(at: Vector2, heading: float) -> void:
 	# Separate animated propeller at the nose: blur disc + 2 blades.
 	var prop_at := Vector2((TOP_PROP_ANCHOR.x - 0.5) * tex_size.x, 0.0)
 	var prop_r: float = tex_size.y * 0.19
-	draw_circle(prop_at, prop_r, Color(0.1, 0.14, 0.24, 0.14))
-	draw_arc(prop_at, prop_r, 0, TAU, 40, Color(0.1, 0.14, 0.24, 0.3), 5.0)
+	draw_circle(prop_at, prop_r, Color(0.106, 0.165, 0.235, 0.14))
+	draw_arc(prop_at, prop_r, 0, TAU, 40, Color(0.106, 0.165, 0.235, 0.3), 5.0)
 	var angle: float = prop_angle(_elapsed)
 	for g: int in PROP_GHOSTS + 1:
 		var ghost_angle: float = angle - float(g) * 0.38
@@ -530,20 +530,20 @@ func _draw_plane_top(at: Vector2, heading: float) -> void:
 		for k: int in 2:
 			var dir := Vector2.from_angle(ghost_angle + PI * float(k))
 			draw_line(prop_at - dir * prop_r * 0.96, prop_at + dir * prop_r * 0.96,
-				Color(0.09, 0.13, 0.23, alpha), 17.0)
+				Color(0.094, 0.157, 0.227, alpha), 17.0)
 			if g == 0:
-				draw_circle(prop_at + dir * prop_r * 0.9, 13.0, Color("#ff8c2e"))
-	draw_circle(prop_at, 19.0, Color("#ff8c2e"))
-	draw_arc(prop_at, 19.0, 0, TAU, 24, Color("#22304a"), 5.0)
+				draw_circle(prop_at + dir * prop_r * 0.9, 13.0, Color("#d7794e"))
+	draw_circle(prop_at, 19.0, Color("#d7794e"))
+	draw_arc(prop_at, 19.0, 0, TAU, 24, Color("#2b3746"), 5.0)
 	# Navigation lights: red left wingtip, green right, white tail strobe.
 	var pulse: float = 0.55 + 0.45 * sin(_elapsed * 5.0)
 	var wing_x: float = tex_size.x * 0.04
 	draw_circle(Vector2(wing_x, -tex_size.y * 0.48), 30.0,
-		Color(1, 0.15, 0.15, 0.4 * pulse))
-	draw_circle(Vector2(wing_x, -tex_size.y * 0.48), 11.0, Color(1, 0.25, 0.25))
+		Color(0.867, 0.322, 0.282, 0.4 * pulse))
+	draw_circle(Vector2(wing_x, -tex_size.y * 0.48), 11.0, Color(0.882, 0.404, 0.369))
 	draw_circle(Vector2(wing_x, tex_size.y * 0.48), 30.0,
-		Color(0.15, 1, 0.4, 0.4 * pulse))
-	draw_circle(Vector2(wing_x, tex_size.y * 0.48), 11.0, Color(0.25, 1, 0.45))
+		Color(0.373, 0.867, 0.282, 0.4 * pulse))
+	draw_circle(Vector2(wing_x, tex_size.y * 0.48), 11.0, Color(0.451, 0.882, 0.369))
 	if strobe_on(_elapsed):
 		draw_circle(Vector2(-tex_size.x * 0.49, 0), 36.0, Color(1, 1, 1, 0.45))
 		draw_circle(Vector2(-tex_size.x * 0.49, 0), 12.0, Color.WHITE)
@@ -562,10 +562,10 @@ func _draw_parachute() -> void:
 		var a: float = TAU * float(i) / 28.0
 		ellipse.append(shadow_at + Vector2(cos(a) * shadow_r, sin(a) * shadow_r * 0.38))
 	draw_colored_polygon(ellipse, Color(0, 0, 0, shadow_alpha(descend_t)))
-	draw_arc(shadow_at, shadow_r + 10.0, 0, TAU, 40, Color(1, 0.85, 0.3, 0.35 + 0.5 * descend_t), 4.0)
+	draw_arc(shadow_at, shadow_r + 10.0, 0, TAU, 40, Color(0.89, 0.784, 0.408, 0.35 + 0.5 * descend_t), 4.0)
 	var canopy_center := hero + Vector2(sway, -150)
 	var radius: float = 118.0
-	var stripes: Array[Color] = [Color("#ff8c2e"), Color("#f4f6f8"), Color("#ff5252"), Color("#f4f6f8"), Color("#ff8c2e")]
+	var stripes: Array[Color] = [Color("#d7794e"), Color("#f4f6f8"), Color("#d76554"), Color("#f4f6f8"), Color("#d7794e")]
 	var segments: int = 24
 	for i: int in segments:
 		var a0: float = PI + PI * float(i) / float(segments)
@@ -578,4 +578,4 @@ func _draw_parachute() -> void:
 	for i: int in 5:
 		var a: float = PI + PI * float(i) / 4.0
 		var edge: Vector2 = canopy_center + Vector2(cos(a), sin(a) * 0.62) * radius
-		draw_line(edge, hero + Vector2(0, -18), Color(0.15, 0.2, 0.3, 0.8), 3.0)
+		draw_line(edge, hero + Vector2(0, -18), Color(0.157, 0.224, 0.29, 0.8), 3.0)

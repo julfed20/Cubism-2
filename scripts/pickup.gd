@@ -202,7 +202,7 @@ func _draw() -> void:
 		_draw_ellipse(Vector2(0.0, 10.0),
 				Vector2(drawn_width * lerpf(0.56, 0.42, t),
 						lerpf(8.5, 5.0, t)),
-				Color(0.02, 0.08, 0.03, 0.09))
+				Color(0.031, 0.075, 0.024, 0.09))
 
 
 func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
@@ -275,8 +275,8 @@ func _spawn_loot_label() -> void:
 	else:
 		label.text = item_name
 	label.add_theme_font_size_override("font_size", 30)
-	label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
-	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	label.add_theme_color_override("font_color", Color(0.62, 0.929, 0.925))
+	label.add_theme_color_override("font_outline_color", Color(0.082, 0.118, 0.157))
 	label.add_theme_constant_override("outline_size", 8)
 	label.z_index = 10
 	parent.add_child(label)
@@ -297,8 +297,8 @@ func _spawn_coin_label() -> void:
 	var label := Label.new()
 	label.text = "+%d" % amount
 	label.add_theme_font_size_override("font_size", 30)
-	label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
-	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	label.add_theme_color_override("font_color", Color(0.875, 0.745, 0.325))
+	label.add_theme_color_override("font_outline_color", Color(0.082, 0.118, 0.157))
 	label.add_theme_constant_override("outline_size", 8)
 	label.z_index = 10
 	parent.add_child(label)

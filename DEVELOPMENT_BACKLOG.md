@@ -16,6 +16,32 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Cartoon palette redesign 2026-12-23 (owner: «графика кислотная,
+  цвета не подходят друг к другу; контраст сделай, чтобы нормально
+  мультяшно»): one warm sunny palette as source of truth in
+  scripts/cartoon_palette.gd (ink #2a3247, grass #79b657, sky
+  #4e8fc4/#b9dfef, asphalt #4c5260, hero jacket #e07b45/helmet
+  #3e8e8a, zombie skin #8ca860, UI primary leaf/blue/teal/gold/
+  coral/slate, danger #de5b4d, gold #e9b44c, snow #edf4f8, spruce
+  #40765f, Santa #c6504a). Diagnosis: emerald grass #27ae60 (S 78%)
+  with dark blades + checkerboard, menu buttons lime/blue/violet/
+  amber/pink at once, hero orange+cyan at full saturation, winter
+  white snow with dark-green strokes and scarlet hats. All sprites
+  (tiles, characters, armor, weapons, items, chests, plane, modes,
+  winter, icons, lobby) and code colour literals recoloured by
+  tools/recolor_cartoon_palette.py (per-category HSL: ground quieter/
+  warmer with compressed lightness, hue harmonisation cyan->teal,
+  magenta->coral, violet->dusty, warm city greys, softer winter);
+  generator constants (grass/nature/city/hero/armor/winter hats)
+  updated to match. Contrast is by value: ground lighter/quieter,
+  characters darker with ink outline, white text on deep panel,
+  calm health green distinct from grass. No post filter (mobile
+  perf untouched). cartoon_palette_test guards saturation caps,
+  no violet/magenta buttons and value-contrast pairs; before/after
+  screenshots (menu/island/city/winter + swatch sheet) in
+  ~/workspace/goals/cubism-2-10/hidden_files/cartoon-palette/screenshots/.
+  Not published yet: goes into the next build.
+
 - VRAM texture compression, measured subset 2026-12-23 (hourly
   sprint, backlog #5 ETC2/ASTC remainder): every texture shipped
   lossless, so the lobby backdrop alone was a 2.16 MB .ctex and
