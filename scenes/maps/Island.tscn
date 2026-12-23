@@ -21,6 +21,14 @@ position = Vector2(200, 0)
 [node name="ChestSpawn2" type="Marker2D" parent="." groups=["chest_spawn"]]
 position = Vector2(-200, 150)
 
+; Far loot points (threat tuning 2026-12-23): Island had only 2 chests
+; vs City's 16; these sit near zombie clusters so looting is a risk.
+[node name="ChestSpawn3" type="Marker2D" parent="." groups=["chest_spawn"]]
+position = Vector2(-800, -420)
+
+[node name="ChestSpawn4" type="Marker2D" parent="." groups=["chest_spawn"]]
+position = Vector2(650, 300)
+
 ; West clearing to southeast flank, clear of the ruins and central spawn/loot.
 [node name="PortalPair" parent="." instance=ExtResource("5_portals")]
 point_a = Vector2(-625, -114)

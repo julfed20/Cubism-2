@@ -8,7 +8,9 @@ signal last_stand_triggered(player_id: int)
 const WEAPON_IDS: Array[String] = ["pistol", "smg", "shotgun", "rifle"]
 const MELEE_WEAPON_IDS: Array[String] = []
 const SNAPSHOT_INTERVAL: float = 0.033
-const MELEE_RANGE: float = 4.0 * 50.0
+# 140 px: still outranges the zombie strike (72), no longer a 200 px
+# force field that juggles a zombie forever (threat tuning 2026-12-23).
+const MELEE_RANGE: float = 140.0
 const MELEE_HALF_ANGLE: float = deg_to_rad(60.0)
 const MELEE_SWEEP_HALF_ANGLE: float = deg_to_rad(65.0)
 const MELEE_SWEEP_DURATION: float = 0.20
@@ -1118,7 +1120,7 @@ func melee_attack() -> void:
 	var direction: Vector2 = _get_aim_direction()
 	var my_position: Vector2 = global_position
 	var damage: float = (15.0 if current_weapon.is_empty() else 10.0) * damage_multiplier
-	var knockback_force: float = 400.0
+	var knockback_force: float = 300.0
 	_melee_timer = 0.45
 	var target: Node2D = get_melee_raycast_target(direction)
 	var effect_position: Vector2 = global_position + direction * 55.0

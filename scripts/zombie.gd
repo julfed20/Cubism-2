@@ -2,11 +2,22 @@ extends CharacterBody2D
 class_name GameZombie
 
 const SNAPSHOT_INTERVAL: float = 0.033
+# Threat tuning 2026-12-23: zombies were 55 px/s vs the hero's 200, so
+# kiting was trivial and waves took 12-24 s to arrive, yet the attack
+# was an instant untelegraphed hit from 80 px. Now: faster zombies, a
+# visible 0.35 s windup the hero can dash/strafe out of, map zombies
+# only aggro inside AGGRO_RADIUS (wave zombies always hunt), and a
+# fast orange runner variant. Numbers checked with a strong-model
+# design consult (claude-opus-5-5 via Ocean API).
+const ATTACK_WINDUP: float = 0.35
+const ATTACK_STRIKE_TOLERANCE: float = 14.0
+const AGGRO_RADIUS: float = 950.0
+const RUNNER_TINT := Color(1.4, 0.72, 0.42)
 const NAV_TARGET_REFRESH_INTERVAL: float = 0.15
 const PLAYER_TARGET_REFRESH_INTERVAL: float = 0.2
 
-@export var speed: float = 55.0
-@export var attack_range: float = 80.0
+@export var speed: float = 80.0
+@export var attack_range: float = 72.0
 @export var attack_damage: float = 10.0
 @export var attack_cooldown: float = 1.0
 @export var zombie_id: String = ""
@@ -25,6 +36,11 @@ var hp: float = 30.0
 var max_hp: float = 30.0
 var network_alive: bool = true
 var is_attacking: bool = false
+var is_winding_up: bool = false
+var is_runner: bool = false
+## Wave zombies hunt across the whole map; map-placed zombies wait
+## until a hero comes inside AGGRO_RADIUS or hurts them.
+var hunts_always: bool = false
 var facing_left: bool = false
 var dead: bool = false
 var _can_attack: bool = true
@@ -38,6 +54,12 @@ var _ai_moving: bool = false
 var _nav_target_refresh_timer: float = 0.0
 var _player_target_refresh_timer: float = 0.0
 var _current_target: GamePlayer
+var _alerted: bool = false
+var _windup_interrupted: bool = false
+var _windup_time: float = 0.0
+var _last_hit_physics_frame: int = -1
+var _base_modulate: Color = Color.WHITE
+var _base_sprite_scale: float = 1.0
 
 
 func _ready() -> void:
@@ -52,6 +74,8 @@ func _ready() -> void:
 	navigation_agent.avoidance_enabled = true
 	if not navigation_agent.velocity_computed.is_connected(_on_safe_velocity_computed):
 		navigation_agent.velocity_computed.connect(_on_safe_velocity_computed)
+	if is_runner:
+		_apply_runner_look()
 	if network_position == Vector2.ZERO:
 		network_position = global_position
 	_last_network_health = float(health.get("current_health"))
@@ -79,6 +103,7 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if dead:
 		return
+	_update_telegraph_visual(delta)
 	if NetworkManager.is_client:
 		_process_hurt(delta)
 	if not NetworkManager.is_client:
@@ -121,6 +146,12 @@ func set_trajectory(pos: Vector2, vel: Vector2) -> void:
 func _process_authoritative_ai() -> void:
 	if not NetworkManager.is_single and not NetworkManager.is_host:
 		return
+	if is_attacking:
+		# Winding up / recovering: planted in place so the telegraph
+		# reads and the hero can step out of the strike.
+		velocity = Vector2.ZERO
+		_update_animation(false)
+		return
 	var lure: NoiseLure = _find_noise_lure()
 	if lure != null:
 		# Stop attacking players while distracted, but retain the attack cooldown.
@@ -128,7 +159,10 @@ func _process_authoritative_ai() -> void:
 		_move_toward_position(lure.global_position, 12.0)
 		return
 	if _player_target_refresh_timer <= 0.0 or not _is_current_target_valid():
-		_current_target = _find_nearest_alive_player()
+		var aggro_limit: float = INF if (hunts_always or _alerted) else AGGRO_RADIUS
+		_current_target = _find_nearest_alive_player(aggro_limit)
+		if _current_target != null and not _alerted:
+			_alert()
 		_player_target_refresh_timer = PLAYER_TARGET_REFRESH_INTERVAL
 	var target: GamePlayer = _current_target
 	if target == null:
@@ -206,9 +240,9 @@ func _on_safe_velocity_computed(safe_velocity: Vector2) -> void:
 	network_position = global_position
 
 
-func _find_nearest_alive_player() -> GamePlayer:
+func _find_nearest_alive_player(max_distance: float = INF) -> GamePlayer:
 	var nearest: GamePlayer = null
-	var nearest_distance: float = INF
+	var nearest_distance: float = max_distance * max_distance
 	for node: Node in get_tree().get_nodes_in_group("player"):
 		if not node is GamePlayer:
 			continue
@@ -227,14 +261,26 @@ func _is_current_target_valid() -> bool:
 
 
 func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> void:
-	if NetworkManager.is_client or dead or hp <= 0.0 or _invuln_timer > 0.0 or amount <= 0.0:
+	if NetworkManager.is_client or dead or hp <= 0.0 or amount <= 0.0:
 		return
-	_invuln_timer = 0.1
+	# Brief i-frames stop double-taps, but pellets of one shotgun blast
+	# land in the same physics frame and must all count -- before this
+	# a point-blank blast dealt 12 damage instead of 96 and the SMG
+	# lost half its shots into the window.
+	var physics_frame: int = Engine.get_physics_frames()
+	if _invuln_timer > 0.0 and physics_frame != _last_hit_physics_frame:
+		return
+	_last_hit_physics_frame = physics_frame
+	_invuln_timer = 0.03
 	_hurt_flash_timer = 0.15
+	if not _alerted:
+		_alert()
+	if is_winding_up and knockback_force >= 200.0:
+		# A solid melee shove interrupts the windup: counterplay.
+		_windup_interrupted = true
 	if knockback_force > 0.0 and source_pos != Vector2.ZERO:
 		var direction: Vector2 = (global_position - source_pos).normalized()
 		knockback_velocity = direction * knockback_force
-	modulate = Color(1.5, 0.3, 0.3, 1.0)
 	health.call("take_damage", amount)
 	network_health = float(health.get("current_health"))
 	hp = network_health
@@ -276,8 +322,7 @@ func _process_hurt(delta: float) -> void:
 	_invuln_timer = maxf(0.0, _invuln_timer - delta)
 	if _hurt_flash_timer > 0.0:
 		_hurt_flash_timer = maxf(0.0, _hurt_flash_timer - delta)
-		if _hurt_flash_timer <= 0.0 and not dead:
-			modulate = Color.WHITE
+		pass # tint is owned by _update_telegraph_visual
 	if knockback_velocity.length() > 5.0:
 		knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, 1200.0 * delta)
 	else:
@@ -291,7 +336,7 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	# the game drops the coin reward so it replicates via the spawner.
 	var game: Node = get_tree().current_scene
 	if game != null and game.has_method("drop_zombie_coins"):
-		game.call("drop_zombie_coins", global_position)
+		game.call("drop_zombie_coins", global_position, 4 if is_runner else 0)
 	if NetworkManager.is_single:
 		_die()
 	else:
@@ -333,22 +378,96 @@ func _apply_network_state() -> void:
 			health.call("set_network_health", network_health)
 		if was_hurt and hp > 0.0:
 			_hurt_flash_timer = 0.15
-			modulate = Color(1.5, 0.3, 0.3, 1.0)
 			_spawn_damage_number(damage_amount, false)
 	if not network_alive:
 		_die()
 
 
 func _attack(target: GamePlayer) -> void:
+	# Telegraph first, strike second: the zombie plants, flashes and
+	# swells for ATTACK_WINDUP, then hits only if the hero is still in
+	# reach -- dashing or strafing out makes it whiff.
 	_can_attack = false
 	is_attacking = true
+	is_winding_up = true
+	_windup_interrupted = false
+	_windup_time = 0.0
 	_update_animation(false)
-	if is_instance_valid(target):
+	await get_tree().create_timer(ATTACK_WINDUP).timeout
+	is_winding_up = false
+	if is_instance_valid(self) and not dead and not _windup_interrupted \
+			and is_instance_valid(target) and target.hp > 0.0 \
+			and not target.is_airborne and not target.is_hidden \
+			and global_position.distance_to(target.global_position) \
+				<= attack_range + ATTACK_STRIKE_TOLERANCE:
 		target.take_contact_damage(attack_damage, global_position, 180.0)
 	await get_tree().create_timer(attack_cooldown).timeout
 	if is_instance_valid(self) and not dead:
 		_can_attack = true
 		is_attacking = false
+
+
+func _apply_runner_look() -> void:
+	attack_damage = 8.0
+	_base_modulate = RUNNER_TINT
+	_base_sprite_scale = 0.92
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.45
+
+
+func _update_telegraph_visual(delta: float) -> void:
+	if _hurt_flash_timer > 0.0:
+		modulate = Color(1.5, 0.3, 0.3, 1.0)
+	elif is_winding_up:
+		_windup_time += delta
+		var pulse: float = 0.5 + 0.5 * sin(_windup_time * 28.0)
+		modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25), 0.45 + 0.45 * pulse)
+		if animated_sprite != null:
+			var swell: float = _base_sprite_scale * (1.0 + 0.16 * pulse)
+			animated_sprite.scale = Vector2.ONE * swell
+		return
+	else:
+		modulate = _base_modulate
+	if animated_sprite != null and not is_equal_approx(animated_sprite.scale.x, _base_sprite_scale):
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+
+
+func _alert() -> void:
+	if _alerted or dead:
+		return
+	_alerted = true
+	if NetworkManager.is_single:
+		_show_alert_label()
+	elif NetworkManager.is_host:
+		show_alert.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func show_alert() -> void:
+	_alerted = true
+	_show_alert_label()
+
+
+func _show_alert_label() -> void:
+	if get_parent() == null or get_node_or_null("AlertLabel") != null:
+		return
+	var label := Label.new()
+	label.name = "AlertLabel"
+	label.text = "!"
+	label.add_theme_font_size_override("font_size", 52)
+	label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.1))
+	label.add_theme_color_override("font_outline_color", Color(0.08, 0.1, 0.16))
+	label.add_theme_constant_override("outline_size", 10)
+	label.z_index = 11
+	add_child(label)
+	label.position = Vector2(-10.0, -86.0)
+	var tween: Tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", -112.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.35).set_delay(0.4)
+	tween.chain().tween_callback(label.queue_free)
 
 
 func _update_animation(moving: bool) -> void:

@@ -42,7 +42,7 @@ func _run() -> void:
 	# Arena with a recording stand-in for the game scene.
 	var arena_script := GDScript.new()
 	arena_script.source_code = "extends Node2D\nvar drops: Array = []\n" \
-			+ "func drop_zombie_coins(at: Vector2) -> void:\n\tdrops.append(at)\n"
+			+ "func drop_zombie_coins(at: Vector2, bonus: int = 0) -> void:\n\tdrops.append(at)\n"
 	_check(arena_script.reload() == OK, "arena stub failed to compile")
 	var arena: Node2D = arena_script.new()
 	root.add_child(arena)

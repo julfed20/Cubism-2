@@ -16,6 +16,31 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Threat tuning 2026-12-23 (hourly sprint, backlog #4): zombies were
+  55 px/s vs the hero's 200 (kiting free, waves took 12-24 s to
+  arrive) yet hit instantly from 80 px with no telegraph. Now wave
+  speed 80 +4/wave cap 120 with +-10% per-zombie variance; runner
+  variant from wave 2 (every 6th wave zombie, orange tint, x1.45
+  speed cap 160, x0.65 HP, 8 dmg, +4 bonus coins, first-runner match
+  hint ru/sah; BR caps runners at 1/wave until the final wave so the
+  zone + runner cannot remove every escape route); attack is a
+  0.35 s planted windup (flash + swell, replicated is_winding_up)
+  striking at 72+14 px only if the hero is still in reach -- dash/
+  strafe whiffs it, a melee shove interrupts it; map-placed zombies
+  aggro inside 950 px or when hurt ("!" pop, RPC to clients), wave
+  zombies always hunt; melee 200 -> 140 px, knockback 400 -> 300.
+  Audit also found zombie 0.1 s i-frames eating shotgun pellets
+  (point-blank blast dealt 12, not 96) and half the SMG shots:
+  same-physics-frame hits now all count, i-frame window 0.03 s.
+  Island chests 2 -> 4 (far loot near zombie clusters; City has 16).
+  Numbers checked with claude-opus-5-5 via Ocean API (5598 tokens).
+  tests/threat_tuning_test.gd in run_all; 29 tests pass. Screenshot
+  threat-runner-windup-2400x1080.png (goal hidden_files), harness
+  tools/threat_shot.tscn. Audit leftovers for later: chest weapons
+  spawn with empty magazines + ammo pickups grant 1-3 rounds (ammo
+  starvation is accidental difficulty), wave 1 double-counts
+  map zombies + 6 pending spawns vs the 15-kill classic goal.
+
 - Last Stand mercy 2026-12-23 (hourly sprint, owner design videos:
   "win on 1 HP" + hidden odds tilted for the player): once per match a
   lethal hit (zombie, bullet, melee, zone -- all funnel through
@@ -341,9 +366,9 @@ Rules agreed with the owner (2026-12-22):
 
 ## Next Tasks (priority order)
 
-4. [Game Design] Threat tuning: zombie speed/aggro radius so kiting is
-   not trivial, melee range vs zombie attack range, more loot points
-   per map. (Coin sink/shop done 2026-12-23 morning.)
+4. [Game Design] Ammo economy + wave-1 pacing (audit 2026-12-23):
+   chest weapons spawn with a loaded magazine, ammo pickups grant a
+   real bundle, count map zombies as wave 1 instead of adding 6 more.
 5. [Optimization] One sync channel instead of snapshot RPC + synchronizers;
    ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
    export exclude filters (tests/gdtoolkit/tools); HUD label caching;

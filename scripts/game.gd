@@ -75,6 +75,8 @@ var _wave_pending_spawns: int = 0
 var _wave_spawn_timer: float = 0.0
 var _wave_intermission_timer: float = -1.0
 var _next_wave_zombie_id: int = 1
+var _runners_this_wave: int = 0
+var _runner_hint_shown: bool = false
 var _pending_portal_transfers: Dictionary = {}
 var _portal_effect_revisions: Dictionary = {}
 
@@ -459,10 +461,10 @@ static func split_coin_reward(total: int) -> Array[int]:
 ## Host/single: drop the zombie's coins around its body. Zero throw
 ## velocity keeps them on the MultiplayerSpawner path, so clients see
 ## the same coins and the magnet position replicates on change.
-func drop_zombie_coins(at: Vector2) -> void:
+func drop_zombie_coins(at: Vector2, bonus: int = 0) -> void:
 	if NetworkManager.is_client:
 		return
-	var total: int = zombie_coin_reward(wave_number, randi_range(0, 2))
+	var total: int = zombie_coin_reward(wave_number, randi_range(0, 2)) + maxi(bonus, 0)
 	var parts: Array[int] = split_coin_reward(total)
 	for i: int in parts.size():
 		var angle: float = TAU * float(i) / float(maxi(parts.size(), 1)) \
@@ -494,7 +496,31 @@ static func wave_zombie_hp(wave: int) -> float:
 
 
 static func wave_zombie_speed(wave: int) -> float:
-	return 55.0 + minf(float(maxi(wave - 1, 0)) * 3.0, 30.0)
+	# Threat tuning 2026-12-23: 80 + 4/wave, cap 120 (hero runs 200).
+	# At the old 55 the wave needed 12-24 s just to arrive and kiting
+	# was free; the windup telegraph keeps the faster zombie fair.
+	return 80.0 + minf(float(maxi(wave - 1, 0)) * 4.0, 40.0)
+
+
+## Runner variant: from wave 2 every 6th wave zombie is a fast orange
+## runner that breaks comfortable kiting. In Battle Royale the zone
+## already squeezes escape routes, so runners stay at one per wave
+## until the final wave. Pure, unit-tested.
+static func wave_zombie_is_runner(wave: int, spawn_index: int,
+		runners_this_wave: int, battle_royale: bool) -> bool:
+	if wave < 2 or spawn_index % 6 != 0:
+		return false
+	if battle_royale and wave < 3 and runners_this_wave >= 1:
+		return false
+	return true
+
+
+static func runner_speed(base_speed: float) -> float:
+	return minf(base_speed * 1.45, 160.0)
+
+
+static func runner_hp(base_hp: float) -> float:
+	return base_hp * 0.65
 
 
 func _capture_wave_anchors() -> void:
@@ -532,6 +558,7 @@ func _tick_waves(delta: float) -> void:
 		_wave_intermission_timer -= delta
 		if _wave_intermission_timer < 0.0:
 			wave_number += 1
+			_runners_this_wave = 0
 			_wave_pending_spawns = wave_size(wave_number)
 			_wave_spawn_timer = 0.0
 			match_status = "Wave %d!" % wave_number
@@ -587,12 +614,15 @@ func _wave_spawn_position() -> Vector2:
 	return best + Vector2.RIGHT.rotated(angle) * 48.0
 
 
-func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float) -> GameZombie:
+func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
+		is_runner: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
 	zombie.position = at
 	zombie.speed = speed
+	zombie.is_runner = is_runner
+	zombie.hunts_always = true
 	var health: Node = zombie.get_node_or_null("Health")
 	if health != null:
 		health.set("max_health", hp)
@@ -600,22 +630,35 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float) 
 
 
 func _spawn_wave_zombie() -> void:
-	var zombie_id: String = "wave%d_%d" % [wave_number, _next_wave_zombie_id]
+	var spawn_index: int = _next_wave_zombie_id
+	var zombie_id: String = "wave%d_%d" % [wave_number, spawn_index]
 	_next_wave_zombie_id += 1
 	var at: Vector2 = _wave_spawn_position()
 	var hp: float = wave_zombie_hp(wave_number)
-	var speed: float = wave_zombie_speed(wave_number)
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed), true)
+	# Per-zombie speed variance so a wave arrives as a ragged pack,
+	# not a single-file train at one exact speed.
+	var speed: float = wave_zombie_speed(wave_number) * randf_range(0.9, 1.1)
+	var is_runner: bool = wave_zombie_is_runner(wave_number, spawn_index,
+			_runners_this_wave, is_battle_royale_mode())
+	if is_runner:
+		_runners_this_wave += 1
+		hp = runner_hp(hp)
+		speed = minf(runner_speed(wave_zombie_speed(wave_number)) * randf_range(0.95, 1.05), 165.0)
+		if not _runner_hint_shown:
+			_runner_hint_shown = true
+			match_status = "Runner zombie! It is fast!"
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed, is_runner), true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
-		sync_wave_zombie.rpc(zombie_id, at, hp, speed)
+		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner)
 
 
 @rpc("authority", "call_remote", "reliable")
-func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float) -> void:
+func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
+		is_runner: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed), true)
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed, is_runner), true)
 
 
 func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
@@ -1221,7 +1264,7 @@ func client_game_ready() -> void:
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and (node as GameZombie).zombie_id.begins_with("wave"):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))

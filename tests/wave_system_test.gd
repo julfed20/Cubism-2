@@ -26,7 +26,7 @@ func _run() -> void:
 		_check(game_script.wave_zombie_hp(1) == 30.0, "wave 1 hp changed")
 		_check(game_script.wave_zombie_hp(3) > game_script.wave_zombie_hp(1), "zombie hp does not scale")
 		_check(game_script.wave_zombie_speed(3) > game_script.wave_zombie_speed(1), "zombie speed does not scale")
-		_check(game_script.wave_zombie_speed(50) <= 85.0, "zombie speed is not capped")
+		_check(game_script.wave_zombie_speed(50) <= 120.0, "zombie speed is not capped")
 	var source: String = FileAccess.get_file_as_string("res://scripts/game.gd")
 	_check(source.contains("_tick_waves(delta)"), "waves not ticked from match rules")
 	_check(source.contains("sync_wave_zombie.rpc("), "wave zombies not synced to clients")
