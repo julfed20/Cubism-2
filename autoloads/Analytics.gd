@@ -44,7 +44,7 @@ const EVENTS: Array[String] = [
 	"session_start", "session_end", "match_start", "match_end",
 	"wave_reached", "boss_reached", "boss_defeated", "player_death",
 	"shop_opened", "upgrade_bought", "perk_offered", "perk_chosen",
-	"ftue_step", "daily_run",
+	"ftue_step", "daily_run", "elite_event",
 ]
 const PROP_KEYS: Array[String] = [
 	"mode", "map", "level", "online", "opening", "tutorial", "won",
@@ -55,7 +55,7 @@ const PROP_KEYS: Array[String] = [
 	"step", "first_time", "first_launch", "load_ms", "fps_avg",
 	"fps_bucket", "prev_crashed",
 	# Daily challenge (roadmap layer 3).
-	"mutator", "target_wave", "reached",
+	"mutator", "target_wave", "reached", "elite", "outcome",
 ]
 
 var state_path: String = "user://analytics.cfg"

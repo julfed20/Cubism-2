@@ -66,6 +66,21 @@ const SPECIAL_NONE: int = 0
 const SPECIAL_LUNGE_WINDUP: int = 1
 const SPECIAL_LUNGE_LEAP: int = 2
 const SPECIAL_SPIT_WINDUP: int = 3
+## Elite exploder (roadmap layer 2, first elite behaviour): a red,
+## bigger zombie that stops at FUSE_TRIGGER_RANGE, lights a fuse for
+## FUSE_SECONDS with the exact blast ring on the ground, then
+## detonates -- hurting the hero AND its own pack, so kiting it into
+## the horde is a weapon. Counterplay is readable: dash out of the
+## ring, kill it during the fuse (defused, bonus coins), melee-shove
+## it (windup interrupt) or echo-stun it. If it detonates it drops
+## nothing: the explosion was the price of ignoring it.
+const SPECIAL_FUSE: int = 4
+const EXPLODER_TINT := Color(1.58, 0.36, 0.32)
+const FUSE_TRIGGER_RANGE: float = 128.0
+const FUSE_SECONDS: float = 1.1
+const BLAST_RADIUS: float = 168.0
+const BLAST_HERO_DAMAGE_MULT: float = 1.7
+const BLAST_ZOMBIE_DAMAGE: float = 75.0
 const LUNGE_MIN_RANGE: float = 120.0
 const LUNGE_MAX_RANGE: float = 190.0
 const LUNGE_WINDUP: float = 0.50
@@ -272,6 +287,14 @@ class AttackTelegraph:
 					Color(0.561, 0.89, 0.408, 0.65 + 0.35 * pulse), 5.0, true)
 			draw_arc(Vector2(length, 0), 52.0 * (0.35 + 0.55 * pulse), 0.0, TAU, 36,
 					Color(0.8, 0.914, 0.537, 0.8), 4.0, true)
+		elif kind == 4:
+			# Exploder fuse: the ring IS the blast radius, shrinking
+		# inner ring is the fuse clock. No guessing the safe edge.
+			draw_circle(Vector2.ZERO, length, Color(0.863, 0.30, 0.20, 0.13 + 0.09 * pulse))
+			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
+					Color(0.95, 0.36, 0.22, 0.70 + 0.30 * pulse), 7.0, true)
+			draw_arc(Vector2.ZERO, length * (0.25 + 0.65 * pulse), 0.0, TAU, 56,
+					Color(0.98, 0.75, 0.30, 0.85), 5.0, true)
 
 
 ## Acid drip from the mouth so the spitter reads as a different
@@ -294,6 +317,39 @@ class SpitterMark:
 		var drip_y: float = -6.0 + fmod(_time * 22.0, 14.0)
 		draw_circle(Vector2(0, -13), 4.0, Color(0.486, 0.863, 0.337, 0.95))
 		draw_circle(Vector2(0, drip_y), 2.8, Color(0.545, 0.89, 0.408, 0.75))
+
+
+## Ember ring under the exploder so it reads as "that one is
+## dangerous" from across the screen, before the fuse ever lights.
+class ExploderMark:
+	extends Node2D
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 6.0)
+		var points := PackedVector2Array()
+		for i: int in 28:
+			var a: float = TAU * float(i) / 28.0
+			points.append(Vector2(cos(a) * 46.0, 52.0 + sin(a) * 13.0))
+		draw_colored_polygon(points, Color(0.10, 0.05, 0.04, 0.30))
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * (48.0 + pulse * 5.0),
+					52.0 + sin(a) * (14.0 + pulse * 2.0)))
+		draw_polyline(ring, Color(0.95, 0.42, 0.20, 0.45 + 0.35 * pulse),
+				5.0, true)
+		for i: int in 5:
+			var a: float = _time * 2.2 + TAU * float(i) / 5.0
+			draw_circle(Vector2(cos(a) * 40.0, 52.0 + sin(a) * 11.0),
+					3.2, Color(0.98, 0.72, 0.28, 0.85))
 
 
 ## Acid glob spat by the spitter: fast, swept collision so it cannot
@@ -516,6 +572,9 @@ var is_winding_up: bool = false
 var is_runner: bool = false
 var is_spitter: bool = false
 var is_boss: bool = false
+var is_exploder: bool = false
+var _exploder_mark: ExploderMark
+var _exploded: bool = false
 ## Replicated dash-threat state so clients draw the same telegraph:
 ## which special attack is winding up, its locked aim and length.
 var special_action_code: int = SPECIAL_NONE
@@ -608,6 +667,8 @@ func _ready() -> void:
 		_apply_runner_look()
 	elif is_spitter:
 		_apply_spitter_look()
+	elif is_exploder:
+		_apply_exploder_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
 		# Hat painted into the winter zombie sheets, frame by frame.
 		animated_sprite.sprite_frames = _winter_zombie_frames("zombie")
@@ -664,6 +725,8 @@ func _process(delta: float) -> void:
 		_apply_boss_look()
 	if is_spitter and _spitter_mark == null:
 		_apply_spitter_look()
+	if is_exploder and _exploder_mark == null:
+		_apply_exploder_look()
 	_update_attack_telegraph(delta)
 	_update_telegraph_visual(delta)
 	if _boss_shadow != null:
@@ -732,6 +795,9 @@ func apply_echo_stun(duration: float) -> bool:
 	_echo_stun_elapsed = 0.0
 	_show_echo_stun_label()
 	if is_winding_up:
+		_windup_interrupted = true
+	if special_action_code == SPECIAL_FUSE:
+		# The pulse snuffs the fuse: defused, no detonation.
 		_windup_interrupted = true
 	if _lunge_timer > 0.0:
 		# The pulse also stops a leap already in the air.
@@ -866,6 +932,11 @@ func _process_authoritative_ai() -> void:
 		_lunge_cooldown = 0.3
 	if is_spitter and distance > attack_range:
 		_process_spitter_ai(target, offset, distance)
+		return
+	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
+		velocity = Vector2.ZERO
+		_exploder_fuse_attack(target)
+		_update_animation(false)
 		return
 	if distance <= attack_range:
 		velocity = Vector2.ZERO
@@ -1445,15 +1516,33 @@ func _process_hurt(delta: float) -> void:
 		knockback_velocity = Vector2.ZERO
 
 
+## The game node: current_scene in a real match, an ancestor in
+## harnesses/tests that embed the game scene.
+func _find_game() -> Node:
+	var scene: Node = get_tree().current_scene
+	if scene != null and scene.has_method("drop_zombie_rewards"):
+		return scene
+	var node: Node = get_parent()
+	while node != null:
+		if node.has_method("drop_zombie_rewards"):
+			return node
+		node = node.get_parent()
+	return scene
+
+
 func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	if dead:
 		return
+	if is_exploder and special_action_code == SPECIAL_FUSE and not _exploded:
+		# Killed with the fuse lit: defused by damage.
+		Analytics.track("elite_event", {"elite": "exploder",
+				"outcome": "defused"})
 	# Authoritative death (host/single only; clients get die_network):
 	# the game drops the coin reward so it replicates via the spawner.
-	var game: Node = get_tree().current_scene
+	var game: Node = _find_game()
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (4 if is_runner else 0), is_boss)
+				70 if is_boss else (10 if is_exploder else (4 if is_runner else 0)), is_boss)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
 				70 if is_boss else (6 if is_spitter else (4 if is_runner else 0)))
@@ -1666,6 +1755,97 @@ func _spitter_attack(target: GamePlayer) -> void:
 		is_attacking = false
 
 
+## Exploder fuse: plant, swell, ring on the ground for FUSE_SECONDS.
+## Killing it, shoving it (melee knockback interrupt) or echo-stunning
+## it defuses; otherwise it detonates where it stands.
+func _exploder_fuse_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_FUSE
+	telegraph_direction = Vector2.RIGHT
+	telegraph_length = BLAST_RADIUS
+	facing_left = target.global_position.x < global_position.x
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("hit.wav")
+	await get_tree().create_timer(FUSE_SECONDS).timeout
+	is_winding_up = false
+	if not is_instance_valid(self) or dead:
+		return
+	if _windup_interrupted or is_echo_stunned():
+		Analytics.track("elite_event", {"elite": "exploder",
+				"outcome": "defused"})
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		await get_tree().create_timer(1.2).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	_detonate()
+
+
+## Detonation (host/single): blast hurts heroes and the pack alike,
+## falloff to 40% at the ring edge. No coin drop -- the zombie spent
+## itself. Clients see the shared bomb-explosion visual via the game.
+func _detonate() -> void:
+	if dead or _exploded:
+		return
+	_exploded = true
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	Analytics.track("elite_event", {"elite": "exploder",
+			"outcome": "exploded"})
+	var at: Vector2 = global_position
+	var game: Node = _find_game()
+	if game != null and game.has_method("spawn_elite_explosion_visual"):
+		game.call("spawn_elite_explosion_visual", at, BLAST_RADIUS)
+	else:
+		UISoundManager.play_ui_sound("bomb_explosion.wav")
+	for node: Node in get_tree().get_nodes_in_group("player"):
+		if not node is GamePlayer:
+			continue
+		var hero := node as GamePlayer
+		if not hero.visible or hero.is_hidden or hero.is_airborne or hero.hp <= 0.0:
+			continue
+		var dist: float = hero.global_position.distance_to(at)
+		if dist <= BLAST_RADIUS:
+			hero.take_contact_damage(
+					blast_damage(attack_damage * BLAST_HERO_DAMAGE_MULT, dist),
+					at, 430.0)
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead:
+			continue
+		var dist: float = other.global_position.distance_to(at)
+		if dist <= BLAST_RADIUS:
+			var dmg: float = blast_damage(BLAST_ZOMBIE_DAMAGE, dist)
+			if other.is_boss:
+				dmg *= 0.5
+			other.take_damage(dmg, at, 380.0)
+	# Spend itself without rewards or kill credit.
+	hp = 0.0
+	if NetworkManager.is_single:
+		_die()
+	else:
+		die_network.rpc()
+
+
+## Blast falloff: full at the centre, 40% at the ring edge, zero
+## outside. Pure, unit-tested.
+static func blast_damage(max_damage: float, distance: float) -> float:
+	if distance > BLAST_RADIUS or max_damage <= 0.0:
+		return 0.0
+	var ratio: float = clampf(distance / BLAST_RADIUS, 0.0, 1.0)
+	return max_damage * lerpf(1.0, 0.4, ratio)
+
+
 func _launch_acid_glob(direction: Vector2) -> void:
 	var from_pos: Vector2 = global_position + Vector2(0, -34)
 	_spawn_acid_glob(from_pos, direction * ACID_GLOB_SPEED, true)
@@ -1702,7 +1882,8 @@ func _update_attack_telegraph(delta: float) -> void:
 		_telegraph.name = "AttackTelegraph"
 		add_child(_telegraph)
 	var winding: bool = special_action_code == SPECIAL_LUNGE_WINDUP \
-			or special_action_code == SPECIAL_SPIT_WINDUP
+			or special_action_code == SPECIAL_SPIT_WINDUP \
+			or special_action_code == SPECIAL_FUSE
 	_telegraph.visible = winding and telegraph_direction != Vector2.ZERO \
 			and not dead
 	if _telegraph.visible:
@@ -1758,6 +1939,20 @@ func _apply_spitter_look() -> void:
 	add_child(_spitter_mark)
 
 
+func _apply_exploder_look() -> void:
+	if _exploder_mark != null:
+		return
+	_base_modulate = EXPLODER_TINT
+	_base_sprite_scale = 1.18
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 0.95
+	_exploder_mark = ExploderMark.new()
+	_exploder_mark.name = "ExploderMark"
+	add_child(_exploder_mark)
+
+
 func _apply_runner_look() -> void:
 	# Runners bite softer than the wave's normal zombie (10 -> 8 at
 	# wave 1) at every wave, instead of a flat 8 forever.
@@ -1802,6 +1997,14 @@ func _update_telegraph_visual(delta: float) -> void:
 					0.25 + 0.30 * pulse)
 			if animated_sprite != null:
 				var swell: float = _base_sprite_scale * (1.0 + 0.20 * pulse)
+				animated_sprite.scale = Vector2.ONE * swell
+		elif special_action_code == SPECIAL_FUSE:
+			# Fuse swell: faster, hotter pulse as the ring clock runs.
+			var fuse_pulse: float = 0.5 + 0.5 * sin(_windup_time * 34.0)
+			modulate = _base_modulate.lerp(Color(2.2, 0.85, 0.30),
+					0.35 + 0.55 * fuse_pulse)
+			if animated_sprite != null:
+				var swell: float = _base_sprite_scale * (1.0 + 0.22 * fuse_pulse)
 				animated_sprite.scale = Vector2.ONE * swell
 		elif special_action_code == SPECIAL_LUNGE_WINDUP:
 			# Crouch squash before the leap, orange flash.

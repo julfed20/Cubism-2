@@ -16,6 +16,27 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite exploder, first elite behaviour 2026-12-24 (hourly sprint,
+  backlog #2, roadmap volume layer): a red, bigger zombie (ember
+  ring at its feet) from classic wave 6 (every 8th spawn slot,
+  cap 1+wave/6 max 3; BR final wave one). At 128 px it plants and
+  lights a 1.1 s fuse with the exact 168 px blast ring on the
+  ground, then detonates: falloff damage to the hero (1.7x bite
+  centre, 40% edge) AND to its own pack (75, boss half), so
+  kiting it into the horde is a weapon. Counterplay: dash out of
+  the ring, kill it during the fuse (defused, +10 bonus coins),
+  melee-shove or echo-stun to snuff the fuse; a detonation drops
+  nothing. Context tip "Exploder zombie! Get out of the ring"
+  RU/EN/SAH, elite_event analytics (exploded/defused) whitelisted
+  + ANALYTICS.md (15 events), online spawn/telegraph/explosion
+  visual replicated. tests/elite_exploder_test.gd in run_all
+  (cadence/caps, falloff, detonation wounds hero + kills pack,
+  ring escape safe, kill/shove defuse); run_all ALL TESTS PASS.
+  Screenshots hidden_files/elite-exploder/screenshots/ (idle,
+  fuse ring, detonation 2400x1080), harness
+  tools/elite_exploder_shot. Not published yet; ships in the next
+  morning build + devlog. Remainder in Next #2.
+
 - Daily challenge, first slice 2026-12-24 (hourly sprint, backlog #3,
   roadmap "return tomorrow" layer): the Contracts screen gained a
   gold Daily Challenge card -- one date-seeded mutator run per UTC
@@ -1522,14 +1543,15 @@ next game.
    on); perk icons on cards (today colour + tag + text); maybe a
    second pool wave once combinations prove out. Do not add flat
    +damage perks -- combinations carry the run.
-2. [Volume: situations, not content] One at a time, each built for a
-   clippable moment: elite zombie behaviours (shieldbearer covering
-   others, screamer calling a swarm, exploder too dangerous to let
-   close), random match events (eclipse, unstable portals, a loot
-   caravan), and secrets (e.g. a hidden boss triggered by opening every
-   chest before a set wave). Enemy variety means new behaviour and
-   combinations, not just more HP. Analytics event per situation so we
-   can see which moments players actually reach and survive.
+2. [Volume: situations, not content] Elite exploder done 2026-12-24
+   (see Completed). Remainder, one at a time, each built for a
+   clippable moment: more elite behaviours (shieldbearer shielding
+   others, screamer calling a swarm), random match events (eclipse,
+   unstable portals, a loot caravan), and secrets (e.g. a hidden
+   boss triggered by opening every chest before a set wave). Enemy
+   variety means new behaviour and combinations, not just more HP.
+   Analytics event per situation (elite_event started) so we can
+   see which moments players actually reach and survive.
 3. [Return tomorrow, remainder] Daily challenge slice done
    2026-12-24 (see Completed). Remainder: secret collection
    tracking so discoveries persist between sessions; a streak

@@ -172,6 +172,7 @@ var _wave_intermission_timer: float = -1.0
 var _next_wave_zombie_id: int = 1
 var _runners_this_wave: int = 0
 var _spitters_this_wave: int = 0
+var _exploders_this_wave: int = 0
 var _boss_spawned_wave: int = 0
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
@@ -609,6 +610,7 @@ func _stage_instant_action(player: GamePlayer) -> void:
 	_wave_intermission_timer = -1.0
 	_runners_this_wave = 0
 	_spitters_this_wave = 0
+	_exploders_this_wave = 0
 	if player.inventory.add_item("smg"):
 		for slot: int in player.inventory.max_slots:
 			if str(player.inventory.get_slot(slot).get("id", "")) == "smg":
@@ -781,6 +783,12 @@ func _tick_context_tips() -> void:
 				and dist < 620.0:
 			if hud.call("show_context_tip", "dash_spitter",
 					tr("Spitter zombie! Dash away from the acid!"),
+					Rect2(), "dash"):
+				return
+		elif zombie.is_exploder and zombie.special_action_code == 4 \
+				and dist < 620.0:
+			if hud.call("show_context_tip", "dash_exploder",
+					tr("Exploder zombie! Get out of the ring — or kill it fast!"),
 					Rect2(), "dash"):
 				return
 	if is_battle_royale_mode() and match_elapsed > 20.0 \
@@ -1322,6 +1330,29 @@ static func spitter_speed(base_speed: float) -> float:
 	return base_speed * 0.9
 
 
+## Elite exploder (roadmap layer 2, first elite): from classic wave 6
+## every 8th spawn slot (offset so it never collides with runner %6 /
+## spitter %5 slots), capped per wave; Battle Royale fields one in the
+## final wave only. Pure, unit-tested.
+static func wave_zombie_is_exploder(wave: int, spawn_index: int,
+		exploders_this_wave: int, battle_royale: bool) -> bool:
+	if spawn_index % 8 != 4:
+		return false
+	if battle_royale:
+		return wave == BR_FINAL_WAVE and exploders_this_wave < 1
+	if wave < 6:
+		return false
+	return exploders_this_wave < mini(1 + wave / 6, 3)
+
+
+static func exploder_hp(base_hp: float) -> float:
+	return base_hp * 1.15
+
+
+static func exploder_speed(base_speed: float) -> float:
+	return base_speed * 0.92
+
+
 ## Zombie boss cadence: every 5th classic wave (5, 10, 15...) and
 ## the Battle Royale final wave. Pure, unit-tested.
 static func wave_has_boss(wave: int, battle_royale: bool) -> bool:
@@ -1443,6 +1474,7 @@ func _tick_waves(delta: float) -> void:
 			wave_number += 1
 			_runners_this_wave = 0
 			_spitters_this_wave = 0
+			_exploders_this_wave = 0
 			_wave_kill_quota = wave_kill_quota(wave_number, 0)
 			_wave_kills_baseline = zombies_defeated
 			_wave_pending_spawns = wave_size(wave_number)
@@ -1591,7 +1623,8 @@ func _wave_spawn_position() -> Vector2:
 
 func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
-		is_boss: bool = false, is_spitter: bool = false) -> GameZombie:
+		is_boss: bool = false, is_spitter: bool = false,
+		is_exploder: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -1605,6 +1638,7 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_runner = is_runner
 	zombie.is_boss = is_boss
 	zombie.is_spitter = is_spitter
+	zombie.is_exploder = is_exploder
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
 	zombie.hunts_always = true
@@ -1644,22 +1678,32 @@ func _spawn_wave_zombie() -> void:
 		if not _spitter_hint_shown:
 			_spitter_hint_shown = true
 			match_status = "Spitter zombie! Dash away from the acid!"
+	var is_exploder: bool = not is_runner and not is_spitter \
+			and wave_zombie_is_exploder(wave_number, spawn_index,
+				_exploders_this_wave, is_battle_royale_mode())
+	if is_exploder:
+		_exploders_this_wave += 1
+		hp = exploder_hp(hp)
+		speed = exploder_speed(wave_zombie_speed(wave_number)) \
+				* randf_range(0.95, 1.05)
+		match_status = "Exploder zombie! Out of the ring!"
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
-			is_runner, damage, false, is_spitter), true)
+			is_runner, damage, false, is_spitter, is_exploder), true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
-				false, is_spitter)
+				false, is_spitter, is_exploder)
 
 
 @rpc("authority", "call_remote", "reliable")
 func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
-		is_boss: bool = false, is_spitter: bool = false) -> void:
+		is_boss: bool = false, is_spitter: bool = false,
+		is_exploder: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
-			is_runner, damage, is_boss, is_spitter), true)
+			is_runner, damage, is_boss, is_spitter, is_exploder), true)
 
 
 ## The boss joins the wave on top of the normal quota; the wave
@@ -2390,7 +2434,7 @@ func client_game_ready() -> void:
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))
@@ -2894,6 +2938,21 @@ static func blast_knockback_for_distance(distance: float, radius: float,
 		return 0.0
 	var edge_ratio: float = clampf(distance / radius, 0.0, 1.0)
 	return lerpf(max_knockback * 0.32, max_knockback, pow(1.0 - edge_ratio, 1.2))
+
+
+## Elite exploder detonation visual: same baked explosion sheet as
+## the tar bomb, shared with clients through the existing sync.
+func spawn_elite_explosion_visual(world_position: Vector2,
+		blast_radius: float) -> void:
+	if NetworkManager.is_client:
+		return
+	var explosion_id: String = "BombExplosion_%d" % _next_bomb_explosion_id
+	_next_bomb_explosion_id += 1
+	_spawn_bomb_explosion(world_position, blast_radius, 6.0,
+			explosion_id, 0.0, true)
+	if NetworkManager.is_host:
+		sync_bomb_explosion.rpc(world_position, blast_radius, 6.0,
+				explosion_id, 0.0)
 
 
 func _detonate_tar_bomb(world_position: Vector2, puddle_duration: float,
