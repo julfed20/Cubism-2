@@ -104,8 +104,8 @@ func _run() -> void:
 					.distance_to(player.global_position)
 				_check(distance > 180.0 and distance < 520.0,
 					"hook: ring zombie at unfair distance %f" % distance)
-	_check(ring_zombies == 14,
-		"hook: exactly 14 ring zombies must spawn, got %d" % ring_zombies)
+	_check(ring_zombies == 24,
+		"hook: exactly 24 ring zombies must spawn, got %d" % ring_zombies)
 	_check(player != null, "hook: hero must spawn")
 	if player != null:
 		_check(player.equipped_weapon_id() == "smg",

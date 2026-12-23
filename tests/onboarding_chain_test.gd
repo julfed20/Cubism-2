@@ -61,8 +61,13 @@ func _run() -> void:
 	await process_frame
 	_check(bool(hud.call("is_ring_minimal")),
 			"chain: ring HUD is minimal")
+	_check(not bool(hud.call("is_fight_label_visible")),
+			"chain: first the ring alone, no text yet")
+	game.set("match_elapsed", 1.4)
+	await process_frame
 	_check(bool(hud.call("is_fight_label_visible")),
-			"chain: huge FIGHT text at ring start")
+			"chain: FIGHT slams in after the first beat")
+	game.set("match_elapsed", 0.0)
 	_check(not hud.get_node("HUDRoot/HealthBackground").visible
 			and not hud.get_node("HUDRoot/CoinsPanel").visible
 			and not hud.get_node("HUDRoot/SlotContainer").visible
@@ -78,7 +83,7 @@ func _run() -> void:
 			"chain: death countdown to tutorial shows, got %s"
 			% (subtitle.text if subtitle != null else "none"))
 	panel.call("hide_panel")
-	game.set("zombies_defeated", 14)
+	game.set("zombies_defeated", 24)
 	game.call("_tick_waves", 0.016)
 	_check(bool(game.get("match_finished")),
 			"chain: clearing the ring finishes the match")

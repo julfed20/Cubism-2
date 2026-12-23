@@ -107,9 +107,14 @@ const BR_FINAL_WAVE: int = 3
 # ring is visible on screen, not on top of the hero. For the first
 # seconds the HUD teaches the controls inside the fight and shows a
 # MENU button, so a returning player is never trapped in the scene.
-const HOOK_RING_ZOMBIES: int = 14
+# Owner tuning 2026-12-23: more zombies, farther away -- the player
+# gets a beat to take in the situation and think while the horde
+# closes in. Ellipse (y squashed) so the whole ring fits the wide
+# screen at that distance.
+const HOOK_RING_ZOMBIES: int = 24
 const HOOK_RING_WAVE: int = 3
-const HOOK_RING_RADIUS: float = 290.0
+const HOOK_RING_RADIUS: float = 470.0
+const HOOK_RING_Y_SQUASH: float = 0.72
 const HOOK_SHIELD_SECONDS: float = 2.0
 const OPENING_ACTION_SECONDS: float = 7.0
 var opening_action_active: bool = false
@@ -474,11 +479,13 @@ func _stage_instant_action(player: GamePlayer) -> void:
 			if str(player.inventory.get_slot(slot).get("id", "")) == "smg":
 				player.select_inventory_slot(slot)
 				break
+	player.inventory.add_item("ammo_smg", 60)
 	player.grant_landing_shield(HOOK_SHIELD_SECONDS)
 	var offsets: Array[Vector2] = hook_ring_offsets(
 		HOOK_RING_ZOMBIES, HOOK_RING_RADIUS)
 	for i: int in offsets.size():
-		var at: Vector2 = _hook_ring_position(player.global_position, offsets[i])
+		var offset: Vector2 = offsets[i] * Vector2(1.0, HOOK_RING_Y_SQUASH)
+		var at: Vector2 = _hook_ring_position(player.global_position, offset)
 		var hp: float = wave_zombie_hp(wave_number)
 		var speed: float = wave_zombie_speed(wave_number) * randf_range(0.92, 1.08)
 		var is_runner: bool = i == 5

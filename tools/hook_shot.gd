@@ -21,7 +21,7 @@ func _ready() -> void:
 	get_tree().current_scene = game
 	# Let the ring close for a beat so the shot reads as a fight
 	# already happening, not a spawn diagram.
-	await get_tree().create_timer(1.1).timeout
+	await get_tree().create_timer(float(str(args.get("wait", "1.1")))).timeout
 	var player: GamePlayer = get_tree().get_first_node_in_group("player") as GamePlayer
 	if player == null:
 		print("SHOT ERROR: player not found")
