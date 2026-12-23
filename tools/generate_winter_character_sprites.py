@@ -31,7 +31,7 @@ import math
 import os
 import random
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "sprites", "winter", "characters")
@@ -107,44 +107,81 @@ class Canvas:
         return frame
 
 
-def _fur_brim(c, cx, y, half, thick, tilt=0.0, seed=1, stain=None):
+def _fur_brim(c, cx, y, half, thick, tilt=0.0, seed=1, stain=None,
+              corner=None):
     """Scalloped fur band wrapping the forehead, thicker at the sides
     where it turns around the head.  y is the band centre."""
     rng = random.Random(seed)
+    left, right = cx - half, cx + half
+    # Cube-head geometry: the brim wraps two planes of the head.  The
+    # side plane (left of the head's vertical edge, `corner`) sits
+    # higher and darker; the front plane runs level across the brow.
+    # Without a corner it falls back to a plain arched band.
+    side_y = y - thick * 0.38 if corner is not None else y
     # Side wraps first (darker, behind the front band).
-    for side in (-1, 1):
-        sx = cx + side * half
-        sy = y + tilt * side
-        c.ellipse([sx - thick * 0.72, sy - thick * 0.62,
-                   sx + thick * 0.72, sy + thick * 1.05],
-                  FUR_DARK, INK, 1.1)
-    # Main band: a slightly arched strip.
-    top = _curve([(cx - half, y + tilt * -1 - thick * 0.42),
-                  (cx - half * 0.45, y - thick * 0.58),
-                  (cx + half * 0.45, y - thick * 0.58),
-                  (cx + half, y + tilt - thick * 0.42)])
-    bottom = _curve([(cx + half, y + tilt + thick * 0.30),
-                     (cx + half * 0.45, y + thick * 0.52),
-                     (cx - half * 0.45, y + thick * 0.52),
-                     (cx - half, y - tilt + thick * 0.30)])
+    for sx, sy in ((left, side_y), (right, y)):
+        c.ellipse([sx - thick * 0.38, sy - thick * 0.55,
+                   sx + thick * 0.38, sy + thick * 0.85],
+                  FUR_DARK, INK, 1.0)
+    if corner is not None:
+        top = [(left, side_y - thick * 0.34),
+               ((left + corner) / 2, side_y - thick * 0.46),
+               (corner, y - thick * 0.50),
+               ((corner + right) / 2, y - thick * 0.54),
+               (right, y - thick * 0.42)]
+        bottom = [(right, y + thick * 0.30),
+                  ((corner + right) / 2, y + thick * 0.46),
+                  (corner, y + thick * 0.42),
+                  ((left + corner) / 2, side_y + thick * 0.42),
+                  (left, side_y + thick * 0.34)]
+    else:
+        top = _curve([(left, y - tilt - thick * 0.42),
+                      (cx - half * 0.45, y - thick * 0.58),
+                      (cx + half * 0.45, y - thick * 0.58),
+                      (right, y + tilt - thick * 0.42)])
+        bottom = _curve([(right, y + tilt + thick * 0.30),
+                         (cx + half * 0.45, y + thick * 0.52),
+                         (cx - half * 0.45, y + thick * 0.52),
+                         (left, y - tilt + thick * 0.30)])
     c.poly(top + bottom, FUR, INK, 1.25)
-    # Fur scallops along the lower edge + top highlight.
+    if corner is not None:
+        # Shade the side-plane segment and mark the head's edge with
+        # a fur tuft on the corner, like the cube edge below it.
+        c.poly([(left, side_y - thick * 0.34), (corner, y - thick * 0.50),
+                (corner, y + thick * 0.42),
+                (left, side_y + thick * 0.34)], (150, 178, 205, 130))
+        c.line([(corner, y - thick * 0.50), (corner, y + thick * 0.42)],
+               FUR_DARK, 0.9)
+    # Fur scallops along the lower edge, following the two planes.
     steps = max(5, int(half * 2 / (thick * 0.85)))
     for i in range(steps + 1):
         t = i / steps
-        x = cx - half + 2 * half * t
-        yy = y + thick * (0.34 + 0.10 * math.sin(t * math.pi)) \
-            + tilt * (2 * t - 1)
-        r = thick * (0.30 + 0.05 * rng.random())
+        x = left + 2 * half * t
+        if corner is not None and x < corner:
+            u = (x - left) / max(1.0, corner - left)
+            yy = side_y + (y - side_y) * u + thick * 0.36
+        else:
+            yy = y + thick * (0.34 + 0.08 * math.sin(t * math.pi)) \
+                + tilt * (2 * t - 1)
+        r = thick * (0.24 + 0.04 * rng.random())
         c.circle((x, yy), r, FUR_LIGHT if i % 2 else FUR)
-    c.line(_curve([(cx - half * 0.88, y - thick * 0.34 - tilt * 0.8),
-                   (cx, y - thick * 0.50),
-                   (cx + half * 0.88, y - thick * 0.34 + tilt * 0.8)]),
-           FUR_LIGHT, thick * 0.22)
+    if corner is not None:
+        c.circle((corner, y + thick * 0.08), thick * 0.34, FUR_LIGHT)
+        c.line([(left + half * 0.10, side_y - thick * 0.28),
+                (corner, y - thick * 0.42)], FUR_LIGHT, thick * 0.20)
+        c.line([(corner, y - thick * 0.42),
+                (right - half * 0.10, y - thick * 0.34)],
+               FUR_LIGHT, thick * 0.20)
+    else:
+        c.line(_curve([(left + half * 0.12, y - thick * 0.34 - tilt * 0.8),
+                       (cx, y - thick * 0.50),
+                       (right - half * 0.12, y - thick * 0.34 + tilt * 0.8)]),
+               FUR_LIGHT, thick * 0.22)
     # Short fur strokes.
     for _ in range(int(half * 1.1)):
         x = cx + rng.uniform(-half, half) * 0.94
-        yy = y + rng.uniform(-0.25, 0.35) * thick
+        base_y = side_y if (corner is not None and x < corner) else y
+        yy = base_y + rng.uniform(-0.25, 0.35) * thick
         c.line([(x, yy), (x + rng.uniform(-1, 1), yy + thick * 0.22)],
                FUR_DARK, 0.55)
     if stain is not None:  # acid drips eating into the fur (spitter)
@@ -186,20 +223,48 @@ def _canvas_arc_shadow(self, center, radius):
 Canvas.arc_shadow = _canvas_arc_shadow
 
 
+
+def _plane_shade(c, corner, top_y, brim_y):
+    """Shade the crown by the head's cube planes: darker side plane
+    left of the head's vertical edge, lit front plane right of it.
+    Masked by the crown's own alpha so nothing spills outside."""
+    alpha = c.img.getchannel("A")
+    for x0, x1, color, strength in (
+            (0, corner, (64, 8, 22), 0.45),
+            (corner, c.size[0], (255, 130, 118), 0.20)):
+        region = Image.new("L", c.img.size, 0)
+        ImageDraw.Draw(region).rectangle(
+            [x0 * SS, max(0, top_y - 1) * SS, x1 * SS, brim_y * SS],
+            fill=255)
+        mask = ImageChops.multiply(alpha, region)
+        layer = Image.new("RGBA", c.img.size, color + (255,))
+        layer.putalpha(mask.point(lambda a: int(a * strength)))
+        c.img.alpha_composite(layer)
+    c.d = ImageDraw.Draw(c.img, "RGBA")
+
+
 def draw_hat(frame, cx, brim_y, half, crown_h, tip_side=1, tip_drop=0.45,
-             sway=0.0, squash=1.0, seed=1, style="normal"):
+             sway=0.0, squash=1.0, seed=1, style="normal", head=None):
     """Paint a fitted Santa hat into one frame.
 
-    cx/brim_y/half describe where the brim wraps the head; crown_h is
-    how far the crown rises above the brim.  The tip flops to tip_side
-    and drops by tip_drop * crown_h.  squash < 1 flattens the hat for
-    death frames.  style: hero|normal|runner|spitter|boss|menu.
+    head=(left, right, corner) is the head's own geometry in frame
+    pixels: the brim spans exactly the head width and wraps its two
+    cube planes, split at the head's vertical edge `corner`.  Without
+    head, cx/half describe the brim directly.  crown_h is how far the
+    crown rises above the brim; the tip flops to tip_side and drops
+    by tip_drop * crown_h.  squash < 1 flattens the hat for death
+    frames.  style: hero|normal|runner|spitter|boss|menu.
     """
+    corner = None
+    if head is not None:
+        head_left, head_right, corner = head
+        cx = (head_left + head_right) / 2
+        half = (head_right - head_left) / 2 + 0.8
     c = Canvas(frame.size)
     thick = max(3.0, half * 0.26) * (0.75 + 0.25 * squash)
     top_y = brim_y - crown_h * squash
-    tip_x = cx + tip_side * (half + crown_h * (0.46 if style != "runner"
-                                               else 0.66) + sway)
+    tip_x = cx + tip_side * (half + crown_h * (0.16 if style != "runner"
+                                               else 0.34) + sway)
     tip_y = top_y + crown_h * tip_drop * squash + abs(sway) * 0.35
     pom_r = max(3.1, half * 0.25) * (0.8 + 0.2 * squash)
 
@@ -228,6 +293,17 @@ def draw_hat(frame, cx, brim_y, half, crown_h, tip_side=1, tip_drop=0.45,
         (cx, brim_y + thick * 0.22),
     ], samples=6)
     c.poly(crown, RED, INK, 1.35)
+    if corner is not None:
+        _plane_shade(c, corner, top_y, brim_y)
+        # Seam along the head's vertical edge, continuing it upward.
+        c.line(_curve([(corner + 1.6, top_y + crown_h * 0.16 * squash),
+                       (corner + 0.6, (top_y + brim_y) / 2),
+                       (corner, brim_y - thick * 0.30)]),
+               (96, 12, 26, 255), 1.0)
+        c.line(_curve([(corner + 2.6, top_y + crown_h * 0.18 * squash),
+                       (corner + 1.6, (top_y + brim_y) / 2),
+                       (corner + 1.0, brim_y - thick * 0.30)]),
+               RED_PALE, 0.7)
     # Shaded far side of the crown (the head's side plane).
     shade = _curve([
         (far_x, brim_y - thick * 0.10),
@@ -267,15 +343,16 @@ def draw_hat(frame, cx, brim_y, half, crown_h, tip_side=1, tip_drop=0.45,
     if style == "runner":
         # Cream speed stripe swept along the flop.
         c.line(_curve([
-            (cx - tip_side * half * 0.55, top_y + crown_h * 0.52 * squash),
-            (cx + tip_side * half * 0.25, top_y + crown_h * 0.42 * squash),
-            (tip_x - tip_side * pom_r * 1.05, tip_y - pom_r * 0.05),
-        ]), (255, 226, 168, 255), thick * 0.30)
-    elif style in ("normal", "boss", "menu"):
+            (cx + tip_side * half * 0.05, top_y + crown_h * 0.34 * squash),
+            (cx + tip_side * half * 0.55, top_y + crown_h * 0.44 * squash),
+            (tip_x - tip_side * pom_r * 0.95, tip_y - pom_r * 0.05),
+        ]), (255, 226, 168, 255), thick * 0.22)
+    elif style in ("boss", "menu"):
         # Stitched patch: this hat has survived a few winters.
-        px = cx + tip_side * half * 0.16
+        px = (corner - half * 0.18) if corner is not None \
+            else cx + tip_side * half * 0.16
         py = top_y + crown_h * 0.48 * squash
-        pw, ph = half * 0.26, crown_h * 0.22 * squash
+        pw, ph = half * 0.22, crown_h * 0.19 * squash
         c.poly([(px - pw / 2, py - ph / 2), (px + pw / 2, py - ph / 2 - 1),
                 (px + pw / 2, py + ph / 2), (px - pw / 2, py + ph / 2 + 1)],
                (43, 92, 78, 255), INK, 0.8)
@@ -287,15 +364,15 @@ def draw_hat(frame, cx, brim_y, half, crown_h, tip_side=1, tip_drop=0.45,
                    (240, 230, 190, 255), 0.65)
     if style == "spitter":
         # Acid spots burned into the crown.
-        for dx, dy, r in ((-0.35, 0.30, 0.16), (0.30, 0.22, 0.12),
-                          (0.62, 0.48, 0.10)):
+        for dx, dy, r in ((-0.35, 0.42, 0.09), (0.30, 0.36, 0.07),
+                          (0.62, 0.55, 0.06)):
             c.circle((cx + dx * half, top_y + dy * crown_h * squash),
                      half * r, (116, 214, 64, 235))
             c.circle((cx + dx * half, top_y + dy * crown_h * squash),
                      half * r * 0.5, (190, 255, 120, 235))
 
     _fur_brim(c, cx, brim_y, half, thick,
-              tilt=sway * 0.10, seed=seed,
+              tilt=sway * 0.10, seed=seed, corner=corner,
               stain=(116, 214, 64, 235) if style == "spitter" else None)
     _pompom(c, (tip_x, tip_y), pom_r, seed=seed + 3,
             tint_bottom=(150, 220, 110, 150) if style == "spitter" else None)
@@ -388,9 +465,11 @@ def hero_sheet():
         cx = (x0 + x1) / 2
         # The teal helmet is replaced by the hat; face starts ~y24.
         clear_region(frame, (cx - 34, 0, cx + 36, 25))
-        draw_hat(frame, cx, brim_y=20.0, half=26, crown_h=20,
-                 tip_side=1, tip_drop=0.46, sway=sway[used],
-                 seed=10 + i, style="hero")
+        # Hat spans the helmet's own width, split at its side edge.
+        draw_hat(frame, cx, brim_y=20.0, half=21, crown_h=19,
+                 tip_side=1, tip_drop=0.62, sway=sway[used],
+                 seed=10 + i, style="hero",
+                 head=(x0 + 5, x1 - 5, cx - 8))
         used += 1
     save_sheet(frames, size, 96, 96, "hero_sheet.png")
 
@@ -433,16 +512,17 @@ def zombie_sheets(style, tint_factors=None):
             # Anchor on the untinted art: the runner tint turns the
             # green head orange, so it no longer reads as head colour.
             anchor = head_anchor(
-                frame, (8, 0, 46, 34),
+                frame, (8, 0, 42, 20),
                 lambda r, g, b: g > r + 18 and g > b + 10)
             if tint_factors is not None:
                 tint(frame, tint_factors)
             if anim == "death" and i == 4:
                 _zombie_death_cubes(frame, seed=40 + len(style))
                 continue
-            if anim == "death" and i == 3:
-                # Head has collapsed to y~39; anchor by hand.
-                cx, y0 = 27.0, 39
+            if anim == "death":
+                # Collapsing head positions by hand (arm pixels would
+                # poison the colour anchor in the lower frames).
+                cx, y0 = [27.0, 27.0, 28.0, 27.0][i], [2, 11, 25, 39][i]
             elif anchor is None:
                 continue
             else:
@@ -454,17 +534,21 @@ def zombie_sheets(style, tint_factors=None):
                 squash = [1.0, 0.72, 0.45, 0.26][i]
                 brim_y = y0 + [11, 10, 8, 6][i]
                 clear_region(frame, (cx - 15, y0 - 2, cx + 15, brim_y - 2))
-                draw_hat(frame, cx, brim_y=brim_y, half=12.8,
+                spread = 11 + 3 * (1 - squash)
+                draw_hat(frame, cx, brim_y=brim_y, half=spread,
                          crown_h=13 * squash + 2, tip_side=-1,
                          tip_drop=0.85, sway=ZOMBIE_SWAY[anim][i],
-                         squash=squash, seed=20 + i, style=style)
+                         squash=squash, seed=20 + i, style=style,
+                         head=(cx - spread, cx + spread, cx - 4))
                 continue
             brim_y = y0 + 11.5
             clear_region(frame, (cx - 15, 0, cx + 15, brim_y - 3))
-            draw_hat(frame, cx, brim_y=brim_y, half=12.8, crown_h=14,
+            # Brim spans the cube head exactly; corner is its edge.
+            draw_hat(frame, cx, brim_y=brim_y, half=11, crown_h=12.5,
                      tip_side=-1,
-                     tip_drop=0.48 if style != "runner" else 0.68,
-                     sway=ZOMBIE_SWAY[anim][i], seed=20 + i, style=style)
+                     tip_drop=0.55 if style != "runner" else 0.72,
+                     sway=ZOMBIE_SWAY[anim][i], seed=20 + i, style=style,
+                     head=(x0 - 0.5, x1 + 0.5, x0 + 7))
         save_sheet(frames, size, 64, 64, f"{prefix}_{anim}.png")
 
 
@@ -509,9 +593,12 @@ def boss_sheets():
                             (x + s, y + s * 0.5), (x, y + s)], col, INK, 0.8)
                 c.paste_onto(frame)
                 continue
+            # Light face pixels only: backpack/arm skin would widen
+            # the anchor and shift the hat off the head.
             anchor = head_anchor(
-                frame, (40, 4, 92, 42),
-                lambda r, g, b: g > r + 8 and g >= b and r > 55)
+                frame, (45, 4, 88, 26),
+                lambda r, g, b: r > 95 and g > 115 and g > r + 5
+                and b < 120)
             if anim == "death" and i >= 2:
                 # Head has collapsed far below the anchor region.
                 cx, y0 = 64.0, [0, 0, 49, 78][i]
@@ -519,21 +606,26 @@ def boss_sheets():
                 continue
             else:
                 x0, y0, x1, _ = anchor
-                cx = (x0 + x1) / 2
+                # Normalise to the head's true width (26 px): raised
+                # arms contaminate the anchor in bat/throw frames.
+                cx = min(70.0, max(58.0, (x0 + x1) / 2))
             if anim == "death":
                 squash = [1.0, 0.70, 0.44, 0.25][i]
-                brim_y = y0 + [7.0, 8, 7, 5][i]
-                clear_region(frame, (cx - 22, y0 - 2, cx + 22, brim_y - 3))
-                draw_hat(frame, cx, brim_y=brim_y, half=19,
-                         crown_h=19 * squash + 3, tip_side=-1,
+                brim_y = y0 + [8.0, 8, 7, 5][i]
+                clear_region(frame, (cx - 20, y0 - 2, cx + 20, brim_y - 3))
+                spread = 13 + 4 * (1 - squash)
+                draw_hat(frame, cx, brim_y=brim_y, half=spread,
+                         crown_h=18 * squash + 3, tip_side=-1,
                          tip_drop=0.88, sway=BOSS_SWAY[anim][i],
-                         squash=squash, seed=60 + i, style="boss")
+                         squash=squash, seed=60 + i, style="boss",
+                         head=(cx - spread, cx + spread, cx - 6))
             else:
-                brim_y = y0 + 7.0
-                clear_region(frame, (cx - 22, 0, cx + 22, brim_y - 4))
-                draw_hat(frame, cx, brim_y=brim_y, half=19, crown_h=19,
-                         tip_side=-1, tip_drop=0.50,
-                         sway=BOSS_SWAY[anim][i], seed=60 + i, style="boss")
+                brim_y = y0 + 8.0
+                clear_region(frame, (cx - 20, 0, cx + 20, brim_y - 4))
+                draw_hat(frame, cx, brim_y=brim_y, half=13, crown_h=17,
+                         tip_side=-1, tip_drop=0.55,
+                         sway=BOSS_SWAY[anim][i], seed=60 + i, style="boss",
+                         head=(cx - 13, cx + 13, cx - 6))
             _restore_bat(frame, original)
         save_sheet(frames, size, 128, 128, f"boss_{anim}.png")
 
@@ -543,8 +635,9 @@ def menu_characters():
     hero = Image.open(os.path.join(ROOT, "sprites/player.png")) \
         .convert("RGBA")
     clear_region(hero, (9, 0, 43, 13))
-    draw_hat(hero, 25, brim_y=10.8, half=13.5, crown_h=10.5,
-             tip_side=1, tip_drop=0.55, sway=0.4, seed=5, style="hero")
+    draw_hat(hero, 25, brim_y=10.8, half=11, crown_h=10,
+             tip_side=1, tip_drop=0.62, sway=0.4, seed=5, style="hero",
+             head=(14, 36, 21))
     os.makedirs(OUT, exist_ok=True)
     hero.save(os.path.join(OUT, "player.png"))
     print("wrote sprites/winter/characters/player.png", hero.size)
@@ -552,8 +645,9 @@ def menu_characters():
     zombie = Image.open(os.path.join(
         ROOT, "sprites/entities/zombie/zombie.png")).convert("RGBA")
     clear_region(zombie, (10, 0, 47, 14))
-    draw_hat(zombie, 28, brim_y=14.5, half=16.5, crown_h=15,
-             tip_side=-1, tip_drop=0.66, sway=0.6, seed=6, style="menu")
+    draw_hat(zombie, 28, brim_y=14.5, half=14, crown_h=13.5,
+             tip_side=-1, tip_drop=0.66, sway=0.6, seed=6, style="menu",
+             head=(14, 42, 24))
     zombie.save(os.path.join(OUT, "menu_zombie.png"))
     print("wrote sprites/winter/characters/menu_zombie.png", zombie.size)
 

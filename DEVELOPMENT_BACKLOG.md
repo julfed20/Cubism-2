@@ -68,7 +68,11 @@ Rules agreed with the owner (2026-12-22):
   sprite sheets (tools/generate_winter_character_sprites.py) for the
   hero, normal/runner/spitter zombies, the boss and the menu
   characters -- every animation frame, pompom sway per pose, hats
-  squash into the death animations; the loose santa_hat.png sticker
+  squash into the death animations. Hat geometry follows each head:
+  brim spans the head width exactly and wraps its two cube planes
+  (darker raised side plane, level front plane, seam continuing the
+  head's vertical edge), tip flops down close to the head. The loose
+  santa_hat.png sticker
   and the vector menu hats were deleted at the owner's request
   2026-12-23. Runner/spitter winter sheets bake their body tint in
   so the hats keep true colours. Original sleigh-bell menu loop
