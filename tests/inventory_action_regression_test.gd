@@ -82,6 +82,8 @@ func _run() -> void:
 	_check(_slot_with_item(player, "sentry_tower") == -1, "Placing the tower did not consume it")
 
 	player.play_melee_effect(Vector2.RIGHT, player.global_position + Vector2(70, 0))
+	# Slash arc starts at the strike moment, after the windup.
+	await create_timer(0.2).timeout
 	_check(player.melee_sprite.visible and player.melee_sprite.sprite_frames != null, "Melee effect is not using its animated sprite")
 	_check(player.melee_sprite.sprite_frames.get_frame_count("slash") == 6, "Melee slash does not contain all six animation frames")
 	player.select_inventory_slot(_slot_with_item(player, "pistol"))

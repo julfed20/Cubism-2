@@ -14,6 +14,29 @@ const MELEE_RANGE: float = 140.0
 const MELEE_HALF_ANGLE: float = deg_to_rad(60.0)
 const MELEE_SWEEP_HALF_ANGLE: float = deg_to_rad(65.0)
 const MELEE_SWEEP_DURATION: float = 0.20
+# Weapon melee (owner request 2026-12-23): an empty gun is still a
+# weapon, not a reason to punch. When the magazine is empty the hero
+# swings the gun itself -- windup over the shoulder, a fast arc through
+# the aim direction, follow-through -- and the hit lands at the strike
+# moment, not on the button press. Heavier guns swing slower and wider
+# and hit harder; fists stay the fallback only with no gun equipped.
+# swing = full animation seconds, arc = total sweep radians.
+const WEAPON_MELEE_STATS: Dictionary = {
+	"pistol": {"damage": 16.0, "knockback": 340.0, "cooldown": 0.38,
+		"swing": 0.30, "arc": 2.0, "reach": 34.0},
+	"smg": {"damage": 16.0, "knockback": 360.0, "cooldown": 0.42,
+		"swing": 0.34, "arc": 2.1, "reach": 36.0},
+	"shotgun": {"damage": 22.0, "knockback": 480.0, "cooldown": 0.56,
+		"swing": 0.43, "arc": 2.4, "reach": 42.0},
+	"rifle": {"damage": 20.0, "knockback": 450.0, "cooldown": 0.52,
+		"swing": 0.41, "arc": 2.3, "reach": 42.0},
+}
+const FIST_MELEE_STATS: Dictionary = {"damage": 15.0, "knockback": 300.0,
+	"cooldown": 0.42, "swing": 0.30, "arc": 1.9, "reach": 30.0}
+# Fraction of the swing spent winding up; the hit + slash + whoosh all
+# land when the strike phase starts.
+const MELEE_WINDUP_FRACTION: float = 0.28
+const MELEE_STRIKE_END_FRACTION: float = 0.62
 const WORLD_COLLISION_MASK: int = 1
 const CAMERA_SHAKE_DURATION: float = 0.12
 const AimMarkerScript: GDScript = preload("res://scripts/aim_marker.gd")
@@ -102,6 +125,24 @@ var _camera_shake_strength: float = 0.0
 var _camera_shake_remaining: float = 0.0
 var _melee_timer: float = 0.0
 var _melee_swing_tween: Tween
+# Active swing animation (weapon or fists). _swing_timer counts down
+# from _swing_duration; the weapon pivot is driven from these in
+# _update_weapon_swing after the normal aim rotation is applied, so
+# local, host and remote copies all swing the same way.
+var _swing_timer: float = 0.0
+var _swing_duration: float = 0.0
+var _swing_aim_angle: float = 0.0
+var _swing_side: float = 1.0
+var _next_swing_side: float = 1.0
+var _swing_weapon_id: String = ""
+var _swing_arc: float = 2.0
+var _swing_reach: float = 34.0
+# Authoritative hit waiting for the strike moment (single/host only).
+var _pending_melee_timer: float = -1.0
+var _pending_melee_direction: Vector2 = Vector2.RIGHT
+var _pending_melee_damage: float = 0.0
+var _pending_melee_knockback: float = 0.0
+var _swing_ghosts_spawned: int = 0
 var _movement_send_timer: float = 0.0
 var _pulse_expiry_timer: float = 0.0
 var knockback_velocity: Vector2 = Vector2.ZERO
@@ -246,6 +287,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_fire_timer = maxf(0.0, _fire_timer - delta)
 	_melee_timer = maxf(0.0, _melee_timer - delta)
+	_update_pending_melee(delta)
 	if not is_local:
 		_process_hurt(delta)
 		return
@@ -534,9 +576,12 @@ func _process(delta: float) -> void:
 						melee_attack()
 				elif Input.is_action_pressed("shoot") and _fire_timer <= 0.0:
 					shoot()
+		_update_weapon_swing(delta)
 		return
 	weapon_pivot.rotation = network_aim_angle
+	weapon_sprite.flip_v = cos(network_aim_angle) < 0.0
 	_apply_remote_weapon_visual()
+	_update_weapon_swing(delta)
 	if not NetworkManager.is_client or not has_trajectory:
 		return
 	var snapshot_step: float = delta / SNAPSHOT_INTERVAL
@@ -912,7 +957,8 @@ func get_selected_action_info() -> Dictionary:
 		var loaded: int = int(magazine.get(item_id, 0))
 		if loaded > 0:
 			return {"action": "shoot", "icon": "shoot", "label": tr("FIRE"), "enabled": _fire_timer <= 0.0}
-		return {"action": "melee", "icon": "melee", "label": tr("MELEE"), "enabled": _melee_timer <= 0.0}
+		# Empty magazine: the button swings the gun itself.
+		return {"action": "melee", "icon": "melee", "label": tr("WEAPON HIT"), "enabled": _melee_timer <= 0.0}
 	if str(data.get("type", "")) == "ammo":
 		var ammo_for: String = str(data.get("ammo_for", ""))
 		var ammo_weapon: Dictionary = ItemDB.get_item(ammo_for)
@@ -1115,15 +1161,46 @@ func _current_loaded_ammo() -> int:
 	return int(magazine.get(weapon_id, 0))
 
 
+## The gun in hand right now, local or replicated. Empty = fists.
+func equipped_weapon_id() -> String:
+	var weapon_id: String = str(current_weapon.get("id", ""))
+	if weapon_id.is_empty():
+		weapon_id = network_weapon_id
+	return weapon_id if weapon_id in WEAPON_IDS else ""
+
+
+func melee_stats() -> Dictionary:
+	var weapon_id: String = equipped_weapon_id()
+	if weapon_id.is_empty():
+		return FIST_MELEE_STATS
+	return WEAPON_MELEE_STATS[weapon_id]
+
+
+func melee_damage() -> float:
+	return float(melee_stats().get("damage", 15.0)) * damage_multiplier
+
+
+func melee_knockback() -> float:
+	return float(melee_stats().get("knockback", 300.0))
+
+
+func melee_cooldown() -> float:
+	return float(melee_stats().get("cooldown", 0.42))
+
+
+## Seconds from button press to the hit landing (the windup).
+func melee_strike_delay() -> float:
+	return float(melee_stats().get("swing", 0.3)) * MELEE_WINDUP_FRACTION
+
+
 func melee_attack() -> void:
 	if _dead or is_airborne or _melee_timer > 0.0:
 		return
 	var direction: Vector2 = _get_aim_direction()
-	var my_position: Vector2 = global_position
-	var damage: float = (15.0 if current_weapon.is_empty() else 10.0) * damage_multiplier
-	var knockback_force: float = 300.0
-	_melee_timer = 0.45
-	var target: Node2D = get_melee_raycast_target(direction)
+	_melee_timer = melee_cooldown()
+	# The click teaches "magazine empty" a beat before the swing lands.
+	if is_local and not equipped_weapon_id().is_empty() and _current_loaded_ammo() <= 0:
+		UISoundManager.play_ui_sound("empty_click.wav")
 	var effect_position: Vector2 = global_position + direction * 55.0
 	play_melee_effect(direction, effect_position)
 	if NetworkManager.is_client:
@@ -1133,40 +1210,202 @@ func melee_attack() -> void:
 		var game: Node = get_tree().current_scene
 		if game != null and game.has_method("sync_melee_swing"):
 			game.rpc("sync_melee_swing", get_multiplayer_authority(), direction, effect_position)
+	schedule_melee_hit(direction)
+
+
+## Authoritative (single/host): the hit lands at the strike moment and
+## re-scans then, so a zombie stepping into the arc gets hit and one
+## that dodged out during the windup does not.
+func schedule_melee_hit(direction: Vector2) -> void:
+	_pending_melee_direction = direction.normalized()
+	_pending_melee_damage = melee_damage()
+	_pending_melee_knockback = melee_knockback()
+	_pending_melee_timer = melee_strike_delay()
+
+
+func _update_pending_melee(delta: float) -> void:
+	if _pending_melee_timer < 0.0:
+		return
+	if _dead or is_airborne:
+		_pending_melee_timer = -1.0
+		return
+	_pending_melee_timer -= delta
+	if _pending_melee_timer > 0.0:
+		return
+	_pending_melee_timer = -1.0
+	var target: Node2D = get_melee_raycast_target(_pending_melee_direction)
 	if target == null:
 		return
 	if target is GamePlayer:
-		(target as GamePlayer).take_contact_damage(damage, my_position, knockback_force)
+		(target as GamePlayer).take_contact_damage(
+			_pending_melee_damage, global_position, _pending_melee_knockback)
 	else:
-		target.call("take_damage", damage, my_position, knockback_force)
+		target.call("take_damage",
+			_pending_melee_damage, global_position, _pending_melee_knockback)
+	# A landed weapon hit thuds: small shake for the swinger only.
+	if is_local and not _swing_weapon_id.is_empty():
+		_trigger_camera_shake(2.2 if _swing_weapon_id in ["pistol", "smg"] else 3.6)
+
+
+## Swing curve: angle offset from the aim direction at swing progress
+## t (0..1). Windup pulls the gun back over the shoulder, the strike
+## accelerates through the aim line, recovery eases back to aim.
+## Alternating side makes consecutive swings forehand/backhand.
+static func weapon_swing_offset(t: float, arc: float, side: float) -> float:
+	var back: float = -side * arc * 0.62
+	var through: float = side * arc * 0.38
+	if t < MELEE_WINDUP_FRACTION:
+		var k: float = t / MELEE_WINDUP_FRACTION
+		return lerpf(0.0, back, 1.0 - pow(1.0 - k, 2.0))
+	if t < MELEE_STRIKE_END_FRACTION:
+		var k: float = (t - MELEE_WINDUP_FRACTION) \
+			/ (MELEE_STRIKE_END_FRACTION - MELEE_WINDUP_FRACTION)
+		return lerpf(back, through, k * k)
+	var k: float = (t - MELEE_STRIKE_END_FRACTION) \
+		/ (1.0 - MELEE_STRIKE_END_FRACTION)
+	return lerpf(through, 0.0, 1.0 - pow(1.0 - k, 2.0))
+
+
+## How far the gun sprite sits from the hero centre at progress t:
+## tucked in on the windup, thrown out to full reach on the strike.
+static func weapon_swing_reach(t: float, reach: float) -> float:
+	if t < MELEE_WINDUP_FRACTION:
+		var k: float = t / MELEE_WINDUP_FRACTION
+		return lerpf(20.0, 13.0, k)
+	if t < MELEE_STRIKE_END_FRACTION:
+		var k: float = (t - MELEE_WINDUP_FRACTION) \
+			/ (MELEE_STRIKE_END_FRACTION - MELEE_WINDUP_FRACTION)
+		# Extension leads the rotation (ease-out) while the angle
+		# accelerates (ease-in): a whip, fully extended as it crosses
+		# the aim line instead of only at the end of the arc.
+		return lerpf(13.0, reach, 1.0 - pow(1.0 - k, 2.0))
+	var k: float = (t - MELEE_STRIKE_END_FRACTION) \
+		/ (1.0 - MELEE_STRIKE_END_FRACTION)
+	return lerpf(reach, 20.0, 1.0 - pow(1.0 - k, 2.0))
 
 
 func play_melee_effect(direction: Vector2, _impact_position: Vector2 = Vector2.ZERO) -> void:
 	if direction.length_squared() <= 0.001:
 		return
 	var normalized_direction: Vector2 = direction.normalized()
-	var local_angle: float = normalized_direction.angle() - global_rotation
+	var stats: Dictionary = melee_stats()
+	_swing_weapon_id = equipped_weapon_id()
+	_swing_duration = float(stats.get("swing", 0.3))
+	_swing_timer = _swing_duration
+	_swing_aim_angle = normalized_direction.angle() - global_rotation
+	_swing_arc = float(stats.get("arc", 2.0))
+	_swing_reach = float(stats.get("reach", 34.0))
+	_swing_side = _next_swing_side
+	_swing_ghosts_spawned = 0
+	_next_swing_side = -_next_swing_side
+	# The slash arc + whoosh start with the strike, not the windup, so
+	# they track the gun instead of leading it.
 	if _melee_swing_tween != null and _melee_swing_tween.is_running():
 		_melee_swing_tween.kill()
-	# Keep the pivot at the character's center and sweep the sprite through the
-	# facing arc. This makes it read as a melee swing instead of a projectile.
+	melee_sprite.visible = false
+	_melee_swing_tween = create_tween()
+	_melee_swing_tween.tween_interval(_swing_duration * MELEE_WINDUP_FRACTION)
+	_melee_swing_tween.tween_callback(
+		_start_melee_slash.bind(normalized_direction, _swing_side))
+
+
+func _start_melee_slash(normalized_direction: Vector2, side: float) -> void:
+	if _dead:
+		return
+	var local_angle: float = normalized_direction.angle() - global_rotation
+	# Keep the pivot at the character's center and sweep the sprite
+	# through the same arc and direction as the gun.
 	melee_pivot.position = Vector2.ZERO
-	melee_pivot.rotation = local_angle - MELEE_SWEEP_HALF_ANGLE
-	melee_sprite.position = Vector2(44.0, -10.0)
-	melee_sprite.scale = Vector2(0.18, 0.18)
+	melee_pivot.rotation = local_angle - side * MELEE_SWEEP_HALF_ANGLE
+	melee_sprite.position = Vector2(52.0, -10.0)
+	var slash_scale: float = 0.20 if _swing_weapon_id.is_empty() \
+		else (0.23 if _swing_weapon_id in ["pistol", "smg"] else 0.28)
+	melee_sprite.scale = Vector2(slash_scale, slash_scale)
 	melee_sprite.rotation = 0.0
-	melee_sprite.modulate = Color.WHITE
+	# Warm tint for a gun butt/stock, plain white for fists.
+	melee_sprite.modulate = Color.WHITE if _swing_weapon_id.is_empty() \
+		else Color(1.0, 0.84, 0.52, 0.95)
 	melee_sprite.visible = true
 	melee_sprite.play("slash")
+	if _melee_swing_tween != null and _melee_swing_tween.is_running():
+		_melee_swing_tween.kill()
 	_melee_swing_tween = create_tween()
 	_melee_swing_tween.set_trans(Tween.TRANS_QUAD)
 	_melee_swing_tween.set_ease(Tween.EASE_OUT)
 	_melee_swing_tween.tween_property(
 		melee_pivot,
 		"rotation",
-		local_angle + MELEE_SWEEP_HALF_ANGLE,
+		local_angle + side * MELEE_SWEEP_HALF_ANGLE,
 		MELEE_SWEEP_DURATION
 	)
+	_play_swing_sound()
+
+
+func _play_swing_sound() -> void:
+	# Global (non-positional) SFX pool: only whoosh for swings the
+	# local player can actually see happening near them.
+	if not is_local:
+		var local_player: Node2D = get_tree().get_first_node_in_group("player") as Node2D
+		if local_player == null \
+				or global_position.distance_to(local_player.global_position) > 750.0:
+			return
+	UISoundManager.play_ui_sound(
+		"weapon_swing.wav" if not _swing_weapon_id.is_empty() else "dash.wav")
+
+
+func _spawn_swing_ghost() -> void:
+	var parent: Node = get_parent()
+	if parent == null or weapon_sprite.texture == null:
+		return
+	var ghost := Sprite2D.new()
+	ghost.texture = weapon_sprite.texture
+	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ghost.flip_v = weapon_sprite.flip_v
+	ghost.global_position = weapon_sprite.global_position
+	ghost.global_rotation = weapon_sprite.global_rotation
+	ghost.scale = weapon_sprite.scale
+	ghost.z_index = 2
+	ghost.modulate = Color(1.0, 0.85, 0.55, 0.45)
+	parent.add_child(ghost)
+	var tween: Tween = ghost.create_tween()
+	tween.tween_property(ghost, "modulate:a", 0.0, 0.20)
+	tween.tween_callback(ghost.queue_free)
+
+
+## Drives the gun (and a body lean/lunge) through the swing. Runs after
+## the aim rotation is set in _process, for local and remote heroes.
+func _update_weapon_swing(delta: float) -> void:
+	if _swing_timer <= 0.0:
+		return
+	_swing_timer = maxf(0.0, _swing_timer - delta)
+	var t: float = 1.0 - _swing_timer / maxf(_swing_duration, 0.001)
+	var punch: float = sin(clampf(t, 0.0, 1.0) * PI)
+	# Body twists and lunges into the hit, then settles. The body
+	# animation reset position/rotation earlier this frame, so these
+	# offsets layer cleanly on top of walk/idle.
+	body_sprite.rotation += _swing_side * punch * 0.16
+	body_sprite.position += Vector2.from_angle(_swing_aim_angle) * punch * 7.0
+	if not _swing_weapon_id.is_empty() and weapon_sprite.visible:
+		weapon_pivot.rotation = _swing_aim_angle \
+			+ weapon_swing_offset(t, _swing_arc, _swing_side)
+		weapon_sprite.position.x = weapon_swing_reach(t, _swing_reach)
+		# Big scale punch: the long-gun art is thin, and the swing
+		# must read at phone size, so the gun grows through the arc.
+		var gun_scale: float = 1.0 + punch * 0.55
+		weapon_sprite.scale = Vector2(gun_scale, gun_scale)
+		# Two fading gun ghosts trail the arc (motion smear).
+		var ghost_stage: int = 0
+		if t > 0.52:
+			ghost_stage = 2
+		elif t > 0.40:
+			ghost_stage = 1
+		while _swing_ghosts_spawned < ghost_stage:
+			_swing_ghosts_spawned += 1
+			_spawn_swing_ghost()
+	if _swing_timer <= 0.0:
+		weapon_sprite.position.x = 20.0
+		weapon_sprite.scale = Vector2.ONE
+		_swing_weapon_id = ""
 
 
 func _setup_melee_animation() -> void:

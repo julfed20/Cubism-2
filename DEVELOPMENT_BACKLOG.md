@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Weapon melee 2026-12-23 (owner playtest): an empty magazine used to
+  mean punching with a generic slash while the gun sat still, and the
+  gun hit for LESS than fists (10 vs 15). Now the hero swings the gun
+  itself: windup over the shoulder, fast arc through the aim line with
+  the gun sprite extending and scaling up, two fading gun ghosts,
+  warm slash arc + synthesized whoosh (tools/generate_weapon_swing_sound.py)
+  starting at the strike, body twist/lunge, alternating forehand/
+  backhand, empty-click a beat before the swing. Per-gun stats on the
+  player (WEAPON_MELEE_STATS): pistol/SMG 16 dmg 0.38-0.42 s cooldown,
+  rifle 20 / shotgun 22 with slower wider arcs and 450-480 knockback;
+  fists (15) only with no gun equipped. The hit lands at the strike
+  moment and re-scans then (dodgeable during windup); host enforces
+  the same cooldown and stats for clients (game.perform_melee unified,
+  action handler delegates), remote heroes swing via sync_melee_swing.
+  Action button reads WEAPON HIT / УДАР ОРУЖИЕМ when the magazine is
+  empty. tests/weapon_melee_test.gd in run_all, inventory test updated
+  for slash-after-windup; ALL TESTS PASS. Screenshot montage
+  your_files/cubism2-weapon-melee-swing.png, harness
+  tools/weapon_melee_shot.tscn.
+
 - Zombie animation identity 2026-12-23 (owner playtest): idle, attack
   and death sheets were three different zombies (pale front-facing /
   dark-green beige-shirt / pale), so the character changed identity

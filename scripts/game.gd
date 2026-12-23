@@ -1450,26 +1450,30 @@ func request_melee(direction: Vector2) -> void:
 		perform_melee(multiplayer.get_remote_sender_id(), direction, 15.0)
 
 
-func perform_melee(attacker_id: int, direction: Vector2, damage: float = 15.0) -> void:
+## Host-authoritative melee: an empty gun swings as a weapon (stats on
+## the player), fists only with no gun equipped. The hit itself lands
+## at the strike moment via attacker.schedule_melee_hit, and the host
+## enforces the same cooldown the client sees, so a modified client
+## cannot swing faster than the animation.
+func perform_melee(attacker_id: int, direction: Vector2, _damage: float = 15.0) -> void:
 	if not NetworkManager.is_single and not NetworkManager.is_host:
 		return
 	var attacker: GamePlayer = _find_player(attacker_id)
-	if attacker == null or not attacker.visible or attacker.hp <= 0.0:
+	if attacker == null or not attacker.visible or attacker.hp <= 0.0 or attacker._dead:
+		return
+	if attacker.is_airborne or attacker._melee_timer > 0.0:
 		return
 	if not attacker.current_weapon.is_empty() and attacker._current_loaded_ammo() > 0:
 		return
-	var target: Node2D = attacker.get_melee_raycast_target(direction)
-	var impact_position: Vector2 = target.global_position if target != null else attacker.global_position + direction.normalized() * 68.0
-	attacker.play_melee_effect(direction, impact_position)
-	if NetworkManager.is_host:
-		sync_melee_swing.rpc(attacker_id, direction.normalized(), impact_position)
-	if target == null:
+	if direction.length_squared() <= 0.001:
 		return
-	var hit_damage: float = (15.0 if attacker.current_weapon.is_empty() else 10.0) * attacker.damage_multiplier
-	if target is GamePlayer:
-		(target as GamePlayer).take_contact_damage(hit_damage, attacker.global_position, 400.0)
-	else:
-		target.call("take_damage", hit_damage, attacker.global_position, 400.0)
+	var normalized: Vector2 = direction.normalized()
+	attacker._melee_timer = attacker.melee_cooldown()
+	var impact_position: Vector2 = attacker.global_position + normalized * 68.0
+	attacker.play_melee_effect(normalized, impact_position)
+	if NetworkManager.is_host:
+		sync_melee_swing.rpc(attacker_id, normalized, impact_position)
+	attacker.schedule_melee_hit(normalized)
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -1868,35 +1872,23 @@ func handle_network_action(player_id: int, action: Dictionary) -> void:
 				var loaded: int = reload_player._reload_weapon(weapon_id)
 				confirm_reload.rpc_id(player_id, weapon_id, loaded, reload_player.inventory.make_snapshot())
 		"melee_attack":
-			var attacker: GamePlayer = _find_player(player_id)
-			if attacker == null or not attacker.visible or attacker.hp <= 0.0 or attacker._dead:
-				return
-			if not attacker.current_weapon.is_empty() and attacker._current_loaded_ammo() > 0:
-				return
 			var raw_direction: Variant = action.get("dir", [0.0, 0.0])
 			if not raw_direction is Array or (raw_direction as Array).size() < 2:
 				return
 			var direction_values: Array = raw_direction as Array
+			if not (direction_values[0] is float or direction_values[0] is int) \
+					or not (direction_values[1] is float or direction_values[1] is int):
+				return
 			var direction: Vector2 = Vector2(
 				float(direction_values[0]),
 				float(direction_values[1])
-			).normalized()
+			)
 			if not direction.is_finite() or direction.length_squared() <= 0.001:
 				return
-			# The host performs the same 4-tile raycast as the local player, so
-			# client-supplied target IDs or distances cannot bypass walls.
-			var target: Node2D = attacker.get_melee_raycast_target(direction)
-			var impact_position: Vector2 = target.global_position if target != null else attacker.global_position + direction * 68.0
-			attacker.play_melee_effect(direction, impact_position)
-			sync_melee_swing.rpc(player_id, direction, impact_position)
-			if target == null or not target.has_method("take_damage"):
-				return
-			var damage: float = 15.0 if attacker.current_weapon.is_empty() else 10.0
-			if target is GamePlayer:
-				(target as GamePlayer).take_contact_damage(damage, attacker.global_position, 400.0)
-			else:
-				target.call("take_damage", damage, attacker.global_position, 400.0)
-
+			# Host re-checks weapon/ammo/cooldown and re-scans for the
+			# target at the strike moment; client target claims are
+			# never trusted, so walls stay opaque.
+			perform_melee(player_id, direction)
 
 @rpc("authority", "call_remote", "reliable")
 func confirm_reload(weapon_id: String, loaded: int, snapshot: Array) -> void:
