@@ -20,12 +20,16 @@ func _ready() -> void:
 	NetworkManager.waiting_for_host.connect(_on_waiting_for_host)
 	NetworkManager.match_found.connect(_on_match_found)
 	NetworkManager.network_error.connect(_on_network_error)
+	NetworkManager.status_changed.connect(_on_status_changed)
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	LanguageManager.language_changed.connect(_on_language_changed)
 	map_option.clear()
 	map_option.add_item("Island")
 	map_option.add_item("City")
 	map_option.select(0)
 	_show_modes()
+	if not NetworkManager.online_supported():
+		status_label.text = tr(NetworkManager.STATUS_WEB_UNSUPPORTED)
 
 
 func _on_island_pressed() -> void:
@@ -95,8 +99,14 @@ func _on_match_found() -> void:
 	get_tree().change_scene_to_file("res://scenes/Lobby.tscn")
 
 
+func _on_status_changed(key: String, args: Array) -> void:
+	if key.is_empty() or not searching:
+		return
+	status_label.text = tr(key) % args if not args.is_empty() else tr(key)
+
+
 func _on_network_error(message: String) -> void:
-	status_label.text = tr("Error: %s") % LanguageManager.translate_message(message)
+	status_label.text = LanguageManager.translate_message(message)
 	searching = false
 
 
