@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
-"""Generate the zombie boss sheets in the game's own zombie style.
+"""Generate the zombie boss sheets: the normal zombie, pumped.
 
-Owner feedback 2026-12-23: the first sprite boss (front-facing,
-bright, crowned) did not fit the game's style. So the boss is now
-derived from the normal zombie's walk frames exactly like
-tools/generate_zombie_sheets.py derives idle/attack/death: same
-cube head, same muted palette, same forward-arm pose -- only
-pumped up. The torso/arms/legs are widened per row (head barely),
-a stone backpack and a bat are drawn in the same pixel style and
-palette, and there is NO crown.
+Owner direction (2026-12-23, after three rejected looks): same
+style as the normal zombie -- square cube face, same teal shirt,
+same navy pants -- but big and pumped, with muscles visible
+through the clothes. No crown. Normal animation.
 
-Work happens on the zombie's native 64 px grid, then frames are
-upscaled x2 nearest to the 128 px boss frame, so pixel size and
-animation timing match the normal zombie.
+So this draws the zombie's own design (3/4 cube head, muted
+palette sampled from zombie_walk.png, forward arms) with real
+muscle anatomy: trapezius, deltoids, biceps/forearms, pecs and
+abs shading through the stretched shirt, quad shading through
+the pants. A stone backpack and a bat complete the boss.
 
-Sheets (sprites/zombie/): boss_idle 4, boss_walk 6, boss_bat 5
+128 px frames. Sheets: boss_idle 4, boss_walk 6, boss_bat 5
 (windup x3, swing, recover), boss_throw 5 (reach, grab, raise,
-throw, recover), boss_death 5. Frame durations live in zombie.gd
-and sum to the bat/throw windup clocks.
+throw, recover), boss_death 5. Frame durations live in
+zombie.gd and sum to the bat/throw windup clocks.
 """
 import math
 import os
@@ -27,19 +25,20 @@ from PIL import Image, ImageDraw
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT = os.path.join(ROOT, "sprites", "zombie")
-WALK = Image.open(os.path.join(OUT, "zombie_walk.png")).convert("RGBA")
-FW = 64
-WAIST = 40
-CENTER = 26  # body centre after the pumped warp (room for the bat)
+F = 128
 
-# Normal zombie palette (sampled from zombie_walk.png).
+# Normal zombie palette (sampled from zombie_walk.png) + shades.
+OUTLINE = (21, 22, 33, 255)
+SKIN_L = (138, 184, 104, 255)
 SKIN = (116, 156, 88, 255)
 SKIN_D = (104, 142, 80, 255)
 SKIN_XD = (47, 73, 50, 255)
+SHIRT_L = (53, 168, 159, 255)
 SHIRT = (37, 136, 129, 255)
+SHIRT_D = (26, 95, 92, 255)
+PANTS_L = (44, 62, 92, 255)
 PANTS = (32, 47, 69, 255)
-DARK = (21, 22, 33, 255)
-# Gear in the same muted register.
+PANTS_D = (22, 33, 50, 255)
 PACK = (107, 74, 42, 255)
 PACK_L = (134, 96, 58, 255)
 PACK_D = (74, 51, 25, 255)
@@ -52,74 +51,23 @@ DIRT = (110, 79, 48, 255)
 BAT = (169, 124, 70, 255)
 BAT_L = (196, 154, 94, 255)
 BAT_D = (125, 90, 48, 255)
+TEETH = (232, 224, 192, 255)
 
 
-def frame(i):
-    return WALK.crop((i * FW, 0, i * FW + FW, FW))
+def limb(d, a, b, width, color):
+    d.line([a, b], fill=OUTLINE, width=width + 5)
+    for p in (a, b):
+        r = (width + 5) / 2
+        d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=OUTLINE)
+    d.line([a, b], fill=color, width=width)
+    for p in (a, b):
+        r = width / 2
+        d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=color)
 
 
-BASE = frame(2)
-BRACE = frame(0)
-
-
-def _factor(y):
-    """Pumped warp: head ~same, torso/arms much wider, legs wider."""
-    if y < 22:
-        return 1.12
-    if y < 30:
-        return 1.12 + (y - 22) / 8 * 0.38
-    if y < 42:
-        return 1.5
-    if y < 48:
-        return 1.5 - (y - 42) / 6 * 0.18
-    return 1.32
-
-
-def pump(img):
-    """Widen each row around the body centre, nearest neighbour."""
-    out = Image.new("RGBA", (FW, FW), (0, 0, 0, 0))
-    for y in range(FW):
-        row = img.crop((0, y, FW, y + 1))
-        f = _factor(y)
-        nw = round(FW * f)
-        row = row.resize((nw, 1), Image.NEAREST)
-        # Original centre 30 maps to CENTER.
-        x0 = round(CENTER - 30 * f)
-        out.alpha_composite(row, (x0, y))
-    return out
-
-
-def map_x(x, y):
-    return CENTER + (x - 30) * _factor(y)
-
-
-def upper_lower(img):
-    return img.crop((0, 0, FW, WAIST)), img.crop((0, WAIST, FW, FW))
-
-
-def compose(upper, lower, upper_dx=0, upper_dy=0, lean=0.0):
-    out = Image.new("RGBA", (FW, FW), (0, 0, 0, 0))
-    out.alpha_composite(lower, (0, WAIST))
-    if upper_dy < 0:
-        top = lower.crop((0, 0, FW, 1))
-        for i in range(-upper_dy):
-            out.alpha_composite(top, (0, WAIST - 1 - i))
-    for y in range(WAIST):
-        dx = upper_dx + round(lean * (WAIST - y) / WAIST)
-        out.alpha_composite(upper.crop((0, y, FW, y + 1)),
-                            (dx, y + upper_dy))
-    return out
-
-
-def blink(img):
-    out = img.copy()
-    d = ImageDraw.Draw(out)
-    for (x0, y0, x1, y1) in [(27, 21, 29, 24), (35, 17, 37, 20)]:
-        mx0, mx1 = round(map_x(x0, y0)), round(map_x(x1, y0))
-        d.rectangle([mx0, y0, mx1, y1], fill=SKIN)
-        d.line([mx0, (y0 + y1) // 2, mx1, (y0 + y1) // 2],
-               fill=SKIN_XD, width=1)
-    return out
+def poly(d, points, fill, width=3):
+    d.polygon(points, fill=fill)
+    d.line(points + [points[0]], fill=OUTLINE, width=width, joint="curve")
 
 
 def stone(d, cx, cy, r, spin=0.0):
@@ -129,187 +77,245 @@ def stone(d, cx, cy, r, spin=0.0):
         rr = r * (0.86 + 0.14 * math.sin(i * 2.3))
         pts.append((cx + math.cos(a) * rr, cy + math.sin(a) * rr * 0.92))
     d.polygon(pts, fill=STONE)
-    d.line(pts + [pts[0]], fill=STONE_D, width=1)
+    d.line(pts + [pts[0]], fill=STONE_D, width=2)
     d.polygon([(cx - r * 0.5, cy - r * 0.3), (cx, cy - r * 0.65),
                (cx + r * 0.25, cy - r * 0.15), (cx - r * 0.1, cy + r * 0.1)],
               fill=STONE_L)
 
 
-def backpack(dy=0):
-    """Stone backpack behind the left shoulder, zombie palette."""
-    img = Image.new("RGBA", (FW, FW), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    stone(d, 8, 15 + dy, 8, 0.4)
-    stone(d, 17, 11 + dy, 7, 1.7)
-    # Grass block poking out of the top.
-    d.rectangle([12, 12 + dy, 23, 24 + dy], fill=DIRT, outline=PACK_OUT)
-    d.rectangle([12, 12 + dy, 23, 17 + dy], fill=GRASS)
-    # Pack body + flap + pocket + stitching.
-    d.rounded_rectangle([1, 20 + dy, 23, 46 + dy], radius=4, fill=PACK,
-                        outline=PACK_OUT, width=1)
-    d.rounded_rectangle([1, 20 + dy, 23, 30 + dy], radius=4, fill=PACK_L,
-                        outline=PACK_OUT, width=1)
-    d.rectangle([1, 27 + dy, 23, 30 + dy], fill=PACK_L)
-    d.line([1, 30 + dy, 23, 30 + dy], fill=PACK_D, width=1)
-    d.rounded_rectangle([3, 34 + dy, 13, 44 + dy], radius=2, fill=PACK_D,
-                        outline=PACK_OUT, width=1)
-    for sx in range(4, 21, 4):
-        d.line([sx, 28 + dy, sx + 2, 28 + dy], fill=PACK_D, width=1)
-    return img
-
-
-def strap(img):
-    """Backpack strap across the chest + deltoid/trap shading."""
-    out = img.copy()
-    d = ImageDraw.Draw(out, "RGBA")
-    d.polygon([(16, 27), (21, 26), (34, 42), (29, 43)], fill=PACK_D)
-    d.rectangle([24, 33, 28, 37], fill=(196, 154, 94, 255),
-                outline=PACK_OUT)
-    return out
-
-
-def bat(img, hand, angle_deg, length=23):
-    out = img.copy()
-    d = ImageDraw.Draw(out, "RGBA")
+def bat(d, hand, angle_deg, length=46):
     a = math.radians(angle_deg)
     dirv = (math.cos(a), math.sin(a))
     side = (-dirv[1], dirv[0])
     tip = (hand[0] + dirv[0] * length, hand[1] + dirv[1] * length)
-    grip = (hand[0] - dirv[0] * 4, hand[1] - dirv[1] * 4)
-    pts = [(grip[0] + side[0] * 1.6, grip[1] + side[1] * 1.6),
-           (tip[0] + side[0] * 3.6, tip[1] + side[1] * 3.6),
-           (tip[0] - side[0] * 3.6, tip[1] - side[1] * 3.6),
-           (grip[0] - side[0] * 1.6, grip[1] - side[1] * 1.6)]
-    d.polygon(pts, fill=BAT)
-    d.line(pts + [pts[0]], fill=BAT_D, width=1)
+    grip = (hand[0] - dirv[0] * 8, hand[1] - dirv[1] * 8)
+    pts = [(grip[0] + side[0] * 3.2, grip[1] + side[1] * 3.2),
+           (tip[0] + side[0] * 7, tip[1] + side[1] * 7),
+           (tip[0] - side[0] * 7, tip[1] - side[1] * 7),
+           (grip[0] - side[0] * 3.2, grip[1] - side[1] * 3.2)]
+    poly(d, pts, BAT, width=3)
     mid = (hand[0] + dirv[0] * length * 0.55,
            hand[1] + dirv[1] * length * 0.55)
-    d.polygon([(mid[0] + side[0] * 2.8, mid[1] + side[1] * 2.8),
-               (tip[0] + side[0] * 3.6, tip[1] + side[1] * 3.6),
-               (tip[0] - side[0] * 3.6, tip[1] - side[1] * 3.6),
-               (mid[0] - side[0] * 2.8, mid[1] - side[1] * 2.8)],
+    d.polygon([(mid[0] + side[0] * 5.6, mid[1] + side[1] * 5.6),
+               (tip[0] + side[0] * 7, tip[1] + side[1] * 7),
+               (tip[0] - side[0] * 7, tip[1] - side[1] * 7),
+               (mid[0] - side[0] * 5.6, mid[1] - side[1] * 5.6)],
               fill=BAT_D)
-    d.line([(grip[0] + side[0], grip[1] + side[1]),
-            (tip[0] + side[0] * 2.2, tip[1] + side[1] * 2.2)],
-           fill=BAT_L, width=1)
+    d.line([(grip[0] + side[0] * 1.8, grip[1] + side[1] * 1.8),
+            (tip[0] + side[0] * 4.4, tip[1] + side[1] * 4.4)],
+           fill=BAT_L, width=3)
     for t in (-0.04, 0.07, 0.18):
         p = (hand[0] + dirv[0] * length * t, hand[1] + dirv[1] * length * t)
-        d.line([(p[0] + side[0] * 2, p[1] + side[1] * 2),
-                (p[0] - side[0] * 2, p[1] - side[1] * 2)],
-               fill=PACK_D, width=1)
-    # Fist over the grip.
-    d.rounded_rectangle([hand[0] - 4, hand[1] - 4, hand[0] + 4, hand[1] + 4],
-                        radius=2, fill=SKIN, outline=SKIN_XD, width=1)
-    return out
+        d.line([(p[0] + side[0] * 3.8, p[1] + side[1] * 3.8),
+                (p[0] - side[0] * 3.8, p[1] - side[1] * 3.8)],
+               fill=PACK_D, width=3)
+    fist(d, hand)
 
 
-def swoosh(img, center, strength=1.0):
-    out = img.copy()
-    d = ImageDraw.Draw(out, "RGBA")
-    for r, a in [(15, 150), (19, 90)]:
-        box = [center[0] - r, center[1] - r, center[0] + r, center[1] + r]
-        d.arc(box, start=-70, end=50,
-              fill=(235, 255, 220, int(a * strength)), width=2)
-    return out
+def fist(d, pos, r=9):
+    d.rounded_rectangle([pos[0] - r, pos[1] - r, pos[0] + r, pos[1] + r],
+                        radius=4, fill=SKIN, outline=OUTLINE, width=3)
+    for dx in (-4, 0, 4):
+        d.line([(pos[0] + dx, pos[1] + r - 5), (pos[0] + dx, pos[1] + r - 2)],
+               fill=SKIN_XD, width=2)
 
 
-# Far-arm extraction on the ORIGINAL frame, then pump the result so
-# the moved arm is as thick as the rest of the pumped body.
-ARM_BOX = (36, 22, 52, 38)
-ARM_PIVOT = (38, 28)
+def arm(d, shoulder, elbow, hand, sleeve=True):
+    """Pumped arm: deltoid ball, thick bicep, thick forearm."""
+    limb(d, shoulder, elbow, 21, SKIN)
+    # Bicep bulge shading.
+    mx = (shoulder[0] + elbow[0]) / 2
+    my = (shoulder[1] + elbow[1]) / 2
+    d.ellipse([mx - 9, my - 11, mx + 9, my + 11], fill=SKIN_L)
+    d.arc([mx - 9, my - 11, mx + 9, my + 11], start=300, end=120,
+          fill=SKIN_XD, width=2)
+    limb(d, elbow, hand, 17, SKIN_D)
+    # Forearm vein.
+    vx = (elbow[0] + hand[0]) / 2
+    vy = (elbow[1] + hand[1]) / 2
+    d.line([(vx - 5, vy - 7), (vx + 2, vy), (vx - 4, vy + 7)],
+           fill=SKIN_XD, width=2)
+    # Deltoid + torn sleeve.
+    d.ellipse([shoulder[0] - 14, shoulder[1] - 14,
+               shoulder[0] + 14, shoulder[1] + 14],
+              fill=SKIN, outline=OUTLINE, width=3)
+    d.ellipse([shoulder[0] - 10, shoulder[1] - 12,
+               shoulder[0] + 4, shoulder[1] - 2], fill=SKIN_L)
+    if sleeve:
+        d.polygon([(shoulder[0] - 13, shoulder[1] - 9),
+                   (shoulder[0] + 13, shoulder[1] - 9),
+                   (shoulder[0] + 11, shoulder[1] - 1),
+                   (shoulder[0] + 4, shoulder[1] - 5),
+                   (shoulder[0] - 4, shoulder[1] - 1),
+                   (shoulder[0] - 11, shoulder[1] - 4)],
+                  fill=SHIRT_D)
 
 
-def extract_arm(img):
-    body = img.copy()
-    arm = Image.new("RGBA", (FW, FW), (0, 0, 0, 0))
-    px_b, px_a, px_i = body.load(), arm.load(), img.load()
-    for y in range(ARM_BOX[1], ARM_BOX[3]):
-        for x in range(38, ARM_BOX[2]):
-            if px_i[x, y][3] > 0:
-                px_a[x, y] = px_i[x, y]
-                px_b[x, y] = (0, 0, 0, 0)
-    return body, arm
+def draw_boss(pose):
+    img = Image.new("RGBA", (F, F), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    bob = pose.get("bob", 0)
+    lean = pose.get("lean", 0)
+    pack_bob = pose.get("pack_bob", bob)
+    blink = pose.get("blink", False)
+    grit = pose.get("grit", False)
+    swing = pose.get("leg_swing", 0)
+    lift = pose.get("foot_lift", 0)
+    far_elbow = pose.get("far_elbow", (104, 66 + bob))
+    far_hand = pose.get("far_hand", (110, 80 + bob))
+    near_elbow = pose.get("near_elbow", (50, 88 + bob))
+    near_hand = pose.get("near_hand", (68, 94 + bob))
+    bat_hand = pose.get("bat_hand")  # None = far hand
+    bat_angle = pose.get("bat_angle", -58)
+    held = pose.get("held")
+    swoosh = pose.get("swoosh", False)
+    cx = 68 + lean
 
+    # ---- backpack behind the left shoulder ----
+    py = pack_bob
+    stone(d, 22, 34 + py, 14, 0.4)
+    stone(d, 38, 27 + py, 11, 1.7)
+    d.rectangle([14, 26 + py, 34, 46 + py], fill=DIRT, outline=PACK_OUT,
+                width=2)
+    d.rectangle([14, 26 + py, 34, 34 + py], fill=GRASS)
+    d.rounded_rectangle([8, 42 + py, 48, 92 + py], radius=9, fill=PACK,
+                        outline=PACK_OUT, width=3)
+    d.rounded_rectangle([8, 42 + py, 48, 60 + py], radius=9, fill=PACK_L,
+                        outline=PACK_OUT, width=3)
+    d.rectangle([8, 54 + py, 48, 60 + py], fill=PACK_L)
+    d.line([(8, 60 + py), (48, 60 + py)], fill=PACK_D, width=3)
+    d.rounded_rectangle([12, 68 + py, 30, 86 + py], radius=4, fill=PACK_D,
+                        outline=PACK_OUT, width=2)
+    for sx in range(14, 46, 7):
+        d.line([(sx, 56 + py), (sx + 4, 56 + py)], fill=PACK_D, width=2)
 
-def rotate_about(layer, angle_deg, pivot=ARM_PIVOT):
-    big = Image.new("RGBA", (FW * 3, FW * 3), (0, 0, 0, 0))
-    big.alpha_composite(layer, (FW, FW))
-    rot = big.rotate(-angle_deg, resample=Image.NEAREST,
-                     center=(FW + pivot[0], FW + pivot[1]))
-    return rot.crop((FW, FW, FW * 2, FW * 2))
+    # ---- legs: thick quads in the same navy pants ----
+    hip_y = 94 + bob
+    foot_l = (50 - swing * 14, 121 - max(0, swing) * lift)
+    foot_r = (88 + swing * 14, 121 - max(0, -swing) * lift)
+    knee_l = ((56 + foot_l[0]) / 2 + 5, (hip_y + foot_l[1]) / 2)
+    knee_r = ((82 + foot_r[0]) / 2 + 5, (hip_y + foot_r[1]) / 2)
+    limb(d, (56, hip_y), knee_l, 25, PANTS)
+    limb(d, knee_l, (foot_l[0], foot_l[1] - 5), 19, PANTS_D)
+    limb(d, (82, hip_y), knee_r, 25, PANTS)
+    limb(d, knee_r, (foot_r[0], foot_r[1] - 5), 19, PANTS_D)
+    # Quad shading through the pants.
+    for hip, knee in (((56, hip_y), knee_l), ((82, hip_y), knee_r)):
+        mx = (hip[0] + knee[0]) / 2
+        my = (hip[1] + knee[1]) / 2
+        d.ellipse([mx - 8, my - 12, mx + 8, my + 12], fill=PANTS_L)
+        d.arc([mx - 8, my - 12, mx + 8, my + 12], start=300, end=110,
+              fill=PANTS_D, width=2)
+    for foot in (foot_l, foot_r):
+        d.ellipse([foot[0] - 13, foot[1] - 8, foot[0] + 15, foot[1] + 3],
+                  fill=OUTLINE)
+        d.rectangle([foot[0] - 13, foot[1] - 2, foot[0] + 15, foot[1] + 3],
+                    fill=(52, 54, 68, 255))
 
+    # ---- torso: same teal shirt, stretched over pecs/abs ----
+    ty = bob
+    poly(d, [(cx - 34, 56 + ty), (cx + 34, 56 + ty), (cx + 26, 98 + ty),
+             (cx - 26, 98 + ty)], SHIRT, width=3)
+    d.polygon([(cx + 16, 56 + ty), (cx + 34, 56 + ty), (cx + 26, 98 + ty),
+               (cx + 12, 98 + ty)], fill=SHIRT_D)
+    d.polygon([(cx - 34, 56 + ty), (cx - 20, 56 + ty), (cx - 18, 98 + ty),
+               (cx - 26, 98 + ty)], fill=SHIRT_L)
+    # Pecs bulging through the shirt.
+    for px in (cx - 14, cx + 14):
+        d.ellipse([px - 15, 58 + ty, px + 15, 80 + ty], fill=SHIRT_L)
+        d.arc([px - 15, 58 + ty, px + 15, 80 + ty], start=15, end=165,
+              fill=SHIRT_D, width=3)
+        d.ellipse([px - 9, 61 + ty, px + 2, 68 + ty], fill=(96, 196, 186, 255))
+    d.line([(cx, 60 + ty), (cx, 96 + ty)], fill=SHIRT_D, width=2)
+    # Abs through the shirt.
+    for ay in (83, 90):
+        d.line([(cx - 13, ay + ty), (cx + 13, ay + ty)],
+               fill=SHIRT_D, width=2)
+    for ax in (cx - 7, cx + 7):
+        d.line([(ax, 79 + ty), (ax, 96 + ty)], fill=SHIRT_D, width=1)
+    # Backpack strap across the chest.
+    d.polygon([(cx - 30, 57 + ty), (cx - 21, 56 + ty), (cx + 4, 97 + ty),
+               (cx - 5, 98 + ty)], fill=PACK_D)
+    d.rectangle([cx - 16, 74 + ty, cx - 8, 82 + ty], fill=BAT_L,
+                outline=PACK_OUT, width=2)
+    # Belt.
+    d.rectangle([cx - 26, 95 + ty, cx + 26, 101 + ty], fill=PACK_D)
+    d.line([(cx - 26, 95 + ty), (cx + 26, 95 + ty)], fill=OUTLINE, width=2)
 
-def limb(img, p1, p2):
-    out = img.copy()
-    d = ImageDraw.Draw(out)
-    d.line([p1, p2], fill=SKIN_XD, width=9)
-    d.line([p1, p2], fill=SKIN, width=6)
-    d.line([(p1[0], p1[1] + 2), (p2[0], p2[1] + 2)], fill=SKIN_D, width=2)
-    return out
+    # ---- near arm (front, lower) ----
+    arm(d, (cx - 30, 64 + ty), near_elbow, near_hand)
+    fist(d, near_hand)
 
+    # ---- trapezius + thick neck ----
+    d.polygon([(cx - 30, 58 + ty), (cx - 12, 47 + ty), (cx + 12, 47 + ty),
+               (cx + 30, 58 + ty)], fill=SKIN_D)
+    d.rectangle([cx - 11, 44 + ty, cx + 11, 58 + ty], fill=SKIN_D)
 
-def far_arm(img, elbow, hand):
-    """Thick pumped far arm in zombie style: teal sleeve, skin
-    forearm, blocky fist. Drawn manually so the pumped warp does
-    not stretch it into a trunk."""
-    out = img.copy()
-    d = ImageDraw.Draw(out, "RGBA")
-    shoulder = (37, 28)
-    sleeve_end = (shoulder[0] + (elbow[0] - shoulder[0]) * 0.4,
-                  shoulder[1] + (elbow[1] - shoulder[1]) * 0.4)
-    d.line([shoulder, elbow], fill=SKIN_XD, width=11)
-    d.line([shoulder, elbow], fill=SKIN, width=8)
-    d.line([shoulder, sleeve_end], fill=SHIRT, width=9)
-    d.line([elbow, hand], fill=SKIN_XD, width=10)
-    d.line([elbow, hand], fill=SKIN, width=7)
-    d.line([(elbow[0], elbow[1] + 2), (hand[0], hand[1] + 2)],
-           fill=SKIN_D, width=2)
-    return out
+    # ---- square cube head, same as the normal zombie ----
+    hx = cx - 4
+    hy = ty
+    # Side face (left, darker) + top face (lighter) + front face.
+    poly(d, [(hx - 22, 18 + hy), (hx - 14, 10 + hy), (hx - 14, 46 + hy),
+             (hx - 22, 38 + hy)], SKIN_XD, width=3)
+    poly(d, [(hx - 22, 18 + hy), (hx - 14, 10 + hy), (hx + 22, 10 + hy),
+             (hx + 14, 18 + hy)], SKIN_L, width=3)
+    poly(d, [(hx - 14, 18 + hy), (hx + 22, 18 + hy), (hx + 22, 54 + hy),
+             (hx - 14, 54 + hy)], SKIN, width=3)
+    d.polygon([(hx + 12, 18 + hy), (hx + 22, 18 + hy), (hx + 22, 54 + hy),
+               (hx + 12, 54 + hy)], fill=SKIN_D)
+    # Jaw shading + stubble.
+    d.rectangle([hx - 12, 47 + hy, hx + 20, 53 + hy], fill=SKIN_D)
+    for sx in range(int(hx - 10), int(hx + 20), 5):
+        d.line([(sx, 50 + hy), (sx + 2, 53 + hy)], fill=SKIN_XD, width=2)
+    # Diagonal brow line + small black eyes (zombie face).
+    d.line([(hx - 10, 27 + hy), (hx + 18, 33 + hy)], fill=SKIN_XD, width=3)
+    for ex, ey in ((hx - 3, 36), (hx + 13, 34)):
+        if blink:
+            d.line([(ex - 3, ey + 3 + hy), (ex + 3, ey + 3 + hy)],
+                   fill=OUTLINE, width=3)
+        else:
+            d.rectangle([ex - 3, ey + hy, ex + 3, ey + 6 + hy], fill=OUTLINE)
+    # Nose + mouth.
+    d.polygon([(hx + 4, 40 + hy), (hx + 10, 40 + hy), (hx + 7, 45 + hy)],
+              fill=SKIN_XD)
+    if grit:
+        d.rounded_rectangle([hx - 4, 46 + hy, hx + 14, 52 + hy], radius=2,
+                            fill=TEETH, outline=OUTLINE, width=2)
+        for tx in range(int(hx), int(hx + 14), 5):
+            d.line([(tx, 46 + hy), (tx, 52 + hy)], fill=OUTLINE, width=1)
+    else:
+        d.line([(hx - 3, 48 + hy), (hx + 13, 47 + hy)], fill=OUTLINE, width=3)
+        for tx, th in ((hx, 5), (hx + 8, 6)):
+            d.polygon([(tx, 48 + hy), (tx + 4, 48 + hy),
+                       (tx + 2, 48 + hy + th)], fill=TEETH)
 
-
-def finish(body, pack_dy=0, elbow=(45, 34), hand=(53, 32),
-           bat_hand=None, bat_angle=-62, held=None,
-           swoosh_at=None, swoosh_strength=1.0):
-    """Backpack behind, pumped body (far arm already extracted),
-    strap, manual far arm, bat/stone."""
-    out = Image.new("RGBA", (FW, FW), (0, 0, 0, 0))
-    out.alpha_composite(backpack(pack_dy))
-    out.alpha_composite(pump(body))
-    out = strap(out)
-    if swoosh_at is not None:
-        out = swoosh(out, swoosh_at, swoosh_strength)
-    out = far_arm(out, elbow, hand)
-    out = bat(out, bat_hand if bat_hand is not None else hand, bat_angle)
+    # ---- far arm + bat / held stone ----
+    if swoosh:
+        overlay = Image.new("RGBA", (F, F), (0, 0, 0, 0))
+        od = ImageDraw.Draw(overlay)
+        for r, a in [(34, 130), (43, 80)]:
+            od.arc([cx + 30 - r, 66 + ty - r, cx + 30 + r, 66 + ty + r],
+                   start=-75, end=55, fill=(235, 255, 220, a), width=4)
+        img.alpha_composite(overlay)
+        d = ImageDraw.Draw(img, "RGBA")
+    arm(d, (cx + 30, 62 + ty), far_elbow, far_hand)
+    bat(d, bat_hand if bat_hand is not None else far_hand, bat_angle)
+    fist(d, far_hand)
     if held is not None:
-        d = ImageDraw.Draw(out, "RGBA")
         stone(d, held[0], held[1], held[2], 0.7)
-        # Fingers over the stone.
-        d.rounded_rectangle([held[0] - 4, held[1] + 2, held[0] + 4,
-                             held[1] + 7], radius=2, fill=SKIN,
-                            outline=SKIN_XD, width=1)
-    return out
-
-
-def no_far_arm(img):
-    return extract_arm(img)[0]
-
-
-HAND = (53, 32)
-NEAR_HAND = (31, 41)  # bat rests here while throwing
+        fist(d, (held[0], held[1] + held[2] - 2), r=8)
+    return img
 
 
 def make_idle():
-    up, lo = upper_lower(no_far_arm(BASE))
-    bodies = [compose(up, lo, 0, 0, 0), compose(up, lo, 0, 1, 1),
-              compose(up, lo, 0, 1, 1), compose(up, lo, 0, 0, 0)]
     frames = []
-    for i, body in enumerate(bodies):
-        f = finish(body, pack_dy=1 if i in (1, 2) else 0,
-                   hand=(HAND[0], HAND[1] + (1 if i in (1, 2) else 0)),
-                   bat_angle=-62 + [0, -3, -3, 0][i])
-        if i == 2:
-            f = blink(f)
-        frames.append(f)
+    for i in range(4):
+        bob = [0, 1, 2, 1][i]
+        frames.append(draw_boss({
+            "bob": bob, "blink": i == 2,
+            "far_elbow": (104, 66 + bob), "far_hand": (110, 80 + bob),
+            "bat_angle": -58 + [0, -3, -3, 0][i],
+        }))
     return frames
 
 
@@ -317,71 +323,50 @@ def make_walk():
     frames = []
     for i in range(6):
         phase = math.sin(math.tau * i / 6)
-        frames.append(finish(
-            no_far_arm(frame(i)), pack_dy=round(abs(phase)),
-            elbow=(45, 34 + round(phase)),
-            hand=(HAND[0], HAND[1] + round(phase)),
-            bat_angle=-58 + phase * 8))
+        bob = -abs(math.cos(math.tau * i / 6)) * 2
+        frames.append(draw_boss({
+            "bob": bob, "lean": phase * 2, "pack_bob": bob + phase,
+            "leg_swing": phase, "foot_lift": 8,
+            "far_elbow": (104, 66 + bob), "far_hand": (110, 80 + bob),
+            "near_elbow": (50 + phase * 4, 88 + bob),
+            "near_hand": (68 + phase * 5, 94 + bob),
+            "bat_angle": -54 + phase * 8,
+        }))
     return frames
 
 
 def make_bat():
-    frames = []
-    # 0: neutral (same as idle 0, bat resting) -- no pop.
-    frames.append(finish(no_far_arm(BASE), hand=HAND, bat_angle=-62))
-    # 1-2: windup, arm + bat raised high.
-    body = no_far_arm(BRACE)
-    up, lo = upper_lower(body)
-    f = compose(up, lo, upper_dx=-1, upper_dy=-1, lean=-3)
-    frames.append(finish(f, elbow=(43, 23), hand=(47, 15),
-                         bat_angle=-112))
-    f = compose(up, lo, upper_dx=-2, upper_dy=-1, lean=-4)
-    frames.append(finish(f, elbow=(41, 21), hand=(43, 12),
-                         bat_angle=-138))
-    # 3: swing -- lunge, bat whips down-forward with arcs.
-    body = no_far_arm(BASE)
-    up, lo = upper_lower(body)
-    f = compose(up, lo, upper_dx=2, upper_dy=1, lean=5)
-    frames.append(finish(f, elbow=(47, 37), hand=(55, 41),
-                         bat_angle=40, swoosh_at=(45, 30)))
-    # 4: recover, bat low.
-    f = compose(up, lo, upper_dx=1, upper_dy=2, lean=3)
-    frames.append(finish(f, elbow=(46, 40), hand=(52, 45),
-                         bat_angle=68, swoosh_at=(45, 32),
-                         swoosh_strength=0.4))
-    return frames
+    return [
+        draw_boss({"bat_angle": -58}),
+        draw_boss({"bob": 1, "lean": 2, "grit": True,
+                   "far_elbow": (102, 52), "far_hand": (106, 34),
+                   "bat_angle": -112}),
+        draw_boss({"bob": 0, "lean": 3, "grit": True,
+                   "far_elbow": (98, 48), "far_hand": (100, 28),
+                   "bat_angle": -140}),
+        draw_boss({"bob": 3, "lean": -4, "grit": True, "swoosh": True,
+                   "far_elbow": (106, 78), "far_hand": (112, 92),
+                   "bat_angle": 42}),
+        draw_boss({"bob": 4, "lean": -2, "swoosh": True,
+                   "far_elbow": (104, 84), "far_hand": (108, 98),
+                   "bat_angle": 70}),
+    ]
 
 
 def make_throw():
-    frames = []
-    body = no_far_arm(BASE)
-    up, lo = upper_lower(body)
-    # 0: reach back over the shoulder into the backpack.
-    f = compose(up, lo, upper_dx=-1, upper_dy=0, lean=-2)
-    frames.append(finish(f, elbow=(33, 19), hand=(22, 15),
-                         bat_hand=NEAR_HAND, bat_angle=96))
-    # 1: grab -- stone in the hand above the pack.
-    frames.append(finish(f, elbow=(33, 19), hand=(22, 14),
-                         bat_hand=NEAR_HAND, bat_angle=96,
-                         held=(21, 9, 6)))
-    # 2: raise the stone high, lean back.
-    body = no_far_arm(BRACE)
-    up, lo = upper_lower(body)
-    f = compose(up, lo, upper_dx=-1, upper_dy=-1, lean=-3)
-    frames.append(finish(f, elbow=(42, 20), hand=(45, 12),
-                         bat_hand=NEAR_HAND, bat_angle=96,
-                         held=(46, 7, 7)))
-    # 3: throw -- arm whips forward, stone gone (projectile spawns).
-    body = no_far_arm(BASE)
-    up, lo = upper_lower(body)
-    f = compose(up, lo, upper_dx=2, upper_dy=1, lean=5)
-    frames.append(finish(f, elbow=(47, 33), hand=(55, 34),
-                         bat_hand=NEAR_HAND, bat_angle=96,
-                         swoosh_at=(46, 25), swoosh_strength=0.8))
-    # 4: recover, bat back in the far hand.
-    f = compose(up, lo, upper_dx=0, upper_dy=1, lean=1)
-    frames.append(finish(f, hand=HAND, bat_angle=-48))
-    return frames
+    near = {"near_elbow": (50, 88), "near_hand": (66, 96),
+            "bat_hand": (66, 96), "bat_angle": 96}
+    return [
+        draw_boss({"lean": 2, "far_elbow": (76, 44),
+                   "far_hand": (48, 36), **near}),
+        draw_boss({"lean": 2, "far_elbow": (76, 44),
+                   "far_hand": (48, 34), "held": (47, 27, 11), **near}),
+        draw_boss({"lean": 2, "grit": True, "far_elbow": (100, 48),
+                   "far_hand": (104, 30), "held": (105, 21, 12), **near}),
+        draw_boss({"bob": 2, "lean": -4, "grit": True, "swoosh": True,
+                   "far_elbow": (106, 70), "far_hand": (112, 78), **near}),
+        draw_boss({"bob": 2, "bat_angle": -46}),
+    ]
 
 
 CUBE_COLORS = [(116, 156, 88), (47, 73, 50), (37, 136, 129),
@@ -394,9 +379,9 @@ def cubes(img, count, seed, alpha=255, spread=1.0):
     d = ImageDraw.Draw(out, "RGBA")
     rng = random.Random(seed)
     for _ in range(count):
-        s = rng.choice([2, 3, 3, 4])
-        x = 30 + rng.uniform(-22, 22) * spread
-        y = 59 - rng.uniform(0, 12) * spread
+        s = rng.choice([4, 6, 6, 8])
+        x = 64 + rng.uniform(-42, 42) * spread
+        y = 118 - rng.uniform(0, 24) * spread
         d.rectangle([x, y, x + s, y + s],
                     fill=rng.choice(CUBE_COLORS) + (alpha,))
     return out
@@ -407,36 +392,32 @@ def squash(img, sy, sx=1.0):
     body = img.crop(bbox)
     nw, nh = round(body.width * sx), round(body.height * sy)
     body = body.resize((nw, nh), Image.NEAREST)
-    out = Image.new("RGBA", (FW, FW), (0, 0, 0, 0))
-    out.alpha_composite(body, ((FW - nw) // 2, 62 - nh))
+    out = Image.new("RGBA", (F, F), (0, 0, 0, 0))
+    out.alpha_composite(body, ((F - nw) // 2, 124 - nh))
     return out
 
 
 def make_death():
-    up, lo = upper_lower(no_far_arm(BASE))
-    hit = finish(compose(up, lo, upper_dx=-1, upper_dy=0, lean=-3),
-                 elbow=(43, 34), hand=(51, 32), bat_angle=-30)
-    base = finish(no_far_arm(BASE), elbow=(46, 38), hand=(53, 42),
-                  bat_angle=55)
+    hit = draw_boss({"lean": 3, "blink": True, "bat_angle": -28})
+    base = draw_boss({"blink": True, "far_elbow": (104, 80),
+                      "far_hand": (108, 94), "bat_angle": 58})
     return [
         hit,
         cubes(squash(base, 0.85, 1.04), 5, seed=1),
         cubes(squash(base, 0.62, 1.10), 9, seed=2),
         cubes(squash(base, 0.38, 1.18), 13, seed=3),
-        cubes(Image.new("RGBA", (FW, FW), (0, 0, 0, 0)), 16, seed=4,
+        cubes(Image.new("RGBA", (F, F), (0, 0, 0, 0)), 16, seed=4,
               alpha=170, spread=1.25),
     ]
 
 
 def sheet(frames, name):
-    out = Image.new("RGBA", (FW * 2 * len(frames), FW * 2), (0, 0, 0, 0))
+    out = Image.new("RGBA", (F * len(frames), F), (0, 0, 0, 0))
     for i, f in enumerate(frames):
-        big = f.resize((FW * 2, FW * 2), Image.NEAREST)
-        out.alpha_composite(big, (i * FW * 2, 0))
+        out.alpha_composite(f, (i * F, 0))
     path = os.path.join(OUT, name)
     out.save(path, optimize=True)
     print("saved", path, out.size)
-    return frames
 
 
 def main():
@@ -445,23 +426,24 @@ def main():
             ("death", make_death())]
     for name, frames in sets:
         sheet(frames, f"boss_{name}.png")
-    # Preview: boss rows + the normal zombie for style comparison.
-    S = 4
-    rows = [(name, frames) for name, frames in sets]
-    zombie = [frame(i) for i in range(6)]
-    width = 6 * FW * S + 20
-    height = (len(rows) + 1) * (FW * S + 28) + 10
-    preview = Image.new("RGB", (width, height), (90, 170, 80))
+    # Preview with the normal zombie (x2) for style comparison.
+    walk = Image.open(os.path.join(OUT, "zombie_walk.png")).convert("RGBA")
+    zombie = [walk.crop((i * 64, 0, i * 64 + 64, 64)).resize(
+        (128, 128), Image.NEAREST) for i in range(6)]
+    rows = sets + [("normal zombie", zombie)]
+    preview = Image.new("RGB", (6 * F + 20, len(rows) * (F + 28) + 10),
+                        (90, 170, 80))
     d = ImageDraw.Draw(preview)
-    for r, (name, frames) in enumerate(rows + [("normal zombie", zombie)]):
-        y = 10 + r * (FW * S + 28)
+    for r, (name, frames) in enumerate(rows):
+        y = 10 + r * (F + 28)
         d.text((10, y), name, fill="white")
         for i, f in enumerate(frames):
-            big = f.resize((FW * S, FW * S), Image.NEAREST)
-            x = 10 + i * FW * S
-            preview.paste(big, (x, y + 24), big)
-            d.rectangle([x, y + 24, x + FW * S - 1, y + 24 + FW * S - 1],
+            x = 10 + i * F
+            preview.paste(f, (x, y + 24), f)
+            d.rectangle([x, y + 24, x + F - 1, y + 24 + F - 1],
                         outline=(255, 255, 255))
+    preview = preview.resize((preview.width * 2, preview.height * 2),
+                             Image.NEAREST)
     preview.save("/tmp/boss_preview.png")
     print("preview /tmp/boss_preview.png", preview.size)
 
