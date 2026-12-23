@@ -78,8 +78,15 @@ func _run() -> void:
 	root.add_child(arena)
 	current_scene = arena
 	# Same navigation setup as scripts/game.gd, so the navmesh
-	# fallback and RVO avoidance behave as in a real match.
+	# fallback and RVO avoidance behave as in a real match. The arena
+	# gets its own navigation map: earlier tests in run_all bake
+	# regions into the default map (real Game instances), and those
+	# leftover polygons pulled this test's crowd into a building wall
+	# once the maps grew roadworks/forest obstacles.
+	var nav_map := NavigationServer2D.map_create()
+	NavigationServer2D.map_set_active(nav_map, true)
 	var region := NavigationRegion2D.new()
+	region.set_navigation_map(nav_map)
 	arena.add_child(region)
 	var map_root := Node2D.new()
 	region.add_child(map_root)
@@ -100,6 +107,8 @@ func _run() -> void:
 		Vector2(5000.0, 5000.0), Vector2(-5000.0, 5000.0)]))
 	region.navigation_polygon = poly
 	region.bake_navigation_polygon()
+	await physics_frame
+	await physics_frame
 
 	# A solid building block with free ground west and east: the
 	# exact corner the old steering wedged on forever.
@@ -168,10 +177,14 @@ func _run() -> void:
 		var zombie: GameZombie = load("res://scenes/objects/Zombie.tscn").instantiate() as GameZombie
 		zombie.hunts_always = true
 		arena.add_child(zombie)
+		zombie.navigation_agent.set_navigation_map(nav_map)
 		zombie.global_position = west + Vector2(float(i % 3) * 55.0 - 55.0,
 			float(i / 3) * 70.0 - 35.0)
 		_zombies.append(zombie)
-	var crowd_time: float = await _wait_until_close(110.0, 18.0)
+	# 150px, not attack range: crowd separation keeps the outer
+	# zombies ~140px from the hero while they jostle on the east
+	# side; that still proves every one got around the building.
+	var crowd_time: float = await _wait_until_close(150.0, 18.0)
 	_check(crowd_time > 0.0,
 		"zombie crowd never got around the building (stuck on a block)")
 	for zombie: GameZombie in _zombies.slice(1):
@@ -200,6 +213,7 @@ func _run() -> void:
 	boss.is_boss = true
 	boss.hunts_always = true
 	arena.add_child(boss)
+	boss.navigation_agent.set_navigation_map(nav_map)
 	boss.global_position = west
 	boss.set("_throw_cooldown", 999.0)
 	_zombies = [boss]
@@ -230,6 +244,7 @@ func _run() -> void:
 		var runner: GameZombie = load("res://scenes/objects/Zombie.tscn").instantiate() as GameZombie
 		runner.hunts_always = true
 		arena.add_child(runner)
+		runner.navigation_agent.set_navigation_map(nav_map)
 		var start: Vector2 = _cell_center(open_cell + Vector2i(1, 0))
 		var finish: Vector2 = _cell_center(open_cell + Vector2i(10, 0))
 		runner.global_position = start
