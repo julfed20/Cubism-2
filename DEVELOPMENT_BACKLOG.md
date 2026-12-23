@@ -1395,16 +1395,22 @@ next game.
    design events pack properties into colon IDs, so Muse cannot read
    the data properly) and Supabase (raw SQL, but free projects pause
    after a week idle -- exactly our current traffic level -- and we
-   would maintain schema/reports ourselves). Pending: owner approval to
-   create the PostHog account/project (external signup). Then implement:
-   flush() batch upload of the local queue (match end + session end,
-   retry next launch, clear only after success, never block gameplay),
-   IP capture discarded + anonymous events/no person profiles in project
-   settings, Settings opt-out toggle wired to set_opt_out, player-facing
-   privacy text RU/EN/SAH ("anonymous gameplay statistics, no personal
-   data, can be turned off in Settings"), tests with a mock endpoint.
-   Personal API key goes to secure storage, never into the game or repo;
-   only the write-only project token ships in the client.
+   would maintain schema/reports ourselves). Project created 2026-12-24
+   with owner approval: PostHog EU Cloud, org Julfed, project "Cubism 2"
+   (ID 414838), free plan, no payment method, GitHub julfed20 sign-in
+   (user:email only). "Discard client IP data" verified ON; Session
+   Replay declined, autocapture/pageviews off. No project-level
+   personless setting exists, so events carry
+   "$process_person_profile": false from the client. Write-only project
+   token + details: ~/workspace/goals/cubism-2-10/hidden_files/
+   posthog-project.md (token ships in the client by design; personal
+   API key not created yet, secure storage only when read access is set
+   up). Remaining implementation: flush() batch upload of the local
+   queue (match end + session end, retry next launch, clear only after
+   success, never block gameplay), Settings opt-out toggle wired to
+   set_opt_out, player-facing privacy text RU/EN/SAH ("anonymous
+   gameplay statistics, no personal data, can be turned off in
+   Settings"), tests with a mock endpoint.
 5. [Optimization, remainder] One sync channel instead of snapshot RPC +
    synchronizers. (Assets, export excludes, max_fps, cached group
    lookups, HUD label caching, sentry/noise-lure scan throttling,
