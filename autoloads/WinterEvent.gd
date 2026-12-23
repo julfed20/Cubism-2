@@ -15,11 +15,26 @@ var _poll_timer: float = 0.0
 
 
 func _ready() -> void:
+	# The offline Battle Royale drop pauses the whole tree until the
+	# hero lands. Dressing must not freeze with it, or the map stays
+	# summer from the plane and only turns winter on landing (owner
+	# playtest 2026-12-23).
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not WinterTheme.is_active():
 		set_process(false)
 		return
-	get_tree().scene_changed.connect(_on_scene_changed)
-	get_tree().node_added.connect(_on_node_added)
+	arm()
+
+
+## Start dressing scenes/maps. Split from _ready so tests can arm the
+## driver out of season; safe to call again.
+func arm() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_process(true)
+	if not get_tree().scene_changed.is_connected(_on_scene_changed):
+		get_tree().scene_changed.connect(_on_scene_changed)
+	if not get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.connect(_on_node_added)
 	call_deferred("_apply_current_scene")
 
 
@@ -97,14 +112,7 @@ func _apply_to_game(root: Node) -> void:
 		"MapContainer/NavigationRegion2D/MapRoot")
 	if map_root != null:
 		for instance: Node in map_root.get_children():
-			if _processed_maps.has(instance.get_instance_id()):
-				continue
-			WinterTheme.apply_to_map(instance)
-			var decor := WinterMapDecor.new()
-			decor.name = "WinterMapDecor"
-			instance.add_child(decor)
-			decor.setup(instance, instance.name)
-			_processed_maps[instance.get_instance_id()] = true
+			_dress_map(instance)
 	var ui: Node = root.get_node_or_null("UI")
 	if ui != null and ui.get_node_or_null("WinterSnowfall") == null:
 		var snowfall := WinterSnowfall.new()
@@ -117,7 +125,29 @@ func _apply_to_game(root: Node) -> void:
 		ui.move_child(snowfall, 0)
 
 
+## Swap a loaded map instance to its winter atlases and add decor,
+## exactly once per instance.
+func _dress_map(instance: Node) -> void:
+	if _processed_maps.has(instance.get_instance_id()):
+		return
+	_processed_maps[instance.get_instance_id()] = true
+	WinterTheme.apply_to_map(instance)
+	var decor := WinterMapDecor.new()
+	decor.name = "WinterMapDecor"
+	instance.add_child(decor)
+	decor.setup(instance, instance.name)
+
+
 func _on_node_added(node: Node) -> void:
+	# A map instance just loaded under MapRoot (game.load_map): dress
+	# it this same frame, before the drop pause can freeze the poll
+	# and before the first flight frame renders it summer. Deferred
+	# so the map's spawn/chest groups are registered for decor
+	# placement; the deferred call still runs while the tree is
+	# paused for the drop.
+	if node is Node2D and node.get_parent() != null \
+			and node.get_parent().name == "MapRoot":
+		_dress_map.call_deferred(node)
 	if node is Sprite2D:
 		var sprite := node as Sprite2D
 		if sprite.texture != null:
