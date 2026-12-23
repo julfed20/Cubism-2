@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cv6i33otpboeg"
-path="res://.godot/imported/battle_royale.png-df2dbc30915205676822a8234c40a2f8.ctex"
+path.s3tc="res://.godot/imported/battle_royale.png-df2dbc30915205676822a8234c40a2f8.s3tc.ctex"
+path.etc2="res://.godot/imported/battle_royale.png-df2dbc30915205676822a8234c40a2f8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://sprites/winter/battle_royale.png"
-dest_files=["res://.godot/imported/battle_royale.png-df2dbc30915205676822a8234c40a2f8.ctex"]
+dest_files=["res://.godot/imported/battle_royale.png-df2dbc30915205676822a8234c40a2f8.s3tc.ctex", "res://.godot/imported/battle_royale.png-df2dbc30915205676822a8234c40a2f8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

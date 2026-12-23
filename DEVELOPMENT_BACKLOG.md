@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- VRAM texture compression, measured subset 2026-12-23 (hourly
+  sprint, backlog #5 ETC2/ASTC remainder): every texture shipped
+  lossless, so the lobby backdrop alone was a 2.16 MB .ctex and
+  ~5.8 MB VRAM. Now VRAM-compressed (ETC2/S3TC, ASTC/BPTC for the
+  alpha portal sheet): lobby backdrops, map previews, mode cards
+  (summer + winter) and portal_animation -- shipped variant total
+  ~5.9 MB -> ~2.9 MB per platform and ~4x less VRAM for those.
+  Deliberately NOT compressed, after measuring: flat pixel-art
+  atlases (tileset/city/island/grass), plane sprites, UI icons and
+  character sheets stay lossless, because block compression ignores
+  flat colour (tileset 161 KB lossless -> 1.29 MB ASTC in package).
+  Web preset now ships the mobile VRAM variant too
+  (vram_texture_compression/for_mobile=true; mobile browsers often
+  lack S3TC). Unused menu_screen_default1.jpg (1.05 Mpx, referenced
+  nowhere) excluded from all export presets like punch_fist.
+  perf_assets_test guards both lists + preset flags; run_all PASS;
+  lobby screenshot checked clean at 2400x1080. Remaining #5: merge
+  sync channels (snapshot RPC + synchronizers).
+
 - Online movement validation + scan throttling 2026-12-23 (hourly
   sprint, backlog #5 remainder + known bug): request_move accepted
   any client position, so a modified client could teleport across
@@ -921,10 +940,10 @@ Rules agreed with the owner (2026-12-22):
 ## Next Tasks (priority order)
 
 5. [Optimization, remainder] One sync channel instead of snapshot RPC +
-   synchronizers; ETC2/ASTC for remaining large textures. (Assets,
-   export excludes, max_fps, cached group lookups, HUD label caching,
-   sentry/noise-lure scan throttling and HUD action-info throttling
-   done 2026-12-23, see Completed.)
+   synchronizers. (Assets, export excludes, max_fps, cached group
+   lookups, HUD label caching, sentry/noise-lure scan throttling,
+   HUD action-info throttling and measured ETC2/ASTC subset done
+   2026-12-23, see Completed.)
 7. [Environment] More maps after City proves the pipeline: desert ruins,
    snow, night with lamps. Each map: preview image, chests, portals, bushes.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars

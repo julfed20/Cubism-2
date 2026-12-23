@@ -62,5 +62,46 @@ func _run() -> void:
 			"application/run/max_fps", 0)) == 60,
 			"max_fps must stay 60 (battery/heat on 120 Hz phones)")
 
+	# VRAM compression (ETC2/ASTC on Android, S3TC/BPTC on desktop)
+	# only where it shrinks the shipped package: opaque photo-like
+	# backdrops/cards/previews and the glowing portal sheet. Flat
+	# pixel-art atlases, the plane and UI icons stay lossless --
+	# measured 2026-12-23, ASTC made tileset.png 161 KB -> 1.29 MB
+	# in the package because block compression ignores flat colour.
+	for vram_path: String in [
+			"res://sprites/lobby_bg.jpg",
+			"res://sprites/winter/lobby_bg.jpg",
+			"res://sprites/maps/city_preview.png",
+			"res://sprites/winter/city_preview.png",
+			"res://sprites/maps/island_preview.png",
+			"res://sprites/winter/island_preview.png",
+			"res://sprites/modes/classic.png",
+			"res://sprites/modes/battle_royale.png",
+			"res://sprites/winter/classic.png",
+			"res://sprites/winter/battle_royale.png",
+			"res://sprites/effects/portal_animation.png"]:
+		var import_text: String = FileAccess.get_file_as_string(
+				vram_path + ".import")
+		_check(import_text.contains("compress/mode=2"),
+				vram_path + " must stay VRAM-compressed (mode=2)")
+	for lossless_path: String in [
+			"res://sprites/tileset.png",
+			"res://sprites/city_tiles.png",
+			"res://sprites/island_tiles.png",
+			"res://sprites/plane_top.png",
+			"res://sprites/ui/mobile_controls_icons.png",
+			"res://sprites/hero_sheet.png"]:
+		var import_text: String = FileAccess.get_file_as_string(
+				lossless_path + ".import")
+		_check(import_text.contains("compress/mode=0"),
+				lossless_path + " must stay lossless (mode=0)")
+	# Web ships both VRAM variants: mobile browsers often lack S3TC.
+	_check(presets.contains(
+			"vram_texture_compression/for_mobile=true"),
+			"web preset must ship the mobile VRAM variant")
+	_check(presets.count("sprites/menu_screen_default1.jpg")
+			>= preset_count,
+			"unused menu_screen_default1.jpg must stay out of exports")
+
 	print("perf_assets failures: ", failures)
 	quit(0 if failures == 0 else 1)
