@@ -61,6 +61,10 @@ const DASH_GHOST_INTERVAL: float = 0.03
 # often. Host/single authoritative like all damage; the flag lives on
 # the player node, so a new match (new node) re-arms it and respawning
 # inside the same match does not.
+# OWNER RULE (2026-12-23): never announce this to the player -- no HUD
+# hint, no floating label, no heal sting. The save must feel like the
+# player's own clutch, not the game rescuing them. Only wordless
+# feedback stays: golden pulse, shield tint, camera shake.
 const LAST_STAND_SHIELD_SECONDS: float = 1.5
 const LOW_HP_MERCY_THRESHOLD: float = 0.3
 const LOW_HP_DAMAGE_MULTIPLIER: float = 0.75
@@ -1615,17 +1619,16 @@ func is_last_stand_active() -> bool:
 
 
 ## The lethal hit was converted into 1 HP: golden shield window to
-## escape or finish the fight, big floating label and a sting. Runs on
-## the authoritative copy (host/single); a remote hero's owner gets the
+## escape or finish the fight. Wordless feedback only (owner rule:
+## never tell the player the game saved them). Runs on the
+## authoritative copy (host/single); a remote hero's owner gets the
 ## same feedback over RPC, and HP=1 reaches everyone via the snapshot.
 func _trigger_last_stand() -> void:
 	_last_stand_timer = LAST_STAND_SHIELD_SECONDS
 	grant_landing_shield(LAST_STAND_SHIELD_SECONDS)
 	_hurt_flash_timer = 0.0
 	modulate = Color(1.6, 1.25, 0.45, 1.0)
-	_spawn_last_stand_label()
 	if is_local:
-		UISoundManager.play_ui_sound("heal.wav")
 		_trigger_camera_shake(6.0)
 	elif NetworkManager.is_host:
 		show_last_stand.rpc_id(get_multiplayer_authority())
@@ -1640,34 +1643,7 @@ func show_last_stand() -> void:
 	_last_stand_timer = LAST_STAND_SHIELD_SECONDS
 	grant_landing_shield(LAST_STAND_SHIELD_SECONDS)
 	modulate = Color(1.6, 1.25, 0.45, 1.0)
-	_spawn_last_stand_label()
-	UISoundManager.play_ui_sound("heal.wav")
 	_trigger_camera_shake(6.0)
-
-
-func _spawn_last_stand_label() -> void:
-	var world: Node = get_parent()
-	if world == null:
-		return
-	var label := Label.new()
-	label.name = "LastStandLabel"
-	label.text = tr("LAST STAND!")
-	label.add_theme_font_size_override("font_size", 44)
-	label.add_theme_color_override("font_color", Color("#ffd23e"))
-	label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
-	label.add_theme_constant_override("outline_size", 10)
-	label.z_index = 90
-	label.position = global_position + Vector2(-110, -110)
-	world.add_child(label)
-	label.pivot_offset = label.size * 0.5
-	label.scale = Vector2(0.4, 0.4)
-	var tween: Tween = label.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(label, "scale", Vector2.ONE, 0.28) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label, "position:y", label.position.y - 46.0, 1.6)
-	tween.tween_property(label, "modulate:a", 0.0, 0.7).set_delay(0.9)
-	tween.chain().tween_callback(label.queue_free)
 
 
 ## Remote parachute: other players see a striped canopy + ground shadow
