@@ -75,8 +75,17 @@ func _run() -> void:
 	await physics_frame
 
 	# Look: huge, geared, named, fat HP.
-	_check(boss.animated_sprite.scale.x >= 2.3, "boss: sprite must be huge")
-	_check(boss.get_node_or_null("BossGear") != null, "boss: backpack/bat gear missing")
+	_check(boss.animated_sprite.scale.x >= 1.3, "boss: sprite must be huge")
+	_check(boss.get_node_or_null("BossShadow") != null, "boss: ground shadow missing")
+	_check(boss.get_node_or_null("BossGear") == null,
+			"boss: vector gear must be gone, sprite sheets only")
+	for anim: String in ["idle", "walk", "attack", "throw", "death"]:
+		_check(boss.animated_sprite.sprite_frames.has_animation(anim),
+				"boss: sprite sheet animation missing: " + anim)
+	var idle_frame: Texture2D = boss.animated_sprite.sprite_frames \
+			.get_frame_texture("idle", 0)
+	_check(idle_frame.get_width() == 128 and idle_frame.get_height() == 128,
+			"boss: sprite frames must be 128px")
 	_check(boss.get_node_or_null("BossPlate") != null, "boss: name plate missing")
 	_check(boss.max_hp >= 500.0, "boss: max HP not applied, got %f" % boss.max_hp)
 	_check(boss.collision_shape.scale.x >= 2.0, "boss: collision must be fat")
@@ -98,6 +107,8 @@ func _run() -> void:
 		guard += 1
 	_check(boss.boss_action_code == GameZombie.BOSS_ACTION_THROW_WINDUP,
 			"boss: never started the stone-throw windup at mid range")
+	_check(boss.animated_sprite.animation == "throw",
+			"boss: throw sheet must play during the throw windup")
 	_check(player.hp == hp_before, "boss: stone dealt instant damage")
 	await _wait(2.2)
 	_check(player.hp < hp_before,
@@ -145,6 +156,8 @@ func _run() -> void:
 		guard += 1
 	_check(boss.boss_action_code == GameZombie.BOSS_ACTION_BAT_WINDUP,
 			"boss: never raised the bat up close")
+	_check(boss.animated_sprite.animation == "attack",
+			"boss: bat sheet must play during the bat windup")
 	_check(player.hp == hp_before, "boss: bat dealt instant damage")
 	await _wait(1.0)
 	_check(player.hp <= hp_before - boss.attack_damage + 1.0,
