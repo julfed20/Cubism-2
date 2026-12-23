@@ -1281,8 +1281,91 @@ Rules agreed with the owner (2026-12-22):
   scheduled sprint) and the `city-map` branch (City + hero animation) was
   merged into main on top of it. Next loop task is the top of Next Tasks.
 
+## Development roadmap (owner-approved 2026-12-24)
+
+Owner asked whether Cubism 2 has a development ceiling. Agreed answer,
+recorded as the standing roadmap so hourly sprints build in layers, not
+at random: the ceiling of the current formula ("more of the same" --
+another map, another weapon, thicker zombies, a longer upgrade tree) is
+already in sight, but the ceiling of the game itself is far away if it
+grows by combinations instead of content volume. Develop in three
+dimensions:
+
+- **Width** -- maps, modes, weapons, enemies. Necessary but subordinate:
+  new width only when it serves a layer below, a season/event, or a
+  streamer moment. Content for content's sake is how the game hits its
+  ceiling early.
+- **Height** -- mastery and depth: in-run builds, challenges, records,
+  difficulty that rewards skill.
+- **Volume** -- situations and life around the core: random events,
+  secrets, seasons, co-op, community.
+
+Layer order (one layer at a time, never all at once -- stacking systems
+blind turns the game into soup and buries the hook "you are surrounded,
+break the ring"):
+
+1. **Height: builds inside the run** (Next #1). Every run should play
+   differently through perk combinations, the way Vampire Survivors /
+   Brotato sustain a simple core.
+2. **Volume: situations, not content** (Next #2). Elite enemy behaviours,
+   random events and secrets that create clippable moments streamers and
+   players react to.
+3. **A reason to return tomorrow** (Next #3). Daily contracts/challenges
+   with mutators and records, secret collection, seasonal events.
+4. **People as the novelty generator** (later, after 1-3 prove out):
+   co-op/PvP depth, leaderboards, player-made challenges. Against AI the
+   player eventually learns every pattern; against/with people the
+   novelty renews itself (chess principle), which pushes the practical
+   ceiling out of reach for a small team.
+
+Gate between layers: analytics decide, not taste. Before judging a layer,
+the analytics remainder (#4: storage endpoint + privacy text + opt-out,
+owner decision) must be live so we can see next-day return, session
+length, death wave, boss/shop reach. If a layer does not lift retention,
+fix or cut it before building the next one. Guardrails on every layer:
+protect the first-seconds hook, big readable UI minimums, 60 FPS menu,
+hidden mercy (Last Stand) never announced, watch for one imba build
+dominating and for onboarding complexity creep.
+
+Acknowledged hard ceilings (no roadmap removes them): the core itself
+(run around an arena, shoot, dash -- players who bounce off it in 30 s
+are not saved by perks), manageability (balance/bugs/onboarding cost of
+each system), and attention/economics (finite players, a live game must
+be fed faster than it gets stale). The goal of this roadmap is to hit
+those ceilings -- players, balance, time -- instead of running out of
+ideas. Reaching them means the game grew big; then, per the owner's
+long-term plan, Cubism 2 lives on updates while the studio makes the
+next game.
+
 ## Next Tasks (priority order)
 
+1. [Height: in-run builds] Spec first, then a playable slice: at wave or
+   level milestones offer a choice of 1 perk out of 3, run-only (resets
+   each match, separate from the permanent coin tree). First pool ~9-12
+   perks with real synergies across existing systems (e.g. bullet
+   ricochet, tar trail behind dash, portals that explode on exit,
+   magnet that also pulls ammo, dash recharge on kill) so combinations,
+   not single perks, carry the run. Requirements: big readable choice UI
+   (font >= 24, touch targets 88+), pause-safe on mobile, online peers
+   agree on each hero's perks (host-authoritative like upgrades),
+   analytics events for perk offered/chosen, balance pass so no single
+   build dominates, headless tests + mobile screenshot before reporting.
+   This is the top actionable sprint task; #4 analytics decision is the
+   gate for judging whether it lifted retention.
+2. [Volume: situations, not content] One at a time, each built for a
+   clippable moment: elite zombie behaviours (shieldbearer covering
+   others, screamer calling a swarm, exploder too dangerous to let
+   close), random match events (eclipse, unstable portals, a loot
+   caravan), and secrets (e.g. a hidden boss triggered by opening every
+   chest before a set wave). Enemy variety means new behaviour and
+   combinations, not just more HP. Analytics event per situation so we
+   can see which moments players actually reach and survive.
+3. [Return tomorrow] Turn Contracts into a daily contract/challenge: a
+   date-seeded mutator (e.g. dash-only damage, double boss, no shop),
+   personal record, and a modest reward (coins/cosmetic). Add secret
+   collection tracking so discoveries persist between sessions.
+   Leaderboards only after a backend + privacy decision (same gate as
+   analytics upload, #4); local records first.
 4. [Analytics, remainder] Event list + core-loop instrumentation done
    2026-12-23 (see Completed). Remainder, needs owner decision: pick the
    storage endpoint, approve the player-facing privacy text, add the
@@ -1299,7 +1382,9 @@ Rules agreed with the owner (2026-12-22):
    Royale card); portal ends/chests outside the starting zone fixed
    2026-12-23 (BR loot pull-in, see Completed); flight borders over
    Desert fixed 2026-12-23 (continuing-desert backdrop, see
-   Completed). Remainder: snow or night map.
+   Completed). Remainder: snow or night map. Per the 2026-12-24 roadmap
+   this is width and stays below layers #1-3: build it when it serves a
+   season/event or a situation, not as content for its own sake.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
     + captions, large characters), itch.io page conversion (GIF first,
     honest description), devlog per build.
