@@ -78,21 +78,22 @@ func show_defeat(_reason: String = "You were eliminated") -> void:
 	_set_hud_hidden(true)
 
 
-## Chain victory (ring cleared / 5 minutes survived / BR won): big
-## title, what happens next launch, tap to the menu after the grace.
-func show_victory(reason: String = "") -> void:
+## Victory: NO title, no reward ceremony (owner playtest
+## 2026-12-23: after the VICTORY inscription and the coin shower
+## the player feels done and sees no reason to keep playing).
+## The last kill lands, then the game simply, smoothly fades
+## into the menu with no warning.
+func show_victory(_reason: String = "") -> void:
 	_active = false
 	_defeat = true
 	_victory = true
 	_defeat_elapsed = 0.0
 	visible = true
-	_reset_title(tr("VICTORY!"), Color(0.55, 1.0, 0.45))
-	_subtitle_label.text = tr(reason) if not reason.is_empty() else ""
-	_subtitle_label.visible = not reason.is_empty()
+	title_label.visible = false
+	_subtitle_label.visible = false
 	_set_hud_hidden(true)
-	# Smoothly into the menu on its own; a tap just hurries it.
 	var tween: Tween = create_tween()
-	tween.tween_interval(1.6)
+	tween.tween_interval(0.35)
 	tween.tween_callback(_fade_to_menu)
 
 
@@ -112,6 +113,7 @@ func respawn_seconds_left() -> float:
 
 
 func _reset_title(text: String, color: Color) -> void:
+	title_label.visible = true
 	title_label.text = text
 	title_label.add_theme_color_override("font_color", color)
 	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

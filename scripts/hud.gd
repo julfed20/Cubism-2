@@ -1209,8 +1209,11 @@ func _apply_ring_minimal() -> void:
 		var t: float = _ring_elapsed
 		# Centre on the visible viewport: wide screens expand past
 		# the HUD's logical width, which pushed the block left.
+		# Minus the safe-area inset: on notch phones HUDRoot itself
+		# starts right of the screen edge, which pushed the block
+		# off-centre (owner playtest).
 		var shift: float = (get_viewport().get_visible_rect().size.x
-				- hud_root.size.x) * 0.5
+				- hud_root.size.x) * 0.5 - hud_root.global_position.x
 		_fight_label.offset_left = shift
 		_fight_label.offset_right = shift
 		_fight_label.visible = t >= 0.8 and t < 3.2

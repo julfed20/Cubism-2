@@ -87,6 +87,12 @@ func _run() -> void:
 		panel.call("hide_panel")
 		_check(not panel.visible and not bool(hud.get("death_mode")),
 			"hide_panel did not restore the HUD")
+		# Victory: no inscription at all, straight smooth fade.
+		panel.call("show_victory", "Ring cleared")
+		_check(not panel.get_node("TitleLabel").visible,
+				"Victory must not show a title")
+		_check(not panel.get_node("SubtitleLabel").visible,
+				"Victory must not show a subtitle")
 		game.queue_free()
 	print("Death panel regression failures: %d" % failures)
 	quit(1 if failures > 0 else 0)
