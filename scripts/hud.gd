@@ -1171,13 +1171,25 @@ func _apply_ring_minimal() -> void:
 	# Only the time stays at the top.
 	match_panel.offset_bottom = 66.0
 	if _fight_label != null:
+		# Sequence (owner 2026-12-23): first the player just SEES the
+		# ring, no text; then FIGHT slams in with a pop animation;
+		# then it fades and the fight is clean.
 		var t: float = _ring_elapsed
-		_fight_label.visible = t < 2.6
+		_fight_label.visible = t >= 0.8 and t < 3.2
 		if _fight_label.visible:
-			var alpha: float = 1.0 if t < 2.0 else \
-					clampf((2.6 - t) / 0.6, 0.0, 1.0)
+			var alpha: float = 1.0
+			var pop: float = 1.0
+			if t < 1.15:
+				var k: float = (t - 0.8) / 0.35
+				alpha = k
+				# Ease-out back: overshoot, then settle.
+				var c1: float = 1.70158
+				var eased: float = 1.0 + (c1 + 1.0) \
+						* pow(k - 1.0, 3.0) + c1 * pow(k - 1.0, 2.0)
+				pop = lerpf(0.55, 1.0, eased)
+			elif t > 2.7:
+				alpha = clampf((3.2 - t) / 0.5, 0.0, 1.0)
 			_fight_label.modulate = Color(1, 1, 1, alpha)
-			var pop: float = 1.0 + 0.05 * sin(minf(t, 1.0) * PI)
 			_fight_label.pivot_offset = _fight_label.size * 0.5
 			_fight_label.scale = Vector2(pop, pop)
 
