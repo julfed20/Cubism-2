@@ -41,9 +41,12 @@ WET_SAND = (205, 176, 118)
 DIRT = (166, 124, 82)
 DIRT_DARK = (138, 100, 62)
 WATER = (38, 132, 205)
-WATER_DEEP = (28, 108, 182)
+WATER_DEEP = (32, 116, 190)
 WATER_LIGHT = (92, 186, 235)
-SHALLOW = (110, 205, 228)
+# Turquoise, not pale cyan: the shore band must grade into the
+# deep ocean (owner feedback: beach water looked a different
+# colour from the sea). Sequence: sand -> shallow -> WATER -> deep.
+SHALLOW = (72, 172, 218)
 FOAM = (235, 250, 255)
 TRUNK = (110, 76, 48)
 TRUNK_DARK = (84, 56, 34)

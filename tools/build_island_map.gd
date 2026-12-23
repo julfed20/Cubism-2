@@ -459,6 +459,24 @@ func _paint_shores(tm: TileMapLayer) -> void:
 	for cell in _water.keys():
 		if _tile(tm, cell) == T_SHALLOW:
 			_paint(tm, cell, T_FOAM)
+	# Medium-water ring one cell out from every shore, so the sea
+	# grades sand -> turquoise shallows -> medium -> deep ocean
+	# instead of jumping from pale beach water to dark blue.
+	var ring: Array[Vector2i] = []
+	for cell in _water.keys():
+		if _tile(tm, cell) not in [T_DEEP, T_SPARKLE]:
+			continue
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var near: Vector2i = cell + Vector2i(dx, dy)
+				if _tile(tm, near).y == 1 or _tile(tm, near) == T_FOAM:
+					ring.append(cell)
+					dy = 2
+					break
+			if dy == 2:
+				break
+	for cell in ring:
+		_paint(tm, cell, T_FOAM)
 
 
 func _paint_paths(tm: TileMapLayer) -> void:
@@ -702,7 +720,10 @@ const BACKDROP_MARGIN := 36
 func _make_backdrop(tm: TileMapLayer) -> TileMapLayer:
 	# Ocean past the playable rect: deep water with sparkle patches,
 	# deterministic by cell hash. Only cells outside BOUNDS; the main
-	# layer already paints sea right up to the rect edge.
+	# layer already paints sea right up to the rect edge. The first
+	# ring past the rect is medium water so a shore sitting on the
+	# rect edge still grades turquoise -> medium -> deep instead of
+	# jumping straight into dark ocean.
 	var backdrop := TileMapLayer.new()
 	backdrop.tile_set = tm.tile_set
 	var ext := BOUNDS.grow(BACKDROP_MARGIN)
@@ -710,6 +731,12 @@ func _make_backdrop(tm: TileMapLayer) -> TileMapLayer:
 		for x in range(ext.position.x, ext.end.x):
 			var cell := Vector2i(x, y)
 			if BOUNDS.has_point(cell):
+				continue
+			var dist := maxi(
+					maxi(BOUNDS.position.x - x, x - (BOUNDS.end.x - 1)),
+					maxi(BOUNDS.position.y - y, y - (BOUNDS.end.y - 1)))
+			if dist <= 1:
+				backdrop.set_cell(cell, SRC_NATURE, T_FOAM)
 				continue
 			var sparkle := posmod(x * 31 + y * 17 + x * y * 7, 9973) % 9 == 0
 			backdrop.set_cell(cell, SRC_NATURE,
