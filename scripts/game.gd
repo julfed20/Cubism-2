@@ -473,6 +473,19 @@ func _configure_match_rules() -> void:
 	if has_node("MatchOverlay"):
 		$MatchOverlay.configure(zone_center, zone_radius, is_battle_royale_mode())
 
+## Anonymous funnel events (autoloads/Analytics.gd): mode/map/wave only,
+## nothing personal; queued locally until an endpoint is approved.
+func _track_match_start() -> void:
+	Analytics.track("match_start", {
+		"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+		"map": NetworkManager.map_name.to_lower(),
+		"level": GameState.current_level,
+		"online": not NetworkManager.is_single,
+		"opening": opening_action_active,
+		"tutorial": tutorial_active,
+	})
+
+
 func _ready() -> void:
 	NetworkManager.clear_snapshots()
 	_configure_spawners()
@@ -493,6 +506,7 @@ func _ready() -> void:
 			_stage_instant_action(player)
 		elif GameState.consume_tutorial() and not is_battle_royale_mode():
 			_stage_safe_tutorial(player)
+		_track_match_start()
 		return
 	if not NetworkManager.player_connected.is_connected(_on_peer_joined_game):
 		NetworkManager.player_connected.connect(_on_peer_joined_game)
@@ -509,6 +523,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 		_bind_existing_local_player()
 		client_game_ready.rpc_id(1)
+	_track_match_start()
 
 
 ## Ring offsets around the hero: one zombie at the top, alternating
@@ -1304,6 +1319,8 @@ func get_boss_hud_state() -> Dictionary:
 
 
 func on_boss_defeated() -> void:
+	Analytics.track("boss_defeated", {"wave": wave_number,
+		"map": NetworkManager.map_name.to_lower()})
 	if not match_finished:
 		match_status = "Boss defeated! Grab the coins!"
 
@@ -1378,6 +1395,9 @@ func _tick_waves(delta: float) -> void:
 			_wave_pending_spawns = wave_size(wave_number)
 			_wave_spawn_timer = 0.0
 			match_status = "Wave %d!" % wave_number
+			Analytics.track("wave_reached", {"wave": wave_number,
+				"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+				"map": NetworkManager.map_name.to_lower()})
 			if wave_has_boss(wave_number, is_battle_royale_mode()) \
 					and _boss_spawned_wave != wave_number:
 				_boss_spawned_wave = wave_number
@@ -1585,6 +1605,9 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 ## The boss joins the wave on top of the normal quota; the wave
 ## cannot clear while it lives (see _tick_waves).
 func _spawn_boss() -> void:
+	Analytics.track("boss_reached", {"wave": wave_number,
+		"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+		"map": NetworkManager.map_name.to_lower()})
 	var zombie_id: String = "boss_wave%d" % wave_number
 	var at: Vector2 = _wave_spawn_position()
 	var hp: float = boss_hp(wave_number, is_battle_royale_mode())
@@ -1602,6 +1625,17 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 		return
 	match_finished = true
 	match_winner_id = winner_id
+	Analytics.track("match_end", {
+		"won": won if winner_id <= 0 else winner_id == (1 if NetworkManager.is_single else NetworkManager.get_local_player_id()),
+		"reason": Analytics.slugify(reason),
+		"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+		"map": NetworkManager.map_name.to_lower(),
+		"wave": wave_number,
+		"kills": zombies_defeated,
+		"duration_s": int(match_elapsed),
+		"opening": opening_action_active,
+		"tutorial": tutorial_active,
+	})
 	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
 	var local_won: bool = won
 	if winner_id > 0:
@@ -2545,6 +2579,12 @@ func _on_player_died(player_id: int) -> void:
 	var player: GamePlayer = _find_player(player_id)
 	if player == null:
 		return
+	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
+	if player_id == local_id:
+		Analytics.track("player_death", {"wave": wave_number,
+			"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"lives_left": maxi(lives_left(player_id) - 1, 0)})
 	if not is_battle_royale_mode() and not match_finished:
 		# Endless classic: this death spends one of the hero's lives.
 		_lives_by_player[player_id] = maxi(0, lives_left(player_id) - 1)

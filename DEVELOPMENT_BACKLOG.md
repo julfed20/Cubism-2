@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Anonymous analytics, local stage 2026-12-23 (hourly sprint, backlog
+  #4, owner request): new Analytics autoload records only whitelisted
+  game events (session_start/end with days-since-install, next-day
+  return and session length; match_start/end with mode/map/wave/kills/
+  duration/reason slug and ring/tutorial flags; wave_reached,
+  boss_reached/defeated, player_death with wave/lives, shop_opened,
+  upgrade_bought). Property keys are whitelisted and string values must
+  be short enum slugs, so names/free text cannot leak in; the only id
+  is a random on-device install token (day-2 return needs it). Events
+  queue in user://analytics_events.jsonl capped at 500; ENDPOINT is
+  empty and flush() is a no-op, so this build uploads nothing --
+  choosing storage + approving the player-facing privacy text (and an
+  opt-out toggle in Settings; set_opt_out already honoured) is the
+  remaining #4 step before any data leaves a device. Disabled in
+  editor/headless and with --no-analytics. tests/analytics_test.gd in
+  run_all (whitelist, slug rejection, opt-out, cap, no-upload guard);
+  run_all ALL TESTS PASS. Not published yet; ships in the next morning
+  build, devlog line only once upload is actually enabled.
+
 - No paired portals in onboarding 2026-12-23 (owner playtest video
   23:08): the ring and safe tutorial are staged inside a classic
   match, so classic's portal cadence leaked in -- at ~7 s the
@@ -1264,14 +1283,11 @@ Rules agreed with the owner (2026-12-22):
 
 ## Next Tasks (priority order)
 
-4. [Analytics] Lightweight anonymous in-game analytics (owner request
-   2026-12-23): track where players get stuck, get bored and quit, die
-   (wave/mode/map/cause), session length, first-launch ring outcome,
-   tutorial completion, boss reached, shop opened, day-2 return.
-   Game events only, no personal data; privacy-safe. Purpose: fix the
-   exact places players leave, and show retention numbers to Apollo
-   Publishing. Design the event list + storage/endpoint first, then
-   instrument the core loop, with a regression test.
+4. [Analytics, remainder] Event list + core-loop instrumentation done
+   2026-12-23 (see Completed). Remainder, needs owner decision: pick the
+   storage endpoint, approve the player-facing privacy text, add the
+   Settings opt-out toggle, then enable upload of the local queue and
+   a simple retention/death-wave report for Apollo Publishing.
 5. [Optimization, remainder] One sync channel instead of snapshot RPC +
    synchronizers. (Assets, export excludes, max_fps, cached group
    lookups, HUD label caching, sentry/noise-lure scan throttling,

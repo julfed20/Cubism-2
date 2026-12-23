@@ -1,0 +1,220 @@
+extends Node
+## Lightweight anonymous in-game analytics (owner request 2026-12-23).
+##
+## Purpose: see where players get stuck, get bored and quit, where they
+## die (wave/mode/map), how long sessions last, whether the first-launch
+## ring and the tutorial are finished, whether the boss is reached,
+## whether the shop is opened, and whether players come back the next
+## day -- so the exact leaving places can be fixed and retention numbers
+## can be shown to a publisher.
+##
+## Privacy rules, enforced here rather than by convention:
+## - Game events only. Event names and property keys are whitelisted;
+##   anything else is dropped, so a future call site cannot accidentally
+##   log a player name, a room code or free text.
+## - Property values are numbers, booleans or short enum-like slugs
+##   ([a-z0-9_.-], max 32 chars). Everything else is dropped.
+## - The only identifier is a random install id generated on this
+##   device (needed to tell "same player returned on day 2" from "a new
+##   player"); it is not derived from any account, device or network id.
+## - No upload yet: events queue locally in user://analytics_events.jsonl
+##   (capped, oldest dropped). ENDPOINT stays empty until the owner picks
+##   a storage endpoint and approves the privacy text shown to players;
+##   flush() is a no-op until then, so this build sends nothing anywhere.
+## - Disabled in the editor/headless test runs and with --no-analytics;
+##   set_opt_out(true) stops recording entirely.
+
+const ENDPOINT: String = ""
+const MAX_QUEUED_EVENTS: int = 500
+const EVENTS: Array[String] = [
+	"session_start", "session_end", "match_start", "match_end",
+	"wave_reached", "boss_reached", "boss_defeated", "player_death",
+	"shop_opened", "upgrade_bought",
+]
+const PROP_KEYS: Array[String] = [
+	"mode", "map", "level", "online", "opening", "tutorial", "won",
+	"reason", "wave", "kills", "duration_s", "lives_left", "upgrade",
+	"days_since_install", "returned_next_day", "session_number",
+	"platform", "version", "language",
+]
+
+var state_path: String = "user://analytics.cfg"
+var queue_path: String = "user://analytics_events.jsonl"
+## Tests set this before adding the node; real builds use _is_enabled().
+var force_enabled: bool = false
+
+var _install_id: String = ""
+var _session_started_msec: int = 0
+var _session_end_sent: bool = false
+var _opted_out: bool = false
+
+
+func _ready() -> void:
+	if not _is_enabled():
+		return
+	_session_started_msec = Time.get_ticks_msec()
+	var today: int = _today()
+	var config := ConfigFile.new()
+	config.load(state_path)
+	_install_id = str(config.get_value("analytics", "install_id", ""))
+	if _install_id.is_empty():
+		_install_id = Crypto.new().generate_random_bytes(8).hex_encode()
+		config.set_value("analytics", "install_id", _install_id)
+		config.set_value("analytics", "first_day", today)
+	var first_day: int = int(config.get_value("analytics", "first_day", today))
+	var last_day: int = int(config.get_value("analytics", "last_day", today))
+	var sessions: int = int(config.get_value("analytics", "sessions", 0)) + 1
+	_opted_out = bool(config.get_value("analytics", "opt_out", false))
+	config.set_value("analytics", "last_day", today)
+	config.set_value("analytics", "sessions", sessions)
+	config.save(state_path)
+	track("session_start", {
+		"days_since_install": maxi(today - first_day, 0),
+		"returned_next_day": today == last_day + 1 and sessions > 1,
+		"session_number": sessions,
+		"platform": OS.get_name().to_lower(),
+		"version": str(ProjectSettings.get_setting(
+			"application/config/version", "")),
+		"language": TranslationServer.get_locale().substr(0, 2),
+	})
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_send_session_end()
+
+
+func _exit_tree() -> void:
+	_send_session_end()
+
+
+func _send_session_end() -> void:
+	if _session_end_sent or _session_started_msec == 0 or not _is_enabled():
+		return
+	_session_end_sent = true
+	track("session_end", {
+		"duration_s": int((Time.get_ticks_msec() - _session_started_msec) / 1000),
+	})
+
+
+func _is_enabled() -> bool:
+	if force_enabled:
+		return true
+	if OS.has_feature("editor"):
+		return false
+	return not OS.get_cmdline_user_args().has("--no-analytics") \
+		and not OS.get_cmdline_args().has("--no-analytics")
+
+
+func set_opt_out(value: bool) -> void:
+	_opted_out = value
+	var config := ConfigFile.new()
+	config.load(state_path)
+	config.set_value("analytics", "opt_out", value)
+	config.save(state_path)
+
+
+## Record one whitelisted event. Unknown events/keys and non-slug string
+## values are dropped silently -- analytics must never break the game.
+func track(event: String, props: Dictionary = {}) -> void:
+	if not _is_enabled() or _opted_out or event not in EVENTS:
+		return
+	var clean: Dictionary = {}
+	for key: String in props:
+		if key not in PROP_KEYS:
+			continue
+		var value: Variant = props[key]
+		if value is bool or value is int:
+			clean[key] = value
+		elif value is float:
+			clean[key] = snappedf(value, 0.01)
+		elif value is String and is_slug(value):
+			clean[key] = value
+	if _install_id.is_empty():
+		_install_id = Crypto.new().generate_random_bytes(8).hex_encode()
+	var record: Dictionary = {
+		"event": event,
+		"install": _install_id,
+		"ts": int(Time.get_unix_time_from_system()),
+		"props": clean,
+	}
+	_append_record(record)
+
+
+## Enum-like values only: "classic", "battle_royale", "out_of_lives",
+## "1.0.35". Anything with spaces, capitals or punctuation that could be
+## a name or free text is rejected.
+static func is_slug(value: String) -> bool:
+	if value.is_empty() or value.length() > 32:
+		return false
+	for i: int in value.length():
+		var c: String = value[i]
+		if not (c >= "a" and c <= "z" or c >= "0" and c <= "9"
+				or c in "_-."):
+			return false
+	return true
+
+
+static func slugify(text: String) -> String:
+	var out: String = ""
+	for i: int in text.length():
+		var c: String = text[i].to_lower()
+		if c >= "a" and c <= "z" or c >= "0" and c <= "9":
+			out += c
+		elif not out.is_empty() and not out.ends_with("_"):
+			out += "_"
+	return out.trim_suffix("_").substr(0, 32)
+
+
+func queued_events() -> Array:
+	var events: Array = []
+	if not FileAccess.file_exists(queue_path):
+		return events
+	var file := FileAccess.open(queue_path, FileAccess.READ)
+	if file == null:
+		return events
+	while not file.eof_reached():
+		var line: String = file.get_line().strip_edges()
+		if line.is_empty():
+			continue
+		var parsed: Variant = JSON.parse_string(line)
+		if parsed is Dictionary:
+			events.append(parsed)
+	return events
+
+
+## The batch a future endpoint would receive. Kept pure so the payload
+## shape is testable before any network code exists.
+func build_payload() -> Dictionary:
+	return {"install": _install_id, "events": queued_events()}
+
+
+## No-op until ENDPOINT is set (owner decision + privacy text). Returns
+## false so callers never assume events left the device.
+func flush() -> bool:
+	if ENDPOINT.is_empty():
+		return false
+	return false
+
+
+func _append_record(record: Dictionary) -> void:
+	var lines: Array[String] = []
+	if FileAccess.file_exists(queue_path):
+		var existing := FileAccess.open(queue_path, FileAccess.READ)
+		if existing != null:
+			while not existing.eof_reached():
+				var line: String = existing.get_line().strip_edges()
+				if not line.is_empty():
+					lines.append(line)
+	lines.append(JSON.stringify(record))
+	while lines.size() > MAX_QUEUED_EVENTS:
+		lines.remove_at(0)
+	var file := FileAccess.open(queue_path, FileAccess.WRITE)
+	if file == null:
+		return
+	for line: String in lines:
+		file.store_line(line)
+
+
+static func _today() -> int:
+	return int(Time.get_unix_time_from_system() / 86400.0)
