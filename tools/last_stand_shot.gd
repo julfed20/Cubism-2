@@ -1,6 +1,6 @@
 extends Node
 ## Play-test harness: classic match -> lethal hit -> Last Stand mercy
-## (1 HP, golden shield, big label), then screenshot.
+## (1 HP, golden shield, NO announcement text), then screenshot.
 ## Usage: godot --resolution 2400x1080 res://tools/last_stand_shot.tscn -- out=/abs/shot.png
 
 func _ready() -> void:
