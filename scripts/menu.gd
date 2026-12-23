@@ -1,8 +1,92 @@
 extends Control
+## Main menu (design v2): living background scene, extruded 3D title with a
+## golden tilted "2", orange ribbon subtitle, candy buttons (glow_button).
+
+const INK := Color(0.094, 0.141, 0.239)
+
+@onready var title: Label = $Center/Buttons/Title
+@onready var subtitle: Label = $Center/Buttons/Subtitle
+
+var _gold_two: Label
+
 
 func _ready() -> void:
 	UISoundManager.bind_buttons(self)
 	UISoundManager.play_ui_sound("menu_open.wav")
+	_build_title_extrude()
+	# Gentle title sway + ribbon pop; buttons bounce in via glow_button.
+	title.pivot_offset = title.size * 0.5
+	title.resized.connect(func() -> void:
+		title.pivot_offset = title.size * 0.5
+		_place_gold_two())
+	var sway := create_tween().set_loops()
+	sway.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	sway.tween_property(title, "rotation", deg_to_rad(0.7), 1.7)
+	sway.tween_property(title, "rotation", deg_to_rad(-0.7), 1.7)
+	subtitle.pivot_offset = subtitle.size * 0.5
+	subtitle.resized.connect(func() -> void:
+		subtitle.pivot_offset = subtitle.size * 0.5)
+	subtitle.rotation = deg_to_rad(-1.6)
+	subtitle.scale = Vector2.ONE * 0.7
+	subtitle.modulate.a = 0.0
+	var pop := create_tween()
+	pop.tween_interval(0.16)
+	pop.tween_property(subtitle, "modulate:a", 1.0, 0.1)
+	pop.parallel().tween_property(subtitle, "scale", Vector2.ONE * 1.06, 0.18) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	pop.tween_property(subtitle, "scale", Vector2.ONE, 0.09)
+
+
+func _build_title_extrude() -> void:
+	# Blue extrude layers + soft shadow behind the white title face.
+	for i in range(9, 0, -1):
+		var layer := Label.new()
+		layer.text = title.text
+		layer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		layer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		layer.mouse_filter = MOUSE_FILTER_IGNORE
+		layer.show_behind_parent = true
+		layer.add_theme_font_size_override("font_size",
+			title.get_theme_font_size("font_size"))
+		layer.add_theme_color_override("font_color",
+			Color(0, 0, 0, 0.35) if i == 9 else Color("3d6db3"))
+		layer.add_theme_color_override("font_outline_color", INK)
+		layer.add_theme_constant_override("outline_size", 10)
+		title.add_child(layer)
+		layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+		layer.offset_left = 0.0
+		layer.offset_right = 0.0
+		layer.offset_top = float(i) * 1.25
+		layer.offset_bottom = float(i) * 1.25
+	# Golden tilted "2" over the white one.
+	_gold_two = Label.new()
+	_gold_two.text = "2"
+	_gold_two.mouse_filter = MOUSE_FILTER_IGNORE
+	_gold_two.add_theme_font_size_override("font_size",
+		title.get_theme_font_size("font_size"))
+	_gold_two.add_theme_color_override("font_color", Color("ffd455"))
+	_gold_two.add_theme_color_override("font_outline_color", INK)
+	_gold_two.add_theme_constant_override("outline_size", 10)
+	title.add_child(_gold_two)
+	_place_gold_two.call_deferred()
+
+
+func _place_gold_two() -> void:
+	if _gold_two == null or title.size.x <= 0.0:
+		return
+	var font := title.get_theme_font("font")
+	var font_size := title.get_theme_font_size("font_size")
+	var full_width := font.get_string_size(title.text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var two_width := font.get_string_size("2",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var two_height := font.get_height(font_size)
+	_gold_two.size = Vector2(two_width, two_height)
+	_gold_two.position = Vector2(
+		(title.size.x + full_width) * 0.5 - two_width,
+		(title.size.y - two_height) * 0.5)
+	_gold_two.pivot_offset = _gold_two.size * 0.5
+	_gold_two.rotation = deg_to_rad(-6.0)
 
 
 func _on_compaign_pressed() -> void:

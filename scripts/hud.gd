@@ -1,6 +1,9 @@
 extends CanvasLayer
 class_name GameHUD
 
+const CandyFace := preload("res://scripts/candy_face.gd")
+const GlowButton := preload("res://scripts/glow_button.gd")
+
 @export var player: GamePlayer
 
 @onready var health_background: Panel = $HUDRoot/HealthBackground
@@ -47,6 +50,7 @@ var _low_hp_vignette: TextureRect
 var _low_hp_label: Label
 var _zone_warning_label: Label
 var _health_ratio: float = 1.0
+var _prev_health_ratio: float = 1.0
 var _last_coins: int = -1
 var _safe_insets: Vector4 = Vector4.ZERO # left, top, right, bottom
 const LOW_HP_THRESHOLD: float = 0.3
@@ -67,9 +71,9 @@ func _ready() -> void:
 		get_viewport().size_changed.connect(_apply_safe_area)
 	_layout_hud()
 	_apply_safe_area()
-	_normal_style = _make_panel_style(Color(0.035, 0.13, 0.24, 0.88), Color(0.2, 0.55, 0.75, 1.0), 3)
-	_selected_style = _make_panel_style(Color(0.10, 0.28, 0.45, 0.97), Color(1.0, 0.78, 0.12, 1.0), 4)
-	_health_bg_style = _make_panel_style(Color(0.02, 0.07, 0.15, 0.92), Color(0.016, 0.043, 0.098, 1.0), 3)
+	_normal_style = _make_panel_style(Color(0.07, 0.19, 0.35, 0.90), Color(0.25, 0.6, 0.85, 1.0), 3)
+	_selected_style = _make_panel_style(Color(0.13, 0.34, 0.55, 0.98), Color(1.0, 0.78, 0.12, 1.0), 5)
+	_health_bg_style = _make_panel_style(Color(0.02, 0.07, 0.15, 0.92), Color(0.094, 0.141, 0.239, 1.0), 4)
 	_health_fill_style = _make_panel_style(Color(0.45, 0.85, 0.25, 1.0), Color(0.45, 0.85, 0.25, 1.0), 0)
 	_style_hud_labels()
 	health_background.add_theme_stylebox_override("panel", _health_bg_style)
@@ -90,12 +94,22 @@ func _ready() -> void:
 	action_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	reload_button.add_theme_constant_override("icon_max_width", 50)
 	action_button.add_theme_constant_override("icon_max_width", 60)
-	match_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.08, 0.14, 0.94), Color(0.16, 0.62, 0.82, 1.0), 2))
-	coins_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.08, 0.14, 0.94), Color(0.85, 0.62, 0.1, 1.0), 2))
+	match_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.13, 0.26, 0.94), Color(0.2, 0.65, 0.9, 1.0), 3))
+	coins_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.13, 0.26, 0.94), Color(1.0, 0.72, 0.15, 1.0), 3))
 	portal_toast.add_theme_stylebox_override("panel", _make_panel_style(Color("211450"), Color("8e68e8"), 3))
 	debug_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.025, 0.035, 0.05, 0.9), Color(0.25, 0.55, 0.68, 0.9), 1))
 	portal_toast.hide()
 	debug_panel.hide()
+	# Candy gloss shine on the plates (design v2); labels move back on top.
+	_add_gloss(health_background, 16.0)
+	health_background.move_child(health_label, -1)
+	_add_gloss(coins_panel, 16.0)
+	coins_panel.move_child(coins_label, -1)
+	_add_gloss(match_panel, 16.0)
+	match_panel.move_child(match_time_label, -1)
+	match_panel.move_child(match_zone_label, -1)
+	_add_gloss(portal_toast, 16.0)
+	portal_toast.move_child(portal_label, -1)
 	for child: Node in slot_container.get_children():
 		if child is Panel:
 			var panel: Panel = child as Panel
@@ -108,6 +122,7 @@ func _ready() -> void:
 			for child_control: Node in panel.get_children():
 				if child_control is Control:
 					(child_control as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_add_gloss(panel, 16.0)
 			panel.mouse_filter = Control.MOUSE_FILTER_STOP
 			panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			panel.gui_input.connect(_on_slot_gui_input.bind(slot_index))
@@ -267,9 +282,11 @@ func _process(_delta: float) -> void:
 		# A coin landed: pulse the plate so the reward registers.
 		coins_panel.pivot_offset = coins_panel.size * 0.5
 		coins_panel.scale = Vector2(1.18, 1.18)
+		coins_panel.modulate = Color(1.5, 1.25, 0.7)
 		var coin_tween: Tween = create_tween()
 		coin_tween.tween_property(coins_panel, "scale", Vector2.ONE, 0.25) \
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		coin_tween.parallel().tween_property(coins_panel, "modulate", Color.WHITE, 0.3)
 	_last_coins = player.coins
 	if player.is_airborne:
 		selected_item_label.visible = false
@@ -328,10 +345,17 @@ func _style_round_button(button: Button, normal_color: Color, normal_border: Col
 	hover.set_corner_radius_all(radius)
 	pressed.set_corner_radius_all(radius)
 	disabled.set_corner_radius_all(radius)
+	normal.shadow_color = Color(normal_color, 0.55)
+	normal.shadow_size = 12
+	hover.shadow_color = Color(hover_color, 0.65)
+	hover.shadow_size = 14
+	pressed.shadow_color = Color(normal_color, 0.4)
+	pressed.shadow_size = 6
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("disabled", disabled)
+	_add_gloss(button, float(radius))
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.add_theme_constant_override("h_separation", 0)
@@ -468,6 +492,9 @@ func _on_inventory_changed() -> void:
 		var is_selected: bool = i == player.inventory.selected_slot
 		slot_panels[i].add_theme_stylebox_override("panel", _selected_style if is_selected else _normal_style)
 		slot_panels[i].modulate = Color.WHITE if is_selected or not item.is_empty() else Color(1, 1, 1, 0.55)
+		slot_panels[i].pivot_offset = slot_panels[i].size * 0.5
+		slot_panels[i].scale = Vector2.ONE * (1.08 if is_selected else 1.0)
+		slot_panels[i].z_index = 2 if is_selected else 0
 	_update_selected_item_label()
 
 
@@ -511,6 +538,10 @@ func _on_health_changed(value: float) -> void:
 		return
 	var maximum: float = maxf(float(player.health.max_health), 1.0)
 	var ratio: float = clampf(value / maximum, 0.0, 1.0)
+	if ratio < _prev_health_ratio - 0.001 and is_inside_tree():
+		health_background.modulate = Color(1.6, 0.65, 0.6)
+		create_tween().tween_property(health_background, "modulate", Color.WHITE, 0.32)
+	_prev_health_ratio = ratio
 	update_low_hp(ratio)
 	health_fill.offset_right = 340.0 * ratio
 	if is_instance_valid(health_label):
@@ -544,11 +575,29 @@ func _make_panel_style(background: Color, border: Color, border_width: int) -> S
 	style.bg_color = background
 	style.border_color = border
 	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(14)
-	style.shadow_color = Color(0, 0, 0, 0.45)
-	style.shadow_size = 5
-	style.shadow_offset = Vector2(0, 4)
+	if border_width > 0:
+		style.border_width_bottom = border_width + 3
+	style.set_corner_radius_all(16)
+	style.shadow_color = Color(0, 0, 0, 0.5)
+	style.shadow_size = 7
+	style.shadow_offset = Vector2(0, 5)
 	return style
+
+
+## Shine overlay for a plate/button; never blocks input.
+func _add_gloss(control: Control, radius: float) -> void:
+	if control.has_node("CandyGloss"):
+		return
+	var gloss: Control = CandyFace.new()
+	gloss.name = "CandyGloss"
+	gloss.set("gloss_only", true)
+	gloss.set("corner_radius", radius)
+	control.add_child(gloss)
+	gloss.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gloss.offset_left = 0.0
+	gloss.offset_top = 0.0
+	gloss.offset_right = 0.0
+	gloss.offset_bottom = 0.0
 
 
 func toggle_pause() -> void:
@@ -736,6 +785,9 @@ func _build_pause_overlay() -> void:
 	_pause_title.text = tr("Paused")
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_title.add_theme_font_size_override("font_size", 52)
+	_pause_title.add_theme_color_override("font_color", Color.WHITE)
+	_pause_title.add_theme_color_override("font_outline_color", Color(0.094, 0.141, 0.239))
+	_pause_title.add_theme_constant_override("outline_size", 8)
 	box.add_child(_pause_title)
 	_pause_resume_button = Button.new()
 	_pause_resume_button.name = "PauseResumeButton"
@@ -745,6 +797,8 @@ func _build_pause_overlay() -> void:
 	_pause_resume_button.focus_mode = Control.FOCUS_NONE
 	_pause_resume_button.pressed.connect(resume_game)
 	box.add_child(_pause_resume_button)
+	GlowButton.decorate(_pause_resume_button, Color("60d458"), Color("299c43"),
+		Color("17652e"), Color(0.45, 0.95, 0.4), "play", true, 0.0)
 	_pause_exit_button = Button.new()
 	_pause_exit_button.name = "PauseExitButton"
 	_pause_exit_button.text = tr("Exit to menu")
@@ -753,6 +807,8 @@ func _build_pause_overlay() -> void:
 	_pause_exit_button.focus_mode = Control.FOCUS_NONE
 	_pause_exit_button.pressed.connect(_on_pause_exit_pressed)
 	box.add_child(_pause_exit_button)
+	GlowButton.decorate(_pause_exit_button, Color("7187a5"), Color("465c7b"),
+		Color("293b55"), Color(0.5, 0.65, 0.9), "", false, 0.05)
 	add_child(_pause_overlay)
 
 

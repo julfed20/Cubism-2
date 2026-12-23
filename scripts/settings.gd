@@ -9,6 +9,7 @@ extends Control
 
 
 func _ready() -> void:
+	preload("res://scripts/glow_button.gd").decorate_all(self)
 	nickname_input.text = SettingsManager.nickname
 	music_volume.value = SettingsManager.music_volume
 	sfx_volume.value = SettingsManager.sfx_volume

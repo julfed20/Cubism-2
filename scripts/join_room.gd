@@ -11,6 +11,7 @@ var selected_mode: String = ""
 
 
 func _ready() -> void:
+	preload("res://scripts/glow_button.gd").decorate_all(self)
 	UISoundManager.bind_buttons(self)
 	UISoundManager.play_ui_sound("menu_open.wav")
 	NetworkManager.nickname = SettingsManager.nickname

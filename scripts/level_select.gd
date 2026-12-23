@@ -1,5 +1,9 @@
 extends Control
 
+
+func _ready() -> void:
+	preload("res://scripts/glow_button.gd").decorate_all(self)
+
 func _on_level_1_pressed() -> void:
 	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
 	GameState.current_mode = "classic"
