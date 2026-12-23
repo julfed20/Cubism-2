@@ -16,6 +16,18 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Boss restyled to match the normal zombie 2026-12-23 (owner
+  feedback: the front-facing crowned sprite did not fit the game
+  style; make it like the normal zombie, pumped, no crown, normal
+  animation). tools/generate_boss_sprites.py now derives the boss
+  from the normal zombie walk frames like generate_zombie_sheets:
+  same cube head, muted palette, forward-arm pose and animation
+  timing; torso/arms/legs widened per row (head barely) for the
+  pumped build, manual thick far arm, stone backpack + strap + bat
+  drawn in the same palette, crown removed. Idle/walk/bat/throw/
+  death sheets regenerated; all tests pass; screenshots refreshed
+  in goal hidden_files/zombie-boss/screenshots.
+
 - Buff zombie boss redesign 2026-12-23 (owner feedback: the first
   sprite boss looked childish/cringe, wants masculine and pumped).
   Proportions rebuilt anti-chibi in tools/generate_boss_sprites.py:
