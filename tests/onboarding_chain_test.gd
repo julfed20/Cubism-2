@@ -1,0 +1,140 @@
+extends SceneTree
+# Regression: veteran-or-newcomer test (owner design 2026-12-23).
+# Ring with no help: win -> menu forever; die -> safe task tutorial
+# (move, shoot the enemy, dash from the bullet, reload) -> menu.
+
+var failures: int = 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(message)
+
+
+func _is_paused() -> bool:
+	return get_root().get_tree().paused
+
+
+func _run() -> void:
+	_check(GameState.next_onboarding_stage(GameState.STAGE_RING, true)
+			== GameState.STAGE_DONE, "chain: ring win -> menu")
+	_check(GameState.next_onboarding_stage(GameState.STAGE_RING, false)
+			== GameState.STAGE_TUTORIAL, "chain: ring loss -> tutorial")
+	_check(GameState.next_onboarding_stage(GameState.STAGE_TUTORIAL, true)
+			== GameState.STAGE_DONE, "chain: tutorial done -> menu")
+	_check(bool(GameState.launch_plan_for_stage(
+			GameState.STAGE_DONE).get("menu", false)),
+			"chain: done stage boots to the menu")
+	_check(bool(GameState.launch_plan_for_stage(
+			GameState.STAGE_TUTORIAL).get("tutorial", false)),
+			"chain: tutorial stage boots into the safe tutorial")
+
+	var previous_stage: int = GameState.onboarding_stage
+	var previous_launch_stage: int = GameState._launch_stage
+	var previous_advanced: bool = GameState._onboarding_advanced
+	var previous_tutorial_done: bool = GameState.tutorial_done
+	var previous_mode: String = GameState.current_mode
+	var previous_level: int = GameState.current_level
+	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
+	GameState.current_mode = "classic"
+	GameState.current_level = 1
+	GameState.tutorial_done = false
+
+	# Ring: no help, death sends to tutorial, win earns the menu.
+	GameState.onboarding_stage = GameState.STAGE_RING
+	GameState._launch_stage = GameState.STAGE_RING
+	GameState._onboarding_advanced = false
+	GameState._instant_action_pending = true
+	var game: Node = load("res://scenes/Game.tscn").instantiate()
+	get_root().add_child(game)
+	await process_frame
+	await process_frame
+	_check(bool(game.get("opening_action_active")), "chain: ring staged")
+	var hud: Node = game.get_node("HUD")
+	_check(not bool(hud.call("is_tutorial_active")),
+			"chain: no tutorial before losing")
+	var panel: Node = game.get_node("UI/DeathPanel")
+	panel.call("show_death", 5.0)
+	var subtitle: Label = panel.get_node_or_null("SubtitleLabel") as Label
+	_check(subtitle != null and subtitle.visible
+			and subtitle.text.contains("3"),
+			"chain: death countdown to tutorial shows, got %s"
+			% (subtitle.text if subtitle != null else "none"))
+	panel.call("hide_panel")
+	game.set("zombies_defeated", 14)
+	game.call("_tick_waves", 0.016)
+	_check(bool(game.get("match_finished")),
+			"chain: clearing the ring finishes the match")
+	_check(GameState.onboarding_stage == GameState.STAGE_DONE,
+			"chain: ring win earns the menu, got %d"
+			% GameState.onboarding_stage)
+	game.queue_free()
+	await process_frame
+
+	# Safe tutorial: tasks one by one, live, nobody can die.
+	GameState.onboarding_stage = GameState.STAGE_TUTORIAL
+	GameState._launch_stage = GameState.STAGE_TUTORIAL
+	GameState._onboarding_advanced = false
+	GameState._tutorial_pending = true
+	var tut_game: Node = load("res://scenes/Game.tscn").instantiate()
+	get_root().add_child(tut_game)
+	await process_frame
+	await process_frame
+	await process_frame
+	_check(bool(tut_game.get("tutorial_active")),
+			"chain: safe tutorial staged")
+	var tut_hud: Node = tut_game.get_node("HUD")
+	_check(bool(tut_hud.call("is_tutorial_active")),
+			"chain: tutorial tasks started")
+	_check(not _is_paused(), "chain: safe tutorial is live, not paused")
+	_check(str(tut_hud.call("tutorial_step_name")) == "move",
+			"chain: first task is movement")
+	var joystick: Control = tut_hud.get_node("HUDRoot/VirtualJoystick")
+	joystick.set("value", Vector2.RIGHT)
+	tut_hud.call("_update_tutorial")
+	joystick.set("value", Vector2.ZERO)
+	_check(str(tut_hud.call("tutorial_step_name")) == "aim",
+			"chain: moving advances to the enemy task")
+	_check(bool(tut_game.call("tutorial_enemy_alive")),
+			"chain: an enemy appears for the shooting task")
+	# Tapping the enemy is not shooting it.
+	var tap := InputEventScreenTouch.new()
+	tap.position = tut_game.call("tutorial_enemy_screen_position")
+	tap.pressed = true
+	tut_hud.call("_input", tap)
+	_check(str(tut_hud.call("tutorial_step_name")) == "aim",
+			"chain: tap does not earn the shooting task")
+	var enemy: Node = tut_game.get("_tutorial_enemy")
+	enemy.call("take_damage", 999.0, enemy.get("global_position"), 0.0)
+	tut_hud.call("_update_tutorial")
+	_check(str(tut_hud.call("tutorial_step_name")) == "dash",
+			"chain: shooting the enemy advances to dash, got %s"
+			% str(tut_hud.call("tutorial_step_name")))
+	var dash_button: Button = tut_hud.get_node("HUDRoot/DashButton")
+	dash_button.pressed.emit()
+	_check(str(tut_hud.call("tutorial_step_name")) == "reload",
+			"chain: dash advances to reload")
+	var reload_button: Button = tut_hud.get_node("HUDRoot/ReloadButton")
+	reload_button.pressed.emit()
+	_check(not bool(tut_hud.call("is_tutorial_active")),
+			"chain: reload finishes the tutorial")
+	_check(GameState.onboarding_stage == GameState.STAGE_DONE,
+			"chain: tutorial completion earns the menu, got %d"
+			% GameState.onboarding_stage)
+	tut_game.queue_free()
+	await process_frame
+
+	GameState.onboarding_stage = previous_stage
+	GameState._launch_stage = previous_launch_stage
+	GameState._onboarding_advanced = previous_advanced
+	GameState.tutorial_done = previous_tutorial_done
+	GameState.current_mode = previous_mode
+	GameState.current_level = previous_level
+	GameState._save_progress()
+	print("onboarding_chain_test failures: %d" % failures)
+	quit(0 if failures == 0 else 1)

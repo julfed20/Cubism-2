@@ -80,6 +80,7 @@ var _tutorial_title: Label
 var _tutorial_skip_button: Button
 var _tutorial_step: int = -1
 var _tutorial_started: bool = false
+var _tutorial_safe_tasks: bool = false
 var _shop_button: Button
 var _shop_overlay: Control
 var _shop_open: bool = false
@@ -715,6 +716,11 @@ func _update_action_button(force: bool = false) -> void:
 func _input(event: InputEvent) -> void:
 	if _tutorial_step < 0:
 		return
+	# Safe-task aim is earned by shooting the enemy, not tapping it.
+	if _tutorial_safe_tasks and TUTORIAL_STEPS[_tutorial_step] == "aim" \
+			and (event is InputEventScreenTouch
+					or event is InputEventMouseButton):
+		return
 	var step: String = TUTORIAL_STEPS[_tutorial_step]
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
@@ -1109,32 +1115,15 @@ func _build_opening_action() -> void:
 func _update_opening_action(game: Node) -> void:
 	if _opening_panel == null:
 		return
-	var active: bool = game != null and game.has_method("is_opening_action") \
-			and bool(game.call("is_opening_action")) and not _pause_open
-	if active and not _tutorial_started and not GameState.tutorial_done \
-			and NetworkManager.is_single:
-		start_tutorial()
-	if _tutorial_step >= 0:
-		_opening_panel.visible = false
-		_opening_menu_button.visible = false
-		return
-	_opening_panel.visible = active
-	_opening_menu_button.visible = active
-	if not active:
-		return
-	_set_text(_opening_objective_label,
-			tr("Break the ring — then loot, upgrade and survive!"))
-	if SettingsManager.mobile_controls_enabled():
-		_set_text(_opening_controls_label,
-				tr("Move: joystick  •  Shoot: hold a tap  •  Dash: button"))
-	else:
-		_set_text(_opening_controls_label,
-				tr("Move: WASD  •  Shoot: mouse  •  Dash: Shift / Space"))
+	# Veteran test: the ring fight gives NO help -- no tutorial, no
+	# controls banner, no menu button. Win and it is the menu; lose
+	# and the safe tutorial teaches with tasks, then the menu.
+	_opening_panel.visible = false
+	_opening_menu_button.visible = false
 
 
 func is_opening_action_visible() -> bool:
-	return _opening_panel != null and _opening_panel.visible \
-			and _opening_menu_button != null and _opening_menu_button.visible
+	return _opening_panel != null and _opening_panel.visible
 
 
 func _on_opening_menu_pressed() -> void:
@@ -1188,10 +1177,15 @@ func _build_tutorial() -> void:
 	_tutorial_overlay.add_child(_tutorial_skip_button)
 
 
-func start_tutorial() -> void:
+## safe_tasks: the live task tutorial in the safe place (no pause,
+## enemy to shoot, bullet to dash from). Without it, the paused
+## spotlight form (unit tests / harness).
+func start_tutorial(_after_death: bool = false,
+		safe_tasks: bool = false) -> void:
 	if _tutorial_step >= 0:
 		return
 	_tutorial_started = true
+	_tutorial_safe_tasks = safe_tasks
 	_tutorial_step = 0
 	_tutorial_overlay.visible = true
 	# Above every other HUD plate/button: the dim must cover them all
@@ -1199,8 +1193,9 @@ func start_tutorial() -> void:
 	hud_root.move_child(_tutorial_overlay, -1)
 	# Desktop hides the reload button; the tutorial spotlights it.
 	reload_button.visible = true
-	if NetworkManager.is_single:
+	if NetworkManager.is_single and not _tutorial_safe_tasks:
 		get_tree().paused = true
+	_begin_tutorial_task()
 	_refresh_tutorial_step()
 
 
@@ -1214,6 +1209,11 @@ func finish_tutorial() -> void:
 	GameState.mark_tutorial_done()
 	_apply_control_mode()
 	get_tree().paused = false
+	if _tutorial_safe_tasks:
+		_tutorial_safe_tasks = false
+		var game: Node = _game_node()
+		if game != null and game.has_method("complete_tutorial"):
+			game.call("complete_tutorial")
 
 
 func is_tutorial_active() -> bool:
@@ -1231,7 +1231,16 @@ func _tutorial_action_done(action: String) -> void:
 	if _tutorial_step >= TUTORIAL_STEPS.size():
 		finish_tutorial()
 	else:
+		_begin_tutorial_task()
 		_refresh_tutorial_step()
+
+
+func _begin_tutorial_task() -> void:
+	if not _tutorial_safe_tasks or _tutorial_step < 0:
+		return
+	var game: Node = _game_node()
+	if game != null and game.has_method("begin_tutorial_task"):
+		game.call("begin_tutorial_task", TUTORIAL_STEPS[_tutorial_step])
 
 
 func _update_tutorial() -> void:
@@ -1244,6 +1253,13 @@ func _update_tutorial() -> void:
 			and (virtual_joystick.get("value") as Vector2).length() > 0.35:
 		_tutorial_action_done("move")
 		return
+	# Aim task completes when the spawned enemy is really shot dead.
+	if _tutorial_safe_tasks and TUTORIAL_STEPS[_tutorial_step] == "aim":
+		var game: Node = _game_node()
+		if game != null and game.has_method("tutorial_enemy_alive") \
+				and not bool(game.call("tutorial_enemy_alive")):
+			_tutorial_action_done("aim")
+			return
 	_refresh_tutorial_step()
 
 
@@ -1254,8 +1270,11 @@ func _tutorial_step_text(step: String) -> String:
 			return tr("This is the joystick — drag to move!") if mobile \
 					else tr("Move with WASD!")
 		"aim":
-			return tr("Aim! Tap the target to shoot!")
+			return tr("An enemy! Aim and shoot it!") if _tutorial_safe_tasks \
+					else tr("Aim! Tap the target to shoot!")
 		"dash":
+			if _tutorial_safe_tasks:
+				return tr("A bullet is coming! Dodge with DASH!")
 			return tr("This is DASH — tap it to dodge!") if mobile \
 					else tr("Dash with Shift / Space — or tap this button!")
 		"reload":
@@ -1282,7 +1301,15 @@ func _tutorial_hole(step: String) -> Rect2:
 		"aim":
 			var target := Vector2(viewport_size.x * 0.70,
 					viewport_size.y * 0.42)
-			return Rect2(target - Vector2(105, 105), Vector2(210, 210))
+			if _tutorial_safe_tasks:
+				var game: Node = _game_node()
+				if game != null and game.has_method(
+						"tutorial_enemy_screen_position"):
+					var enemy_at: Vector2 = game.call(
+							"tutorial_enemy_screen_position")
+					if enemy_at != Vector2.ZERO:
+						target = enemy_at
+			return Rect2(target - Vector2(115, 115), Vector2(230, 230))
 		"dash":
 			return dash_button.get_global_rect().grow(16.0)
 		"reload":

@@ -8,23 +8,30 @@ const CONTRACT_DEFINITIONS: Array[Dictionary] = [
 	{"id": "win_matches", "title": "Win matches", "target": 3, "reward": 150},
 ]
 
-## Hook chain (owner request 2026-12-23): title -> description ->
-## screenshots -> the game itself must hook in its first seconds.
-## EVERY launch skips the menu and drops the hero into a zombie ring
-## already closing in. The earlier "first 5 launches, then menu" rule
-## hid the hook from returning players (and from the owner testing
-## with a veteran save), so the menu is no longer the front door at
-## all: it is one tap away inside the opening scene (MENU button,
-## then pause -> exit), never a wait before the action.
+## Veteran-or-newcomer test (owner design 2026-12-23, final form):
+## the first launch is the action scene -- hero already surrounded,
+## no help at all. Win it and the game smoothly goes to the menu,
+## and every later launch is the menu: a veteran needs no teaching.
+## Lose (die) and the player is a newcomer: a safe tutorial with
+## tasks one by one (move, an enemy appears -- shoot it, a bullet
+## flies -- dash away, reload), then the menu. The stage persists
+## across launches; quitting mid-stage retries it next launch.
+const STAGE_RING: int = 0
+const STAGE_TUTORIAL: int = 1
+const STAGE_DONE: int = 2
 
 var nickname: String = ""
 var current_level: int = 0
 var launch_count: int = 0
 ## Spotlight tutorial (joystick -> aim -> dash -> reload) shows once,
-## inside the opening action scene, then never again.
+## after the first death, then never again.
 var tutorial_done: bool = false
+var onboarding_stage: int = STAGE_RING
 var _launch_registered: bool = false
 var _instant_action_pending: bool = false
+var _tutorial_pending: bool = false
+var _launch_stage: int = STAGE_RING
+var _onboarding_advanced: bool = false
 var current_mode: String = "battle_royale"
 var session_id: int = 0
 var coins: int = 0
@@ -66,6 +73,9 @@ func load_settings() -> void:
 		if config.has_section_key("progress", "launches"):
 			launch_count = maxi(0, int(config.get_value("progress", "launches", 0)))
 		tutorial_done = bool(config.get_value("progress", "tutorial_done", false))
+		onboarding_stage = clampi(int(config.get_value(
+				"progress", "onboarding_stage", STAGE_RING)),
+				STAGE_RING, STAGE_DONE)
 		contracts_last_reset_date = maxi(0, int(config.get_value("contracts", "last_reset_date", 0)))
 		for definition: Dictionary in UPGRADE_DEFINITIONS:
 			var upgrade_id: String = definition["id"]
@@ -85,23 +95,63 @@ func load_settings() -> void:
 		nickname = "Player"
 	refresh_contracts()
 
-## Pure rule, unit-tested: every real launch opens straight into
-## the action scene, first visit and fiftieth alike.
-static func should_instant_start(launches: int) -> bool:
-	return launches >= 1
+## Pure chain rule, unit-tested: where the next launch goes after
+## this stage is won or lost.
+static func next_onboarding_stage(stage: int, won: bool) -> int:
+	match stage:
+		STAGE_RING:
+			return STAGE_DONE if won else STAGE_TUTORIAL
+		STAGE_TUTORIAL:
+			return STAGE_DONE
+	return STAGE_DONE
+
+
+## Pure launch plan for a stage: menu, or which mode/level boots
+## straight into the game. Level 1 = Island, 2 = City.
+static func launch_plan_for_stage(stage: int) -> Dictionary:
+	match stage:
+		STAGE_RING:
+			return {"menu": false, "mode": "classic", "level": 1,
+					"ring": true, "tutorial": false}
+		STAGE_TUTORIAL:
+			return {"menu": false, "mode": "classic", "level": 1,
+					"ring": false, "tutorial": true}
+	return {"menu": true, "mode": "", "level": 0,
+			"ring": false, "tutorial": false}
+
+
+func launch_plan() -> Dictionary:
+	return launch_plan_for_stage(_launch_stage)
+
+
+func launch_stage() -> int:
+	return _launch_stage
 
 
 ## Called once by the Boot scene. Counts this launch, persists it and
-## arms the one-shot instant-action staging for the Game scene.
-## Returns true when Boot should skip the menu.
+## arms the one-shot staging for the Game scene. Returns true when
+## Boot should skip the menu (every stage except DONE).
 func register_launch() -> bool:
 	if _launch_registered:
-		return _instant_action_pending
+		return not bool(launch_plan().get("menu", true))
 	_launch_registered = true
 	launch_count += 1
-	_instant_action_pending = should_instant_start(launch_count)
+	_launch_stage = onboarding_stage
+	var plan: Dictionary = launch_plan()
+	_instant_action_pending = bool(plan.get("ring", false))
+	_tutorial_pending = bool(plan.get("tutorial", false))
 	_save_progress()
-	return _instant_action_pending
+	return not bool(plan.get("menu", true))
+
+
+## The staged match ended: move the chain on for the next launch.
+## Once per launch, and only for the stage this launch armed.
+func advance_onboarding(won: bool) -> void:
+	if _onboarding_advanced or _launch_stage >= STAGE_DONE:
+		return
+	_onboarding_advanced = true
+	onboarding_stage = next_onboarding_stage(_launch_stage, won)
+	_save_progress()
 
 
 ## One-shot: the Game scene consumes the staging exactly once, so
@@ -118,6 +168,22 @@ func consume_instant_action() -> bool:
 	var pending: bool = _instant_action_pending
 	_instant_action_pending = false
 	return pending
+
+
+func consume_tutorial() -> bool:
+	var pending: bool = _tutorial_pending
+	_tutorial_pending = false
+	return pending
+
+
+## Death in the ring sends the player straight into the safe
+## tutorial in the same session (no relaunch needed).
+func arm_tutorial_launch() -> void:
+	_launch_stage = STAGE_TUTORIAL
+	_onboarding_advanced = false
+	_tutorial_pending = true
+	onboarding_stage = STAGE_TUTORIAL
+	_save_progress()
 
 
 func _initialize_contracts() -> void:
@@ -293,6 +359,7 @@ func _save_progress() -> Error:
 	config.set_value("progress", "classic_best_seconds", classic_best_seconds)
 	config.set_value("progress", "launches", launch_count)
 	config.set_value("progress", "tutorial_done", tutorial_done)
+	config.set_value("progress", "onboarding_stage", onboarding_stage)
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
 	for definition: Dictionary in UPGRADE_DEFINITIONS:
 		var upgrade_id: String = definition["id"]

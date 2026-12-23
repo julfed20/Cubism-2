@@ -60,6 +60,7 @@ const TESTS: Array[String] = [
 	"res://tests/perf_assets_test.gd",
 	"res://tests/hook_instant_start_test.gd",
 	"res://tests/spotlight_tutorial_test.gd",
+	"res://tests/onboarding_chain_test.gd",
 	"res://tests/winter_event_test.gd",
 	"res://tests/online_fairness_perf_test.gd",
 	"res://tests/solid_outline_weapon_test.gd",
