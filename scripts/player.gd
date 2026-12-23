@@ -1935,7 +1935,11 @@ func _on_died() -> void:
 		UISoundManager.play_ui_sound("player_death.wav")
 		var death_panel: Node = get_tree().current_scene.get_node_or_null("UI/DeathPanel")
 		if not allow_respawn and death_panel != null and death_panel.has_method("show_defeat"):
-			death_panel.show_defeat("You were eliminated")
+			var defeat_reason: String = "You were eliminated"
+			if current_game != null and current_game.has_method("get_classic_defeat_text") \
+					and not bool(current_game.call("is_battle_royale_mode")):
+				defeat_reason = str(current_game.call("get_classic_defeat_text"))
+			death_panel.show_defeat(defeat_reason)
 		elif allow_respawn and death_panel != null and death_panel.has_method("show_death"):
 			death_panel.show_death(5.0)
 		elif allow_respawn and (NetworkManager.is_single or NetworkManager.is_host):

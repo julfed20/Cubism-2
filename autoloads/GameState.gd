@@ -15,6 +15,10 @@ var session_id: int = 0
 var coins: int = 0
 var wins: int = 0
 var matches_played: int = 0
+# Best endless-classic run, shown on the defeat panel as the target.
+var classic_best_wave: int = 0
+var classic_best_kills: int = 0
+var classic_best_seconds: int = 0
 var contracts: Array[Dictionary] = []
 # Permanent upgrades bought with banked coins (the coin sink): each level
 # costs base_cost * (level + 1), capped at max_level.
@@ -41,6 +45,9 @@ func load_settings() -> void:
 		coins = int(config.get_value("progress", "coins", coins))
 		wins = int(config.get_value("progress", "wins", wins))
 		matches_played = int(config.get_value("progress", "matches", matches_played))
+		classic_best_wave = maxi(0, int(config.get_value("progress", "classic_best_wave", 0)))
+		classic_best_kills = maxi(0, int(config.get_value("progress", "classic_best_kills", 0)))
+		classic_best_seconds = maxi(0, int(config.get_value("progress", "classic_best_seconds", 0)))
 		contracts_last_reset_date = maxi(0, int(config.get_value("contracts", "last_reset_date", 0)))
 		for definition: Dictionary in UPGRADE_DEFINITIONS:
 			var upgrade_id: String = definition["id"]
@@ -204,6 +211,18 @@ func record_match(won: bool) -> void:
 	if changed:
 		contracts_changed.emit()
 
+## Save an endless-classic run if it beats the stored best (wave
+## first, then kills). Returns true on a new record.
+func record_classic_run(wave: int, kills: int, seconds: int) -> bool:
+	if wave < classic_best_wave or (wave == classic_best_wave and kills <= classic_best_kills):
+		return false
+	classic_best_wave = wave
+	classic_best_kills = kills
+	classic_best_seconds = seconds
+	_save_progress()
+	return true
+
+
 func _save_progress() -> Error:
 	var config := ConfigFile.new()
 	# Audio settings share this file; retain all existing sections.
@@ -216,6 +235,9 @@ func _save_progress() -> Error:
 	config.set_value("progress", "coins", coins)
 	config.set_value("progress", "wins", wins)
 	config.set_value("progress", "matches", matches_played)
+	config.set_value("progress", "classic_best_wave", classic_best_wave)
+	config.set_value("progress", "classic_best_kills", classic_best_kills)
+	config.set_value("progress", "classic_best_seconds", classic_best_seconds)
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
 	for definition: Dictionary in UPGRADE_DEFINITIONS:
 		var upgrade_id: String = definition["id"]

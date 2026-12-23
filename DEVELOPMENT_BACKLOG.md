@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Endless classic 2026-12-23 (owner request): classic used to end at
+  15 kills or the 150 s timer. Now it is endless survival -- waves
+  keep coming until the hero runs out of lives. 3 lives (hearts in
+  the HUD counters), death respawns while a spare life remains, the
+  last death ends the run with a defeat panel showing wave / kills /
+  survival time and the saved best (GameState classic_best_*,
+  "New record!" when beaten). Clock counts up instead of down.
+  Escalation: zombie HP already grew uncapped, bite damage now ramps
+  10 -> 26 by wave (runner bites 0.8x of the wave value), alive
+  zombies capped at 36 with pending spawns waiting (phone perf).
+  Breather rewards: cleared wave heals standing heroes +20, every
+  5th cleared wave grants a bonus life (cap 5) with an announcement.
+  Dynamic wave announcements finally translate (ru/sah) via
+  translate_match_status; mode card reads "Endless zombie waves /
+  3 lives". _all_players is now scoped to the match entities like
+  _find_player (leaked test scenes were voting on match rules).
+  tests/endless_classic_test.gd in run_all, match_rules classic
+  cases rewritten; screenshots endless-hud/defeat-2400x1080.png
+  (goal hidden_files), harness tools/endless_shot.tscn.
+
 - Weapon melee 2026-12-23 (owner playtest): an empty magazine used to
   mean punching with a generic slash while the gun sat still, and the
   gun hit for LESS than fists (10 vs 15). Now the hero swings the gun

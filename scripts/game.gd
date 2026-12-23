@@ -50,7 +50,21 @@ var match_winner_id: int = -1
 var zombies_defeated: int = 0
 var _known_alive_zombie_ids: Dictionary = {}
 var _match_had_multiple_players: bool = false
-const CLASSIC_ZOMBIE_GOAL: int = 15
+## Classic is endless survival (owner request 2026-12-23): waves keep
+## coming and growing until every hero runs out of lives. No kill
+## goal, no match timer -- the clock counts up, and the run is scored
+## by wave reached, zombies defeated and time survived.
+const CLASSIC_START_LIVES: int = 3
+const CLASSIC_MAX_LIVES: int = 5
+const CLASSIC_BONUS_LIFE_EVERY_WAVES: int = 5
+const CLASSIC_WAVE_CLEAR_HEAL: float = 20.0
+## Hard cap on simultaneously alive zombies: pending wave spawns wait
+## instead of piling up, so a long endless run cannot melt the phone.
+const WAVE_MAX_ALIVE: int = 36
+## Lives left per player id, counting the life being played right now:
+## a death spends one, respawn happens while the count stays above 0.
+var _lives_by_player: Dictionary = {}
+var _classic_new_record: bool = false
 var _progress_saved: bool = false
 var _coins_banked: bool = false
 var zone_center: Vector2 = Vector2.ZERO
@@ -201,8 +215,37 @@ func is_battle_royale_mode() -> bool:
 	return NetworkManager.game_mode == MODE_BATTLE_ROYALE
 
 
-func can_respawn(_player_id: int = 1) -> bool:
-	return not is_battle_royale_mode() and not match_finished
+## Asked by the hero at the moment of death, before the death is
+## booked: respawn only if a spare life remains after this one.
+func can_respawn(player_id: int = 1) -> bool:
+	if is_battle_royale_mode() or match_finished:
+		return false
+	return lives_left(player_id) > 1
+
+
+func lives_left(player_id: int) -> int:
+	return int(_lives_by_player.get(player_id, CLASSIC_START_LIVES))
+
+
+## Total lives across the heroes currently in the match; 1 (not 0)
+## while nobody has spawned yet, so an empty arena never "ends".
+func _total_lives_left() -> int:
+	var players: Array = _all_players()
+	if players.is_empty():
+		return 1
+	var total: int = 0
+	for player: GamePlayer in players:
+		total += lives_left(int(player.peer_id))
+	return total
+
+
+static func lives_hearts(lives: int) -> String:
+	var hearts: String = ""
+	for i: int in maxi(lives, 0):
+		hearts += "♥"
+	for i: int in maxi(CLASSIC_START_LIVES - lives, 0):
+		hearts += "♡"
+	return hearts
 
 
 ## Zone damage ramps with the shrink: a forgiving 2 HP/s early (time to
@@ -270,7 +313,11 @@ func _configure_zone_for_map() -> void:
 
 
 func _configure_match_rules() -> void:
-	match_time_left = 150.0 if NetworkManager.game_mode == MODE_CLASSIC else 210.0
+	# Classic counts survival time up from zero; only BR counts down.
+	match_time_left = 0.0 if NetworkManager.game_mode == MODE_CLASSIC else 210.0
+	match_elapsed = 0.0
+	_lives_by_player.clear()
+	_classic_new_record = false
 	_configure_zone_for_map()
 	match_status = "Classic battle" if NetworkManager.game_mode == MODE_CLASSIC else "Battle Royale"
 	if has_node("MatchOverlay"):
@@ -329,11 +376,12 @@ func _tick_match_rules(delta: float) -> void:
 		if _state_sync_timer >= 0.2:
 			_state_sync_timer = 0.0
 			if NetworkManager.is_host:
-				receive_match_state.rpc(match_time_left, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated)
+				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player)
 		return
 	match_elapsed += delta
 	_tick_waves(delta)
-	match_time_left = maxf(0.0, match_time_left - delta)
+	if is_battle_royale_mode():
+		match_time_left = maxf(0.0, match_time_left - delta)
 	if is_battle_royale_mode():
 		var shrink_duration: float = 185.0
 		var shrink_ratio: float = clampf((match_elapsed - 20.0) / shrink_duration, 0.0, 1.0)
@@ -362,7 +410,7 @@ func _tick_match_rules(delta: float) -> void:
 		maxi(_all_players().size(), 2 if _match_had_multiple_players else 1),
 		local_player != null and _is_player_alive(local_player),
 		_remaining_enemies(), _br_waves_finished(), match_time_left,
-		zombies_defeated)
+		zombies_defeated, _total_lives_left())
 	if bool(verdict.get("finished", false)):
 		var winner_id: int = -1
 		if bool(verdict.get("draw", false)):
@@ -376,7 +424,7 @@ func _tick_match_rules(delta: float) -> void:
 	if _state_sync_timer >= 0.2:
 		_state_sync_timer = 0.0
 		if NetworkManager.is_host:
-			receive_match_state.rpc(match_time_left, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated)
+			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player)
 
 
 func _remaining_enemies() -> int:
@@ -387,8 +435,11 @@ func _remaining_enemies() -> int:
 	return remaining
 
 func _all_players() -> Array:
+	# Scoped to this match's entities (like _find_player): the global
+	# "player" group can hold heroes from a scene that has not freed
+	# yet, and they must not vote on this match's rules or lives.
 	var players: Array = []
-	for node: Node in get_tree().get_nodes_in_group("player"):
+	for node: Node in entities.get_children():
 		if node is GamePlayer:
 			players.append(node)
 	return players
@@ -426,7 +477,7 @@ func _update_zombie_defeat_counter() -> void:
 ## Returns {finished, won (local perspective), draw, reason}.
 static func evaluate_match_end(is_br: bool, alive_players: int, total_players: int,
 		local_alive: bool, zombies_left: int, waves_finished: bool,
-		time_left: float, defeated: int) -> Dictionary:
+		time_left: float, defeated: int, lives_left_total: int = 1) -> Dictionary:
 	if is_br:
 		if total_players > 1 and alive_players <= 1:
 			if alive_players == 0:
@@ -438,10 +489,10 @@ static func evaluate_match_end(is_br: bool, alive_players: int, total_players: i
 			# Surviving to the timer with rivals/zombies left is not a win.
 			return {"finished": true, "won": false, "draw": true, "reason": "Time up — no sole survivor"}
 		return {"finished": false}
-	if defeated >= CLASSIC_ZOMBIE_GOAL:
-		return {"finished": true, "won": true, "draw": false, "reason": "Objective complete"}
-	if time_left <= 0.0:
-		return {"finished": true, "won": false, "draw": false, "reason": "Objective missed"}
+	# Classic endless: kills and the clock never end the run -- only
+	# running out of lives does, once nobody is left standing either.
+	if total_players >= 1 and lives_left_total <= 0 and alive_players <= 0:
+		return {"finished": true, "won": false, "draw": false, "reason": "Out of lives"}
 	return {"finished": false}
 
 
@@ -509,6 +560,13 @@ static func wave_zombie_speed(wave: int) -> float:
 	return 80.0 + minf(float(maxi(wave - 1, 0)) * 4.0, 40.0)
 
 
+## Endless escalation: zombie HP grows without a cap (wave_zombie_hp)
+## and bite damage ramps 10 -> 26, so even a perfect kiter is
+## eventually overwhelmed. Pure, unit-tested.
+static func wave_zombie_damage(wave: int) -> float:
+	return 10.0 + minf(float(maxi(wave - 1, 0)), 16.0)
+
+
 ## Runner variant: from wave 2 every 6th wave zombie is a fast orange
 ## runner that breaks comfortable kiting. In Battle Royale the zone
 ## already squeezes escape routes, so runners stay at one per wave
@@ -573,11 +631,14 @@ func _capture_wave_anchors() -> void:
 func _tick_waves(delta: float) -> void:
 	# Runs on host/single only (called from _tick_match_rules).
 	# Battle Royale is capped at 3 waves so clearing the last one can
-	# still trigger the "defeat all opponents" victory; classic is endless
-	# until the match timer ends.
+	# still trigger the "defeat all opponents" victory; classic waves
+	# are truly endless -- they stop only when the heroes run out of
+	# lives and the match finishes.
 	if _wave_anchors.is_empty() or _br_waves_done:
 		return
 	if _wave_pending_spawns > 0:
+		if _remaining_enemies() >= WAVE_MAX_ALIVE:
+			return
 		_wave_spawn_timer -= delta
 		if _wave_spawn_timer <= 0.0:
 			_wave_spawn_timer = WAVE_SPAWN_INTERVAL
@@ -607,6 +668,31 @@ func _tick_waves(delta: float) -> void:
 			return
 		_wave_intermission_timer = WAVE_INTERMISSION
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
+		if not is_battle_royale_mode():
+			_on_classic_wave_cleared()
+
+
+## Classic endless breather reward: clearing a wave patches every
+## standing hero up a little, and every fifth wave grants a bonus
+## life (capped) to heroes still in the run. Host/single only.
+func _on_classic_wave_cleared() -> void:
+	for player: GamePlayer in _all_players():
+		if _is_player_alive(player):
+			player.heal(CLASSIC_WAVE_CLEAR_HEAL)
+	if wave_number % CLASSIC_BONUS_LIFE_EVERY_WAVES != 0:
+		return
+	var granted: bool = false
+	var granted_ids: Dictionary = {}
+	for player: GamePlayer in _all_players():
+		var player_id: int = int(player.peer_id)
+		if granted_ids.has(player_id):
+			continue
+		granted_ids[player_id] = true
+		if lives_left(player_id) > 0 and lives_left(player_id) < CLASSIC_MAX_LIVES:
+			_lives_by_player[player_id] = lives_left(player_id) + 1
+			granted = true
+	if granted:
+		match_status = "Wave %d cleared — bonus life!" % wave_number
 
 
 ## Pick a wave anchor in a fair distance band from the nearest player:
@@ -656,12 +742,13 @@ func _wave_spawn_position() -> Vector2:
 
 
 func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
-		is_runner: bool = false) -> GameZombie:
+		is_runner: bool = false, damage: float = 10.0) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
 	zombie.position = at
 	zombie.speed = speed
+	zombie.attack_damage = damage
 	zombie.is_runner = is_runner
 	zombie.hunts_always = true
 	var health: Node = zombie.get_node_or_null("Health")
@@ -676,6 +763,7 @@ func _spawn_wave_zombie() -> void:
 	_next_wave_zombie_id += 1
 	var at: Vector2 = _wave_spawn_position()
 	var hp: float = wave_zombie_hp(wave_number)
+	var damage: float = wave_zombie_damage(wave_number)
 	# Per-zombie speed variance so a wave arrives as a ragged pack,
 	# not a single-file train at one exact speed.
 	var speed: float = wave_zombie_speed(wave_number) * randf_range(0.9, 1.1)
@@ -688,18 +776,18 @@ func _spawn_wave_zombie() -> void:
 		if not _runner_hint_shown:
 			_runner_hint_shown = true
 			match_status = "Runner zombie! It is fast!"
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed, is_runner), true)
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed, is_runner, damage), true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
-		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner)
+		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage)
 
 
 @rpc("authority", "call_remote", "reliable")
 func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
-		is_runner: bool = false) -> void:
+		is_runner: bool = false, damage: float = 10.0) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed, is_runner), true)
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed, is_runner, damage), true)
 
 
 func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
@@ -714,6 +802,9 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 	if NetworkManager.is_single and not _progress_saved:
 		_progress_saved = true
 		GameState.record_match(local_won)
+		if not is_battle_royale_mode():
+			_classic_new_record = GameState.record_classic_run(
+				wave_number, zombies_defeated, int(match_elapsed))
 	_bank_match_coins()
 	for pair: PortalPair in _portal_pairs.values():
 		pair._set_open(false)
@@ -724,8 +815,27 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 
 
 func get_match_time_text() -> String:
-	var total_seconds: int = maxi(0, ceili(match_time_left))
+	# Classic shows how long you have survived; BR counts down.
+	var total_seconds: int = maxi(0, int(match_elapsed)) \
+		if not is_battle_royale_mode() else maxi(0, ceili(match_time_left))
 	return "%02d:%02d" % [total_seconds / 60, total_seconds % 60]
+
+
+## Dynamic wave announcements carry numbers, so exact-match tr()
+## misses them; translate the pattern and refill the numbers.
+static func translate_match_status(status: String) -> String:
+	if status.begins_with("Wave ") and status.ends_with(" cleared — bonus life!"):
+		return TranslationServer.translate("Wave %d cleared — bonus life!") \
+			% int(status.trim_prefix("Wave ").trim_suffix(" cleared — bonus life!"))
+	if status.begins_with("Wave ") and status.contains(" cleared — next wave in "):
+		var parts: PackedStringArray = status.trim_prefix("Wave ").split(" cleared — next wave in ")
+		if parts.size() == 2:
+			return TranslationServer.translate("Wave %d cleared — next wave in %ds") \
+				% [int(parts[0]), int(parts[1].trim_suffix("s"))]
+	if status.begins_with("Wave ") and status.ends_with("!"):
+		return TranslationServer.translate("Wave %d!") \
+			% int(status.trim_prefix("Wave ").trim_suffix("!"))
+	return TranslationServer.translate(status)
 
 
 func get_match_status_text() -> String:
@@ -735,7 +845,7 @@ func get_match_status_text() -> String:
 		return tr("DEFEAT — ") + tr(match_status.trim_prefix("DEFEAT — "))
 	if match_status.begins_with("DRAW — "):
 		return tr("DRAW — ") + tr(match_status.trim_prefix("DRAW — "))
-	return tr(match_status)
+	return translate_match_status(match_status)
 
 
 func get_zone_text() -> String:
@@ -743,8 +853,23 @@ func get_zone_text() -> String:
 	if is_battle_royale_mode():
 		return tr("Alive %d • Wave %d • Zombies %d • Zone %dm") % [
 			_alive_players().size(), wave_number, _remaining_enemies(), roundi(zone_radius)]
-	return tr("Wave %d • Zombies %d • Defeated %d/%d") % [
-		wave_number, _remaining_enemies(), zombies_defeated, CLASSIC_ZOMBIE_GOAL]
+	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
+	return tr("Wave %d • Zombies %d • Kills %d • %s") % [
+		wave_number, _remaining_enemies(), zombies_defeated,
+		lives_hearts(lives_left(local_id))]
+
+
+## Shown on the defeat panel when the last life is spent: the run's
+## score and, in single player, the saved best to beat next time.
+func get_classic_defeat_text() -> String:
+	var text: String = tr("Out of lives! Wave %d • Kills %d • Survived %s") % [
+		wave_number, zombies_defeated, get_match_time_text()]
+	if _classic_new_record:
+		text += "\n" + tr("New record!")
+	elif NetworkManager.is_single and GameState.classic_best_wave > 0:
+		text += "\n" + tr("Best: wave %d • %d kills") % [
+			GameState.classic_best_wave, GameState.classic_best_kills]
+	return text
 
 
 func get_portal_hud_state() -> Dictionary:
@@ -762,8 +887,15 @@ func get_portal_hud_state() -> Dictionary:
 
 @rpc("authority", "call_remote", "unreliable")
 func receive_match_state(time_left: float, radius: float, status: String, finished: bool,
-		winner_id: int = -1, wave: int = 1, defeated: int = 0) -> void:
-	match_time_left = time_left
+		winner_id: int = -1, wave: int = 1, defeated: int = 0,
+		lives: Dictionary = {}) -> void:
+	# Classic sends survival time in the time slot; BR sends time left.
+	if is_battle_royale_mode():
+		match_time_left = time_left
+	else:
+		match_elapsed = time_left
+	if not lives.is_empty():
+		_lives_by_player = lives.duplicate()
 	zone_radius = radius
 	match_status = status
 	match_finished = finished
@@ -1491,6 +1623,11 @@ func _on_player_died(player_id: int) -> void:
 	var player: GamePlayer = _find_player(player_id)
 	if player == null:
 		return
+	if not is_battle_royale_mode() and not match_finished:
+		# Endless classic: this death spends one of the hero's lives.
+		_lives_by_player[player_id] = maxi(0, lives_left(player_id) - 1)
+		if _total_lives_left() <= 0:
+			_finish_match(false, "Out of lives", -1)
 	if is_battle_royale_mode() and player_id == NetworkManager.get_local_player_id() and NetworkManager.is_single:
 		_finish_match(false, "You were eliminated", 0)
 	if not NetworkManager.is_single:

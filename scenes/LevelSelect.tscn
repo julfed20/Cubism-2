@@ -56,7 +56,7 @@ theme_override_constants/separation = 48
 custom_minimum_size = Vector2(500, 240)
 layout_mode = 2
 theme_override_font_sizes/font_size = 34
-text = "Classic\nTeam battle and respawns"
+text = "Classic\nEndless zombie waves\n3 lives"
 
 [node name="Level2" type="Button" parent="Center/Levels"]
 custom_minimum_size = Vector2(500, 240)
