@@ -72,6 +72,46 @@ func _run() -> void:
 		_check(rect.position.x >= 0.0 and rect.position.y >= 0.0
 			and rect.end.x <= 1366.0 and rect.end.y <= 768.0,
 			"%s outside viewport: %s" % [button.name, rect])
+	# Field shop must fit the 768-high logical viewport with the
+	# worst-case RU card texts (owner 2026-12-24: the fixed panel
+	# clipped the "Back to battle!" button on a wide phone).
+	var shop_overlay: Control = hud.find_child("ShopOverlay", true, false)
+	shop_overlay.visible = true
+	var shop_cards: HBoxContainer = hud.find_child("ShopCards", true, false)
+	for card: Node in shop_cards.get_children():
+		var content: VBoxContainer = card.get_child(0).get_child(0)
+		(content.get_child(1) as Label).text = "Патроны пистолета ×24"
+		(content.get_child(2) as Label).text = \
+				"Для: Пистолет\nСразу перезаряжает\nНе хватает монет"
+		(content.get_child(3) as Label).text = "Патронов: 24"
+		(content.get_child(4) as Button).text = "КУПИТЬ • 45"
+	await process_frame
+	await process_frame
+	var shop_panel: Control = hud.find_child("ShopPanel", true, false)
+	var shop_rect: Rect2 = shop_panel.get_global_rect()
+	_check(shop_rect.position.y >= 8.0 and shop_rect.end.y <= 760.0
+		and shop_rect.position.x >= 8.0 and shop_rect.end.x <= 1358.0,
+		"field shop panel clips viewport: %s" % shop_rect)
+	var shop_close: Button = hud.find_child("ShopCloseButton", true, false)
+	_check(shop_close.size.y >= 88.0,
+		"shop close button too short: %s" % shop_close.size)
+	_check(shop_close.get_global_rect().end.y <= 768.0,
+		"shop close button below screen: %s" % shop_close.get_global_rect())
+	for card: Node in shop_cards.get_children():
+		var buy: Button = card.get_child(0).get_child(0).get_child(4)
+		_check(buy.size.y >= 88.0, "buy button too short: %s" % buy.size)
+	shop_overlay.visible = false
+	# Perk choice panel fits too.
+	var perk_overlay: Control = hud.find_child("PerkOverlay", true, false)
+	perk_overlay.visible = true
+	await process_frame
+	await process_frame
+	var perk_rect: Rect2 = (hud.find_child("PerkPanel", true, false)
+			as Control).get_global_rect()
+	_check(perk_rect.position.y >= 8.0 and perk_rect.end.y <= 760.0
+		and perk_rect.position.x >= 8.0 and perk_rect.end.x <= 1358.0,
+		"perk panel clips viewport: %s" % perk_rect)
+	perk_overlay.visible = false
 	hud.queue_free()
 	await process_frame
 

@@ -102,6 +102,7 @@ var _tip_moving: bool = false
 var _tip_move_text: String = ""
 var _shop_button: Button
 var _shop_overlay: Control
+var _shop_panel: PanelContainer
 var _shop_open: bool = false
 var _shop_cards: Dictionary = {}
 var _shop_offer_weapons: Dictionary = {}
@@ -114,6 +115,7 @@ var _shop_pending_offer: String = ""
 var _shop_refresh_timer: float = 0.0
 var _shop_signal_game: Node
 var _perk_overlay: Control
+var _perk_panel: PanelContainer
 var _perk_open: bool = false
 var _perk_cards_box: HBoxContainer
 var _perk_title_label: Label
@@ -2008,6 +2010,10 @@ func _build_shop_overlay() -> void:
 	_shop_overlay.add_child(center)
 	var panel := PanelContainer.new()
 	panel.name = "ShopPanel"
+	_shop_panel = panel
+	# Width/height are fitted to the viewport in _fit_shop_panel():
+	# a fixed 1060x620 panel overflowed wide phones (logical height
+	# stays 768 while width expands), clipping the close button.
 	panel.custom_minimum_size = Vector2(1060, 620)
 	panel.add_theme_stylebox_override("panel",
 			_make_panel_style(Color(0.059, 0.157, 0.251, 0.98),
@@ -2015,22 +2021,22 @@ func _build_shop_overlay() -> void:
 	center.add_child(panel)
 	var margin := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
+		margin.add_theme_constant_override("margin_" + side, 16)
 	panel.add_child(margin)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 6)
 	margin.add_child(box)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 16)
 	box.add_child(header)
-	_shop_title_label = _shop_label(tr("Field Shop").to_upper(), 44,
+	_shop_title_label = _shop_label(tr("Field Shop").to_upper(), 42,
 			Color(0.875, 0.745, 0.325), false)
-	_shop_title_label.custom_minimum_size.y = 54
+	_shop_title_label.custom_minimum_size.y = 48
 	_shop_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_shop_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_shop_title_label)
 	_shop_coins_label = _shop_label("", 36, Color(0.875, 0.745, 0.325), false)
-	_shop_coins_label.custom_minimum_size = Vector2(300, 54)
+	_shop_coins_label.custom_minimum_size = Vector2(300, 48)
 	_shop_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header.add_child(_shop_coins_label)
 	_shop_subtitle_label = _shop_label(
@@ -2039,20 +2045,20 @@ func _build_shop_overlay() -> void:
 	box.add_child(_shop_subtitle_label)
 	var cards := HBoxContainer.new()
 	cards.name = "ShopCards"
-	cards.add_theme_constant_override("separation", 16)
+	cards.add_theme_constant_override("separation", 14)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(cards)
 	for offer_id: String in SHOP_OFFER_ORDER:
 		cards.add_child(_build_shop_card(offer_id))
 	_shop_feedback_label = _shop_label("", 26, Color(0.71, 0.929, 0.62), false)
-	_shop_feedback_label.custom_minimum_size.y = 38
+	_shop_feedback_label.custom_minimum_size.y = 32
 	box.add_child(_shop_feedback_label)
 	var close_center := CenterContainer.new()
 	box.add_child(close_center)
 	_shop_close_button = Button.new()
 	_shop_close_button.name = "ShopCloseButton"
 	_shop_close_button.text = tr("Back to battle!")
-	_shop_close_button.custom_minimum_size = Vector2(440, 76)
+	_shop_close_button.custom_minimum_size = Vector2(460, 88)
 	_shop_close_button.add_theme_font_size_override("font_size", 32)
 	_shop_close_button.focus_mode = Control.FOCUS_NONE
 	_shop_close_button.pressed.connect(close_shop)
@@ -2061,33 +2067,53 @@ func _build_shop_overlay() -> void:
 			Color("5ea450"), Color("427738"), Color(0.561, 0.886, 0.463),
 			"play", false, 0.0)
 	add_child(_shop_overlay)
+	_fit_shop_panel()
+	if not get_viewport().size_changed.is_connected(_fit_shop_panel):
+		get_viewport().size_changed.connect(_fit_shop_panel)
+
+
+## Size the field-shop panel to the actual viewport: use the wide
+## phone's extra width (cards wrap into fewer lines, so the panel
+## gets shorter) and never ask for more height than the screen has,
+## keeping a visible margin above and below.
+func _fit_shop_panel() -> void:
+	if _shop_panel == null:
+		return
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	var available_width: float = viewport_size.x \
+			- _safe_insets.x - _safe_insets.z - 40.0
+	var available_height: float = viewport_size.y \
+			- _safe_insets.y - _safe_insets.w - 32.0
+	_shop_panel.custom_minimum_size = Vector2(
+			clampf(available_width, 320.0, 1480.0),
+			minf(620.0, available_height))
 
 
 func _build_shop_card(offer_id: String) -> PanelContainer:
 	var accent: Color = SHOP_ACCENTS.get(offer_id, Color.WHITE)
 	var panel := PanelContainer.new()
 	panel.name = "ShopCard_" + offer_id
-	panel.custom_minimum_size = Vector2(232, 318)
+	panel.custom_minimum_size = Vector2(232, 300)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel",
 			_make_panel_style(accent.darkened(0.58), accent, 4))
 	var margin := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
+		margin.add_theme_constant_override("margin_" + side, 14)
 	panel.add_child(margin)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 8)
+	content.add_theme_constant_override("separation", 6)
 	margin.add_child(content)
 	var icon := TextureRect.new()
 	icon.name = "Icon"
-	icon.custom_minimum_size = Vector2(0, 80)
+	icon.custom_minimum_size = Vector2(0, 48)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(icon)
 	var name_label := _shop_label("", 28)
-	name_label.custom_minimum_size.y = 64
+	name_label.custom_minimum_size.y = 60
 	content.add_child(name_label)
 	var detail_label := _shop_label("", 26, Color(0.898, 0.957, 0.98))
 	detail_label.custom_minimum_size.y = 58
@@ -2097,7 +2123,7 @@ func _build_shop_card(offer_id: String) -> PanelContainer:
 	content.add_child(owned_label)
 	var buy := Button.new()
 	buy.name = "BuyButton"
-	buy.custom_minimum_size.y = 72
+	buy.custom_minimum_size.y = 88
 	buy.add_theme_font_size_override("font_size", 28)
 	buy.focus_mode = Control.FOCUS_NONE
 	buy.pressed.connect(_on_shop_buy_pressed.bind(offer_id))
@@ -2137,6 +2163,7 @@ func open_shop() -> void:
 	if game != null and bool(game.get("match_finished")):
 		return
 	_shop_open = true
+	_fit_shop_panel()
 	_shop_overlay.visible = true
 	_shop_refresh_timer = 0.25
 	_connect_shop_signal()
@@ -2339,6 +2366,7 @@ func _build_perk_overlay() -> void:
 	_perk_overlay.add_child(center)
 	var panel := PanelContainer.new()
 	panel.name = "PerkPanel"
+	_perk_panel = panel
 	panel.custom_minimum_size = Vector2(1240, 650)
 	panel.add_theme_stylebox_override("panel",
 			_make_panel_style(Color(0.059, 0.157, 0.251, 0.98),
@@ -2364,6 +2392,24 @@ func _build_perk_overlay() -> void:
 	_perk_owned_label = _shop_label("", 24, Color(0.71, 0.85, 0.95))
 	box.add_child(_perk_owned_label)
 	add_child(_perk_overlay)
+	_fit_perk_panel()
+	if not get_viewport().size_changed.is_connected(_fit_perk_panel):
+		get_viewport().size_changed.connect(_fit_perk_panel)
+
+
+## Same viewport fit as the field shop, so the perk choice can never
+## clip on a wide phone either.
+func _fit_perk_panel() -> void:
+	if _perk_panel == null:
+		return
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	var available_width: float = viewport_size.x \
+			- _safe_insets.x - _safe_insets.z - 40.0
+	var available_height: float = viewport_size.y \
+			- _safe_insets.y - _safe_insets.w - 32.0
+	_perk_panel.custom_minimum_size = Vector2(
+			clampf(available_width, 320.0, 1400.0),
+			minf(650.0, available_height))
 
 
 func _connect_perk_signals(game: Node) -> void:
@@ -2383,6 +2429,7 @@ func _on_perk_offer(offer_ids: Array) -> void:
 	if offer_ids.is_empty() or _death_mode:
 		return
 	_perk_open = true
+	_fit_perk_panel()
 	_perk_overlay.visible = true
 	_perk_title_label.text = tr("CHOOSE A PERK")
 	_perk_subtitle_label.text = tr(
