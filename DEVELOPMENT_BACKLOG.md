@@ -32,6 +32,18 @@ Rules agreed with the owner (2026-12-22):
   tests/wave_spawn_validation_test.gd in run_all (every ring slot of
   real anchors, adversarial blocked anchor, hopeless-anchor fallback);
   42 tests pass, failures 0, twice in a row.
+- Plane flight smoothness round 2 2026-12-23 (owner still saw lag in
+  the recaptured 1.0.30 plane clip). Frame analysis: 387 frames, zero
+  duplicates, ground moved an even ~2px/frame -- the "lag" was
+  strobing/shimmer, not dropped frames: MAP_ZOOM 0.38 made 50px tiles
+  19 screen px with 1-2px details shimmering as they scrolled, the
+  propeller at 52 rad/s stepped ~50deg/frame, and the cutscene plane
+  crossed ~11 viewport px/frame as a sharp sprite. Fix: MAP_ZOOM
+  0.44, propeller 34 rad/s with 3 motion-blur ghost blades, 3 fading
+  plane ghosts in the cutscene, dotted route 42 dots+arcs -> 24 plain
+  culled dots. perf_city_flight_test guards zoom/prop/ghosts; run_all
+  ALL PASS. Clip recaptured as 02-plane-smooth.mp4 (also re-encoded
+  22.5 -> 9.4 Mbps so phones decode it without dropping frames).
 - Tar-bomb explosion zone + scorch mark 2026-12-23 (owner playtest:
   the bomb had no visible damage zone, explosion animation or trace).
   Root cause found by screenshot: ground effects used z -1/-2 while the

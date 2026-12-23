@@ -16,7 +16,12 @@ enum Phase { CUTSCENE, FLIGHT, PARACHUTE, DONE }
 const CUTSCENE_SECONDS := 3.2
 const FLIGHT_SECONDS := 11.0
 const PARACHUTE_SECONDS := 6.0
-const MAP_ZOOM := 0.38
+## 0.44 (was 0.38): at 0.38 a 50px tile is 19 screen px and its
+## 1-2px details shimmer/judder as the ground scrolls under the
+## plane -- the owner read that shimmer as lag in the flight clip
+## even though every frame moved evenly. Bigger tiles scroll clean;
+## city_map_test still guards borders out of frame at this zoom.
+const MAP_ZOOM := 0.44
 const STEER_SPEED := 270.0
 const DRIFT_SPEED := 55.0
 ## Default landing clamp; game.gd widens it on huge maps (City) via
@@ -31,7 +36,14 @@ const PLANE_TOP: Texture2D = preload("res://sprites/plane_top.png")
 ## Spinner centre as a fraction of each sprite (measured on the art).
 const SIDE_PROP_ANCHOR := Vector2(0.872, 0.514)
 const TOP_PROP_ANCHOR := Vector2(0.985, 0.5)
-const PROP_SPEED := 52.0  # rad/s; faster strobes backwards at 60 fps
+## 34 rad/s + ghost blades below: at 52 rad/s the two blades stepped
+## ~50 degrees per 60fps frame and strobed like a lagging animation.
+const PROP_SPEED := 34.0
+## Motion-blur ghosts: extra blade/plane copies trailing the real
+## one, so fast sharp-edged movement reads smooth instead of
+## strobing frame to frame (no real motion blur in compatibility).
+const PROP_GHOSTS := 3
+const PLANE_GHOSTS := 3
 
 
 ## Propeller rotation angle at time t (separate animated part).
@@ -411,6 +423,16 @@ func _draw_plane_side(at: Vector2, plane_w: float) -> void:
 		var age2: float = float(i) / 6.0
 		draw_circle(tip + Vector2(-age2 * plane_w * 0.7, age2 * 14.0),
 			lerpf(4.0, 13.0, age2), Color(1, 1, 1, 0.4 * (1.0 - age2)))
+	# Motion-blur ghosts trailing behind: the cutscene plane crosses
+	# ~11 viewport px per frame, and a sharp sprite at that step
+	# strobes. Fading copies at previous positions smooth it out.
+	for g: int in PLANE_GHOSTS:
+		var back: float = float(g + 1) * plane_w * 0.035
+		draw_set_transform(at + Vector2(-back, sin((_elapsed - 0.03 * float(g + 1)) * 2.1) * 12.0
+			- sin(_elapsed * 2.1) * 12.0), tilt, Vector2.ONE)
+		draw_texture_rect(PLANE_SIDE,
+			Rect2(-plane_w * 0.5, -plane_h * 0.5, plane_w, plane_h), false,
+			Color(1, 1, 1, 0.16 - 0.04 * float(g)))
 	draw_set_transform(at, tilt, Vector2.ONE)
 	draw_texture_rect(PLANE_SIDE,
 		Rect2(-plane_w * 0.5, -plane_h * 0.5, plane_w, plane_h), false)
@@ -423,11 +445,15 @@ func _draw_plane_side(at: Vector2, plane_w: float) -> void:
 	draw_circle(Vector2.ZERO, prop_r, Color(0.1, 0.14, 0.24, 0.15))
 	draw_arc(Vector2.ZERO, prop_r, 0, TAU, 40, Color(0.1, 0.14, 0.24, 0.35), 3.0)
 	var angle: float = prop_angle(_elapsed)
-	for k: int in 2:
-		var dir := Vector2.from_angle(angle + PI * float(k))
-		draw_line(-dir * prop_r * 0.96, dir * prop_r * 0.96,
-			Color(0.09, 0.13, 0.23, 0.8), plane_h * 0.045)
-		draw_circle(dir * prop_r * 0.92, plane_h * 0.032, Color("#ff8c2e"))
+	for g: int in PROP_GHOSTS + 1:
+		var ghost_angle: float = angle - float(g) * 0.38
+		var alpha: float = 0.8 if g == 0 else 0.28 - 0.07 * float(g)
+		for k: int in 2:
+			var dir := Vector2.from_angle(ghost_angle + PI * float(k))
+			draw_line(-dir * prop_r * 0.96, dir * prop_r * 0.96,
+				Color(0.09, 0.13, 0.23, alpha), plane_h * 0.045)
+			if g == 0:
+				draw_circle(dir * prop_r * 0.92, plane_h * 0.032, Color("#ff8c2e"))
 	draw_set_transform(at, tilt, Vector2.ONE)
 	draw_circle(prop_at, plane_h * 0.05, Color("#ff8c2e"))
 	draw_arc(prop_at, plane_h * 0.05, 0, TAU, 24, Color("#22304a"), 3.0)
@@ -449,11 +475,14 @@ func _draw_flight() -> void:
 		return
 	var from_screen: Vector2 = _world_to_screen(_path_from)
 	var to_screen: Vector2 = _world_to_screen(_path_to)
-	var steps: int = 42
+	# 24 plain dots (was 42 dots + 42 outline arcs redrawn every
+	# frame): same dotted route, ~70 fewer draw calls per frame.
+	var steps: int = 24
 	for i: int in steps:
 		var p: Vector2 = from_screen.lerp(to_screen, float(i) / float(steps))
+		if p.x < -20.0 or p.y < -20.0 or p.x > size.x + 20.0 or p.y > size.y + 20.0:
+			continue
 		draw_circle(p, 5.0, Color(1, 1, 1, 0.8))
-		draw_arc(p, 5.0, 0, TAU, 16, Color(0.1, 0.2, 0.35, 0.5), 2.0)
 	var plane_at: Vector2 = _world_to_screen(_player.global_position)
 	var heading: float = (_path_to - _path_from).angle()
 	# Rotating dashed reticle: this spot is where you land if you jump.
@@ -495,11 +524,15 @@ func _draw_plane_top(at: Vector2, heading: float) -> void:
 	draw_circle(prop_at, prop_r, Color(0.1, 0.14, 0.24, 0.14))
 	draw_arc(prop_at, prop_r, 0, TAU, 40, Color(0.1, 0.14, 0.24, 0.3), 5.0)
 	var angle: float = prop_angle(_elapsed)
-	for k: int in 2:
-		var dir := Vector2.from_angle(angle + PI * float(k))
-		draw_line(prop_at - dir * prop_r * 0.96, prop_at + dir * prop_r * 0.96,
-			Color(0.09, 0.13, 0.23, 0.8), 17.0)
-		draw_circle(prop_at + dir * prop_r * 0.9, 13.0, Color("#ff8c2e"))
+	for g: int in PROP_GHOSTS + 1:
+		var ghost_angle: float = angle - float(g) * 0.38
+		var alpha: float = 0.8 if g == 0 else 0.28 - 0.07 * float(g)
+		for k: int in 2:
+			var dir := Vector2.from_angle(ghost_angle + PI * float(k))
+			draw_line(prop_at - dir * prop_r * 0.96, prop_at + dir * prop_r * 0.96,
+				Color(0.09, 0.13, 0.23, alpha), 17.0)
+			if g == 0:
+				draw_circle(prop_at + dir * prop_r * 0.9, 13.0, Color("#ff8c2e"))
 	draw_circle(prop_at, 19.0, Color("#ff8c2e"))
 	draw_arc(prop_at, 19.0, 0, TAU, 24, Color("#22304a"), 5.0)
 	# Navigation lights: red left wingtip, green right, white tail strobe.

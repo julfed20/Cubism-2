@@ -45,6 +45,17 @@ func _run() -> void:
 	_check(3400.0 > 2.0 * (half_span * 0.34 + visible.y * 0.5),
 			"City borders would show vertically from the plane")
 
+	# Flight smoothness guards (owner still saw lag in the 1.0.30
+	# clip): tiles big enough not to shimmer under the plane, and a
+	# propeller that does not strobe backwards at 60 fps.
+	_check(BrDrop.MAP_ZOOM >= 0.42,
+			"MAP_ZOOM %.2f: tiles shimmer under the plane, reads as lag"
+			% BrDrop.MAP_ZOOM)
+	_check(BrDrop.PROP_SPEED <= 40.0,
+			"propeller %.0f rad/s strobes at 60 fps" % BrDrop.PROP_SPEED)
+	_check(BrDrop.PROP_GHOSTS >= 2 and BrDrop.PLANE_GHOSTS >= 2,
+			"motion-blur ghosts removed: fast plane will strobe")
+
 	# Zone ring: sub-pixel radius changes must not queue a redraw.
 	var overlay := MatchOverlay.new()
 	root.add_child(overlay)
