@@ -33,8 +33,7 @@ func _ready() -> void:
 func set_glow_strength(strength: float) -> void:
 	var face := get_node_or_null("CandyFace")
 	if face != null:
-		face.set("glow_strength", clampf(strength, 0.0, 1.0))
-		face.queue_redraw()
+		face.call("set_glow_strength", strength)
 
 
 static func decorate(button: Button, top: Color, bottom: Color, face_col: Color,
@@ -151,14 +150,12 @@ static func _start_breathing(button: Button) -> void:
 	if face != null:
 		tween.parallel().tween_method(
 			func(v: float) -> void:
-				face.set("glow_strength", v)
-				face.queue_redraw(), 0.0, 1.0, 1.3)
+				face.call("set_glow_strength", v), 0.0, 1.0, 1.3)
 	tween.tween_property(button, "scale", Vector2.ONE, 1.3)
 	if face != null:
 		tween.parallel().tween_method(
 			func(v: float) -> void:
-				face.set("glow_strength", v)
-				face.queue_redraw(), 1.0, 0.0, 1.3)
+				face.call("set_glow_strength", v), 1.0, 0.0, 1.3)
 	button.set_meta("candy_scale_tween", tween)
 
 

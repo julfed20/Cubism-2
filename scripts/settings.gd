@@ -1,15 +1,19 @@
 extends Control
 
-@onready var nickname_input: LineEdit = $Center/Form/NicknameInput
-@onready var music_volume: HSlider = $Center/Form/MusicVolume
-@onready var sfx_volume: HSlider = $Center/Form/SFXVolume
-@onready var footsteps_volume: HSlider = $Center/Form/FootstepsVolume
-@onready var control_mode: OptionButton = $Center/Form/ControlMode
-@onready var language_option: OptionButton = $Center/Form/LanguageOption
+@onready var nickname_input: LineEdit = $Scroll/Center/Form/NicknameInput
+@onready var music_volume: HSlider = $Scroll/Center/Form/MusicVolume
+@onready var sfx_volume: HSlider = $Scroll/Center/Form/SFXVolume
+@onready var footsteps_volume: HSlider = $Scroll/Center/Form/FootstepsVolume
+@onready var control_mode: OptionButton = $Scroll/Center/Form/ControlMode
+@onready var language_option: OptionButton = $Scroll/Center/Form/LanguageOption
 
 
 func _ready() -> void:
 	SafeArea.apply_to(self)
+	# The form is taller than the screen: it scrolls (wheel / touch drag).
+	# MenuTheme's scrollbar styleboxes have zero margins, which collapses
+	# the bar to 0 px wide, so give it a visible, grabbable width.
+	($Scroll as ScrollContainer).get_v_scroll_bar().custom_minimum_size.x = 20.0
 	# Sliders were 18 px tall: nearly impossible to grab with a thumb.
 	for slider: HSlider in [music_volume, sfx_volume, footsteps_volume]:
 		slider.custom_minimum_size.y = 44.0

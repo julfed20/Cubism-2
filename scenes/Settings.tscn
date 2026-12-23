@@ -23,88 +23,105 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.035, 0.129, 0.243, 1)
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="Scroll" type="ScrollContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 2
+follow_focus = true
 
-[node name="Form" type="VBoxContainer" parent="Center"]
+[node name="Center" type="CenterContainer" parent="Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="Form" type="VBoxContainer" parent="Scroll/Center"]
 custom_minimum_size = Vector2(800, 0)
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Title" type="Label" parent="Center/Form"]
+[node name="SpacerTop" type="Control" parent="Scroll/Center/Form"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 48
 text = "Settings"
 horizontal_alignment = 1
 
-[node name="NicknameLabel" type="Label" parent="Center/Form"]
+[node name="NicknameLabel" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
 text = "Nickname:"
 
-[node name="NicknameInput" type="LineEdit" parent="Center/Form"]
+[node name="NicknameInput" type="LineEdit" parent="Scroll/Center/Form"]
 custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
 placeholder_text = "Enter nickname"
 max_length = 18
 
-[node name="MusicLabel" type="Label" parent="Center/Form"]
+[node name="MusicLabel" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 text = "Music Volume"
 
-[node name="MusicVolume" type="HSlider" parent="Center/Form"]
+[node name="MusicVolume" type="HSlider" parent="Scroll/Center/Form"]
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 max_value = 1.0
 step = 0.01
 value = 0.7
 
-[node name="SFXLabel" type="Label" parent="Center/Form"]
+[node name="SFXLabel" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 text = "Sound Effects Volume"
 
-[node name="SFXVolume" type="HSlider" parent="Center/Form"]
+[node name="SFXVolume" type="HSlider" parent="Scroll/Center/Form"]
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 max_value = 1.0
 step = 0.01
 value = 0.8
 
-[node name="FootstepsLabel" type="Label" parent="Center/Form"]
+[node name="FootstepsLabel" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 text = "Footstep Volume"
 
-[node name="FootstepsVolume" type="HSlider" parent="Center/Form"]
+[node name="FootstepsVolume" type="HSlider" parent="Scroll/Center/Form"]
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 max_value = 1.0
 step = 0.01
 value = 0.65
 
-[node name="ControlModeLabel" type="Label" parent="Center/Form"]
+[node name="ControlModeLabel" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 text = "Controls"
 
-[node name="ControlMode" type="OptionButton" parent="Center/Form"]
+[node name="ControlMode" type="OptionButton" parent="Scroll/Center/Form"]
 custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
 
-[node name="LanguageLabel" type="Label" parent="Center/Form"]
+[node name="LanguageLabel" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 text = "Language"
 
-[node name="LanguageOption" type="OptionButton" parent="Center/Form"]
+[node name="LanguageOption" type="OptionButton" parent="Scroll/Center/Form"]
 custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
+
+[node name="SpacerBottom" type="Control" parent="Scroll/Center/Form"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+mouse_filter = 2
 
 [node name="Back" type="Button" parent="."]
 layout_mode = 0
@@ -115,11 +132,11 @@ offset_bottom = 112.0
 theme_override_font_sizes/font_size = 40
 text = "←"
 
-[connection signal="text_changed" from="Center/Form/NicknameInput" to="." method="_on_nickname_text_changed"]
-[connection signal="value_changed" from="Center/Form/MusicVolume" to="." method="_on_music_volume_value_changed"]
-[connection signal="value_changed" from="Center/Form/SFXVolume" to="." method="_on_sfx_volume_value_changed"]
-[connection signal="value_changed" from="Center/Form/FootstepsVolume" to="." method="_on_footsteps_volume_value_changed"]
-[connection signal="item_selected" from="Center/Form/ControlMode" to="." method="_on_control_mode_item_selected"]
-[connection signal="item_selected" from="Center/Form/LanguageOption" to="." method="_on_language_option_item_selected"]
+[connection signal="text_changed" from="Scroll/Center/Form/NicknameInput" to="." method="_on_nickname_text_changed"]
+[connection signal="value_changed" from="Scroll/Center/Form/MusicVolume" to="." method="_on_music_volume_value_changed"]
+[connection signal="value_changed" from="Scroll/Center/Form/SFXVolume" to="." method="_on_sfx_volume_value_changed"]
+[connection signal="value_changed" from="Scroll/Center/Form/FootstepsVolume" to="." method="_on_footsteps_volume_value_changed"]
+[connection signal="item_selected" from="Scroll/Center/Form/ControlMode" to="." method="_on_control_mode_item_selected"]
+[connection signal="item_selected" from="Scroll/Center/Form/LanguageOption" to="." method="_on_language_option_item_selected"]
 
 [connection signal="pressed" from="Back" to="." method="_on_back_pressed"]
