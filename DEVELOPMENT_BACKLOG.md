@@ -16,6 +16,28 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Spotlight tutorial in the opening action scene 2026-12-23 (owner
+  request: dim the screen except the button to learn, pause the
+  game, arrow pointing at it; big centre text "aim, tap the screen
+  to shoot" with a crosshair the finger must tap). Four steps inside
+  the zombie-ring opening: 1) joystick (real drag required),
+  2) aim crosshair target (tap it), 3) DASH button, 4) RELOAD
+  button; each advances only on the real action, desktop uses
+  WASD/mouse/Shift/R with the same spotlights. Screen darkens
+  except a bright elliptical hole with pulsing ring + arrow
+  (scripts/tutorial_overlay.gd, mouse-ignore so the highlighted
+  button gets its real press), big 1/4..4/4 title, Skip button,
+  pause/shop blocked during it, finish unpauses into the ring
+  fight and persists GameState.tutorial_done so it shows once
+  (owner's veteran save has no flag, so he sees it on next build).
+  RU/EN/SAH texts. spotlight_tutorial_test in run_all (steps, miss
+  does not advance, holes spotlight the real buttons, skip,
+  unpause+persist); full run_all ALL TESTS PASS on merged main
+  (incl. Desert Ruins). Screenshots tutorial-{move,aim,dash,reload}-ru.png
+  in goal hidden_files/spotlight-tutorial/screenshots, checked:
+  dim + bright hole + arrow + crosshair read clearly. Commit
+  6159737 merged to main; not yet on portals, ships in next build.
+
 - Opening action scene on EVERY launch 2026-12-23 (owner repeated
   the hook request: the old "first 5 launches, then menu" rule hid
   the hook from returning players and from the owner's veteran
