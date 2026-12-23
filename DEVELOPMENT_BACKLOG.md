@@ -16,6 +16,22 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Last Stand mercy 2026-12-23 (hourly sprint, owner design videos:
+  "win on 1 HP" + hidden odds tilted for the player): once per match a
+  lethal hit (zombie, bullet, melee, zone -- all funnel through
+  player.take_damage, host/single authoritative) leaves the hero on
+  exactly 1 HP behind a 1.5 s golden shield with a big "LAST STAND!"
+  label (ru/sah), heal sting and camera shake; the owner of a remote
+  hero gets the same feedback via show_last_stand RPC, HP=1 replicates
+  via the existing synchronizer/snapshot. Damage taken at <=30% HP is
+  quietly softened x0.75, so knife-edge survivals happen more often.
+  Respawn does not re-arm it (new match = new player node). HUD low-HP
+  warning teaches the rule while armed ("Low health! Last stand
+  ready"). tests/last_stand_test.gd in run_all; 28 tests pass.
+  Screenshot last-stand-2400x1080.png (goal hidden_files), harness
+  tools/last_stand_shot.tscn. Also: menu-lag + Settings-scroll bug
+  below was fixed in aab3227 (28 tests) and is no longer open.
+
 - Parachute camera drift fixed 2026-12-23 (hourly sprint, promised
   after Short #3): Camera2D position smoothing (speed 5.0) lagged
   behind fast airborne steering, so the hero sprite drifted away
@@ -353,12 +369,6 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
-- [Top, owner feedback 2026-12-23] Main menu lags on Windows
-  (v1.0.28, filmed) — smoothness is part of the quality bar, players
-  blame the game not their device. Profile menu_background/candy
-  buttons, fix without shrinking text/buttons, guard with a test.
-  Same report: Settings screen has no scrolling, lower options are
-  cut off/unreachable at the owner's window size — add scrolling.
 - Client chest can hang if the host never opens it (`_open_requested`).
 - Wave spawn points are not validated against walls/water/off-map.
 - `request_move` does not validate client speed/teleports.

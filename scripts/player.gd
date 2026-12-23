@@ -3,6 +3,7 @@ class_name GamePlayer
 
 # Локальный игрок обрабатывает ввод и синхронизирует позицию по сети.
 signal player_died(player_id: int)
+signal last_stand_triggered(player_id: int)
 
 const WEAPON_IDS: Array[String] = ["pistol", "smg", "shotgun", "rifle"]
 const MELEE_WEAPON_IDS: Array[String] = []
@@ -20,6 +21,17 @@ const DASH_DURATION: float = 0.18
 const DASH_COOLDOWN: float = 2.2
 const DASH_SPEED_MULTIPLIER: float = 3.1
 const DASH_GHOST_INTERVAL: float = 0.03
+# Last Stand mercy (hidden game-feel math the owner asked for after the
+# "win on 1 HP" design video): once per match a lethal hit leaves the
+# hero on exactly 1 HP behind a short golden shield instead of killing,
+# and damage taken at low HP is quietly softened. Together they make
+# knife-edge comebacks -- the clip-worthy moments -- happen far more
+# often. Host/single authoritative like all damage; the flag lives on
+# the player node, so a new match (new node) re-arms it and respawning
+# inside the same match does not.
+const LAST_STAND_SHIELD_SECONDS: float = 1.5
+const LOW_HP_MERCY_THRESHOLD: float = 0.3
+const LOW_HP_DAMAGE_MULTIPLIER: float = 0.75
 var movement_revision: int = 0
 
 @export var speed: float = 4.0 * 50.0 # 4 тайла/с при размере тайла 50 px.
@@ -99,6 +111,8 @@ var _dash_ghost_timer: float = 0.0
 var _last_move_direction: Vector2 = Vector2.RIGHT
 var _invuln_timer: float = 0.0
 var _shield_timer: float = 0.0
+var _last_stand_used: bool = false
+var _last_stand_timer: float = 0.0
 var _dead: bool = false
 var _last_replicated_hp: float = 100.0
 var _last_network_inventory_text: String = ""
@@ -1233,13 +1247,98 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 		var direction: Vector2 = (global_position - source_pos).normalized()
 		apply_knockback(direction * knockback_force)
 	_start_hurt_flash()
-	health.call("take_damage", amount)
+	var effective: float = mercy_adjusted_damage(amount, hp, max_hp)
+	var last_stand: bool = effective >= hp and not _last_stand_used
+	if last_stand:
+		_last_stand_used = true
+		# Leave exactly 1 HP: cap the hit so health never reaches zero
+		# (and never heals a sub-1-HP hero by more than the cap allows).
+		effective = maxf(hp - 1.0, 0.0)
+	health.call("take_damage", effective)
+	if last_stand:
+		health.set("current_health", 1.0)
+		health.emit_signal("health_changed", 1.0)
 	hp = float(health.get("current_health"))
 	if is_local:
 		UISoundManager.play_ui_sound("player_hurt.wav")
-	if hp <= 0.0:
+	if last_stand:
+		_trigger_last_stand()
+	elif hp <= 0.0:
 		_on_death(source_pos)
-	return hp < previous_hp
+	return hp < previous_hp or last_stand
+
+
+## Quiet low-HP softening: at or below the threshold (same 30% the HUD
+## warning uses) incoming damage is scaled down, so a hero on the edge
+## survives one hit more than the raw numbers suggest.
+static func mercy_adjusted_damage(amount: float, current_hp: float, max_hp_value: float) -> float:
+	if max_hp_value > 0.0 and current_hp <= max_hp_value * LOW_HP_MERCY_THRESHOLD:
+		return amount * LOW_HP_DAMAGE_MULTIPLIER
+	return amount
+
+
+func is_last_stand_available() -> bool:
+	return not _last_stand_used
+
+
+func is_last_stand_active() -> bool:
+	return _last_stand_timer > 0.0
+
+
+## The lethal hit was converted into 1 HP: golden shield window to
+## escape or finish the fight, big floating label and a sting. Runs on
+## the authoritative copy (host/single); a remote hero's owner gets the
+## same feedback over RPC, and HP=1 reaches everyone via the snapshot.
+func _trigger_last_stand() -> void:
+	_last_stand_timer = LAST_STAND_SHIELD_SECONDS
+	grant_landing_shield(LAST_STAND_SHIELD_SECONDS)
+	_hurt_flash_timer = 0.0
+	modulate = Color(1.6, 1.25, 0.45, 1.0)
+	_spawn_last_stand_label()
+	if is_local:
+		UISoundManager.play_ui_sound("heal.wav")
+		_trigger_camera_shake(6.0)
+	elif NetworkManager.is_host:
+		show_last_stand.rpc_id(get_multiplayer_authority())
+	last_stand_triggered.emit(int(peer_id))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func show_last_stand() -> void:
+	if multiplayer.get_remote_sender_id() != 1 or not is_local:
+		return
+	_last_stand_used = true
+	_last_stand_timer = LAST_STAND_SHIELD_SECONDS
+	grant_landing_shield(LAST_STAND_SHIELD_SECONDS)
+	modulate = Color(1.6, 1.25, 0.45, 1.0)
+	_spawn_last_stand_label()
+	UISoundManager.play_ui_sound("heal.wav")
+	_trigger_camera_shake(6.0)
+
+
+func _spawn_last_stand_label() -> void:
+	var world: Node = get_parent()
+	if world == null:
+		return
+	var label := Label.new()
+	label.name = "LastStandLabel"
+	label.text = tr("LAST STAND!")
+	label.add_theme_font_size_override("font_size", 44)
+	label.add_theme_color_override("font_color", Color("#ffd23e"))
+	label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
+	label.add_theme_constant_override("outline_size", 10)
+	label.z_index = 90
+	label.position = global_position + Vector2(-110, -110)
+	world.add_child(label)
+	label.pivot_offset = label.size * 0.5
+	label.scale = Vector2(0.4, 0.4)
+	var tween: Tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "scale", Vector2.ONE, 0.28) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "position:y", label.position.y - 46.0, 1.6)
+	tween.tween_property(label, "modulate:a", 0.0, 0.7).set_delay(0.9)
+	tween.chain().tween_callback(label.queue_free)
 
 
 ## Remote parachute: other players see a striped canopy + ground shadow
@@ -1312,12 +1411,21 @@ func is_shielded() -> bool:
 
 func _process_hurt(delta: float) -> void:
 	_invuln_timer = maxf(0.0, _invuln_timer - delta)
+	if _last_stand_timer > 0.0:
+		# Golden pulse wins over the cyan shield / red hurt tints so the
+		# player reads "I survived on 1 HP" at a glance.
+		_last_stand_timer = maxf(0.0, _last_stand_timer - delta)
+		if _last_stand_timer > 0.0:
+			var gold_pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.016)
+			modulate = Color(1.25 + 0.45 * gold_pulse, 1.05 + 0.3 * gold_pulse, 0.45, 1.0)
+		elif not _dead:
+			modulate = Color.WHITE
 	if _shield_timer > 0.0:
 		_shield_timer = maxf(0.0, _shield_timer - delta)
-		if _shield_timer > 0.0:
+		if _shield_timer > 0.0 and _last_stand_timer <= 0.0:
 			var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
 			modulate = Color(0.55 + 0.45 * pulse, 1.0, 1.15, 1.0)
-		elif not _dead:
+		elif not _dead and _last_stand_timer <= 0.0:
 			modulate = Color.WHITE
 	if _hurt_flash_timer > 0.0:
 		_hurt_flash_timer = maxf(0.0, _hurt_flash_timer - delta)
@@ -1615,6 +1723,7 @@ func restore_respawn_state(respawn_position: Vector2 = Vector2.INF) -> void:
 	knockback_velocity = Vector2.ZERO
 	_invuln_timer = 0.0
 	_hurt_flash_timer = 0.0
+	_last_stand_timer = 0.0
 	modulate = Color.WHITE
 	if respawn_position.is_finite():
 		global_position = respawn_position

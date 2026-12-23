@@ -763,6 +763,11 @@ func update_low_hp(ratio: float) -> void:
 		_low_hp_vignette.visible = active
 	if _low_hp_label != null:
 		_low_hp_label.visible = active
+		if active:
+			# Teach the mercy rule exactly when it matters: while the
+			# once-per-match Last Stand is still armed, say so.
+			var armed: bool = is_instance_valid(player) and player.is_last_stand_available()
+			_low_hp_label.text = tr("Low health! Last stand ready") if armed else tr("Low health!")
 
 
 func is_low_hp_warning_active() -> bool:
