@@ -762,6 +762,8 @@ func _tick_echo_stun(delta: float) -> void:
 
 
 func _resin_speed_multiplier() -> float:
+	if _resin_slows.is_empty():
+		return 1.0
 	var multiplier: float = 1.0
 	for value: Variant in _resin_slows.values():
 		multiplier = minf(multiplier, float(value))
@@ -908,6 +910,8 @@ func forget_noise_lure(source_id: int) -> void:
 
 
 func _find_noise_lure() -> NoiseLure:
+	if _noise_lures.is_empty():
+		return null
 	if not NetworkManager.is_single and not NetworkManager.is_host:
 		return null
 	var nearest: NoiseLure = null

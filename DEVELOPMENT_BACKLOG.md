@@ -32,6 +32,34 @@ Rules agreed with the owner (2026-12-22):
   with no holes and nothing over playable cells; map_shot gained
   island_south / city_south boundary gameplay phases. Screenshots
   in goal hidden_files/map-backdrop/screenshots.
+- Optimization: assets + hot-path scans 2026-12-23 (hourly sprint,
+  backlog #5). Assets: generated sheets were far larger than their
+  on-screen size -- lobby background 2.8 MB PNG 1920x1080 is now a
+  294 KB JPG 1600x900, portal sheet 1774x887 -> 1024x512 (frame 256,
+  shown ~76 world px), HUD icon sheet -> 1024x512, melee slash sheet
+  halved with sprite scale doubled (same on-screen size), City
+  preview 1200x540 -> 800x360, mode cards losslessly re-encoded;
+  ~4.7 MB off the download, mipmaps on for all of them,
+  tools/optimize_assets.py reproduces the caps. Export presets
+  (Android/Windows/Web) now exclude tests/**, tools/**, gdtoolkit/**
+  and the unused punch_fist.png (~2.8 MB of dev files shipped
+  before). application/run/max_fps=60 (game/physics/menu tuned for
+  60; uncapped 120 Hz rendering only heated phones). Hot paths:
+  match-rules tick does one hero pass + one zombie pass per frame
+  instead of ~8 entity/group rescans (defeat counter returns the
+  alive count), wave tick scans boss once, coin magnet re-scans the
+  player group at 10 Hz staggered instead of every physics frame
+  per coin, pickup bob type cached instead of ItemDB+array literals
+  per frame, zombie/player resin + noise-lure lookups early-out on
+  empty dictionaries (.keys()/.values() allocated 36x60/s), HUD
+  timer/counters refresh at 10 Hz with instant status changes.
+  tests/perf_assets_test.gd guards texture caps, export excludes and
+  max_fps; 51 tests pass. Screenshot lobby-jpg-2400x1080 in goal
+  hidden_files/optimization/screenshots. Remaining #5: merge sync
+  channels (snapshot RPC + synchronizers), ETC2/ASTC for remaining
+  large textures, sentry/noise-lure scan throttling, HUD action-info
+  Dictionary per frame.
+
 - Online cross-platform reliability 2026-12-23 (owner: PC + phone
   could not connect). Live probes of the real matchmaker proved it
   serves dead rooms FIFO until they "fill up" (classic 4, battle
@@ -822,10 +850,11 @@ Rules agreed with the owner (2026-12-22):
 
 ## Next Tasks (priority order)
 
-5. [Optimization] One sync channel instead of snapshot RPC + synchronizers;
-   ETC2/ASTC + mipmaps for large textures (lobby_bg, portal, mobile icons);
-   export exclude filters (tests/gdtoolkit/tools); HUD label caching;
-   max_fps cap; cached group lookups.
+5. [Optimization, remainder] One sync channel instead of snapshot RPC +
+   synchronizers; ETC2/ASTC for remaining large textures; sentry tower
+   and noise lure target scans throttled; HUD action-info Dictionary
+   built per frame. (Assets, export excludes, max_fps, cached group
+   lookups and HUD label caching done 2026-12-23, see Completed.)
 7. [Environment] More maps after City proves the pipeline: desert ruins,
    snow, night with lamps. Each map: preview image, chests, portals, bushes.
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars

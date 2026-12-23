@@ -443,23 +443,35 @@ func _tick_match_rules(delta: float) -> void:
 						player.take_damage(tick_damage, zone_center, 0.0)
 		if has_node("MatchOverlay"):
 			$MatchOverlay.configure(zone_center, zone_radius, true)
-	_update_zombie_defeat_counter()
+	# One pass over the heroes and one over the zombies per frame:
+	# this used to rescan entities/group ~8 times for numbers that
+	# change once in seconds (optimization sprint 2026-12-23).
+	var enemies_left: int = _update_zombie_defeat_counter()
 	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
 	var local_player: GamePlayer = _find_player(local_id)
-	if _all_players().size() > 1:
+	var players: Array = _all_players()
+	var alive: Array = []
+	var lives_total: int = 0
+	for player: GamePlayer in players:
+		if _is_player_alive(player):
+			alive.append(player)
+		lives_total += lives_left(int(player.peer_id))
+	if players.is_empty():
+		lives_total = 1
+	if players.size() > 1:
 		_match_had_multiple_players = true
 	var verdict: Dictionary = evaluate_match_end(
-		is_battle_royale_mode(), _alive_players().size(),
-		maxi(_all_players().size(), 2 if _match_had_multiple_players else 1),
+		is_battle_royale_mode(), alive.size(),
+		maxi(players.size(), 2 if _match_had_multiple_players else 1),
 		local_player != null and _is_player_alive(local_player),
-		_remaining_enemies(), _br_waves_finished(), match_time_left,
-		zombies_defeated, _total_lives_left())
+		enemies_left, _br_waves_finished(), match_time_left,
+		zombies_defeated, lives_total)
 	if bool(verdict.get("finished", false)):
 		var winner_id: int = -1
 		if bool(verdict.get("draw", false)):
 			winner_id = 0
-		elif is_battle_royale_mode() and _alive_players().size() == 1:
-			winner_id = int((_alive_players()[0] as GamePlayer).peer_id)
+		elif is_battle_royale_mode() and alive.size() == 1:
+			winner_id = int((alive[0] as GamePlayer).peer_id)
 		elif bool(verdict.get("won", false)):
 			winner_id = local_id
 		_finish_match(bool(verdict.get("won", false)), str(verdict.get("reason", "")), winner_id)
@@ -504,16 +516,19 @@ func _br_waves_finished() -> bool:
 	return _br_waves_done
 
 
-func _update_zombie_defeat_counter() -> void:
+## Returns how many zombies are still alive, so the match-rules tick
+## does not need a second group scan for the same number.
+func _update_zombie_defeat_counter() -> int:
 	# Count each zombie once when it leaves the alive set (death frees it).
 	var alive_ids: Dictionary = {}
 	for node: Node in get_tree().get_nodes_in_group("enemy"):
 		if node is GameZombie and not (node as GameZombie).dead:
 			alive_ids[node.get_instance_id()] = true
-	for known_id: Variant in _known_alive_zombie_ids.keys():
+	for known_id: Variant in _known_alive_zombie_ids:
 		if not alive_ids.has(known_id):
 			zombies_defeated += 1
 	_known_alive_zombie_ids = alive_ids
+	return alive_ids.size()
 
 
 ## Pure match-end rules, unit-tested in tests/match_rules_test.gd.
@@ -1014,12 +1029,13 @@ func _tick_waves(delta: float) -> void:
 				match_status = "BOSS! Wave %d — dodge the stones!" % wave_number
 		return
 	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
-	if _boss_alive() and _wave_pending_spawns <= 0 \
+	var boss_alive: bool = _boss_alive()
+	if boss_alive and _wave_pending_spawns <= 0 \
 			and kills_this_wave >= _wave_kill_quota \
 			and not match_status.begins_with("BOSS!") \
 			and match_status != "Defeat the boss to clear the wave!":
 		match_status = "Defeat the boss to clear the wave!"
-	if not _boss_alive() and wave_is_cleared(_wave_pending_spawns,
+	if not boss_alive and wave_is_cleared(_wave_pending_spawns,
 			_remaining_enemies(), kills_this_wave, _wave_kill_quota):
 		if is_battle_royale_mode() and wave_number >= BR_FINAL_WAVE:
 			# No wave 4: the old code incremented past the cap during
