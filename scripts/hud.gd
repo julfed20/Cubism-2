@@ -950,10 +950,11 @@ func update_low_hp(ratio: float) -> void:
 	if _low_hp_label != null:
 		_low_hp_label.visible = active
 		if active:
-			# Teach the mercy rule exactly when it matters: while the
-			# once-per-match Last Stand is still armed, say so.
-			var armed: bool = is_instance_valid(player) and player.is_last_stand_available()
-			_low_hp_label.text = tr("Low health! Last stand ready") if armed else tr("Low health!")
+			# Owner rule (2026-12-23): the once-per-match Last Stand
+			# mercy stays, but the game must never say so -- no "last
+			# chance ready" hint. If we announce it, players feel the
+			# game saved them instead of feeling clutch themselves.
+			_low_hp_label.text = tr("Low health!")
 
 
 func is_low_hp_warning_active() -> bool:
