@@ -6,10 +6,13 @@ var items: Dictionary = {
 	"pulse_beacon": {"name": "Echo Beacon", "description": "Pulse reveals opponents hidden in bushes and stuns nearby zombies.", "sprite": "res://sprites/items/pulse_beacon.svg", "type": "consumable", "use_action": "place", "action_icon": "place", "stackable": true, "max_stack": 2, "detection_radius": 280.0, "detection_duration": 4.0, "stun_duration": 1.8},
 	"noise_lure": {"name": "Noise Lure", "description": "A one-use lure that attracts zombies to a target point.", "sprite": "res://sprites/items/noise_lure.svg", "type": "throwable", "use_action": "throw", "action_icon": "throw", "stackable": true, "max_stack": 3, "duration": 7.0, "attraction_radius": 360.0},
 	"sentry_tower": {"name": "Sentry Tower", "description": "Places a turret that automatically shoots nearby zombies.", "sprite": "res://sprites/items/sentry_tower.svg", "type": "placeable", "use_action": "place", "action_icon": "place", "stackable": false, "max_stack": 1, "placed_scene": "res://scenes/objects/SentryTower.tscn", "place_range": 82.0, "attack_radius": 300.0, "attack_damage": 8.0, "fire_interval": 0.65, "lifetime": 25.0},
-	"ammo_pistol": {"name": "Pistol Ammo", "sprite": "res://sprites/items/ammo_pistol.png", "type": "ammo", "ammo_for": "pistol", "stackable": true, "max_stack": 90, "bundle": 12},
-	"ammo_smg": {"name": "SMG Ammo", "sprite": "res://sprites/items/ammo_smg.png", "type": "ammo", "ammo_for": "smg", "stackable": true, "max_stack": 120, "bundle": 30},
-	"ammo_shotgun": {"name": "Shotgun Shells", "sprite": "res://sprites/items/ammo_shotgun.png", "type": "ammo", "ammo_for": "shotgun", "stackable": true, "max_stack": 40, "bundle": 6},
-	"ammo_rifle": {"name": "Rifle Ammo", "sprite": "res://sprites/items/ammo_rifle.png", "type": "ammo", "ammo_for": "rifle", "stackable": true, "max_stack": 90, "bundle": 10},
+	# "bundle" is the generous chest drop; "field_pack" is the
+	# normalized zombie/supply/shop pack (~240-300 damage each, so
+	# the shotgun's 8 pellets do not make its supply 2.4x stronger).
+	"ammo_pistol": {"name": "Pistol Ammo", "sprite": "res://sprites/items/ammo_pistol.png", "type": "ammo", "ammo_for": "pistol", "stackable": true, "max_stack": 90, "bundle": 12, "field_pack": 12},
+	"ammo_smg": {"name": "SMG Ammo", "sprite": "res://sprites/items/ammo_smg.png", "type": "ammo", "ammo_for": "smg", "stackable": true, "max_stack": 120, "bundle": 30, "field_pack": 30},
+	"ammo_shotgun": {"name": "Shotgun Shells", "sprite": "res://sprites/items/ammo_shotgun.png", "type": "ammo", "ammo_for": "shotgun", "stackable": true, "max_stack": 40, "bundle": 6, "field_pack": 3},
+	"ammo_rifle": {"name": "Rifle Ammo", "sprite": "res://sprites/items/ammo_rifle.png", "type": "ammo", "ammo_for": "rifle", "stackable": true, "max_stack": 90, "bundle": 10, "field_pack": 10},
 	"coin": {"name": "Coin", "sprite": "res://sprites/items/coin.png", "type": "currency", "stackable": true, "max_stack": 999},
 	# Armor: worn on the hero skin (overlay sheet tracks the body
 	# animation frame by frame), one piece per slot, equipped from the

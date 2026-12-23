@@ -1,5 +1,9 @@
 extends Node2D
 
+## Emitted on the buying client when the host answers a field-shop
+## purchase, so the HUD can show bought/failed feedback.
+signal supply_purchase_confirmed(success: bool, offer_id: String)
+
 const PLAYER_SCENE: PackedScene = preload("res://scenes/objects/Player.tscn")
 const BULLET_SCENE: PackedScene = preload("res://scenes/objects/Bullet.tscn")
 const PICKUP_SCENE: PackedScene = preload("res://scenes/objects/Pickup.tscn")
@@ -86,9 +90,37 @@ var _portal_pairs: Dictionary = {}
 # scattered straggler — leftovers stay as ambient threats and count
 # toward the next quota. Clearing starts the next, larger wave after
 # a short breather; Battle Royale ends after wave 3.
-const WAVE_INTERMISSION: float = 5.0
+# 7 s breather: time to grab the wave supply drop and use the field
+# shop before the next wave arrives (owner playtest: ammo starvation).
+const WAVE_INTERMISSION: float = 7.0
 const WAVE_SPAWN_INTERVAL: float = 0.8
 const BR_FINAL_WAVE: int = 3
+# Supply economy (owner playtest 2026-12-23: "ammo ends by wave 9,
+# resources should appear and coins should be spendable"). Endless
+# zombie HP scales forever, so ammo sources must renew: zombie field
+# packs with a pity guarantee, a supply drop after every classic
+# wave, and a field shop that takes match coins. Prices are fixed;
+# unspent coins still bank for permanent upgrades, so every purchase
+# is "survive now vs upgrade later". Balance consult: Astra via
+# TeamoRouter (goal hidden_files/supply-economy/SPEC.md).
+const RESOURCE_AMMO_CHANCE_PERCENT: int = 12
+const RESOURCE_MEDKIT_CHANCE_PERCENT: int = 2
+## The 7th kill since the last ammo drop always drops a field pack.
+const RESOURCE_AMMO_PITY_KILLS: int = 7
+const RESOURCE_DROP_LIFETIME: float = 35.0
+const SUPPLY_DROP_LIFETIME: float = 45.0
+const COIN_DROP_LIFETIME: float = 45.0
+const SUPPLY_MEDKIT_EVERY_WAVES: int = 5
+const SUPPLY_AMMO_PRICE: int = 45
+const SUPPLY_MEDKIT_PRICE: int = 100
+const SUPPLY_BOMB_PRICE: int = 80
+const SUPPLY_BEACON_PRICE: int = 90
+## Shop ammo is two field packs; buying stops at six packs of reserve
+## so early waves cannot stockpile the whole endless run.
+const SUPPLY_AMMO_PACKS_PER_BUY: int = 2
+const SUPPLY_RESERVE_PACK_CAP: int = 6
+const SUPPLY_OFFER_IDS: Array[String] = [
+	"ammo", "medkit", "tar_bomb", "echo_beacon"]
 var wave_number: int = 1
 var _wave_anchors: Array[Vector2] = []
 var _wave_pending_spawns: int = 0
@@ -103,6 +135,7 @@ var _spitters_this_wave: int = 0
 var _boss_spawned_wave: int = 0
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
+var _kills_since_ammo_drop: int = 0
 var _pending_portal_transfers: Dictionary = {}
 var _portal_effect_revisions: Dictionary = {}
 
@@ -521,10 +554,41 @@ static func split_coin_reward(total: int) -> Array[int]:
 	return parts
 
 
+## Which resource a zombie drops, if any. roll is 0..99.
+## kills_since_ammo counts kills since the last ammo drop, not
+## including this one: at 6 the next (7th) kill is guaranteed ammo,
+## so bad RNG can never starve the hero. A medkit drop does not
+## reset the ammo pity. Pure, unit-tested.
+static func resource_drop_kind(kills_since_ammo: int, roll: int) -> String:
+	if kills_since_ammo >= RESOURCE_AMMO_PITY_KILLS - 1:
+		return "ammo"
+	var clamped_roll: int = clampi(roll, 0, 99)
+	if clamped_roll < RESOURCE_AMMO_CHANCE_PERCENT:
+		return "ammo"
+	if clamped_roll < RESOURCE_AMMO_CHANCE_PERCENT \
+			+ RESOURCE_MEDKIT_CHANCE_PERCENT:
+		return "medkit"
+	return ""
+
+
+## Field-pack size for a weapon (ItemDB "field_pack"). Pure.
+static func field_ammo_pack(weapon_id: String) -> int:
+	return GamePlayer.field_ammo_pack(weapon_id)
+
+
 ## Host/single: drop the zombie's coins around its body. Zero throw
 ## velocity keeps them on the MultiplayerSpawner path, so clients see
 ## the same coins and the magnet position replicates on change.
 func drop_zombie_coins(at: Vector2, bonus: int = 0) -> void:
+	drop_zombie_rewards(at, bonus, false)
+
+
+## Host/single zombie death rewards: coins plus a renewable resource
+## (ammo field pack / medkit). Ammo is typed for the nearest living
+## player's scarcest owned weapon, so the drop is always usable.
+## The boss pays out three packs and a medkit on top of its coins.
+func drop_zombie_rewards(at: Vector2, bonus: int = 0,
+		is_boss: bool = false) -> void:
 	if NetworkManager.is_client:
 		return
 	var total: int = zombie_coin_reward(wave_number, randi_range(0, 2)) + maxi(bonus, 0)
@@ -532,7 +596,209 @@ func drop_zombie_coins(at: Vector2, bonus: int = 0) -> void:
 	for i: int in parts.size():
 		var angle: float = TAU * float(i) / float(maxi(parts.size(), 1)) \
 				+ randf_range(-0.4, 0.4)
-		spawn_pickup("coin", parts[i], at + Vector2.RIGHT.rotated(angle) * 30.0)
+		spawn_pickup("coin", parts[i],
+				at + Vector2.RIGHT.rotated(angle) * 30.0,
+				Vector2.ZERO, "", COIN_DROP_LIFETIME)
+	if is_boss:
+		_kills_since_ammo_drop = 0
+		for i: int in 3:
+			_drop_ammo_pack(at + Vector2.RIGHT.rotated(
+					TAU * float(i) / 3.0 + 0.5) * 64.0,
+					SUPPLY_DROP_LIFETIME)
+		spawn_pickup("medkit", 1, at + Vector2(0.0, -72.0),
+				Vector2.ZERO, "", SUPPLY_DROP_LIFETIME)
+		return
+	var kind: String = resource_drop_kind(_kills_since_ammo_drop,
+			randi_range(0, 99))
+	if kind == "ammo":
+		_kills_since_ammo_drop = 0
+		_drop_ammo_pack(at + Vector2(randf_range(-36.0, 36.0),
+				randf_range(-36.0, 36.0)), RESOURCE_DROP_LIFETIME)
+	else:
+		_kills_since_ammo_drop += 1
+		if kind == "medkit":
+			spawn_pickup("medkit", 1,
+					at + Vector2(randf_range(-36.0, 36.0),
+							randf_range(-36.0, 36.0)),
+					Vector2.ZERO, "", RESOURCE_DROP_LIFETIME)
+
+
+## Nearest living player to a point (supply drops are typed for them).
+func _nearest_living_player(at: Vector2) -> GamePlayer:
+	var nearest: GamePlayer = null
+	var nearest_distance: float = INF
+	for player: GamePlayer in _all_players():
+		if not _is_player_alive(player) or player.is_airborne:
+			continue
+		var distance: float = at.distance_squared_to(player.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = player
+	return nearest
+
+
+## One ammo field pack for the scarcest weapon of the player nearest
+## to `at` (or of `for_player` when given). Returns the weapon id, or
+## "" when nobody owns a gun to feed.
+func _drop_ammo_pack(at: Vector2, lifetime: float,
+		for_player: GamePlayer = null) -> String:
+	var player: GamePlayer = for_player \
+			if for_player != null else _nearest_living_player(at)
+	if player == null:
+		return ""
+	var weapon_id: String = player.scarcest_weapon_id()
+	if weapon_id.is_empty():
+		return ""
+	spawn_pickup("ammo_%s" % weapon_id, field_ammo_pack(weapon_id), at,
+			Vector2.ZERO, "", lifetime)
+	return weapon_id
+
+
+## --- Field shop -----------------------------------------------------
+## Match coins buy survival supplies mid-run. The host/single peer is
+## authoritative: it re-checks the offer, weapon ownership, caps and
+## coin balance, grants the item, and only then charges. A failed
+## purchase never charges. Pure price/amount helpers are unit-tested.
+
+static func supply_offer_price(offer_id: String) -> int:
+	match offer_id:
+		"ammo":
+			return SUPPLY_AMMO_PRICE
+		"medkit":
+			return SUPPLY_MEDKIT_PRICE
+		"tar_bomb":
+			return SUPPLY_BOMB_PRICE
+		"echo_beacon":
+			return SUPPLY_BEACON_PRICE
+	return -1
+
+
+static func supply_offer_item(offer_id: String, weapon_id: String) -> String:
+	if offer_id == "ammo":
+		return "ammo_%s" % weapon_id if weapon_id in GamePlayer.WEAPON_IDS else ""
+	if offer_id == "echo_beacon":
+		return "pulse_beacon" # ItemDB id; the shop calls it by its name
+	return offer_id if offer_id in SUPPLY_OFFER_IDS else ""
+
+
+static func supply_offer_amount(offer_id: String, weapon_id: String) -> int:
+	if offer_id == "ammo":
+		if weapon_id in GamePlayer.WEAPON_IDS:
+			return field_ammo_pack(weapon_id) * SUPPLY_AMMO_PACKS_PER_BUY
+		return 0
+	return 1 if offer_id in SUPPLY_OFFER_IDS else 0
+
+
+## HUD-ready shop state for one player: every offer with its item,
+## amount, price, owned count and whether it can be bought right now
+## (reason: "", "coins", "full", "no_weapon", "unavailable").
+func get_supply_shop_state(player: GamePlayer) -> Array:
+	var offers: Array = []
+	if player == null:
+		return offers
+	var weapon_id: String = player.equipped_weapon_id()
+	if weapon_id.is_empty():
+		weapon_id = player.scarcest_weapon_id()
+	for offer_id: String in SUPPLY_OFFER_IDS:
+		var item_id: String = supply_offer_item(offer_id, weapon_id)
+		var price: int = supply_offer_price(offer_id)
+		var owned: int = 0
+		var reason: String = ""
+		if match_finished or not _is_player_alive(player) \
+				or player.is_airborne:
+			reason = "unavailable"
+		elif offer_id == "ammo":
+			if weapon_id.is_empty() \
+					or not weapon_id in player.owned_weapon_ids():
+				reason = "no_weapon"
+			else:
+				owned = player.total_ammo_for(weapon_id)
+				if player.reserve_ammo_for(weapon_id) \
+						>= field_ammo_pack(weapon_id) \
+								* SUPPLY_RESERVE_PACK_CAP:
+					reason = "full"
+		else:
+			owned = player.item_count(item_id)
+			var max_stack: int = maxi(1, int(ItemDB.get_item(item_id) \
+					.get("max_stack", 1)))
+			if owned >= max_stack:
+				reason = "full"
+		if reason.is_empty() and player.coins < price:
+			reason = "coins"
+		offers.append({
+			"id": offer_id,
+			"item_id": item_id,
+			"weapon_id": weapon_id if offer_id == "ammo" else "",
+			"amount": supply_offer_amount(offer_id, weapon_id),
+			"price": price,
+			"owned": owned,
+			"can_buy": reason.is_empty(),
+			"reason": reason,
+		})
+	return offers
+
+
+## Host/single purchase. weapon_id only matters for the ammo offer
+## (the gun the buyer wants fed; must be owned). Ammo auto-reloads
+## the bought weapon so a dry gun is firing again immediately.
+func buy_supply_authoritative(player_id: int, offer_id: String,
+		weapon_id: String = "") -> bool:
+	if NetworkManager.is_client:
+		return false
+	var player: GamePlayer = _find_player(player_id)
+	var success: bool = false
+	var fed_weapon: String = ""
+	if player != null and not match_finished \
+			and _is_player_alive(player) and not player.is_airborne \
+			and offer_id in SUPPLY_OFFER_IDS:
+		if offer_id == "ammo":
+			fed_weapon = weapon_id
+			if fed_weapon.is_empty():
+				fed_weapon = player.equipped_weapon_id()
+			if fed_weapon.is_empty():
+				fed_weapon = player.scarcest_weapon_id()
+		var item_id: String = supply_offer_item(offer_id, fed_weapon)
+		var amount: int = supply_offer_amount(offer_id, fed_weapon)
+		var price: int = supply_offer_price(offer_id)
+		var capped: bool = false
+		if offer_id == "ammo":
+			capped = fed_weapon.is_empty() \
+					or not fed_weapon in player.owned_weapon_ids() \
+					or player.reserve_ammo_for(fed_weapon) \
+							>= field_ammo_pack(fed_weapon) \
+									* SUPPLY_RESERVE_PACK_CAP
+		elif not item_id.is_empty():
+			capped = player.item_count(item_id) >= maxi(1,
+					int(ItemDB.get_item(item_id).get("max_stack", 1)))
+		if not item_id.is_empty() and amount > 0 and price >= 0 \
+				and not capped and player.coins >= price \
+				and player.inventory.add_item(item_id, amount):
+			player.coins -= price
+			if offer_id == "ammo":
+				player._reload_weapon(fed_weapon)
+			success = true
+	if NetworkManager.is_host and player != null and player_id != 1:
+		confirm_supply_purchase.rpc_id(player_id, success, offer_id,
+				player.inventory.make_snapshot(), player.coins,
+				fed_weapon,
+				int(player.magazine.get(fed_weapon, 0))
+						if not fed_weapon.is_empty() else 0)
+	return success
+
+
+@rpc("authority", "call_remote", "reliable")
+func confirm_supply_purchase(success: bool, offer_id: String,
+		snapshot: Array, coin_total: int, weapon_id: String,
+		loaded: int) -> void:
+	var player: GamePlayer = _find_player(
+			NetworkManager.get_local_player_id())
+	if player != null:
+		player.inventory.apply_snapshot(snapshot,
+				player.current_weapon_slot)
+		player.coins = coin_total
+		if not weapon_id.is_empty():
+			player.magazine[weapon_id] = loaded
+	supply_purchase_confirmed.emit(success, offer_id)
 
 
 ## Bank the local player's match coins into the persistent balance once,
@@ -764,12 +1030,28 @@ func _tick_waves(delta: float) -> void:
 
 
 ## Classic endless breather reward: clearing a wave patches every
-## standing hero up a little, and every fifth wave grants a bonus
-## life (capped) to heroes still in the run. Host/single only.
+## standing hero up a little, drops supply beside them (an ammo field
+## pack for their scarcest weapon, plus a medkit every fifth wave),
+## and every fifth wave grants a bonus life (capped) to heroes still
+## in the run. Host/single only.
 func _on_classic_wave_cleared() -> void:
+	var supplied: bool = false
 	for player: GamePlayer in _all_players():
-		if _is_player_alive(player):
-			player.heal(CLASSIC_WAVE_CLEAR_HEAL)
+		if not _is_player_alive(player):
+			continue
+		player.heal(CLASSIC_WAVE_CLEAR_HEAL)
+		var side: float = 1.0 if int(player.peer_id) % 2 == 1 else -1.0
+		if _drop_ammo_pack(player.global_position
+				+ Vector2(84.0 * side, 36.0),
+				SUPPLY_DROP_LIFETIME, player) != "":
+			supplied = true
+		if wave_number % SUPPLY_MEDKIT_EVERY_WAVES == 0:
+			spawn_pickup("medkit", 1, player.global_position
+					+ Vector2(-84.0 * side, 36.0),
+					Vector2.ZERO, "", SUPPLY_DROP_LIFETIME)
+			supplied = true
+	if supplied:
+		match_status = "Wave %d cleared — supply dropped!" % wave_number
 	if wave_number % CLASSIC_BONUS_LIFE_EVERY_WAVES != 0:
 		return
 	var granted: bool = false
@@ -972,6 +1254,11 @@ static func translate_match_status(status: String) -> String:
 				"BOSS! Wave %d — dodge the stones!") \
 				% int(status.trim_prefix("BOSS! Wave ")
 					.trim_suffix(" — dodge the stones!"))
+	if status.begins_with("Wave ") and status.ends_with(" cleared — supply dropped!"):
+		return TranslationServer.translate(
+				"Wave %d cleared — supply dropped!") \
+				% int(status.trim_prefix("Wave ")
+						.trim_suffix(" cleared — supply dropped!"))
 	if status.begins_with("Wave ") and status.ends_with(" cleared — bonus life!"):
 		return TranslationServer.translate("Wave %d cleared — bonus life!") \
 			% int(status.trim_prefix("Wave ").trim_suffix(" cleared — bonus life!"))
@@ -1586,7 +1873,8 @@ func client_game_ready() -> void:
 				"item_id": pickup.item_id,
 				"amount": pickup.amount,
 				"position": pickup.global_position,
-				"throw_velocity": Vector2.ZERO
+				"throw_velocity": Vector2.ZERO,
+				"lifetime": pickup.lifetime_seconds
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_")):
 			var wave_zombie := node as GameZombie
@@ -2205,7 +2493,7 @@ func sync_bomb_explosion(p_position: Vector2, blast_radius: float,
 		explosion_id, start_age, start_age < GameBombExplosion.ANIMATION_SECONDS)
 
 
-func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_velocity: Vector2 = Vector2.ZERO, p_pickup_id: String = "") -> GamePickup:
+func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_velocity: Vector2 = Vector2.ZERO, p_pickup_id: String = "", lifetime: float = 0.0) -> GamePickup:
 	if NetworkManager.is_client:
 		return null
 	var data: Dictionary = {
@@ -2213,7 +2501,8 @@ func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_veloc
 		"item_id": item_id,
 		"amount": amount,
 		"position": p_position,
-		"throw_velocity": throw_velocity
+		"throw_velocity": throw_velocity,
+		"lifetime": lifetime
 	}
 	_next_pickup_id += 1
 	if NetworkManager.is_single:
@@ -2243,6 +2532,7 @@ func _spawn_pickup(data: Variant) -> Node:
 	var pickup_velocity: Vector2 = pickup_data.get("throw_velocity", Vector2.ZERO)
 	pickup.global_position = pickup_position
 	pickup.throw_velocity = pickup_velocity
+	pickup.lifetime_seconds = maxf(0.0, float(pickup_data.get("lifetime", 0.0)))
 	pickup.set_multiplayer_authority(1, true)
 	return pickup
 
@@ -2312,6 +2602,12 @@ func handle_network_action(player_id: int, action: Dictionary) -> void:
 					throw_resin_bomb(item_player, aim_direction.normalized(), requested_slot)
 				else:
 					item_player.use_item(requested_slot, aim_direction)
+		"buy_supply":
+			# Host re-validates offer, weapon, caps and coins; the
+			# client claim is only which card was tapped.
+			buy_supply_authoritative(player_id,
+					str(action.get("offer", "")),
+					str(action.get("weapon_id", "")))
 		"reload":
 			var reload_player: GamePlayer = _find_player(player_id)
 			if reload_player != null:

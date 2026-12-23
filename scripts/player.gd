@@ -61,6 +61,10 @@ const DASH_GHOST_INTERVAL: float = 0.03
 # often. Host/single authoritative like all damage; the flag lives on
 # the player node, so a new match (new node) re-arms it and respawning
 # inside the same match does not.
+# OWNER RULE (2026-12-23): never announce this to the player -- no HUD
+# hint, no floating label, no heal sting. The save must feel like the
+# player's own clutch, not the game rescuing them. Only wordless
+# feedback stays: golden pulse, shield tint, camera shake.
 const LAST_STAND_SHIELD_SECONDS: float = 1.5
 const LOW_HP_MERCY_THRESHOLD: float = 0.3
 const LOW_HP_DAMAGE_MULTIPLIER: float = 0.75
@@ -1255,6 +1259,62 @@ func equipped_weapon_id() -> String:
 	return weapon_id if weapon_id in WEAPON_IDS else ""
 
 
+## --- Supply economy -------------------------------------------------
+## Field packs (ItemDB "field_pack") are the normalized ammo unit for
+## zombie drops, wave supply and the field shop: each pack is worth
+## roughly the same damage, so supply choices compare packs, not raw
+## rounds (a shotgun shell is not a pistol round).
+
+func owned_weapon_ids() -> Array[String]:
+	var owned: Array[String] = []
+	for weapon_id: String in WEAPON_IDS:
+		if _inventory_has_item(weapon_id):
+			owned.append(weapon_id)
+	return owned
+
+
+func item_count(item_id: String) -> int:
+	return _count_inventory_item(item_id)
+
+
+func reserve_ammo_for(weapon_id: String) -> int:
+	return _count_inventory_item("ammo_%s" % weapon_id)
+
+
+func total_ammo_for(weapon_id: String) -> int:
+	return int(magazine.get(weapon_id, 0)) + reserve_ammo_for(weapon_id)
+
+
+static func field_ammo_pack(weapon_id: String) -> int:
+	var ammo_data: Dictionary = ItemDB.get_item("ammo_%s" % weapon_id)
+	return maxi(1, int(ammo_data.get("field_pack",
+			ammo_data.get("bundle", 1))))
+
+
+## Weapon most in need of a field pack: fewest packs of total ammo
+## (magazine + reserve). The equipped gun wins when it is nearly
+## empty, so a drop mid-fight feeds the gun in hand, not a spare.
+func scarcest_weapon_id() -> String:
+	var owned: Array[String] = owned_weapon_ids()
+	if owned.is_empty():
+		return ""
+	var equipped: String = equipped_weapon_id()
+	if equipped in owned \
+			and total_ammo_for(equipped) <= field_ammo_pack(equipped):
+		return equipped
+	var best_id: String = owned[0]
+	var best_packs: float = INF
+	for weapon_id: String in owned:
+		var packs: float = float(total_ammo_for(weapon_id)) \
+				/ float(field_ammo_pack(weapon_id))
+		if packs < best_packs - 0.001 \
+				or (is_equal_approx(packs, best_packs)
+						and weapon_id == equipped):
+			best_packs = packs
+			best_id = weapon_id
+	return best_id
+
+
 func melee_stats() -> Dictionary:
 	var weapon_id: String = equipped_weapon_id()
 	if weapon_id.is_empty():
@@ -1615,17 +1675,16 @@ func is_last_stand_active() -> bool:
 
 
 ## The lethal hit was converted into 1 HP: golden shield window to
-## escape or finish the fight, big floating label and a sting. Runs on
-## the authoritative copy (host/single); a remote hero's owner gets the
+## escape or finish the fight. Wordless feedback only (owner rule:
+## never tell the player the game saved them). Runs on the
+## authoritative copy (host/single); a remote hero's owner gets the
 ## same feedback over RPC, and HP=1 reaches everyone via the snapshot.
 func _trigger_last_stand() -> void:
 	_last_stand_timer = LAST_STAND_SHIELD_SECONDS
 	grant_landing_shield(LAST_STAND_SHIELD_SECONDS)
 	_hurt_flash_timer = 0.0
 	modulate = Color(1.6, 1.25, 0.45, 1.0)
-	_spawn_last_stand_label()
 	if is_local:
-		UISoundManager.play_ui_sound("heal.wav")
 		_trigger_camera_shake(6.0)
 	elif NetworkManager.is_host:
 		show_last_stand.rpc_id(get_multiplayer_authority())
@@ -1640,34 +1699,7 @@ func show_last_stand() -> void:
 	_last_stand_timer = LAST_STAND_SHIELD_SECONDS
 	grant_landing_shield(LAST_STAND_SHIELD_SECONDS)
 	modulate = Color(1.6, 1.25, 0.45, 1.0)
-	_spawn_last_stand_label()
-	UISoundManager.play_ui_sound("heal.wav")
 	_trigger_camera_shake(6.0)
-
-
-func _spawn_last_stand_label() -> void:
-	var world: Node = get_parent()
-	if world == null:
-		return
-	var label := Label.new()
-	label.name = "LastStandLabel"
-	label.text = tr("LAST STAND!")
-	label.add_theme_font_size_override("font_size", 44)
-	label.add_theme_color_override("font_color", Color("#ffd23e"))
-	label.add_theme_color_override("font_outline_color", Color(0.016, 0.043, 0.098))
-	label.add_theme_constant_override("outline_size", 10)
-	label.z_index = 90
-	label.position = global_position + Vector2(-110, -110)
-	world.add_child(label)
-	label.pivot_offset = label.size * 0.5
-	label.scale = Vector2(0.4, 0.4)
-	var tween: Tween = label.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(label, "scale", Vector2.ONE, 0.28) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label, "position:y", label.position.y - 46.0, 1.6)
-	tween.tween_property(label, "modulate:a", 0.0, 0.7).set_delay(0.9)
-	tween.chain().tween_callback(label.queue_free)
 
 
 ## Remote parachute: other players see a striped canopy + ground shadow

@@ -3,6 +3,9 @@ extends SceneTree
 # Regression: Last Stand mercy -- once per match a lethal hit leaves the
 # hero on exactly 1 HP behind a golden shield instead of killing, damage
 # at low HP is quietly softened, respawning does not re-arm it.
+# Owner rule (2026-12-23): the mercy is NEVER announced -- no HUD hint,
+# no floating label, no translation strings. The player must feel the
+# save was their own clutch, not the game rescuing them.
 
 var failures: int = 0
 
@@ -56,10 +59,8 @@ func _run() -> void:
 		"last stand shield is not active")
 	_check(signals.size() == 1, "last_stand_triggered signal did not fire once")
 	var label: Node = arena.get_node_or_null("LastStandLabel")
-	_check(label != null, "LAST STAND label was not spawned")
-	if label != null:
-		_check((label as Label).get_theme_font_size("font_size") >= 40,
-			"LAST STAND label is not big/readable")
+	_check(label == null,
+		"a LastStandLabel was spawned -- the mercy must stay unannounced")
 
 	# The shield window really blocks the follow-up hit.
 	_check(not player.take_damage(50.0, player.global_position + Vector2.LEFT, 0.0),
@@ -90,16 +91,21 @@ func _run() -> void:
 	_check(player2.is_last_stand_available(),
 		"softened non-lethal hit consumed last stand")
 
-	# Wiring: HUD hint, translations, owner RPC.
+	# Wiring: the mercy stays hidden (no hint text anywhere a player
+	# could read it), owner RPC still delivers the wordless feedback.
 	var hud_source: String = FileAccess.get_file_as_string("res://scripts/hud.gd")
-	_check(hud_source.contains("Low health! Last stand ready"),
-		"HUD low-HP last-stand hint missing")
+	_check(not hud_source.contains("Last stand ready"),
+		"HUD still hints at the last-stand mercy")
+	_check(hud_source.contains("tr(\"Low health!\")"),
+		"plain low-health warning missing from HUD")
 	var language_source: String = FileAccess.get_file_as_string("res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("\"LAST STAND!\": \"НА ГРАНИ!\""),
-		"Russian LAST STAND translation missing")
-	_check(language_source.contains("\"LAST STAND!\": \"БҮТЭҺИК ШАНС!\""),
-		"Sakha LAST STAND translation missing")
+	_check(not language_source.contains("LAST STAND"),
+		"LAST STAND translation strings still present")
+	_check(not language_source.contains("Последний шанс"),
+		"Russian last-chance string still present")
 	var player_source: String = FileAccess.get_file_as_string("res://scripts/player.gd")
+	_check(not player_source.contains("_spawn_last_stand_label"),
+		"player still spawns a last-stand label")
 	_check(player_source.contains("show_last_stand.rpc_id"),
 		"last stand owner RPC missing")
 

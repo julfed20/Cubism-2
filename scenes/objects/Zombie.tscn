@@ -4,8 +4,8 @@
 [ext_resource type="Script" uid="uid://e4p86nw0r0q4" path="res://scripts/health.gd" id="2_health"]
 [ext_resource type="SpriteFrames" uid="uid://1sl68mv1rwql" path="res://sprites/zombie/ZombieFrames.tres" id="3_frames"]
 
-[sub_resource type="RectangleShape2D" id="ZombieShape"]
-size = Vector2(40, 40)
+[sub_resource type="CircleShape2D" id="ZombieShape"]
+radius = 20.0
 
 [sub_resource type="SceneReplicationConfig" id="ZombieReplication"]
 properties/0/path = NodePath(".:network_health")
