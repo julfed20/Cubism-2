@@ -7,6 +7,7 @@ extends Control
 @onready var footsteps_volume: HSlider = $Scroll/Center/Form/FootstepsVolume
 @onready var control_mode: OptionButton = $Scroll/Center/Form/ControlMode
 @onready var language_option: OptionButton = $Scroll/Center/Form/LanguageOption
+@onready var analytics_toggle: CheckButton = $Scroll/Center/Form/AnalyticsToggle
 
 
 func _ready() -> void:
@@ -25,6 +26,7 @@ func _ready() -> void:
 	footsteps_volume.value = SettingsManager.footsteps_volume
 	_populate_control_modes()
 	_populate_language_options()
+	analytics_toggle.set_pressed_no_signal(not Analytics.is_opted_out())
 	if not LanguageManager.language_changed.is_connected(_on_language_changed):
 		LanguageManager.language_changed.connect(_on_language_changed)
 	_refresh_now_playing()
@@ -110,6 +112,10 @@ func _on_language_option_item_selected(index: int) -> void:
 func _on_language_changed(_language_code: String) -> void:
 	_populate_language_options()
 	_populate_control_modes()
+
+
+func _on_analytics_toggled(pressed: bool) -> void:
+	Analytics.set_opt_out(not pressed)
 
 
 func _on_back_pressed() -> void:

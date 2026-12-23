@@ -17,14 +17,26 @@ extends Node
 ## - The only identifier is a random install id generated on this
 ##   device (needed to tell "same player returned on day 2" from "a new
 ##   player"); it is not derived from any account, device or network id.
-## - No upload yet: events queue locally in user://analytics_events.jsonl
-##   (capped, oldest dropped). ENDPOINT stays empty until the owner picks
-##   a storage endpoint and approves the privacy text shown to players;
-##   flush() is a no-op until then, so this build sends nothing anywhere.
+## - Upload (owner decision 2026-12-24, "send the analytics to
+##   yourself"): batches go to the owner's PostHog EU Cloud project,
+##   operated by Muse, who reads retention/death-wave findings and
+##   reports them. The project token below is write-only by design and
+##   safe to ship in the client. Events carry
+##   "$process_person_profile": false, "$geoip_disable": true and
+##   "$ip": null, and the project discards client IPs, so no person
+##   profile, location or IP is stored. The Settings screen shows the
+##   player-facing privacy text with an opt-out toggle.
+## - Events queue locally in user://analytics_events.jsonl (capped,
+##   oldest dropped) and flush() uploads the batch asynchronously at
+##   session start and match end; the queue is cleared only for events
+##   the server accepted, so an offline session retries next launch and
+##   gameplay never blocks on the network.
 ## - Disabled in the editor/headless test runs and with --no-analytics;
-##   set_opt_out(true) stops recording entirely.
+##   set_opt_out(true) stops recording, deletes the unsent queue and
+##   cancels any upload in flight.
 
-const ENDPOINT: String = ""
+const ENDPOINT: String = "https://eu.i.posthog.com/batch/"
+const PROJECT_TOKEN: String = "phc_t2KaMmwUW7EfWKWACcHLeWKWCR7E68FsEW59bSx27kCt"
 const MAX_QUEUED_EVENTS: int = 500
 const EVENTS: Array[String] = [
 	"session_start", "session_end", "match_start", "match_end",
@@ -42,16 +54,35 @@ var state_path: String = "user://analytics.cfg"
 var queue_path: String = "user://analytics_events.jsonl"
 ## Tests set this before adding the node; real builds use _is_enabled().
 var force_enabled: bool = false
+## Overridable so tests can point at a mock/unreachable endpoint (or ""
+## for no upload) without touching the shipped constants.
+var endpoint: String = ENDPOINT
+var project_token: String = PROJECT_TOKEN
+## Real builds may upload; tests opt in explicitly with a mock endpoint
+## so a headless run can never send real events by accident.
+var allow_upload: bool = false
 
 var _install_id: String = ""
 var _session_started_msec: int = 0
 var _session_end_sent: bool = false
 var _opted_out: bool = false
+var _http: HTTPRequest = null
+var _flush_in_flight: bool = false
+var _sent_lines: Array[String] = []
 
 
 func _ready() -> void:
+	# The opt-out choice must be readable (Settings toggle) even in the
+	# editor, where recording itself stays disabled.
+	var saved := ConfigFile.new()
+	saved.load(state_path)
+	_opted_out = bool(saved.get_value("analytics", "opt_out", false))
 	if not _is_enabled():
 		return
+	# Exported builds upload; editor/headless runs (incl. tests that
+	# force-enable recording) never do unless a test opts in with a
+	# mock endpoint.
+	allow_upload = not OS.has_feature("editor")
 	_session_started_msec = Time.get_ticks_msec()
 	var today: int = _today()
 	var config := ConfigFile.new()
@@ -64,7 +95,6 @@ func _ready() -> void:
 	var first_day: int = int(config.get_value("analytics", "first_day", today))
 	var last_day: int = int(config.get_value("analytics", "last_day", today))
 	var sessions: int = int(config.get_value("analytics", "sessions", 0)) + 1
-	_opted_out = bool(config.get_value("analytics", "opt_out", false))
 	config.set_value("analytics", "last_day", today)
 	config.set_value("analytics", "sessions", sessions)
 	config.save(state_path)
@@ -77,6 +107,9 @@ func _ready() -> void:
 			"application/config/version", "")),
 		"language": TranslationServer.get_locale().substr(0, 2),
 	})
+	# Send whatever a previous (possibly offline) session queued, plus
+	# this session_start. Async; failure just retries next launch.
+	flush()
 
 
 func _notification(what: int) -> void:
@@ -106,12 +139,25 @@ func _is_enabled() -> bool:
 		and not OS.get_cmdline_args().has("--no-analytics")
 
 
+func is_opted_out() -> bool:
+	return _opted_out
+
+
 func set_opt_out(value: bool) -> void:
 	_opted_out = value
 	var config := ConfigFile.new()
 	config.load(state_path)
 	config.set_value("analytics", "opt_out", value)
 	config.save(state_path)
+	if value:
+		# Opting out also deletes everything not yet sent and stops an
+		# upload already in flight -- nothing leaves after the tap.
+		if _http != null:
+			_http.cancel_request()
+		_flush_in_flight = false
+		_sent_lines.clear()
+		if FileAccess.file_exists(queue_path):
+			DirAccess.remove_absolute(queue_path)
 
 
 ## Record one whitelisted event. Unknown events/keys and non-slug string
@@ -139,6 +185,11 @@ func track(event: String, props: Dictionary = {}) -> void:
 		"props": clean,
 	}
 	_append_record(record)
+	if event == "match_end" or event == "session_end":
+		# Natural batch points. On session_end the request may not
+		# finish before the app closes; the queue then simply goes out
+		# at the next launch instead.
+		flush()
 
 
 ## Enum-like values only: "classic", "battle_royale", "out_of_lives",
@@ -183,18 +234,97 @@ func queued_events() -> Array:
 	return events
 
 
-## The batch a future endpoint would receive. Kept pure so the payload
-## shape is testable before any network code exists.
-func build_payload() -> Dictionary:
-	return {"install": _install_id, "events": queued_events()}
+## The PostHog batch payload for the given queued records. Kept pure
+## so the exact wire shape (personless, no IP, no geo) is testable
+## without any network.
+func build_batch_payload(records: Array) -> Dictionary:
+	var batch: Array = []
+	for record: Variant in records:
+		if not (record is Dictionary):
+			continue
+		var props: Dictionary = (record.get("props", {}) as Dictionary).duplicate()
+		props["$process_person_profile"] = false
+		props["$geoip_disable"] = true
+		props["$ip"] = null
+		batch.append({
+			"event": str(record.get("event", "")),
+			"distinct_id": str(record.get("install", _install_id)),
+			"timestamp": Time.get_datetime_string_from_unix_time(
+				int(record.get("ts", 0)), true) + "Z",
+			"properties": props,
+		})
+	return {"api_key": project_token, "batch": batch}
 
 
-## No-op until ENDPOINT is set (owner decision + privacy text). Returns
-## false so callers never assume events left the device.
+## Upload the queued batch asynchronously. Returns true only when a
+## request actually started; the queue keeps every event until the
+## server accepts it, so offline play loses nothing and gameplay
+## never waits on the network.
 func flush() -> bool:
-	if ENDPOINT.is_empty():
+	if not allow_upload or _opted_out or _flush_in_flight \
+			or endpoint.is_empty() or project_token.is_empty() \
+			or not is_inside_tree() \
+			or (_http != null and not _http.is_inside_tree()):
+		# Last guard: session_end during _exit_tree -- the queue goes
+		# out at the next launch instead of erroring on a dead node.
 		return false
-	return false
+	_sent_lines = _queue_lines()
+	if _sent_lines.is_empty():
+		return false
+	if _http == null:
+		_http = HTTPRequest.new()
+		_http.timeout = 10.0
+		_http.request_completed.connect(_on_flush_completed)
+		add_child(_http)
+	var body: String = JSON.stringify(
+		build_batch_payload(queued_events()))
+	var err: Error = _http.request(endpoint,
+		PackedStringArray(["Content-Type: application/json"]),
+		HTTPClient.METHOD_POST, body)
+	if err != OK:
+		_sent_lines.clear()
+		return false
+	_flush_in_flight = true
+	return true
+
+
+func _on_flush_completed(result: int, response_code: int,
+		_headers: PackedStringArray, _body: PackedByteArray) -> void:
+	_flush_in_flight = false
+	if result != HTTPRequest.RESULT_SUCCESS \
+			or response_code < 200 or response_code >= 300:
+		# Offline / server error: keep the whole queue for next launch.
+		_sent_lines.clear()
+		return
+	# Remove exactly the lines that were sent (matched by content, so
+	# events recorded while the request was in flight survive).
+	var lines: Array[String] = _queue_lines()
+	for sent: String in _sent_lines:
+		lines.erase(sent)
+	_sent_lines.clear()
+	_write_queue_lines(lines)
+
+
+func _queue_lines() -> Array[String]:
+	var lines: Array[String] = []
+	if not FileAccess.file_exists(queue_path):
+		return lines
+	var file := FileAccess.open(queue_path, FileAccess.READ)
+	if file == null:
+		return lines
+	while not file.eof_reached():
+		var line: String = file.get_line().strip_edges()
+		if not line.is_empty():
+			lines.append(line)
+	return lines
+
+
+func _write_queue_lines(lines: Array[String]) -> void:
+	var file := FileAccess.open(queue_path, FileAccess.WRITE)
+	if file == null:
+		return
+	for line: String in lines:
+		file.store_line(line)
 
 
 func _append_record(record: Dictionary) -> void:

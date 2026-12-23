@@ -13,6 +13,7 @@ var _http_request: HTTPRequest
 
 const TRANSLATIONS: Dictionary = {
 	"ru": {
+		"Anonymous gameplay statistics": "Анонимная статистика игры", "Anonymous gameplay statistics help us fix the game. No names or personal data. You can turn this off here anytime.": "Анонимная статистика геймплея помогает чинить игру. Никаких имён и личных данных. Можно выключить здесь в любой момент.",
 		"CHOOSE A PERK": "ВЫБЕРИ ПЕРК", "One perk for this run — combinations win!": "Один перк на забег — побеждают комбинации!",
 		"Your perks: %s": "Твои перки: %s", "none yet": "пока нет",
 		"TAP TO TAKE": "НАЖМИ, ЧТОБЫ ВЗЯТЬ", "Tar Trail": "Смоляной след",
@@ -55,6 +56,7 @@ const TRANSLATIONS: Dictionary = {
 		"Field Shop": "Полевой магазин", "Spend match coins now — or save them for permanent upgrades": "Трать монеты матча сейчас — или сохрани их на постоянные улучшения", "Back to battle!": "В бой!", "Zombies drop ammo and coins — the boss drops a whole supply!": "Зомби роняют патроны и монеты — а босс роняет целое снабжение!", "For: %s\nReloads right away": "Для: %s\nСразу перезаряжает", "Ammo: %d": "Патронов: %d", "Heals +%d HP": "Лечит +%d HP", "Owned: %d": "Есть: %d", "Blast zone + slowing resin": "Зона взрыва + замедляющая смола", "Stuns zombies around you": "Оглушает зомби вокруг", "Not enough coins": "Не хватает монет", "FULL": "ПОЛНО", "BUY • %d": "КУПИТЬ • %d", "Buying…": "Покупаем…", "Bought!": "Куплено!", "Could not buy — check coins and free space": "Не получилось купить — проверь монеты и место", "Medkit": "Аптечка", "Wave %d cleared — supply dropped!": "Волна %d отбита — снабжение сброшено!",
 	},
 	"sah": {
+		"Anonymous gameplay statistics": "Анонимнай оонньуу статистика", "Anonymous gameplay statistics help us fix the game. No names or personal data. You can turn this off here anytime.": "Анонимнай оонньуу статистика оонньууну тупсарарга көмөлөһөр. Аат да, тус дааннай да суох. Хаһан баҕарар манна араарыаххын сөп.",
 		"CHOOSE A PERK": "ПЕРГИ ТАЛ", "One perk for this run — combinations win!": "Бу сүүрүүгэ биир перк — комбинация кыайар!",
 		"Your perks: %s": "Эн перктарыҥ: %s", "none yet": "өссө суох",
 		"TAP TO TAKE": "ЫЛАРГА БАТТАА", "Tar Trail": "Смола суола",
