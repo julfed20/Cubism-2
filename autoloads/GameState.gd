@@ -48,8 +48,11 @@ const UPGRADE_DEFINITIONS: Array[Dictionary] = [
 	{"id": "vitality", "title": "Vitality", "base_cost": 50, "max_level": 5},
 	{"id": "power", "title": "Power", "base_cost": 60, "max_level": 5},
 	{"id": "speed", "title": "Speed", "base_cost": 40, "max_level": 5},
+	{"id": "dash", "title": "Dash", "base_cost": 70, "max_level": 5},
+	{"id": "magnet", "title": "Magnet", "base_cost": 45, "max_level": 5},
+	{"id": "toughness", "title": "Toughness", "base_cost": 80, "max_level": 5},
 ]
-var upgrades: Dictionary = {"vitality": 0, "power": 0, "speed": 0}
+var upgrades: Dictionary = {"vitality": 0, "power": 0, "speed": 0, "dash": 0, "magnet": 0, "toughness": 0}
 # Unix timestamp of the last reset's UTC midnight; zero means no saved period.
 var contracts_last_reset_date: int = 0
 
@@ -275,15 +278,19 @@ func add_coins(amount: int) -> bool:
 
 
 func get_upgrade_level(upgrade_id: String) -> int:
-	return clampi(int(upgrades.get(upgrade_id, 0)), 0, 5)
+	for definition: Dictionary in UPGRADE_DEFINITIONS:
+		if definition["id"] == upgrade_id:
+			return clampi(int(upgrades.get(upgrade_id, 0)), 0,
+					int(definition["max_level"]))
+	return 0
 
 
 func get_upgrade_levels() -> Dictionary:
-	return {
-		"vitality": get_upgrade_level("vitality"),
-		"power": get_upgrade_level("power"),
-		"speed": get_upgrade_level("speed"),
-	}
+	var levels: Dictionary = {}
+	for definition: Dictionary in UPGRADE_DEFINITIONS:
+		var upgrade_id: String = definition["id"]
+		levels[upgrade_id] = get_upgrade_level(upgrade_id)
+	return levels
 
 
 ## Cost of the next level, or -1 when maxed / unknown.

@@ -31,13 +31,13 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 20
+theme_override_constants/margin_top = 12
 theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_bottom = 12
 
 [node name="Content" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 [node name="Header" type="HBoxContainer" parent="Margin/Content"]
 layout_mode = 2
@@ -52,7 +52,7 @@ text = "Back"
 [node name="Title" type="Label" parent="Margin/Content/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 48
+theme_override_font_sizes/font_size = 42
 text = "Upgrade Shop"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -68,28 +68,23 @@ text = "Coins: 0"
 horizontal_alignment = 2
 vertical_alignment = 1
 
-[node name="Subtitle" type="Label" parent="Margin/Content"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 26
-text = "Spend coins from zombies and contracts on permanent hero upgrades!"
-horizontal_alignment = 1
-autowrap_mode = 2
-
 [node name="Scroll" type="ScrollContainer" parent="Margin/Content"]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 1
 
-[node name="Cards" type="HBoxContainer" parent="Margin/Content/Scroll"]
+[node name="Cards" type="GridContainer" parent="Margin/Content/Scroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 3
-theme_override_constants/separation = 18
+size_flags_vertical = 1
+theme_override_constants/h_separation = 18
+theme_override_constants/v_separation = 12
+columns = 3
 
 [node name="Feedback" type="Label" parent="Margin/Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.89, 0.804, 0.408, 1)
 theme_override_font_sizes/font_size = 26
