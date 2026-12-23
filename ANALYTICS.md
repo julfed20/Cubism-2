@@ -1,0 +1,98 @@
+# Cubism 2 — Analytics Dictionary
+
+One agreed set of events and formulas (owner decision 2026-12-24).
+Implementation: `autoloads/Analytics.gd` (whitelist enforced in code —
+event names and property keys not listed there are dropped, string
+values must be short enum slugs). Transport: anonymous batches to the
+owner's PostHog EU Cloud project, operated by Muse. No person
+profiles, no IP, no geo, no names; the only id is a random on-device
+install token. Players can opt out in Settings (stops recording,
+deletes the unsent queue). Keep this file and the whitelist in sync.
+
+## Events (13)
+
+| Event | When | Properties |
+|---|---|---|
+| `session_start` | every launch | `days_since_install`, `returned_next_day`, `session_number`, `platform`, `version`, `language`, `first_launch`, `prev_crashed`, `load_ms` |
+| `session_end` | clean exit | `duration_s` |
+| `match_start` | match begins (incl. ring/tutorial) | `mode`, `map`, `level`, `online`, `opening`, `tutorial`, `first_time` |
+| `match_end` | match finishes | `won`, `reason` (slug), `mode`, `map`, `wave`, `kills`, `duration_s`, `opening`, `tutorial`, `fps_avg`, `fps_bucket` |
+| `wave_reached` | new wave starts | `wave`, `mode`, `map` |
+| `boss_reached` | boss spawns | `wave`, `mode`, `map` |
+| `boss_defeated` | boss dies | `wave`, `map` |
+| `player_death` | local hero dies | `wave`, `mode`, `map`, `lives_left` |
+| `shop_opened` | upgrade shop opens | `first_time` |
+| `upgrade_bought` | meta upgrade purchased | `upgrade`, `first_time` |
+| `perk_offered` | perk draft shown | `wave`, `mode`, `perk` (first card) |
+| `perk_chosen` | perk picked | `wave`, `mode`, `perk` |
+| `ftue_step` | tutorial step done / tutorial ends | `step` (`move`/`aim`/`dash`/`reload`/`done`/`skipped`), `duration_s` |
+
+`first_time` is true exactly once per install for that milestone
+(first real match, first shop visit, first upgrade bought), so FTUE
+conversion is a plain filter, not a join. `fps_avg`/`fps_bucket` are
+absent on matches too short to sample (< ~3 s).
+
+## FTUE funnel (first-session drop-off)
+
+In order; each step's conversion = installs reaching it / installs
+reaching the previous step, same install token, first session unless
+noted:
+
+1. First launch — `session_start` with `first_launch = true`.
+2. Ring outcome — `match_end` with `opening = true`, split by `won`.
+   (No `match_end` at all = quit inside the ring: the hook failed.)
+3. Tutorial steps — `ftue_step` `move` → `aim` → `dash` → `reload`,
+   ending `done` vs `skipped`. Only ring losers see the tutorial, so
+   denominator is ring losers, not all installs.
+4. First real match — `match_start` with `first_time = true`
+   (`opening`/`tutorial` false by construction).
+5. First shop visit — `shop_opened` with `first_time = true`.
+6. First upgrade bought — `upgrade_bought` with `first_time = true`.
+
+The biggest percentage drop between consecutive steps is the first
+thing to fix; `ftue_step.duration_s` shows which lesson confuses.
+
+## Retention (single agreed formula)
+
+Cohort = installs whose `first_launch` session is on day D0 (UTC day
+of `days_since_install = 0`). For N in {1, 7, 30}:
+
+**D-N retention = installs in cohort with any `session_start` where
+`days_since_install = N` / cohort size.**
+
+Exact-day, not rolling/"on or after" — one formula, comparable across
+builds and to publisher benchmarks. `returned_next_day` is a
+convenience flag for D1 only; the formula above is authoritative.
+Report cohort size next to every percentage; under ~100 installs the
+number is noise, say so instead of quoting it.
+
+## LTV
+
+**Not applicable.** Cubism 2 has no monetization yet, so there is no
+revenue to divide by installs — do not invent one. When ads/IAP land,
+LTV = cumulative net revenue attributed to a cohort / cohort size,
+reported at the same D1/D7/D30 marks as retention.
+
+## Tech metrics (bugs vs balance)
+
+- `load_ms` on `session_start`: engine start → autoloads ready, the
+  boot wait before the first scene. Watch p90 by `platform`/`version`;
+  a jump after a build is a loading regression, not churn.
+- `fps_bucket` on `match_end`: mean of 1 s FPS samples over the match
+  (first 2 s excluded), banded `lt30` / `30_44` / `45_58` / `60_plus`
+  (59+ counts as the 60 FPS target). Death-wave or quit analysis must
+  be split by bucket first: players in `lt30` are fighting the frame
+  rate, not the zombies.
+- `prev_crashed` on `session_start`: the previous session never sent
+  `session_end` (killed or crashed). Rate = `prev_crashed` starts /
+  all starts with `session_number > 1`, by `version`. A spike on a new
+  version blocks judging that version's balance/retention.
+
+## Reading order for a retention report
+
+1. Tech first: `prev_crashed` rate, `fps_bucket` mix, `load_ms` p90 —
+   if these moved, gameplay numbers are not comparable.
+2. FTUE funnel drops (new installs).
+3. D1/D7/D30 retention with cohort sizes.
+4. Death wave / boss reach / shop reach / perk pick rates
+   (`perk_chosen` share vs `perk_offered`), split by `mode`/`map`.

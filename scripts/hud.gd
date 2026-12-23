@@ -84,6 +84,9 @@ var _tutorial_skip_button: Button
 var _tutorial_step: int = -1
 var _tutorial_started: bool = false
 var _tutorial_safe_tasks: bool = false
+## FTUE funnel timing (ftue_step events, see ANALYTICS.md).
+var _tutorial_started_msec: int = 0
+var _tutorial_step_started_msec: int = 0
 var _tip_id: String = ""
 var _tip_action: String = ""
 var _tip_deadline_msec: int = 0
@@ -1350,7 +1353,7 @@ func _build_tutorial() -> void:
 	_tutorial_skip_button.add_theme_font_size_override("font_size", 30)
 	_style_round_button(_tutorial_skip_button, Color("1d3a52"),
 			Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 22)
-	_tutorial_skip_button.pressed.connect(finish_tutorial)
+	_tutorial_skip_button.pressed.connect(finish_tutorial.bind(true))
 	_tutorial_overlay.add_child(_tutorial_skip_button)
 
 
@@ -1364,6 +1367,8 @@ func start_tutorial(_after_death: bool = false,
 	_tutorial_started = true
 	_tutorial_safe_tasks = safe_tasks
 	_tutorial_step = 0
+	_tutorial_started_msec = Time.get_ticks_msec()
+	_tutorial_step_started_msec = _tutorial_started_msec
 	_tutorial_overlay.visible = true
 	_tutorial_overlay.dim_alpha = 0.74
 	_tutorial_overlay.move_guide_active = false
@@ -1380,9 +1385,15 @@ func start_tutorial(_after_death: bool = false,
 	_refresh_tutorial_step()
 
 
-func finish_tutorial() -> void:
+func finish_tutorial(skipped: bool = false) -> void:
 	if _tutorial_step < 0:
 		return
+	# FTUE funnel: "done" vs "skipped" is where teaching quality shows.
+	Analytics.track("ftue_step", {
+		"step": "skipped" if skipped else "done",
+		"duration_s": int((Time.get_ticks_msec()
+			- _tutorial_started_msec) / 1000),
+	})
 	_tutorial_step = -1
 	_tutorial_overlay.visible = false
 	_tutorial_overlay.move_guide_active = false
@@ -1571,6 +1582,12 @@ func _tutorial_action_done(action: String) -> void:
 		_finish_context_tip()
 	if _tutorial_step < 0 or TUTORIAL_STEPS[_tutorial_step] != action:
 		return
+	Analytics.track("ftue_step", {
+		"step": action,
+		"duration_s": int((Time.get_ticks_msec()
+			- _tutorial_step_started_msec) / 1000),
+	})
+	_tutorial_step_started_msec = Time.get_ticks_msec()
 	_tutorial_step += 1
 	if _tutorial_step >= TUTORIAL_STEPS.size():
 		finish_tutorial()

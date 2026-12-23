@@ -16,6 +16,30 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Analytics dictionary + FTUE funnel + tech metrics 2026-12-24
+  (hourly sprint, backlog #4 owner expansion): ANALYTICS.md at the
+  repo root is the single agreed dictionary -- 13 events with props,
+  FTUE funnel (first launch -> ring outcome -> tutorial steps ->
+  first real match -> first shop -> first upgrade), exact-day
+  D1/D7/D30 retention formula with cohort sizes, LTV explicitly not
+  applicable until monetization exists, tech-metrics reading order.
+  Code to match: new ftue_step event from the HUD tutorial
+  (move/aim/dash/reload with per-step duration, done vs skipped --
+  skip button now reports skipped); first_time flag (once per
+  install, not burned while opted out) on match_start (real matches
+  only, not ring/tutorial), shop_opened, upgrade_bought;
+  session_start gains first_launch, load_ms (engine start ->
+  autoloads ready) and prev_crashed (previous session never sent
+  session_end = killed/crashed, reported next launch); match_end
+  gains fps_avg + fps_bucket (lt30/30_44/45_58/60_plus from 1 s
+  samples, first 2 s excluded) so death-wave analysis splits lag
+  from balance. analytics_test extended (bucket bands, ftue_step,
+  first_time once/opt-out/slug, crash proxy second session);
+  run_all ALL TESTS PASS. No player-visible text, no screenshot.
+  Not published yet; ships in the next morning build. Remainder in
+  Next #4: read access + first retention report once players have
+  the build.
+
 - Winter plane cutscene + parachute joystick 2026-12-24 (owner
   playtest video 01:47): the BR plane cutscene still flew over a
   green summer hill during the winter event, and the parachute
@@ -1476,15 +1500,8 @@ next game.
    reach and perk pick rates (perk_offered/perk_chosen) to the owner
    and prepares the Apollo retention numbers. This is the roadmap
    gate for judging layer #1 before building layer #2.
-   Owner expansion 2026-12-24 (not just day-2 return): (a) fix an
-   event dictionary of 10-15 events with single agreed formulas for
-   Retention (D1/D7/D30) and LTV before any BI tooling — LTV stays
-   "not applicable" until monetization exists, do not invent revenue;
-   (b) build the FTUE funnel (first launch -> ring outcome ->
-   tutorial steps -> first match -> first shop visit -> first
-   upgrade bought) to find drop-off points fastest; (c) add tech
-   metrics monitoring (FPS bucket, crash/error events, load time) so
-   bugs are not confused with bad balance. Genre/stack context:
+   Owner expansion 2026-12-24 (dictionary/FTUE/tech metrics) done
+   same day, see Completed + ANALYTICS.md. Genre/stack context:
    F2P session-based arena, PostHog EU already chosen — no extra BI
    until the dictionary and funnels prove insufficient.
 5. [Optimization, remainder] One sync channel instead of snapshot RPC +

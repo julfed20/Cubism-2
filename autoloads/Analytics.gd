@@ -38,16 +38,22 @@ extends Node
 const ENDPOINT: String = "https://eu.i.posthog.com/batch/"
 const PROJECT_TOKEN: String = "phc_t2KaMmwUW7EfWKWACcHLeWKWCR7E68FsEW59bSx27kCt"
 const MAX_QUEUED_EVENTS: int = 500
+## The full event dictionary (meaning, funnel, retention formulas)
+## lives in ANALYTICS.md at the repo root -- keep the two in sync.
 const EVENTS: Array[String] = [
 	"session_start", "session_end", "match_start", "match_end",
 	"wave_reached", "boss_reached", "boss_defeated", "player_death",
 	"shop_opened", "upgrade_bought", "perk_offered", "perk_chosen",
+	"ftue_step",
 ]
 const PROP_KEYS: Array[String] = [
 	"mode", "map", "level", "online", "opening", "tutorial", "won",
 	"reason", "wave", "kills", "duration_s", "lives_left", "upgrade",
 	"days_since_install", "returned_next_day", "session_number", "perk",
 	"platform", "version", "language",
+	# FTUE funnel + tech metrics (owner expansion 2026-12-24).
+	"step", "first_time", "first_launch", "load_ms", "fps_avg",
+	"fps_bucket", "prev_crashed",
 ]
 
 var state_path: String = "user://analytics.cfg"
@@ -88,15 +94,22 @@ func _ready() -> void:
 	var config := ConfigFile.new()
 	config.load(state_path)
 	_install_id = str(config.get_value("analytics", "install_id", ""))
-	if _install_id.is_empty():
+	var first_launch: bool = _install_id.is_empty()
+	if first_launch:
 		_install_id = Crypto.new().generate_random_bytes(8).hex_encode()
 		config.set_value("analytics", "install_id", _install_id)
 		config.set_value("analytics", "first_day", today)
 	var first_day: int = int(config.get_value("analytics", "first_day", today))
 	var last_day: int = int(config.get_value("analytics", "last_day", today))
 	var sessions: int = int(config.get_value("analytics", "sessions", 0)) + 1
+	# Crash/error proxy (tech metrics): a session that ends cleanly
+	# sets clean_exit; if the previous one never did, it was killed or
+	# crashed. Reported on the NEXT launch, the only place it can be.
+	var prev_crashed: bool = sessions > 1 \
+		and not bool(config.get_value("analytics", "clean_exit", true))
 	config.set_value("analytics", "last_day", today)
 	config.set_value("analytics", "sessions", sessions)
+	config.set_value("analytics", "clean_exit", false)
 	config.save(state_path)
 	track("session_start", {
 		"days_since_install": maxi(today - first_day, 0),
@@ -106,6 +119,11 @@ func _ready() -> void:
 		"version": str(ProjectSettings.get_setting(
 			"application/config/version", "")),
 		"language": TranslationServer.get_locale().substr(0, 2),
+		"first_launch": first_launch,
+		"prev_crashed": prev_crashed,
+		# Engine start -> autoloads ready: the boot load the player
+		# actually waited through before the first scene.
+		"load_ms": Time.get_ticks_msec(),
 	})
 	# Send whatever a previous (possibly offline) session queued, plus
 	# this session_start. Async; failure just retries next launch.
@@ -125,6 +143,10 @@ func _send_session_end() -> void:
 	if _session_end_sent or _session_started_msec == 0 or not _is_enabled():
 		return
 	_session_end_sent = true
+	var config := ConfigFile.new()
+	config.load(state_path)
+	config.set_value("analytics", "clean_exit", true)
+	config.save(state_path)
 	track("session_end", {
 		"duration_s": int((Time.get_ticks_msec() - _session_started_msec) / 1000),
 	})
@@ -215,6 +237,38 @@ static func slugify(text: String) -> String:
 		elif not out.is_empty() and not out.ends_with("_"):
 			out += "_"
 	return out.trim_suffix("_").substr(0, 32)
+
+
+## FTUE funnel marker: true exactly once per install for a named
+## milestone ("match", "shop", "upgrade"), so first-match / first-shop
+## / first-upgrade conversion is a plain event filter, not a join.
+## While disabled or opted out nothing is marked -- the milestone
+## stays available if the player opts back in.
+func first_time(flag: String) -> bool:
+	if not _is_enabled() or _opted_out or not is_slug(flag):
+		return false
+	var config := ConfigFile.new()
+	config.load(state_path)
+	var key: String = "first_" + flag
+	if bool(config.get_value("analytics", key, false)):
+		return false
+	config.set_value("analytics", key, true)
+	config.save(state_path)
+	return true
+
+
+## FPS bucket for match_end (tech metrics): one agreed set of bands
+## so "is it lag or is it balance" is answerable without raw series.
+## 59+ counts as the 60 FPS target (vsync jitter), under 30 is the
+## unplayable band.
+static func fps_bucket(avg_fps: float) -> String:
+	if avg_fps < 30.0:
+		return "lt30"
+	if avg_fps < 45.0:
+		return "30_44"
+	if avg_fps < 59.0:
+		return "45_58"
+	return "60_plus"
 
 
 func queued_events() -> Array:

@@ -59,6 +59,19 @@ func _run() -> void:
 		"analytics: first session props wrong: %s" % str(props))
 	_check(str(events[0].get("install", "")).length() == 16,
 		"analytics: install id must be a random 16-hex token")
+	# Tech metrics + FTUE props on session_start (ANALYTICS.md).
+	_check(bool(props.get("first_launch", false))
+			and not bool(props.get("prev_crashed", true))
+			and props.has("load_ms"),
+		"analytics: first session needs first_launch/load_ms, no crash: %s"
+		% str(props))
+	_check(script.fps_bucket(12.0) == "lt30"
+			and script.fps_bucket(30.0) == "30_44"
+			and script.fps_bucket(44.9) == "30_44"
+			and script.fps_bucket(45.0) == "45_58"
+			and script.fps_bucket(58.9) == "45_58"
+			and script.fps_bucket(59.0) == "60_plus",
+		"analytics: fps_bucket bands wrong")
 
 	# Whitelist: unknown event dropped, unknown key and free text dropped,
 	# legitimate funnel props kept.
@@ -126,6 +139,27 @@ func _run() -> void:
 		"analytics: opt-out must stop recording and uploading")
 	node.set_opt_out(false)
 
+	# FTUE funnel: ftue_step is whitelisted, first_time fires once per
+	# milestone, and opting out does not burn a milestone.
+	node.track("ftue_step", {"step": "move", "duration_s": 4})
+	events = node.queued_events()
+	_check(events.size() == 1
+			and str((events[0].get("props", {}) as Dictionary)
+				.get("step", "")) == "move",
+		"analytics: ftue_step must be recorded: %s" % str(events))
+	_check(node.first_time("match") and not node.first_time("match"),
+		"analytics: first_time must fire exactly once")
+	_check(node.first_time("shop"),
+		"analytics: first_time milestones are independent")
+	node.set_opt_out(true)
+	_check(not node.first_time("upgrade"),
+		"analytics: opt-out must not mark first_time")
+	node.set_opt_out(false)
+	_check(node.first_time("upgrade"),
+		"analytics: milestone survives an opt-out period")
+	_check(not node.first_time("Bad Flag!"),
+		"analytics: first_time flag must be a slug")
+
 	# Queue cap: oldest events drop, newest survive.
 	for i: int in script.MAX_QUEUED_EVENTS + 5:
 		node.track("wave_reached", {"wave": i})
@@ -136,7 +170,32 @@ func _run() -> void:
 			== script.MAX_QUEUED_EVENTS + 4,
 		"analytics: newest event must survive the cap")
 
+	# Crash proxy: a previous session that never sent session_end
+	# (clean_exit left false) is reported as prev_crashed next launch,
+	# and first_launch is false from the second session on.
 	node.queue_free()
+	await process_frame
+	var state := ConfigFile.new()
+	state.load(dir + "/state.cfg")
+	state.set_value("analytics", "clean_exit", false)
+	state.save(dir + "/state.cfg")
+	DirAccess.remove_absolute(dir + "/events.jsonl")
+	var node2: Node = script.new()
+	node2.state_path = dir + "/state.cfg"
+	node2.queue_path = dir + "/events.jsonl"
+	node2.force_enabled = true
+	node2.endpoint = ""
+	root.add_child(node2)
+	await process_frame
+	events = node2.queued_events()
+	props = events[0].get("props", {}) if not events.is_empty() else {}
+	_check(events.size() == 1
+			and int(props.get("session_number", 0)) == 2
+			and not bool(props.get("first_launch", true))
+			and bool(props.get("prev_crashed", false)),
+		"analytics: crashed previous session must be reported: %s"
+		% str(props))
+	node2.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(dir + "/state.cfg")
 	DirAccess.remove_absolute(dir + "/events.jsonl")

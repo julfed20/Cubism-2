@@ -57,6 +57,11 @@ const PORTAL_COOLDOWN_DURATION: float = 15.0
 
 var match_time_left: float = 180.0
 var match_elapsed: float = 0.0
+## Tech metrics: 1 s FPS samples over the match, reported as
+## fps_avg/fps_bucket on match_end (see ANALYTICS.md).
+var _fps_sample_timer: float = 0.0
+var _fps_sample_sum: float = 0.0
+var _fps_sample_count: int = 0
 var match_finished: bool = false
 var match_status: String = "Match starting"
 ## Winner peer id: -1 undecided, 0 draw / no sole winner, >0 that player.
@@ -496,6 +501,9 @@ func _configure_match_rules() -> void:
 	# Classic counts survival time up from zero; only BR counts down.
 	match_time_left = 0.0 if NetworkManager.game_mode == MODE_CLASSIC else 210.0
 	match_elapsed = 0.0
+	_fps_sample_timer = 0.0
+	_fps_sample_sum = 0.0
+	_fps_sample_count = 0
 	_lives_by_player.clear()
 	_classic_new_record = false
 	_configure_zone_for_map()
@@ -506,6 +514,10 @@ func _configure_match_rules() -> void:
 ## Anonymous funnel events (autoloads/Analytics.gd): mode/map/wave only,
 ## nothing personal; queued locally until an endpoint is approved.
 func _track_match_start() -> void:
+	# FTUE funnel: the ring and the tutorial are their own steps, so
+	# "first real match" only counts a normal match start.
+	var first_match: bool = not opening_action_active \
+		and not tutorial_active and Analytics.first_time("match")
 	Analytics.track("match_start", {
 		"mode": "battle_royale" if is_battle_royale_mode() else "classic",
 		"map": NetworkManager.map_name.to_lower(),
@@ -513,6 +525,7 @@ func _track_match_start() -> void:
 		"online": not NetworkManager.is_single,
 		"opening": opening_action_active,
 		"tutorial": tutorial_active,
+		"first_time": first_match,
 	})
 
 
@@ -702,6 +715,15 @@ func complete_tutorial() -> void:
 
 
 func _process(delta: float) -> void:
+	# One FPS sample a second (first 2 s skipped: scene-load hitch is
+	# load time, not match performance). Cheap enough for any phone.
+	if not match_finished:
+		_fps_sample_timer += delta
+		if _fps_sample_timer >= 1.0:
+			_fps_sample_timer = fmod(_fps_sample_timer, 1.0)
+			if match_elapsed > 2.0:
+				_fps_sample_sum += Engine.get_frames_per_second()
+				_fps_sample_count += 1
 	_tick_context_tips()
 	if not match_finished and (NetworkManager.is_single or NetworkManager.is_host):
 		_tick_match_rules(delta)
@@ -1659,7 +1681,7 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 		return
 	match_finished = true
 	match_winner_id = winner_id
-	Analytics.track("match_end", {
+	var match_end_props: Dictionary = {
 		"won": won if winner_id <= 0 else winner_id == (1 if NetworkManager.is_single else NetworkManager.get_local_player_id()),
 		"reason": Analytics.slugify(reason),
 		"mode": "battle_royale" if is_battle_royale_mode() else "classic",
@@ -1669,7 +1691,12 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 		"duration_s": int(match_elapsed),
 		"opening": opening_action_active,
 		"tutorial": tutorial_active,
-	})
+	}
+	if _fps_sample_count > 0:
+		var fps_avg: float = _fps_sample_sum / _fps_sample_count
+		match_end_props["fps_avg"] = int(roundf(fps_avg))
+		match_end_props["fps_bucket"] = Analytics.fps_bucket(fps_avg)
+	Analytics.track("match_end", match_end_props)
 	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
 	var local_won: bool = won
 	if winner_id > 0:

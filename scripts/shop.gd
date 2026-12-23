@@ -25,7 +25,8 @@ var _feedback_tween: Tween
 
 
 func _ready() -> void:
-	Analytics.track("shop_opened", {})
+	Analytics.track("shop_opened",
+		{"first_time": Analytics.first_time("shop")})
 	SafeArea.apply_to(self)
 	var local_theme: Theme = theme.duplicate() as Theme
 	local_theme.set_color("font_color", "Label", Color.WHITE)
@@ -174,7 +175,8 @@ func _refresh() -> void:
 
 func _buy(upgrade_id: String) -> void:
 	if GameState.buy_upgrade(upgrade_id):
-		Analytics.track("upgrade_bought", {"upgrade": upgrade_id})
+		Analytics.track("upgrade_bought", {"upgrade": upgrade_id,
+			"first_time": Analytics.first_time("upgrade")})
 		UISoundManager.play_ui_sound("pickup.wav")
 		_show_feedback(tr("Upgrade bought! It works in every match."))
 	else:
