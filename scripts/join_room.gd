@@ -26,6 +26,7 @@ func _ready() -> void:
 	map_option.clear()
 	map_option.add_item("Island")
 	map_option.add_item("City")
+	map_option.add_item("Desert")
 	map_option.select(0)
 	_show_modes()
 	if not NetworkManager.online_supported():
@@ -38,6 +39,10 @@ func _on_island_pressed() -> void:
 
 func _on_city_pressed() -> void:
 	map_option.select(1)
+
+
+func _on_desert_pressed() -> void:
+	map_option.select(2)
 
 
 func _on_classic_pressed() -> void:

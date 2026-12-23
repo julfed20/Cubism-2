@@ -19,6 +19,7 @@ func _ready() -> void:
 	map_option.clear()
 	map_option.add_item("Island")
 	map_option.add_item("City")
+	map_option.add_item("Desert")
 	map_option.select(0)
 	NetworkManager.queued.connect(_on_queued)
 	NetworkManager.waiting_for_host.connect(_on_waiting_for_host)

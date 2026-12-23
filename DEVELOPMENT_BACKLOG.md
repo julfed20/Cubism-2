@@ -998,6 +998,29 @@ Rules agreed with the owner (2026-12-22):
   resolved keeping both SafeArea and candy decorate_all; HUD keeps
   drop-mode JUMP-only hiding). Not published yet.
 
+- Desert Ruins map (third map, backlog #7 first half) 2026-12-23:
+  96x60 tiles (4800x3000 px) on a new desert atlas (source 4,
+  tools/generate_desert_tiles.py, 36 chunky tiles: sand/dunes/cracked
+  earth, sandstone walls/pillars/rubble, cactus/palm, statue heads,
+  sarcophagi, tents, campfire, mosaic/gold floors, oasis water).
+  tools/build_desert_map.gd builds scenes/maps/Desert.tscn from
+  scratch and refuses to save if flood-fill from spawn cannot reach
+  every chest/zombie/portal: central temple (mosaic heart, carpet
+  aisle, pillar rows, 3 doors), 4 broken ruin clusters, SE oasis
+  with palms, SW raiders' camp, stone paths spawn->temple and
+  camp->oasis, solid rock/rubble border + 36-tile dune backdrop,
+  8 chests, 10 zombie anchors, portal pair, 12 dry-tinted stealth
+  bushes. Wired everywhere: MapManager.MAP_NAMES + helpers (single
+  source of truth; NetworkManager/game.gd no longer hardcode
+  Island/City), solo LevelSelect third card "Desert Ruins" (classic,
+  level 3), online create/join room options + JoinRoom preview card
+  (sprites/maps/desert_preview.png), RU/SAH names (Пустыня/Кумах).
+  Winter event decor scatters on it generically (snowmen in the
+  desert, atlas stays sand). tests/desert_map_test.gd in run_all;
+  full suite ALL TESTS PASS. Screenshots desert_overview/temple/
+  gameplay-2400x1080 in hidden_files/screenshots. Not published yet;
+  ships in the next morning build + devlog ("new map: Desert Ruins").
+
 ## In Progress
 
 - Integration done 2026-12-22 night: BR drop stage 1 landed on main
@@ -1012,8 +1035,11 @@ Rules agreed with the owner (2026-12-22):
    lookups, HUD label caching, sentry/noise-lure scan throttling,
    HUD action-info throttling and measured ETC2/ASTC subset done
    2026-12-23, see Completed.)
-7. [Environment] More maps after City proves the pipeline: desert ruins,
-   snow, night with lamps. Each map: preview image, chests, portals, bushes.
+7. [Environment] More maps: desert ruins done 2026-12-23 (see Completed);
+   next snow or night with lamps. Each map: preview image, chests,
+   portals, bushes. BR on Desert is untested (drop/zone radii derive
+   from the tile rect; solo classic + online classic are the wired
+   paths, online BR can pick it too).
 8. [Growth] Shorts from real 60 FPS gameplay (cropped center + blurred bars
     + captions, large characters), itch.io page conversion (GIF first,
     honest description), devlog per build.
