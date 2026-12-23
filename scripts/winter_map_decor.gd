@@ -11,8 +11,8 @@ extends Node2D
 ## (z -1); only light colours update, a few times a second.
 
 const LIGHT_COLORS: Array[Color] = [
-	Color("ff5454"), Color("ffcd40"), Color("54beff"),
-	Color("ff82c8"), Color("8cff96"),
+	Color("da7162"), Color("e2b773"), Color("83c1d5"),
+	Color("e59e87"), Color("95cb7d"),
 ]
 
 var _items: Array[Dictionary] = []  # {pos: Vector2, kind: String, phase}
@@ -146,7 +146,7 @@ func _build_visuals() -> void:
 				0.0, Vector2(radius, radius * 0.30), 0.0,
 				to_local(_items[i]["pos"]) + Vector2(0, 2)))
 			shadow_mesh.set_instance_color(i,
-				Color(0.10, 0.22, 0.38, 0.28))
+				Color(0.114, 0.251, 0.369, 0.28))
 	# Trees / snowmen / gifts as cullable sprites; collect tree lights.
 	var light_positions: Array[Vector2] = []
 	for item: Dictionary in _items:
@@ -169,7 +169,7 @@ func _build_visuals() -> void:
 				_add_sprite(WinterTheme.GIFT, pos + Vector2(0, -21), 0.875)
 				var second := _add_sprite(WinterTheme.GIFT,
 					pos + Vector2(23, -13), 0.625)
-				second.modulate = Color(0.75, 0.9, 1.0)
+				second.modulate = Color(0.788, 0.918, 0.961)
 	if not light_positions.is_empty():
 		_light_mesh = _make_multimesh(light_positions.size(), dot)
 		for i in range(light_positions.size()):

@@ -14,8 +14,8 @@ var show_garland: bool = true
 var flake_alpha: float = 0.95
 
 const BULB_COLORS: Array[Color] = [
-	Color("ff5454"), Color("ffcd40"), Color("54beff"),
-	Color("ff82c8"), Color("8cff96"), Color("ff9a3d"),
+	Color("da7162"), Color("e2b773"), Color("83c1d5"),
+	Color("e59e87"), Color("95cb7d"), Color("e1975b"),
 ]
 const SWAGS: int = 3
 const BULBS_PER_SWAG: int = 13
@@ -131,4 +131,4 @@ func _draw() -> void:
 			var t: float = float(i) / 24.0
 			points.append(Vector2(lerpf(x0, x1, t),
 				6.0 + sin(t * PI) * 44.0))
-		draw_polyline(points, Color(0.08, 0.30, 0.20, 0.9), 3.0, true)
+		draw_polyline(points, Color(0.086, 0.29, 0.098, 0.9), 3.0, true)

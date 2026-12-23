@@ -26,7 +26,7 @@ func _ready() -> void:
 
 
 static func color_for(is_locked: bool) -> Color:
-	return Color(1.0, 0.55, 0.15) if is_locked else Color(0.35, 0.9, 1.0)
+	return Color(0.867, 0.537, 0.282) if is_locked else Color(0.451, 0.894, 0.898)
 
 
 static func radius_for(is_locked: bool, pulse_time: float) -> float:
@@ -80,7 +80,7 @@ func _draw() -> void:
 		return
 	var color: Color = color_for(locked)
 	color.a = _alpha
-	var outline := Color(0.02, 0.05, 0.09, 0.75 * _alpha)
+	var outline := Color(0.024, 0.059, 0.086, 0.75 * _alpha)
 	var radius: float = radius_for(locked, _pulse_time)
 	# Dark under-ring first so the marker reads on bright grass and roofs.
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, outline, 7.0, true)

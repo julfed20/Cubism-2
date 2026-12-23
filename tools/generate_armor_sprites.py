@@ -33,8 +33,8 @@ FW, FH, COLS, ROWS = hero.FW, hero.FH, hero.COLS, hero.ROWS
 S, OUTLINE = hero.S, hero.OUTLINE
 ellipse, rrect = hero.ellipse, hero.rrect
 
-YELLOW = (255, 201, 40, 255)
-YELLOW_DARK = (224, 148, 16, 255)
+YELLOW = (233, 180, 76, 255)
+YELLOW_DARK = (196, 138, 52, 255)
 YELLOW_LIGHT = (255, 226, 110, 255)
 OLIVE = (96, 118, 62, 255)
 OLIVE_DARK = (66, 84, 42, 255)

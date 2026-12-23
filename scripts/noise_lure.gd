@@ -82,36 +82,36 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var fade: float = clampf(_remaining / 0.5, 0.0, 1.0)
-	var ink := Color(0.07, 0.06, 0.15, fade)
+	var ink := Color(0.063, 0.082, 0.145, fade)
 	# Expanding sound waves and a bright, outlined toy siren need no textures.
 	for i: int in range(3):
 		var phase: float = fposmod(_age * 0.7 + float(i) / 3.0, 1.0)
 		var radius: float = lerpf(30.0, attraction_radius, phase)
 		var alpha: float = (1.0 - phase) * fade
-		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 64, Color(0.07, 0.06, 0.15, alpha * 0.6), 7.0, true)
-		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 64, Color(0.25, 0.9, 1.0, alpha), 3.0, true)
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 64, Color(0.063, 0.082, 0.145, alpha * 0.6), 7.0, true)
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 64, Color(0.369, 0.882, 0.878, alpha), 3.0, true)
 	var bounce: float = sin(_age * 12.0) * 2.0
 	draw_set_transform(Vector2(0.0, bounce))
-	draw_circle(Vector2(0, 9), 24.0, Color(0.0, 0.0, 0.0, 0.3 * fade))
+	draw_circle(Vector2(0, 9), 24.0, Color(0, 0, 0, 0.3 * fade))
 	draw_style_box(_body_style(ink, fade), Rect2(-20, -19, 40, 38))
 	draw_line(Vector2(0, -19), Vector2(0, -31), ink, 6.0, true)
 	draw_circle(Vector2(0, -32), 7.0, ink)
-	draw_circle(Vector2(0, -32), 4.0, Color(1.0, 0.9, 0.25, fade))
+	draw_circle(Vector2(0, -32), 4.0, Color(0.882, 0.82, 0.369, fade))
 	draw_circle(Vector2.ZERO, 13.0, ink)
-	draw_circle(Vector2.ZERO, 9.0, Color(1.0, 0.9, 0.45, fade))
+	draw_circle(Vector2.ZERO, 9.0, Color(0.914, 0.847, 0.537, fade))
 	draw_line(Vector2(-5, 0), Vector2(5, 0), ink, 3.0, true)
 	draw_line(Vector2(0, -5), Vector2(0, 5), ink, 3.0, true)
-	draw_arc(Vector2.ZERO, 25.0, -PI * 0.35, PI * 0.35, 16, Color(1.0, 0.86, 0.2, fade), 4.0, true)
-	draw_arc(Vector2.ZERO, 25.0, PI * 0.65, PI * 1.35, 16, Color(1.0, 0.86, 0.2, fade), 4.0, true)
+	draw_arc(Vector2.ZERO, 25.0, -PI * 0.35, PI * 0.35, 16, Color(0.875, 0.776, 0.325, fade), 4.0, true)
+	draw_arc(Vector2.ZERO, 25.0, PI * 0.65, PI * 1.35, 16, Color(0.875, 0.776, 0.325, fade), 4.0, true)
 	draw_set_transform(Vector2.ZERO)
 	if duration > 0.0:
 		var progress: float = clampf(_remaining / duration, 0.0, 1.0)
-		draw_arc(Vector2.ZERO, 29.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 40, Color(1.0, 0.85, 0.15, fade), 3.0, true)
+		draw_arc(Vector2.ZERO, 29.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 40, Color(0.867, 0.765, 0.282, fade), 3.0, true)
 
 
 func _body_style(ink: Color, fade: float) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(1.0, 0.28, 0.12, fade)
+	style.bg_color = Color(0.863, 0.376, 0.259, fade)
 	style.border_color = ink
 	style.set_border_width_all(4)
 	style.set_corner_radius_all(8)

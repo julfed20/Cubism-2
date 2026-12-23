@@ -75,7 +75,7 @@ func _apply_to_menu(root: Control) -> void:
 	# Winter backdrop + card art swaps anywhere in the screen.
 	for node: Node in root.find_children("*", "", true, false):
 		if node is ColorRect and node.name == "Background":
-			(node as ColorRect).color = Color(0.035, 0.09, 0.22)
+			(node as ColorRect).color = Color(0.047, 0.122, 0.208)
 		elif node is TextureRect:
 			var rect := node as TextureRect
 			if rect.texture != null:
@@ -99,7 +99,7 @@ func _apply_to_menu(root: Control) -> void:
 		var ribbon := subtitle.get_theme_stylebox("normal").duplicate() \
 			as StyleBoxFlat
 		if ribbon != null:
-			ribbon.bg_color = Color(0.78, 0.10, 0.16)
+			ribbon.bg_color = Color(0.722, 0.161, 0.161)
 			subtitle.add_theme_stylebox_override("normal", ribbon)
 	var snowfall := WinterSnowfall.new()
 	snowfall.name = "WinterSnowfall"

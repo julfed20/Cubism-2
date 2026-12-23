@@ -2,9 +2,9 @@ extends Control
 ## Coin shop: permanent hero upgrades bought with banked match coins.
 ## Cards are built in code like Contracts; levels/costs live in GameState.
 
-const INK := Color(0.025, 0.045, 0.1)
-const GOLD := Color(1.0, 0.78, 0.12)
-const ACCENTS: Array[Color] = [Color(0.35, 0.85, 0.3), Color(1.0, 0.4, 0.22), Color(0.1, 0.7, 1.0)]
+const INK := Color(0.027, 0.059, 0.098)
+const GOLD := Color(0.863, 0.702, 0.259)
+const ACCENTS: Array[Color] = [Color(0.439, 0.827, 0.322), Color(0.878, 0.463, 0.341), Color(0.243, 0.745, 0.859)]
 const ICONS: Dictionary = {"vitality": "♥", "power": "⚔", "speed": "⚡"}
 const DESCRIPTIONS: Dictionary = {
 	"vitality": "+10 max health per level",
@@ -27,7 +27,7 @@ func _ready() -> void:
 	local_theme.set_color("font_outline_color", "Label", INK)
 	local_theme.set_constant("outline_size", "Label", 4)
 	theme = local_theme
-	_style_button($Margin/Content/Header/Back, Color(0.2, 0.73, 1.0))
+	_style_button($Margin/Content/Header/Back, Color(0.325, 0.773, 0.875))
 	_build_cards()
 	GameState.contracts_changed.connect(_refresh)
 	UISoundManager.bind_buttons(self)
@@ -114,7 +114,7 @@ func _style_button(button: Button, color: Color) -> void:
 	button.add_theme_stylebox_override("normal", _box(color, 16, true))
 	button.add_theme_stylebox_override("hover", _box(color.lightened(0.15), 16, true))
 	button.add_theme_stylebox_override("pressed", _box(color.darkened(0.12), 16, true))
-	button.add_theme_stylebox_override("disabled", _box(Color(0.22, 0.3, 0.43), 16, true))
+	button.add_theme_stylebox_override("disabled", _box(Color(0.227, 0.325, 0.424), 16, true))
 	var focus := _box(Color.TRANSPARENT, 14)
 	focus.border_color = Color.WHITE
 	focus.shadow_size = 0
@@ -124,7 +124,7 @@ func _style_button(button: Button, color: Color) -> void:
 		button.add_theme_color_override(state, text_color)
 	button.add_theme_color_override("font_outline_color", INK)
 	button.add_theme_constant_override("outline_size", 5)
-	button.add_theme_color_override("font_disabled_color", Color(0.76, 0.83, 0.94))
+	button.add_theme_color_override("font_disabled_color", Color(0.769, 0.855, 0.933))
 	button.button_down.connect(_animate_button.bind(button, 0.95))
 	button.button_up.connect(_animate_button.bind(button, 1.0))
 

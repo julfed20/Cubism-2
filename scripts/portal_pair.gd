@@ -254,13 +254,13 @@ class TransferFlash extends Node2D:
 	func _draw() -> void:
 		var progress: float = clampf(age / 0.5, 0.0, 1.0)
 		var alpha: float = 1.0 - progress
-		var spark: Color = Color(1.0, 0.85, 0.18, alpha)
+		var spark: Color = Color(0.871, 0.769, 0.31, alpha)
 		if progress < 0.35:
-			draw_line(departure, arrival, Color(0.25, 0.9, 1.0, alpha * 0.7), 5.0, true)
+			draw_line(departure, arrival, Color(0.369, 0.882, 0.878, alpha * 0.7), 5.0, true)
 		for center: Vector2 in [departure, arrival]:
-			draw_circle(center, 18.0 * alpha, Color(1.0, 1.0, 1.0, alpha))
+			draw_circle(center, 18.0 * alpha, Color(1, 1, 1, alpha))
 			draw_arc(center, 20.0 + progress * 55.0, 0.0, TAU, 40,
-				Color(0.08, 0.03, 0.18, alpha), 10.0, true)
+				Color(0.039, 0.051, 0.173, alpha), 10.0, true)
 			draw_arc(center, 20.0 + progress * 55.0, 0.0, TAU, 40, spark, 5.0, true)
 			for index: int in range(8):
 				var direction: Vector2 = Vector2.RIGHT.rotated(float(index) * TAU / 8.0)
