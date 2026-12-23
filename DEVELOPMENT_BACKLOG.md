@@ -16,6 +16,22 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Solid-object black outline + weapon readability 2026-12-23 (owner
+  play-test): it was impossible to tell which objects have collision,
+  the held gun drew behind worn armor, and the shotgun/rifle were
+  thin pixel sticks. Now every impassable object wears a black
+  contour derived from the tile collision polygons themselves
+  (scripts/solid_outline.gd: shared/partially-overlapping wall edges
+  cancel, buried overlaps drop, collinear runs merge, spatial chunks
+  with custom canvas rects for renderer culling; walk-through
+  bushes/chests/decor stay unoutlined). WeaponPivot z 0 -> 3 (above
+  chest/head armor 1/2, melee slash 4). Shotgun and sniper rifle
+  redrawn chunky on the same 40x16 canvas by
+  tools/generate_weapon_sprites.py (thick barrel, wooden pump;
+  scope with cyan lens, muzzle brake, magazine), pistol/SMG
+  untouched. solid_outline_weapon_test in run_all, all tests PASS;
+  Island + City screenshots checked at 2400x1080.
+
 - VRAM texture compression, measured subset 2026-12-23 (hourly
   sprint, backlog #5 ETC2/ASTC remainder): every texture shipped
   lossless, so the lobby backdrop alone was a 2.16 MB .ctex and
