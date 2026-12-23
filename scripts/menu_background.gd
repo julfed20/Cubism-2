@@ -6,7 +6,10 @@ extends Control
 ## parachutist crossing the sky every ~26 s. The centre column stays
 ## calm behind a soft dark vignette so the buttons read first.
 ## Everything is procedural _draw() with the existing hero/zombie sprites:
-## no shaders, ~100 shapes, cheap on Android.
+## no shaders. The sky and centre vignette are cached gradient textures
+## (one draw each, not 48 + 200 alpha rects) and redraws are capped at
+## 30 fps: the drift/bob/parachutist motion is slow, and a full-canvas
+## redraw every frame made the menu stutter on real devices.
 
 const HERO_TEXTURE := preload("res://sprites/player.png")
 const ZOMBIE_TEXTURE := preload("res://sprites/entities/zombie/zombie.png")
@@ -21,12 +24,19 @@ const DIRT_DARK := Color("7d5233")
 const CLOUD := Color(0.94, 0.98, 1.0, 0.92)
 const INK := Color(0.094, 0.141, 0.239)
 
+const REDRAW_INTERVAL := 1.0 / 30.0
+
 var _time: float = 0.0
+var _redraw_accum: float = REDRAW_INTERVAL
+var _sky_texture: GradientTexture2D
+var _vignette_texture: GradientTexture1D
 # Seeded sparkles: x fraction, y fraction, speed, size, phase.
 var _sparkles: Array[Array] = []
 
 
 func _ready() -> void:
+	_sky_texture = _make_sky_texture()
+	_vignette_texture = _make_vignette_texture()
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var rng := RandomNumberGenerator.new()
@@ -42,7 +52,47 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	queue_redraw()
+	_redraw_accum += delta
+	if _redraw_accum >= REDRAW_INTERVAL:
+		_redraw_accum = fmod(_redraw_accum, REDRAW_INTERVAL)
+		queue_redraw()
+
+
+func _make_sky_texture() -> GradientTexture2D:
+	# Same pow(t, 1.25) ramp the old 48-band loop drew, as gradient stops.
+	var gradient := Gradient.new()
+	var offsets := PackedFloat32Array()
+	var colors := PackedColorArray()
+	for i in range(9):
+		var t := float(i) / 8.0
+		offsets.append(t)
+		colors.append(SKY_TOP.lerp(SKY_BOTTOM, pow(t, 1.25)))
+	gradient.offsets = offsets
+	gradient.colors = colors
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 4
+	texture.height = 512
+	texture.fill_from = Vector2(0.0, 0.0)
+	texture.fill_to = Vector2(0.0, 1.0)
+	return texture
+
+
+func _make_vignette_texture() -> GradientTexture1D:
+	# Same bell profile the old 200-strip loop drew: 0.26 * sin(t*PI)^1.6.
+	var gradient := Gradient.new()
+	var offsets := PackedFloat32Array()
+	var colors := PackedColorArray()
+	for i in range(17):
+		var t := float(i) / 16.0
+		offsets.append(t)
+		colors.append(Color(0.05, 0.14, 0.30, 0.26 * pow(sin(t * PI), 1.6)))
+	gradient.offsets = offsets
+	gradient.colors = colors
+	var texture := GradientTexture1D.new()
+	texture.gradient = gradient
+	texture.width = 512
+	return texture
 
 
 func _draw() -> void:
@@ -64,11 +114,7 @@ func _draw() -> void:
 
 
 func _draw_sky(w: float, h: float) -> void:
-	var bands := 48
-	for i in range(bands):
-		var t := float(i) / float(bands - 1)
-		draw_rect(Rect2(0, h * float(i) / bands, w, h / bands + 1.0),
-			SKY_TOP.lerp(SKY_BOTTOM, pow(t, 1.25)))
+	draw_texture_rect(_sky_texture, Rect2(0, 0, w, h), false)
 
 
 func _draw_sun(w: float, h: float) -> void:
@@ -78,7 +124,7 @@ func _draw_sun(w: float, h: float) -> void:
 		draw_circle(center, (86.0 - float(i) * 22.0) * pulse,
 			Color(1.0, 0.9, 0.55, 0.10 + 0.07 * float(i)))
 	draw_circle(center, 44.0 * pulse, Color("ffd94d"))
-	draw_arc(center, 44.0 * pulse, 0, TAU, 40, Color("e8a91c"), 5.0, true)
+	draw_arc(center, 44.0 * pulse, 0, TAU, 28, Color("e8a91c"), 5.0, true)
 	# Slow rotating cube rays.
 	for i in range(8):
 		var angle := _time * 0.08 + TAU * float(i) / 8.0
@@ -134,14 +180,9 @@ func _draw_blocky_cloud(center: Vector2, unit: float, color: Color) -> void:
 
 func _draw_centre_vignette(w: float, h: float) -> void:
 	# Soft bell-profile darkening behind the button column, no hard edges.
-	var strips := 200
 	var vw := minf(900.0, w)
 	var x0 := (w - vw) * 0.5
-	for i in range(strips):
-		var t := (float(i) + 0.5) / float(strips)
-		var alpha := 0.26 * pow(sin(t * PI), 1.6)
-		draw_rect(Rect2(x0 + vw * float(i) / strips, 0, vw / strips, h),
-			Color(0.05, 0.14, 0.30, alpha))
+	draw_texture_rect(_vignette_texture, Rect2(x0, 0, vw, h), false)
 
 
 func _draw_islands(w: float, h: float) -> void:
@@ -206,7 +247,7 @@ func _draw_cube_island(center: Vector2, iw: float, tree: bool, portal: bool) -> 
 		var pulse := 0.75 + 0.25 * sin(_time * 2.1)
 		for i in range(3):
 			draw_arc(pc, 30.0 - float(i) * 8.0, _time * (0.7 + float(i) * 0.35),
-				_time * (0.7 + float(i) * 0.35) + TAU * 0.82, 36,
+				_time * (0.7 + float(i) * 0.35) + TAU * 0.82, 24,
 				Color(0.72, 0.5, 1.0, (0.85 - float(i) * 0.22) * pulse), 6.0, true)
 		draw_circle(pc, 7.0, Color(0.9, 0.8, 1.0, 0.8 * pulse))
 

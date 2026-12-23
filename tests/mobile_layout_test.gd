@@ -124,7 +124,7 @@ func _run() -> void:
 	var settings_scene: Node = (load("res://scenes/Settings.tscn") as PackedScene).instantiate()
 	root.add_child(settings_scene)
 	await process_frame
-	var slider: HSlider = settings_scene.get_node("Center/Form/MusicVolume") as HSlider
+	var slider: HSlider = settings_scene.get_node("Scroll/Center/Form/MusicVolume") as HSlider
 	_check(slider.custom_minimum_size.y >= 44.0,
 		"settings slider too thin: %f" % slider.custom_minimum_size.y)
 	settings_scene.queue_free()

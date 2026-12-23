@@ -20,6 +20,15 @@ var pressed_down: bool = false
 var glow_strength: float = 0.0 # 0..1, animated for the breathing Play button
 
 
+## Breathing animation calls this every tween step; quantize so the face
+## only redraws when the glow visibly changes (~20x per cycle, not 60/s).
+func set_glow_strength(value: float) -> void:
+	var quantized := snappedf(clampf(value, 0.0, 1.0), 0.05)
+	if quantized != glow_strength:
+		glow_strength = quantized
+		queue_redraw()
+
+
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
@@ -85,48 +94,50 @@ func _draw() -> void:
 		_draw_icon(icon_kind, center, icon_size, disabled)
 
 
-func _corner_inset(y: float, rect: Rect2, radius: float) -> float:
-	var dy := minf(y - rect.position.y, rect.end.y - y)
-	if dy >= radius:
-		return 0.0
-	return radius - sqrt(maxf(radius * radius - (radius - dy) * (radius - dy), 0.0))
+func _rounded_points(rect: Rect2, radius: float) -> PackedVector2Array:
+	# Convex rounded-rect perimeter; one polygon draw instead of the
+	# rects+circles / per-band rect loops this used to emit per button.
+	var r := minf(radius, minf(rect.size.x, rect.size.y) * 0.5)
+	var corners := [
+		[rect.position + Vector2(rect.size.x - r, r), -90.0],
+		[rect.position + Vector2(rect.size.x - r, rect.size.y - r), 0.0],
+		[rect.position + Vector2(r, rect.size.y - r), 90.0],
+		[rect.position + Vector2(r, r), 180.0],
+	]
+	var points := PackedVector2Array()
+	for corner_data in corners:
+		var center: Vector2 = corner_data[0]
+		var start_deg: float = corner_data[1]
+		for i in range(7):
+			var angle := deg_to_rad(start_deg + float(i) * 15.0)
+			points.append(center + Vector2(cos(angle), sin(angle)) * r)
+	return points
 
 
 func _draw_rounded(rect: Rect2, radius: float, color: Color) -> void:
-	var r := minf(radius, minf(rect.size.x, rect.size.y) * 0.5)
-	draw_rect(Rect2(rect.position + Vector2(r, 0), Vector2(rect.size.x - 2.0 * r, rect.size.y)), color)
-	draw_rect(Rect2(rect.position + Vector2(0, r), Vector2(rect.size.x, rect.size.y - 2.0 * r)), color)
-	for corner in [rect.position + Vector2(r, r),
-			rect.position + Vector2(rect.size.x - r, r),
-			rect.position + Vector2(r, rect.size.y - r),
-			rect.position + Vector2(rect.size.x - r, rect.size.y - r)]:
-		draw_circle(corner, r, color)
+	draw_colored_polygon(_rounded_points(rect, radius), color)
 
 
 func _draw_gradient_rounded(rect: Rect2, radius: float, top: Color, bottom: Color) -> void:
-	var step := 1.5
-	var y := rect.position.y
-	while y < rect.end.y:
-		var h := minf(step, rect.end.y - y)
-		var t := clampf((y + h * 0.5 - rect.position.y) / rect.size.y, 0.0, 1.0)
-		var inset := _corner_inset(y + h * 0.5, rect, radius)
-		draw_rect(Rect2(rect.position.x + inset, y, rect.size.x - 2.0 * inset, h + 0.6),
-			top.lerp(bottom, t))
-		y += step
+	# Vertex-color gradient: smooth like the old 1.5px bands, one draw.
+	var points := _rounded_points(rect, radius)
+	var colors := PackedColorArray()
+	for point in points:
+		var t := clampf((point.y - rect.position.y) / rect.size.y, 0.0, 1.0)
+		colors.append(top.lerp(bottom, t))
+	draw_polygon(points, colors)
 
 
 func _draw_gloss(rect: Rect2, radius: float) -> void:
 	# White shine over the top third, fading out (kept subtle, ~16% max).
-	var gloss_height := rect.size.y * 0.34
-	var step := 3.0
-	var y := rect.position.y + 3.0
-	while y < rect.position.y + gloss_height:
-		var h := minf(step, rect.position.y + gloss_height - y)
-		var t := (y - rect.position.y) / gloss_height
-		var inset := _corner_inset(y + h * 0.5, rect, radius) + 5.0
-		draw_rect(Rect2(rect.position.x + inset, y, rect.size.x - 2.0 * inset, h + 0.6),
-			Color(1, 1, 1, lerpf(0.17, 0.02, t)))
-		y += step
+	var gloss_rect := Rect2(rect.position + Vector2(5, 3),
+		Vector2(rect.size.x - 10.0, rect.size.y * 0.34))
+	var points := _rounded_points(gloss_rect, radius)
+	var colors := PackedColorArray()
+	for point in points:
+		var t := clampf((point.y - gloss_rect.position.y) / gloss_rect.size.y, 0.0, 1.0)
+		colors.append(Color(1, 1, 1, lerpf(0.17, 0.02, t)))
+	draw_polygon(points, colors)
 
 
 func _draw_rounded_outline(rect: Rect2, radius: float, color: Color, width: float) -> void:
