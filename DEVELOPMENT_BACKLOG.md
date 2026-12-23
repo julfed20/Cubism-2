@@ -16,6 +16,18 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Pistol + SMG redrawn in the chunky weapon style 2026-12-23
+  (owner follow-up to the shotgun/rifle redraw: "перерисуешь другие
+  оружия"): pistol (thick slide, sights, wooden grip) and SMG
+  (skeleton stock, rail + red-dot sight, wooden handguard,
+  suppressor, long curved magazine) now match the shotgun/rifle
+  family — same 1 px black outline, slate metal + warm wood, small
+  coral accent, original canvases (32x16 / 50x25) so held/ground/
+  inventory sizing is unchanged. tools/generate_weapon_sprites.py
+  now generates all four guns and its colours match the cartoon
+  palette pass, so regeneration reproduces the shipped PNGs.
+  solid_outline_weapon_test guards all four sprites.
+
 - Clean death/defeat screen 2026-12-23 (task from Muse Jessica
   Evans, owner approved): the screen is now ONLY the big title
   («Ты погиб» / «ПОРАЖЕНИЕ», 96 px, dark outline) over the open
