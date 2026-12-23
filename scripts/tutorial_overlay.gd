@@ -41,17 +41,20 @@ func set_hole(rect: Rect2, crosshair: bool) -> void:
 
 
 func _draw() -> void:
-	if hole_rect.size.x <= 0.0 or size.x <= 0.0:
-		draw_rect(Rect2(Vector2.ZERO, size), DIM_COLOR)
+	# Wide screens expand past the HUD's logical width; dim the whole
+	# visible viewport, not just this control's rect.
+	var view: Vector2 = get_viewport_rect().size
+	if hole_rect.size.x <= 0.0:
+		draw_rect(Rect2(Vector2.ZERO, view), DIM_COLOR)
 		return
-	var hole := hole_rect.intersection(Rect2(Vector2.ZERO, size))
+	var hole := hole_rect.intersection(Rect2(Vector2.ZERO, view))
 	# Dim everything except the hole: four rects around it.
-	draw_rect(Rect2(0, 0, size.x, hole.position.y), DIM_COLOR)
-	draw_rect(Rect2(0, hole.end.y, size.x, size.y - hole.end.y), DIM_COLOR)
+	draw_rect(Rect2(0, 0, view.x, hole.position.y), DIM_COLOR)
+	draw_rect(Rect2(0, hole.end.y, view.x, view.y - hole.end.y), DIM_COLOR)
 	draw_rect(Rect2(0, hole.position.y, hole.position.x, hole.size.y),
 			DIM_COLOR)
 	draw_rect(Rect2(hole.end.x, hole.position.y,
-			size.x - hole.end.x, hole.size.y), DIM_COLOR)
+			view.x - hole.end.x, hole.size.y), DIM_COLOR)
 	# Round the bright hole into an ellipse: dim its four corners.
 	var radii := Vector2(hole.size.x, hole.size.y) * 0.5
 	for quadrant: int in 4:

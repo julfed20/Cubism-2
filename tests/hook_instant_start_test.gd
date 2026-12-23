@@ -1,8 +1,8 @@
 extends SceneTree
-# Regression: hook chain (owner request 2026-12-23). EVERY launch
-# skips the menu and opens mid-fight inside a zombie ring -- the old
-# "first 5 launches, then menu" rule hid the hook from returning
-# players, so the menu is now one tap inside the opening scene.
+# Regression: onboarding chain stage 1 (owner design 2026-12-23).
+# The ring launch skips the menu and opens mid-fight inside a zombie
+# ring with NO help: no tutorial, no controls banner, no menu button.
+# Help arrives only after the first death (onboarding_chain_test).
 
 var failures: int = 0
 
@@ -18,12 +18,11 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _run() -> void:
-	# Launch rule: every launch is the action scene, veteran included.
-	_check(not GameState.should_instant_start(0),
-		"hook: launch 0 is not a launch")
-	for launch: int in [1, 2, 5, 6, 50, 500]:
-		_check(GameState.should_instant_start(launch),
-			"hook: launch %d must skip the menu" % launch)
+	# Launch plan: ring stage boots straight into classic Island.
+	var plan: Dictionary = GameState.launch_plan_for_stage(
+			GameState.STAGE_RING)
+	_check(not bool(plan.get("menu", true)) and bool(plan.get("ring", false)),
+		"hook: ring stage must boot into the ring, not the menu")
 
 	# Boot is the front door, and it is not the menu.
 	_check(str(ProjectSettings.get_setting("application/run/main_scene"))
@@ -60,8 +59,7 @@ func _run() -> void:
 	var previous_level: int = GameState.current_level
 	var previous_pending: bool = GameState._instant_action_pending
 	var previous_tutorial_done: bool = GameState.tutorial_done
-	# The spotlight tutorial has its own test; here the banner shows.
-	GameState.tutorial_done = true
+	GameState.tutorial_done = false
 	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
 	GameState.current_mode = "classic"
 	GameState.current_level = 1
@@ -81,23 +79,19 @@ func _run() -> void:
 		"hook: opening status must announce the ring, got %s"
 		% game.match_status)
 	_check(bool(game.call("is_opening_action")),
-		"hook: opening scene must be teaching at second zero")
+		"hook: opening scene must be live at second zero")
 	var hud: Node = game.get_node_or_null("HUD")
 	_check(hud != null, "hook: HUD must exist in the game scene")
 	if hud != null:
 		hud.call("_update_opening_action", game)
-		_check(bool(hud.call("is_opening_action_visible")),
-			"hook: controls banner + MENU button must show in the fight")
+		_check(not bool(hud.call("is_opening_action_visible")),
+			"hook: no help banner in the ring -- player figures it out")
+		_check(not bool(hud.call("is_tutorial_active")),
+			"hook: tutorial must NOT start before the first death")
 		var menu_button: Button = hud.get_node_or_null(
 			"HUDRoot/OpeningMenuButton") as Button
-		_check(menu_button != null and menu_button.size.x >= 120.0
-			and menu_button.size.y >= 80.0,
-			"hook: MENU button must be a thumb-sized way out")
-		var panel: Control = hud.get_node_or_null(
-			"HUDRoot/OpeningActionPanel") as Control
-		_check(panel != null
-			and panel.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-			"hook: banner must never block tap-to-fire")
+		_check(menu_button != null and not menu_button.visible,
+			"hook: no menu button shortcut out of the ring")
 	var ring_zombies: int = 0
 	var player: GamePlayer = null
 	for node: Node in game.get_node("MapContainer/Entities").get_children():

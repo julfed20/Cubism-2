@@ -14,7 +14,7 @@ func _ready() -> void:
 	GameState.current_mode = "classic"
 	GameState.current_level = 1
 	GameState.tutorial_done = false
-	GameState._instant_action_pending = true
+	GameState._tutorial_pending = true
 	TranslationServer.set_locale(str(args.get("locale", "ru")))
 	var game: Node = load("res://scenes/Game.tscn").instantiate()
 	add_child(game)

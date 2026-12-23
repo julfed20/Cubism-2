@@ -1,10 +1,9 @@
 extends Control
-## Front door with no door: the player already waited for the browser
-## build to load, so a menu would be a second wait. Every launch goes
-## straight into the action scene (classic Island, zombie ring closing
-## in -- staged by game.gd, controls taught in the fight by hud.gd).
-## The menu is one tap away inside that scene, not before it.
-## This scene draws nothing and lives for one frame.
+## Front door of the onboarding chain (owner design 2026-12-23):
+## ring fight with no help -> classic 5-minute survival -> menu, or
+## Battle Royale if survival is lost, then the menu. Boot only reads
+## the persisted stage and goes straight there; it draws nothing and
+## lives for one frame. The menu is earned, not a first wait.
 
 const GAME_SCENE: String = "res://scenes/Game.tscn"
 const MENU_SCENE: String = "res://scenes/MainMenu.tscn"
@@ -12,9 +11,10 @@ const MENU_SCENE: String = "res://scenes/MainMenu.tscn"
 
 func _ready() -> void:
 	if GameState.register_launch():
+		var plan: Dictionary = GameState.launch_plan()
 		NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
-		GameState.current_mode = "classic"
-		GameState.current_level = 1
+		GameState.current_mode = str(plan.get("mode", "classic"))
+		GameState.current_level = int(plan.get("level", 1))
 		get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
 	else:
 		get_tree().change_scene_to_file.call_deferred(MENU_SCENE)
