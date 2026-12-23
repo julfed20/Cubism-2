@@ -1476,6 +1476,17 @@ next game.
    reach and perk pick rates (perk_offered/perk_chosen) to the owner
    and prepares the Apollo retention numbers. This is the roadmap
    gate for judging layer #1 before building layer #2.
+   Owner expansion 2026-12-24 (not just day-2 return): (a) fix an
+   event dictionary of 10-15 events with single agreed formulas for
+   Retention (D1/D7/D30) and LTV before any BI tooling — LTV stays
+   "not applicable" until monetization exists, do not invent revenue;
+   (b) build the FTUE funnel (first launch -> ring outcome ->
+   tutorial steps -> first match -> first shop visit -> first
+   upgrade bought) to find drop-off points fastest; (c) add tech
+   metrics monitoring (FPS bucket, crash/error events, load time) so
+   bugs are not confused with bad balance. Genre/stack context:
+   F2P session-based arena, PostHog EU already chosen — no extra BI
+   until the dictionary and funnels prove insufficient.
 5. [Optimization, remainder] One sync channel instead of snapshot RPC +
    synchronizers. (Assets, export excludes, max_fps, cached group
    lookups, HUD label caching, sentry/noise-lure scan throttling,
