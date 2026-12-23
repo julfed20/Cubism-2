@@ -26,6 +26,15 @@ extends SceneTree
 ## Everything is source 2 (city atlas, tools/generate_city_tiles.py),
 ## park grass included: mixing atlas sources in one TileMapLayer breaks
 ## canvas batching (measured 515 draw calls from the plane vs 1).
+##
+## Map boundary (owner feedback 2026-12-23): avenues used to run off
+## the edge into the void and the hero could leave the city. Every
+## border cell is now solid: avenue exits end in roadworks (striped
+## barriers, cones on dug asphalt, road-closed signs, concrete
+## blocks, mesh fences, an excavator, pipe stacks, containers), with
+## a second, patchier roadworks ring one tile in so the closure has
+## depth and varies by side. Invisible walls just outside the rect
+## are the safety net.
 
 const BOUNDS := Rect2i(-72, -34, 144, 68)
 # Avenues as [left/top edge, width]: uneven spacing and widths break
@@ -58,6 +67,16 @@ const T_FOUNTAIN := Vector2i(5, 5)
 const T_STALL := Vector2i(6, 5)
 const T_HEDGE := Vector2i(7, 5)
 const T_CRATES := Vector2i(8, 5)
+# Row 12 roadworks (boundary), all solid.
+const T_BARRIER_H := Vector2i(0, 12)
+const T_BARRIER_V := Vector2i(1, 12)
+const T_CONES := Vector2i(2, 12)
+const T_CLOSED_SIGN := Vector2i(3, 12)
+const T_CONCRETE := Vector2i(4, 12)
+const T_MESH_H := Vector2i(5, 12)
+const T_MESH_V := Vector2i(6, 12)
+const T_EXCAVATOR := Vector2i(7, 12)
+const T_PIPES := Vector2i(8, 12)
 
 # Roof colour rows in the atlas: 1 terracotta, 2 teal, 3 slate, 4 mustard.
 const DISTRICT_PALETTES := {
@@ -602,6 +621,87 @@ func _close_avenue_segments(tm: TileMapLayer) -> void:
 	_paint_parking(tm, Rect2i(20, -18, 3, 7), Rect2i(20, -18, 3, 7))
 
 
+func _is_solid_cell(tm: TileMapLayer, cell: Vector2i) -> bool:
+	var data := tm.get_cell_tile_data(cell)
+	return data != null and data.get_collision_polygons_count(0) > 0
+
+
+func _paint_boundary(tm: TileMapLayer) -> void:
+	# Close the city: every walkable border cell becomes roadworks or
+	# fencing, so no avenue, sidewalk or park path leaves the map.
+	# The closure varies by side and hash, and a patchy second ring
+	# one tile in gives it depth instead of a one-tile frame.
+	for y in range(BOUNDS.position.y, BOUNDS.end.y):
+		for x in range(BOUNDS.position.x, BOUNDS.end.x):
+			var cell := Vector2i(x, y)
+			var on_border := x == BOUNDS.position.x or x == BOUNDS.end.x - 1 \
+					or y == BOUNDS.position.y or y == BOUNDS.end.y - 1
+			var inset := x == BOUNDS.position.x + 1 \
+					or x == BOUNDS.end.x - 2 or y == BOUNDS.position.y + 1 \
+					or y == BOUNDS.end.y - 2
+			if not on_border and not inset:
+				continue
+			if _is_solid_cell(tm, cell):
+				continue
+			var atlas := tm.get_cell_atlas_coords(cell)
+			var is_road := atlas.y == 0 and atlas.x <= 5
+			var horizontal_exit := y == BOUNDS.position.y \
+					or y == BOUNDS.end.y - 1 or (inset and \
+					(y == BOUNDS.position.y + 1 or y == BOUNDS.end.y - 2))
+			var roll := _hash(cell + Vector2i(41, 3)) % 10
+			if inset:
+				# Patchy depth: only some approach cells close, the
+				# rest stay walkable up to the barrier line.
+				if not is_road or roll >= 4:
+					continue
+				var depth_tiles := [T_CONES, T_CLOSED_SIGN, T_CONTAINER,
+						T_CRATES]
+				tm.set_cell(cell, SRC_CITY,
+						depth_tiles[roll % depth_tiles.size()])
+				continue
+			if not is_road:
+				# Sidewalks, plaza and park edges: mesh fence or hedge.
+				if atlas.y == 6 or roll < 3:
+					tm.set_cell(cell, SRC_CITY, T_HEDGE)
+				else:
+					tm.set_cell(cell, SRC_CITY,
+							T_MESH_H if horizontal_exit else T_MESH_V)
+				continue
+			# Avenue exit: roadworks, themed per side.
+			var tile := T_BARRIER_H if horizontal_exit else T_BARRIER_V
+			if y == BOUNDS.position.y:  # north: heavy machinery
+				tile = [T_EXCAVATOR, T_PIPES, T_CONCRETE, tile][roll % 4]
+			elif y == BOUNDS.end.y - 1:  # south: barriers and cones
+				tile = [tile, T_CONES, T_CLOSED_SIGN, tile][roll % 4]
+			elif x == BOUNDS.position.x:  # west: mesh and containers
+				tile = [T_MESH_V, T_CONTAINER, tile, T_CONES][roll % 4]
+			else:  # east: concrete blocks and signs
+				tile = [T_CONCRETE, T_CLOSED_SIGN, tile, T_PIPES][roll % 4]
+			tm.set_cell(cell, SRC_CITY, tile)
+
+
+func _seal_unreachable(tm: TileMapLayer) -> void:
+	# Walkable pockets sealed behind the roadworks boundary become
+	# solid, so spawns never target dead ground.
+	var start := Vector2i(1, 2)
+	var seen := {start: true}
+	var queue: Array[Vector2i] = [start]
+	while not queue.is_empty():
+		var cell: Vector2i = queue.pop_back()
+		for step in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP,
+				Vector2i.DOWN]:
+			var next: Vector2i = cell + step
+			if seen.has(next) or tm.get_cell_source_id(next) == -1:
+				continue
+			if _is_solid_cell(tm, next):
+				continue
+			seen[next] = true
+			queue.append(next)
+	for cell in tm.get_used_cells():
+		if not seen.has(cell) and not _is_solid_cell(tm, cell):
+			tm.set_cell(cell, SRC_CITY, T_CONES)
+
+
 func _spread_pick(candidates: Array[Vector2i], count: int,
 		seed_cell: Vector2i, min_seed_dist: int) -> Array[Vector2i]:
 	# Greedy max-min distance spread so loot/bushes/anchors cover every
@@ -653,6 +753,16 @@ func _placements() -> Dictionary:
 			"zombies": zombies, "portal_a": portal_a, "portal_b": portal_b}
 
 
+func _collapse_blanks(lines: Array[String]) -> Array[String]:
+	var result: Array[String] = []
+	for line in lines:
+		if line.strip_edges().is_empty() and not result.is_empty() \
+				and result[result.size() - 1].strip_edges().is_empty():
+			continue
+		result.append(line)
+	return result
+
+
 func _save_scene_text(tm: TileMapLayer, places: Dictionary) -> Error:
 	# Graft tile_map_data and regenerate the object nodes from the
 	# placement table. Packing the instantiated scene would flatten every
@@ -667,17 +777,51 @@ func _save_scene_text(tm: TileMapLayer, places: Dictionary) -> Error:
 		if line.begins_with("[node name=\"PlayerSpawn\""):
 			break
 		if line.begins_with("tile_map_data =") \
-				or line.begins_with("rendering_quadrant_size ="):
+				or line.begins_with("rendering_quadrant_size =") \
+				or "BoundaryShape" in line \
+				or line.begins_with("size = Vector2("):
 			continue
 		out.append(line)
 		if line.begins_with("[node name=\"TileMapLayer\""):
 			out.append("tile_map_data = PackedByteArray(\"%s\")"
 					% Marshalls.raw_to_base64(tm.tile_map_data))
-			# Big quadrants: from the plane ~90x40 tiles are visible and
-			# default 16-tile quadrants cost hundreds of draw calls.
-			out.append("rendering_quadrant_size = 64")
+			# 16-tile quadrants: bigger ones draw thousands of
+			# off-screen primitives at street zoom (perf fix).
+			out.append("rendering_quadrant_size = 16")
 	while not out.is_empty() and out[out.size() - 1].strip_edges().is_empty():
 		out.pop_back()
+
+	# Invisible safety walls just outside the tile rect; roadworks
+	# and buildings are the visible boundary.
+	var x0 := BOUNDS.position.x * 50.0
+	var x1 := BOUNDS.end.x * 50.0
+	var y0 := BOUNDS.position.y * 50.0
+	var y1 := BOUNDS.end.y * 50.0
+	var thick := 120.0
+	var walls := [
+		["N", Vector2((x0 + x1) * 0.5, y0 - thick * 0.5),
+			Vector2(x1 - x0 + thick * 2.0, thick)],
+		["S", Vector2((x0 + x1) * 0.5, y1 + thick * 0.5),
+			Vector2(x1 - x0 + thick * 2.0, thick)],
+		["W", Vector2(x0 - thick * 0.5, (y0 + y1) * 0.5),
+			Vector2(thick, y1 - y0)],
+		["E", Vector2(x1 + thick * 0.5, (y0 + y1) * 0.5),
+			Vector2(thick, y1 - y0)],
+	]
+	var first_node := 0
+	for i in out.size():
+		if out[i].begins_with("[node"):
+			first_node = i
+			break
+	var shape_lines: Array[String] = []
+	for wall in walls:
+		shape_lines.append("[sub_resource type=\"RectangleShape2D\" "
+				+ "id=\"BoundaryShape%s\"]" % wall[0])
+		shape_lines.append("size = Vector2(%d, %d)"
+				% [int(wall[2].x), int(wall[2].y)])
+		shape_lines.append("")
+	for i in range(shape_lines.size() - 1, -1, -1):
+		out.insert(first_node, shape_lines[i])
 
 	var spawn: Vector2 = _cell_centre(places["spawn"])
 	out.append("")
@@ -712,11 +856,24 @@ func _save_scene_text(tm: TileMapLayer, places: Dictionary) -> Error:
 		out.append("[node name=\"Zombie%02d\" parent=\".\" instance=ExtResource(\"3_zombie\")]" % (i + 1))
 		out.append("position = Vector2(%d, %d)" % [int(pos.x), int(pos.y)])
 	out.append("")
+	out.append("; Invisible safety walls just outside the tile rect.")
+	out.append("[node name=\"BoundaryWalls\" type=\"StaticBody2D\" "
+			+ "parent=\".\"]")
+	out.append("collision_layer = 1")
+	out.append("collision_mask = 0")
+	for wall in walls:
+		out.append("")
+		out.append("[node name=\"Wall%s\" type=\"CollisionShape2D\" "
+				% wall[0] + "parent=\"BoundaryWalls\"]")
+		out.append("position = Vector2(%d, %d)"
+				% [int(wall[1].x), int(wall[1].y)])
+		out.append("shape = SubResource(\"BoundaryShape%s\")" % wall[0])
+	out.append("")
 
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
-	file.store_string("\n".join(out))
+	file.store_string("\n".join(_collapse_blanks(out)))
 	return OK
 
 
@@ -746,6 +903,8 @@ func _run() -> void:
 	_paint_ring(tm)
 	_paint_roundabout(tm)
 	_close_avenue_segments(tm)
+	_paint_boundary(tm)
+	_seal_unreachable(tm)
 	# Props may have landed on recorded feature/bush cells (a tree in a
 	# park corner); only walkable cells may hold objects.
 	var walkable := func(cell: Vector2i) -> bool:

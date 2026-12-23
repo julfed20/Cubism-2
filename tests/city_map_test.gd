@@ -66,6 +66,7 @@ func _run() -> void:
 		var roof_details := 0
 		var park_extras := 0
 		var cars := 0
+		var roadworks := 0
 		var roof_colours := {}
 		var border_building_or_road := 0
 		var border_total := 0
@@ -115,6 +116,9 @@ func _run() -> void:
 			elif source == 2 and atlas.y == 11:
 				cars += 1
 				_check(_is_solid(tm, cell), "Car cell %s lost collision" % cell)
+			elif source == 2 and atlas.y == 12:
+				roadworks += 1
+				_check(_is_solid(tm, cell), "Roadworks cell %s lost collision" % cell)
 			else:
 				_check(false, "Unexpected tile at %s: source %d atlas %s" % [cell, source, atlas])
 			if source == 2 and atlas != Vector2i(0, 5) and atlas.y != 6 \
@@ -143,21 +147,31 @@ func _run() -> void:
 		print("City variety: shopfronts=%d parking=%d roof=%d park=%d cars=%d road=%d building=%d"
 				% [shopfronts, parking, roof_details, park_extras, cars, road, building])
 		_check(roof_colours.size() == 4, "Expected 4 roof colours, got %d" % roof_colours.size())
-		_check(border_building_or_road > border_total * 3 / 4,
-				"Border should read as buildings/avenues running off-edge: %d/%d"
-				% [border_building_or_road, border_total])
+		# Boundary: every border cell solid (buildings, roadworks,
+		# fences), so no avenue leaves the city into the void.
+		var border_solid := 0
+		for cell in cells:
+			if cell.x == rect.position.x or cell.y == rect.position.y \
+					or cell.x == rect.end.x - 1 or cell.y == rect.end.y - 1:
+				if _is_solid(tm, cell):
+					border_solid += 1
+		_check(border_solid == border_total,
+				"Walkable border cells remain: %d/%d solid"
+				% [border_solid, border_total])
+		_check(roadworks > 80, "Roadworks boundary too thin: %d" % roadworks)
 
 		# Object budget: one TileMapLayer + spawn/chests/portal/bushes/
 		# zombies, no thousands of heavy nodes for the phone.
 		var node_count := city.find_children("*", "", true, false).size() + 1
 		_check(node_count < 260, "City node count too high for a phone: %d" % node_count)
-		_check(city.get_child_count() == 65,
+		_check(city.get_child_count() == 66,
 				"City children changed: %d" % city.get_child_count())
 
 		# Every placed object stands on walkable ground reachable from spawn.
 		var target_cells := {}
 		for child in city.get_children():
-			if child is Node2D and child.name != "TileMapLayer":
+			if child is Node2D and child.name != "TileMapLayer" \
+					and child.name != "BoundaryWalls":
 				var node := child as Node2D
 				var cell := tm.local_to_map(tm.to_local(node.global_position))
 				target_cells[node.name] = cell

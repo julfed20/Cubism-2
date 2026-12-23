@@ -1,0 +1,62 @@
+extends Node
+## Map screenshot harness (mobile resolution).
+## Usage: godot --resolution 2400x1080 res://tools/map_shot.tscn -- \
+##   phase=island_overview|island_hut|island_lake|island_spawn|\
+##         city_overview|city_boundary|city_avenue out=/abs/shot.png
+## *_overview / island_hut / island_lake / city_boundary are map-only
+## aerials; island_spawn and city_avenue are real classic gameplay.
+
+const PHASES := {
+	"island_overview": ["res://scenes/maps/Island.tscn", Vector2(-25, 60), 0.24],
+	"island_hut": ["res://scenes/maps/Island.tscn", Vector2(-520, -330), 0.85],
+	"island_lake": ["res://scenes/maps/Island.tscn", Vector2(760, 430), 0.8],
+	"island_forest": ["res://scenes/maps/Island.tscn", Vector2(-1150, -650), 0.85],
+	"city_overview": ["res://scenes/maps/City.tscn", Vector2(0, 0), 0.16],
+	"city_boundary": ["res://scenes/maps/City.tscn", Vector2(-3150, -1250), 0.8],
+}
+
+
+func _ready() -> void:
+	var args := {}
+	for a in OS.get_cmdline_user_args():
+		var parts := a.split("=", true, 1)
+		if parts.size() == 2:
+			args[parts[0]] = parts[1]
+	var phase := str(args.get("phase", "island_overview"))
+	var out := str(args.get("out", "/tmp/map-shot.png"))
+	if PHASES.has(phase):
+		var spec: Array = PHASES[phase]
+		var map: Node = load(spec[0]).instantiate()
+		add_child(map)
+		# Hide placed zombies so aerials show the map itself.
+		for child in map.get_children():
+			if child.name.begins_with("Zombie"):
+				child.visible = false
+		var camera := Camera2D.new()
+		camera.position = spec[1]
+		camera.zoom = Vector2(spec[2], spec[2])
+		add_child(camera)
+		camera.make_current()
+		await get_tree().create_timer(0.6).timeout
+	else:
+		SettingsManager.control_mode = "mobile"
+		GameState.current_level = 2 if phase == "city_avenue" else 1
+		GameState.current_mode = "classic"
+		var game: Node = load("res://scenes/Game.tscn").instantiate()
+		add_child(game)
+		get_tree().current_scene = game
+		await get_tree().create_timer(0.6).timeout
+		var player: Node2D = get_tree().get_first_node_in_group("player")
+		if phase == "city_avenue" and player != null:
+			# Stand at a west avenue exit facing the roadworks boundary.
+			player.global_position = Vector2(-3050, -625)
+			player.camera.reset_smoothing()
+			await get_tree().create_timer(0.5).timeout
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var err := img.save_png(out)
+	print("MAPSHOT ", phase, " saved ", out, " err=", err,
+			" size=", img.get_size(),
+			" draw_calls=",
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	get_tree().quit()
