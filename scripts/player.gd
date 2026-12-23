@@ -110,7 +110,8 @@ var coins: int = 0
 # Permanent coin-shop upgrades (levels 0..5), applied to every copy of
 # this hero: locally from GameState, on the host/other clients via
 # game.report_upgrades/sync_upgrades so max HP and damage agree online.
-var upgrade_levels: Dictionary = {"vitality": 0, "power": 0, "speed": 0}
+var upgrade_levels: Dictionary = {"vitality": 0, "power": 0, "speed": 0,
+		"dash": 0, "magnet": 0, "toughness": 0}
 var damage_multiplier: float = 1.0
 var _base_speed: float = 0.0
 var _base_max_health: float = 100.0
@@ -284,7 +285,9 @@ func _ready() -> void:
 		death_panel.respawn_requested.connect(_respawn)
 
 
-## Vitality +10 max HP/level, Power +5% damage/level, Speed +3%/level.
+## Vitality +10 max HP/level, Power +5% damage/level, Speed +3%/level,
+## Dash -8% cooldown/level, Magnet +12% coin radius/level,
+## Toughness -3% damage taken/level (multiplicative with armor).
 ## Idempotent: recomputed from base stats, current HP keeps the damage
 ## already taken (delta of the max change is added when alive).
 func apply_upgrades(levels: Dictionary) -> void:
@@ -301,6 +304,21 @@ func apply_upgrades(levels: Dictionary) -> void:
 			health.set("current_health", clampf(current + new_max - old_max, 1.0, new_max))
 	max_hp = new_max
 	hp = float(health.get("current_health"))
+
+
+## Full dash recharge with the Dash upgrade applied.
+func dash_cooldown_total() -> float:
+	return DASH_COOLDOWN * pow(0.92, float(upgrade_levels.get("dash", 0)))
+
+
+## How far coins start flying to this hero (Magnet upgrade).
+func coin_magnet_radius() -> float:
+	return 175.0 * pow(1.12, float(upgrade_levels.get("magnet", 0)))
+
+
+## Incoming-damage factor from the Toughness upgrade alone.
+func toughness_damage_multiplier() -> float:
+	return pow(0.97, float(upgrade_levels.get("toughness", 0)))
 
 
 func apply_movement_snapshot(revision: int, server_position: Vector2) -> bool:
@@ -392,7 +410,7 @@ func dash_ready() -> bool:
 func dash_cooldown_ratio() -> float:
 	if _dash_cooldown_timer <= 0.0:
 		return 1.0
-	return clampf(1.0 - _dash_cooldown_timer / DASH_COOLDOWN, 0.0, 1.0)
+	return clampf(1.0 - _dash_cooldown_timer / dash_cooldown_total(), 0.0, 1.0)
 
 
 ## Dash toward the current move direction (or the aim when standing still,
@@ -419,7 +437,7 @@ func try_dash(direction: Vector2 = Vector2.ZERO) -> bool:
 func _start_dash(direction: Vector2) -> void:
 	_dash_direction = direction
 	_dash_timer = DASH_DURATION
-	_dash_cooldown_timer = DASH_COOLDOWN
+	_dash_cooldown_timer = dash_cooldown_total()
 	_dash_ghost_timer = 0.0
 	# I-frames for the whole burst plus a small landing grace.
 	_invuln_timer = maxf(_invuln_timer, DASH_DURATION + 0.05)
@@ -1641,7 +1659,8 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 		apply_knockback(direction * knockback_force)
 	_start_hurt_flash()
 	var effective: float = mercy_adjusted_damage(
-			amount * armor_damage_multiplier(), hp, max_hp)
+			amount * armor_damage_multiplier()
+					* toughness_damage_multiplier(), hp, max_hp)
 	var last_stand: bool = effective >= hp and not _last_stand_used
 	if last_stand:
 		_last_stand_used = true

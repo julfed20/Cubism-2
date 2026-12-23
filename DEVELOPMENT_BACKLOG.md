@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Meta-progression branches x2 2026-12-23 (hourly sprint; follow-up
+  from the supply-economy consult: permanent upgrades totalled only
+  2250 coins, so meta-progression ended in one evening). Three new
+  branches join Vitality/Power/Speed: Dash (-8% cooldown/level,
+  2.2 s -> 1.45 s at max, base 70), Magnet (+12% coin-magnet
+  radius/level, 175 -> 308 px, base 45; pickup magnet now uses each
+  hero's own radius, so online teammates pull by their own upgrade),
+  Toughness (-3% damage taken/level multiplicative with armor,
+  base 80). Full tree now 5175 coins. Levels ride the existing
+  report_upgrades/sync_upgrades path, so host and clients agree.
+  Shop is a 3x2 grid that fits one screen at 2400x1080 with the
+  big-readable minimums kept (font >= 24, buttons 76; subtitle line
+  dropped, icon shares the title row, pips+level one line).
+  RU/SAH texts. upgrade_shop_test guards branch math, total cost
+  and 6 cards; run_all ALL TESTS PASS. Screenshot
+  hidden_files/meta-upgrades/screenshots/shop-six-upgrades-2400x1080.png,
+  harness tools/shop_shot.tscn. Not published yet; ships in the
+  next morning build + devlog ("three new upgrade branches").
+
 - Tar bomb textured animation 2026-12-23 (owner: the fictional resin
   bomb lagged; make it animated texture, not vector graphics): the
   explosion (12-frame sheet, sparks/smoke/tar droplets baked in), the

@@ -134,7 +134,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(target) or not target.visible \
 			or target.is_hidden or target.is_airborne or target.hp <= 0.0 \
 			or global_position.distance_to(target.global_position) \
-				> COIN_MAGNET_RADIUS + 40.0:
+				> target.coin_magnet_radius() + 40.0:
 		target = null
 	if target == null:
 		_magnet_speed = 0.0
@@ -146,7 +146,7 @@ func _physics_process(delta: float) -> void:
 
 func _nearest_magnet_target() -> GamePlayer:
 	var nearest: GamePlayer = null
-	var nearest_distance: float = COIN_MAGNET_RADIUS
+	var nearest_distance: float = INF
 	for node: Node in get_tree().get_nodes_in_group("player"):
 		if not node is GamePlayer:
 			continue
@@ -155,7 +155,8 @@ func _nearest_magnet_target() -> GamePlayer:
 				or candidate.is_airborne or candidate.hp <= 0.0:
 			continue
 		var distance: float = global_position.distance_to(candidate.global_position)
-		if distance < nearest_distance:
+		if distance <= candidate.coin_magnet_radius() \
+				and distance < nearest_distance:
 			nearest_distance = distance
 			nearest = candidate
 	return nearest

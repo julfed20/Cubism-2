@@ -4,15 +4,19 @@ extends Control
 
 const INK := Color(0.027, 0.059, 0.098)
 const GOLD := Color(0.863, 0.702, 0.259)
-const ACCENTS: Array[Color] = [Color(0.439, 0.827, 0.322), Color(0.878, 0.463, 0.341), Color(0.243, 0.745, 0.859)]
-const ICONS: Dictionary = {"vitality": "♥", "power": "⚔", "speed": "⚡"}
+const ACCENTS: Array[Color] = [Color(0.439, 0.827, 0.322), Color(0.878, 0.463, 0.341), Color(0.243, 0.745, 0.859), Color(0.914, 0.706, 0.298), Color(0.243, 0.557, 0.541), Color(0.416, 0.478, 0.612)]
+const ICONS: Dictionary = {"vitality": "♥", "power": "⚔", "speed": "⚡",
+		"dash": "➤", "magnet": "◎", "toughness": "◆"}
 const DESCRIPTIONS: Dictionary = {
-	"vitality": "+10 max health per level",
-	"power": "+5% damage per level",
-	"speed": "+3% move speed per level",
+	"vitality": "+10 max health / level",
+	"power": "+5% damage / level",
+	"speed": "+3% move speed / level",
+	"dash": "-8% dash cooldown / level",
+	"magnet": "+12% coin magnet / level",
+	"toughness": "-3% damage taken / level",
 }
 
-@onready var cards: HBoxContainer = %Cards
+@onready var cards: GridContainer = %Cards
 @onready var coins_label: Label = %Coins
 @onready var feedback: Label = %Feedback
 var _rows: Dictionary = {}
@@ -84,30 +88,36 @@ func _create_card(definition: Dictionary, index: int) -> void:
 	var accent: Color = ACCENTS[index % ACCENTS.size()]
 	var panel := PanelContainer.new()
 	panel.name = id
-	panel.custom_minimum_size = Vector2(300, 440)
+	panel.custom_minimum_size = Vector2(300, 240)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override("panel", _box(accent.darkened(0.36)))
 	cards.add_child(panel)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
+	content.add_theme_constant_override("separation", 6)
 	panel.add_child(content)
-	content.add_child(_label(str(ICONS.get(id, "★")), 64, accent.lightened(0.45)))
-	content.add_child(_label(tr(str(definition["title"])).to_upper(), 32))
-	var description := _label(tr(str(DESCRIPTIONS.get(id, ""))), 26)
+	var title_row := HBoxContainer.new()
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.add_theme_constant_override("separation", 10)
+	var icon_label := _label(str(ICONS.get(id, "★")), 36, accent.lightened(0.45))
+	icon_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title_row.add_child(icon_label)
+	var title_label := _label(tr(str(definition["title"])).to_upper(), 30)
+	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title_row.add_child(title_label)
+	content.add_child(title_row)
+	var description := _label(tr(str(DESCRIPTIONS.get(id, ""))), 24)
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	content.add_child(description)
-	var pips := _label("", 30, GOLD)
+	var pips := _label("", 26, GOLD)
 	content.add_child(pips)
-	var level_text := _label("", 26)
-	content.add_child(level_text)
 	var buy := Button.new()
-	buy.custom_minimum_size.y = 80
-	buy.add_theme_font_size_override("font_size", 30)
+	buy.custom_minimum_size.y = 76
+	buy.add_theme_font_size_override("font_size", 28)
 	_style_button(buy, GOLD)
 	buy.pressed.connect(_buy.bind(id))
 	content.add_child(buy)
-	_rows[id] = {"pips": pips, "level": level_text, "buy": buy}
+	_rows[id] = {"pips": pips, "buy": buy}
 
 
 func _style_button(button: Button, color: Color) -> void:
@@ -148,8 +158,9 @@ func _refresh() -> void:
 		var level: int = GameState.get_upgrade_level(id)
 		var max_level: int = int(definition["max_level"])
 		var cost: int = GameState.upgrade_cost(id)
-		(row["pips"] as Label).text = "●".repeat(level) + "○".repeat(max_level - level)
-		(row["level"] as Label).text = tr("Level %d / %d") % [level, max_level]
+		(row["pips"] as Label).text = "●".repeat(level) \
+				+ "○".repeat(max_level - level) + "  " \
+				+ tr("Level %d / %d") % [level, max_level]
 		var buy: Button = row["buy"]
 		if cost < 0:
 			buy.text = tr("MAX LEVEL")
