@@ -27,12 +27,19 @@ func _run() -> void:
 	root.add_child(drop)
 	await process_frame
 	var base_zoom: Vector2 = player.camera.zoom
+	var base_smoothing: bool = player.camera.position_smoothing_enabled
+	var base_smoothing_speed: float = player.camera.position_smoothing_speed
 
 	drop.start(player, Vector2.ZERO)
 	_check((Engine.get_main_loop() as SceneTree).paused, "match must pause during the drop")
 	_check(not player.visible, "hero hidden during cutscene/flight")
 	_check(player.camera.zoom.x < 0.6, "map zoom during flight, got %s" % player.camera.zoom)
 	_check(drop.phase == BrDrop.Phase.CUTSCENE, "starts with plane cutscene")
+	# Camera must be locked to the hero for the whole drop: smoothing
+	# lag made the hero drift off screen centre under the parachute
+	# (canopy/reticle are drawn at screen centre). Short #3 bug.
+	_check(not player.camera.position_smoothing_enabled,
+		"camera smoothing off during drop so hero stays screen-centred")
 	# No interface during the drop: whole HUD hidden, no labels,
 	# only the JUMP button (flight phase only).
 	hud._process(0.016)
@@ -78,6 +85,8 @@ func _run() -> void:
 	hud._process(0.016)
 	_check(not hud.hud_root.visible, "HUD hidden under parachute")
 	_check(player.visible, "hero visible under parachute")
+	_check(not player.camera.position_smoothing_enabled,
+		"camera smoothing still off under parachute")
 	var jump_pos: Vector2 = player.global_position
 	Input.action_press("ui_right")
 	for i: int in 30:
@@ -93,6 +102,9 @@ func _run() -> void:
 	_check(drop.phase == BrDrop.Phase.DONE, "parachute descent ends with landing")
 	_check(not (Engine.get_main_loop() as SceneTree).paused, "match unpauses after landing")
 	_check(player.camera.zoom == base_zoom, "combat zoom restored, got %s" % player.camera.zoom)
+	_check(player.camera.position_smoothing_enabled == base_smoothing
+		and player.camera.position_smoothing_speed == base_smoothing_speed,
+		"combat camera smoothing restored after landing")
 	_check(player.scale == Vector2.ONE, "hero scale restored after landing")
 	_check(not player.is_airborne, "hero grounded after landing")
 	_check(player.is_shielded(), "landing shield active after touchdown")
@@ -145,12 +157,16 @@ func _run() -> void:
 	_check(online_drop._jump_button.visible, "online JUMP button visible in flight")
 	online_drop.jump()
 	_check(online_player.drop_phase == 2 and online_player.visible, "online parachute phase visible")
+	_check(not online_player.camera.position_smoothing_enabled,
+		"online camera smoothing off during drop")
 	for i: int in 80:
 		if online_drop.phase == BrDrop.Phase.DONE:
 			break
 		online_drop._process(0.1)
 	_check(online_player.drop_phase == 0 and not online_player.is_airborne, "online landing clears drop state")
 	_check(online_player.is_shielded(), "online landing shield granted")
+	_check(online_player.camera.position_smoothing_enabled,
+		"online combat camera smoothing restored after landing")
 	hud._process(0.016)
 	_check(hud.hud_root.visible, "HUD returns after online landing")
 	_check(not (Engine.get_main_loop() as SceneTree).paused, "online landing leaves tree unpaused")

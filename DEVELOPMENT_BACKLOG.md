@@ -16,6 +16,19 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Parachute camera drift fixed 2026-12-23 (hourly sprint, promised
+  after Short #3): Camera2D position smoothing (speed 5.0) lagged
+  behind fast airborne steering, so the hero sprite drifted away
+  from the canopy/reticle drawn at screen centre. br_drop.gd now
+  saves the combat smoothing settings, disables smoothing and snaps
+  the camera (reset_smoothing) for the whole plane -> parachute
+  drop (single + online), and restores smoothing on landing after a
+  snap so the view does not swing. br_drop_test guards off-during /
+  restored-after for both modes; tools/parachute_shot harness
+  verified hero centre offset = 0 px while steering hard right at
+  2400x1080 (screenshot parachute-centred-2400x1080.png). 27 tests
+  pass, failures 0.
+
 - No HUD during BR drop (owner feedback 2026-12-23): whole HUD hidden
   in cutscene/flight/parachute (single + online), drop titles/hints and
   altitude bar removed, only the big orange JUMP button (380x120) in
@@ -340,6 +353,12 @@ Rules agreed with the owner (2026-12-22):
 
 ## Bugs (known, from the 2026-12-22 audit)
 
+- [Top, owner feedback 2026-12-23] Main menu lags on Windows
+  (v1.0.28, filmed) — smoothness is part of the quality bar, players
+  blame the game not their device. Profile menu_background/candy
+  buttons, fix without shrinking text/buttons, guard with a test.
+  Same report: Settings screen has no scrolling, lower options are
+  cut off/unreachable at the owner's window size — add scrolling.
 - Client chest can hang if the host never opens it (`_open_requested`).
 - Wave spawn points are not validated against walls/water/off-map.
 - `request_move` does not validate client speed/teleports.

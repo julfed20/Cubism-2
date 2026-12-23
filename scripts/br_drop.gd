@@ -70,6 +70,8 @@ var _path_from: Vector2
 var _path_to: Vector2
 var _elapsed: float = 0.0
 var _base_zoom: Vector2 = Vector2(1.5, 1.5)
+var _base_smoothing_enabled: bool = true
+var _base_smoothing_speed: float = 5.0
 var _touch_dir: Vector2 = Vector2.ZERO
 var _touch_active: bool = false
 
@@ -132,6 +134,8 @@ func start(player: GamePlayer, center: Vector2, online: bool = false,
 	_player = player
 	_center = center
 	_base_zoom = player.camera.zoom
+	_base_smoothing_enabled = player.camera.position_smoothing_enabled
+	_base_smoothing_speed = player.camera.position_smoothing_speed
 	_path_from = center + Vector2(-880, -300)
 	_path_to = center + Vector2(880, 300)
 	phase = Phase.CUTSCENE
@@ -140,6 +144,14 @@ func start(player: GamePlayer, center: Vector2, online: bool = false,
 	_player.drop_height_ratio = 1.0
 	_player.global_position = _path_from
 	_player.camera.zoom = Vector2(MAP_ZOOM, MAP_ZOOM)
+	# The flight/parachute overlays are drawn assuming the hero is
+	# exactly screen-centred. Camera position smoothing (speed 5)
+	# lags behind the fast airborne movement, so the hero sprite
+	# drifted away from the canopy/reticle drawn at screen centre
+	# (spotted filming Short #3). Lock the camera to the hero for
+	# the whole drop; combat smoothing returns on landing.
+	_player.camera.position_smoothing_enabled = false
+	_player.camera.reset_smoothing()
 	if not _online:
 		get_tree().paused = true
 	_play("res://sounds/ui/menu_open.wav")
@@ -154,6 +166,9 @@ func jump() -> void:
 	_jump_button.visible = false
 	_player.drop_phase = 2
 	_player.scale = Vector2(1.7, 1.7)
+	# Snap any residual camera offset so the canopy drawn at screen
+	# centre sits exactly over the hero from the first frame.
+	_player.camera.reset_smoothing()
 	_play("res://sounds/ui/dash.wav")
 	_play_loop("res://sounds/br_wind.wav", -8.0)
 
@@ -254,6 +269,11 @@ func _land() -> void:
 		queue_free()
 		return
 	_player.camera.zoom = _base_zoom
+	# Restore combat camera smoothing, snapped to the hero first so
+	# re-enabling it does not swing the view back from a stale point.
+	_player.camera.reset_smoothing()
+	_player.camera.position_smoothing_speed = _base_smoothing_speed
+	_player.camera.position_smoothing_enabled = _base_smoothing_enabled
 	_player.scale = Vector2.ONE
 	_player.velocity = Vector2.ZERO
 	_player.drop_height_ratio = 0.0
