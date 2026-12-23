@@ -1944,7 +1944,7 @@ func toggle_armor(slot_index: int) -> void:
 
 func _setup_armor_visual() -> void:
 	# Chest under the head piece, both above the body (z 0) and below
-	# the melee slash (z 3). Same frame grid/scale as the body sprite.
+	# the held weapon (z 3) and melee slash (z 4). Same frame grid/scale as the body sprite.
 	for slot_name: String in ARMOR_SLOTS:
 		var sprite := Sprite2D.new()
 		sprite.name = "ArmorSprite_%s" % slot_name
