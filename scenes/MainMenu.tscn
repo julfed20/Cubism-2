@@ -60,12 +60,12 @@ theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Center/Buttons" unique_id=140122001]
 layout_mode = 2
+size_flags_horizontal = 4
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0.094, 0.141, 0.239, 1)
 theme_override_constants/outline_size = 12
 theme_override_font_sizes/font_size = 96
-text = "CUBISM 2"
-horizontal_alignment = 1
+text = "CUBISM"
 
 [node name="Subtitle" type="Label" parent="Center/Buttons"]
 custom_minimum_size = Vector2(520, 52)

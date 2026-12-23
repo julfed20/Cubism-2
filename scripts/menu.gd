@@ -1,8 +1,11 @@
 extends Control
-## Main menu (design v2): living background scene, extruded 3D title with a
-## golden tilted "2", orange ribbon subtitle, candy buttons (glow_button).
+## Main menu (design v2): living background scene, extruded 3D title —
+## white "CUBISM" plus a single golden tilted "2" (no white "2" under it) —
+## orange ribbon subtitle, candy buttons (glow_button).
 
 const INK := Color(0.094, 0.141, 0.239)
+const TITLE_WORD := "CUBISM"
+const TITLE_FULL := "CUBISM 2" # only for measuring the whole logo width
 
 @onready var title: Label = $Center/Buttons/Title
 @onready var subtitle: Label = $Center/Buttons/Subtitle
@@ -41,11 +44,23 @@ func _ready() -> void:
 
 
 func _build_title_extrude() -> void:
+	# The white face is only "CUBISM": the "2" exists once, in gold.
+	# (It used to be drawn white under the tilted gold one and peeked out
+	# from behind it, reading as two digits.) The title box is exactly as
+	# wide as the full "CUBISM 2" logo and centred in the menu column, so
+	# the word sits left and the gold "2" takes the right end.
+	title.text = TITLE_WORD
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var font := title.get_theme_font("font")
+	var font_size := title.get_theme_font_size("font_size")
+	title.custom_minimum_size.x = font.get_string_size(TITLE_FULL,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	# Blue extrude layers + soft shadow behind the white title face.
 	for i in range(2, 0, -1): # shadow + blue extrude; more layers cost FPS
 		var layer := Label.new()
-		layer.text = title.text
-		layer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		layer.text = TITLE_WORD
+		layer.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		layer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		layer.mouse_filter = MOUSE_FILTER_IGNORE
 		layer.show_behind_parent = true
@@ -61,8 +76,9 @@ func _build_title_extrude() -> void:
 		layer.offset_right = 0.0
 		layer.offset_top = float(i) * 5.5
 		layer.offset_bottom = float(i) * 5.5
-	# Golden tilted "2" over the white one.
+	# The one and only "2": golden and tilted.
 	_gold_two = Label.new()
+	_gold_two.name = "GoldTwo"
 	_gold_two.text = "2"
 	_gold_two.mouse_filter = MOUSE_FILTER_IGNORE
 	_gold_two.add_theme_font_size_override("font_size",
@@ -79,14 +95,13 @@ func _place_gold_two() -> void:
 		return
 	var font := title.get_theme_font("font")
 	var font_size := title.get_theme_font_size("font_size")
-	var full_width := font.get_string_size(title.text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var two_width := font.get_string_size("2",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var two_height := font.get_height(font_size)
 	_gold_two.size = Vector2(two_width, two_height)
+	# Right end of the logo box: same spot the white "2" used to occupy.
 	_gold_two.position = Vector2(
-		(title.size.x + full_width) * 0.5 - two_width,
+		title.size.x - two_width,
 		(title.size.y - two_height) * 0.5)
 	_gold_two.pivot_offset = _gold_two.size * 0.5
 	_gold_two.rotation = deg_to_rad(-6.0)

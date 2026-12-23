@@ -16,6 +16,14 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Main-menu title single gold "2" 2026-12-23 (owner feedback: a white
+  "2" showed behind the yellow one). The white title face and its
+  extrude/shadow layers now draw only "CUBISM"; the digit exists once,
+  as the tilted gold GoldTwo label at the right end of a logo-width
+  title box, so positions are unchanged. main_menu_test guards that
+  no layer draws a second "2"; all tests pass; screenshot in goal
+  hidden_files/title-gold-two.
+
 - Buff zombie boss redesign 2026-12-23 (owner feedback: the first
   sprite boss looked childish/cringe, wants masculine and pumped).
   Proportions rebuilt anti-chibi in tools/generate_boss_sprites.py:
