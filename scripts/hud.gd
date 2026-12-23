@@ -74,7 +74,7 @@ var _opening_panel: Panel
 var _opening_objective_label: Label
 var _opening_controls_label: Label
 var _opening_menu_button: Button
-var _fight_label: Label
+var _fight_label: VBoxContainer
 var _ring_minimal: bool = false
 var _ring_elapsed: float = 0.0
 const TUTORIAL_STEPS: Array[String] = ["move", "aim", "dash", "reload"]
@@ -1119,21 +1119,43 @@ func _build_opening_action() -> void:
 	# The one loud thing in the ring (owner request 2026-12-23):
 	# huge bold FIGHT across the screen, then it fades and only the
 	# timer and the controls remain.
-	_fight_label = Label.new()
+	# Two lines sized so both span the same width: one straight
+	# block, not a ragged staircase (owner: "криво").
+	_fight_label = VBoxContainer.new()
 	_fight_label.name = "FightLabel"
-	_fight_label.text = tr("COME ON!\nFIGHT!")
-	_fight_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_fight_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_fight_label.alignment = BoxContainer.ALIGNMENT_CENTER
 	_fight_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fight_label.set_anchors_preset(Control.PRESET_FULL_RECT, false)
-	_fight_label.offset_top = 30.0
-	_fight_label.offset_bottom = 30.0
-	_fight_label.add_theme_font_size_override("font_size", 190)
-	_fight_label.add_theme_color_override("font_color",
-			Color(1.0, 0.82, 0.2))
-	_fight_label.add_theme_color_override("font_outline_color",
-			Color(0.05, 0.02, 0.0))
-	_fight_label.add_theme_constant_override("outline_size", 26)
+	_fight_label.add_theme_constant_override("separation", -36)
+	for line: Array in [["COME ON!", 255], ["FIGHT!", 170]]:
+		var font_size: int = int(line[1])
+		var holder := Control.new()
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.custom_minimum_size = Vector2(0, font_size * 1.08)
+		# Juicy candy text (owner: not flat yellow with a black
+		# outline): stacked layers give it depth -- deep red base,
+		# orange body, sunny top with a warm outline, white gloss
+		# shifted up-left.
+		var layers: Array = [
+			[18.0, Color(0.45, 0.08, 0.05), Color(0.45, 0.08, 0.05), 30],
+			[10.0, Color(0.85, 0.25, 0.08), Color(0.85, 0.25, 0.08), 30],
+			[0.0, Color(1.0, 0.78, 0.18), Color(0.72, 0.22, 0.06), 24],
+			[-5.0, Color(1.0, 0.95, 0.62, 0.85), Color(0, 0, 0, 0), 0],
+		]
+		for layer: Array in layers:
+			var label := Label.new()
+			label.text = tr(str(line[0]))
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			label.set_anchors_preset(Control.PRESET_FULL_RECT, false)
+			label.offset_top = float(layer[0])
+			label.offset_bottom = float(layer[0])
+			label.add_theme_font_size_override("font_size", font_size)
+			label.add_theme_color_override("font_color", layer[1])
+			label.add_theme_color_override("font_outline_color", layer[2])
+			label.add_theme_constant_override("outline_size", int(layer[3]))
+			holder.add_child(label)
+		_fight_label.add_child(holder)
 	_fight_label.visible = false
 	hud_root.add_child(_fight_label)
 
@@ -1164,17 +1186,30 @@ func _apply_ring_minimal() -> void:
 		return
 	for node: CanvasItem in [health_background, coins_panel,
 			slot_container, selected_item_label, weapon_label,
-			match_zone_label, _pause_button, _shop_button,
+			match_panel, _pause_button, _shop_button,
 			armor_panel, boss_panel, _low_hp_label]:
 		if node != null:
 			node.visible = false
-	# Only the time stays at the top.
-	match_panel.offset_bottom = 66.0
+	# No interface at all (owner: timer too). Controls fade in only
+	# as the FIGHT text leaves, when the fight itself starts.
+	var controls_alpha: float = clampf(
+			(_ring_elapsed - 2.7) / 0.5, 0.0, 1.0)
+	for node: CanvasItem in [virtual_joystick, dash_button,
+			reload_button, action_button]:
+		if node != null:
+			node.visible = controls_alpha > 0.0
+			node.modulate = Color(1, 1, 1, controls_alpha)
 	if _fight_label != null:
 		# Sequence (owner 2026-12-23): first the player just SEES the
 		# ring, no text; then FIGHT slams in with a pop animation;
 		# then it fades and the fight is clean.
 		var t: float = _ring_elapsed
+		# Centre on the visible viewport: wide screens expand past
+		# the HUD's logical width, which pushed the block left.
+		var shift: float = (get_viewport().get_visible_rect().size.x
+				- hud_root.size.x) * 0.5
+		_fight_label.offset_left = shift
+		_fight_label.offset_right = shift
 		_fight_label.visible = t >= 0.8 and t < 3.2
 		if _fight_label.visible:
 			var alpha: float = 1.0
