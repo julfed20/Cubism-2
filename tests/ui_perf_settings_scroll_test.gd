@@ -2,8 +2,8 @@ extends SceneTree
 # godot --headless --path . res://tests/run_all.tscn (included in run_all)
 # Guards the 2026-12-23 playtest fixes: the Settings screen must scroll
 # (lower options were cut off and unreachable), and the living menu
-# background must stay cheap (cached gradient textures, redraws capped
-# at 30 fps) so the interface does not stutter on real devices.
+# background must stay cheap (cached gradient textures, no per-frame
+# allocations) so the menu animation can run at a full 60 fps.
 
 var failures: int = 0
 
@@ -82,8 +82,8 @@ func _check_menu_background_cheap() -> void:
 	if background != null:
 		var constants: Dictionary = background.get_script().get_script_constant_map()
 		_check(constants.has("REDRAW_INTERVAL")
-			and float(constants["REDRAW_INTERVAL"]) >= 1.0 / 30.0,
-			"menu background redraws faster than 30 fps")
+			and float(constants["REDRAW_INTERVAL"]) <= 1.0 / 60.0,
+			"menu background does not redraw every frame (no 60 fps)")
 		_check(background.get("_sky_texture") != null,
 			"menu sky is not a cached gradient texture")
 		_check(background.get("_vignette_texture") != null,
@@ -98,7 +98,7 @@ func _check_menu_background_cheap() -> void:
 func _check_glow_quantized() -> void:
 	var face_script: GDScript = load("res://scripts/candy_face.gd") as GDScript
 	var face: Control = face_script.new() as Control
-	face.call("set_glow_strength", 0.51)
-	_check(is_equal_approx(float(face.get("glow_strength")), 0.5),
+	face.call("set_glow_strength", 0.513)
+	_check(is_equal_approx(float(face.get("glow_strength")), 0.52),
 		"breathing glow is not quantized (redraw every tween step)")
 	face.free()

@@ -7,9 +7,9 @@ extends Control
 ## calm behind a soft dark vignette so the buttons read first.
 ## Everything is procedural _draw() with the existing hero/zombie sprites:
 ## no shaders. The sky and centre vignette are cached gradient textures
-## (one draw each, not 48 + 200 alpha rects) and redraws are capped at
-## 30 fps: the drift/bob/parachutist motion is slow, and a full-canvas
-## redraw every frame made the menu stutter on real devices.
+## (one draw each, not 48 + 200 alpha rects), so the background can
+## redraw every frame and the menu animation runs at a full 60 fps.
+## Spot tables are constants: no per-frame array allocations in _draw.
 
 const HERO_TEXTURE := preload("res://sprites/player.png")
 const ZOMBIE_TEXTURE := preload("res://sprites/entities/zombie/zombie.png")
@@ -24,10 +24,24 @@ const DIRT_DARK := Color("7d5233")
 const CLOUD := Color(0.94, 0.98, 1.0, 0.92)
 const INK := Color(0.094, 0.141, 0.239)
 
-const REDRAW_INTERVAL := 1.0 / 30.0
+const REDRAW_INTERVAL := 0.0 # redraw every frame: 60 fps menu animation
+
+const FAR_SPOTS := [[0.10, 0.34, 150.0], [0.38, 0.20, 105.0], [0.66, 0.28, 130.0],
+	[0.92, 0.42, 165.0], [0.24, 0.62, 120.0], [0.80, 0.66, 110.0]]
+const CLOUD_FAR_SPOTS := [[0.06, 0.10, 1.15], [0.30, 0.06, 0.8], [0.55, 0.13, 1.0],
+	[0.78, 0.07, 0.85], [0.95, 0.18, 1.2], [0.16, 0.26, 0.7], [0.88, 0.30, 0.75]]
+const CLOUD_NEAR_SPOTS := [[-0.02, 0.44, 0.75], [1.01, 0.50, 0.85],
+	[0.03, 0.74, 0.6], [0.98, 0.78, 0.65]]
+const ISLAND_SPOTS := [
+	[0.10, 0.225, 175.0, 0.0, true, false],
+	[0.90, 0.21, 190.0, 2.1, false, true],
+	[0.035, 0.52, 105.0, 4.0, false, false],
+	[0.97, 0.47, 105.0, 1.2, false, false],
+	[0.20, 0.12, 110.0, 3.3, false, false],
+	[0.80, 0.10, 100.0, 5.1, false, false],
+]
 
 var _time: float = 0.0
-var _redraw_accum: float = REDRAW_INTERVAL
 var _sky_texture: GradientTexture2D
 var _vignette_texture: GradientTexture1D
 # Seeded sparkles: x fraction, y fraction, speed, size, phase.
@@ -52,10 +66,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_redraw_accum += delta
-	if _redraw_accum >= REDRAW_INTERVAL:
-		_redraw_accum = fmod(_redraw_accum, REDRAW_INTERVAL)
-		queue_redraw()
+	queue_redraw() # every frame: the menu animates at 60 fps
 
 
 func _make_sky_texture() -> GradientTexture2D:
@@ -139,9 +150,7 @@ func _wrap_x(x: float, w: float, margin: float) -> float:
 
 func _draw_far_islands(w: float, h: float) -> void:
 	var drift := _time * 4.0
-	var spots := [[0.10, 0.34, 150.0], [0.38, 0.20, 105.0], [0.66, 0.28, 130.0],
-		[0.92, 0.42, 165.0], [0.24, 0.62, 120.0], [0.80, 0.66, 110.0]]
-	for spot in spots:
+	for spot in FAR_SPOTS:
 		var cx: float = _wrap_x(w * spot[0] - drift, w, 220.0)
 		var cy: float = h * spot[1] + sin(_time * 0.35 + spot[0] * 20.0) * 5.0
 		var iw: float = spot[2]
@@ -155,10 +164,7 @@ func _draw_far_islands(w: float, h: float) -> void:
 
 func _draw_clouds(w: float, h: float, speed: float, alpha: float, scale: float) -> void:
 	var drift := _time * speed
-	var spots := [[0.06, 0.10, 1.15], [0.30, 0.06, 0.8], [0.55, 0.13, 1.0],
-		[0.78, 0.07, 0.85], [0.95, 0.18, 1.2], [0.16, 0.26, 0.7], [0.88, 0.30, 0.75]]
-	if speed > 10.0:
-		spots = [[-0.02, 0.44, 0.75], [1.01, 0.50, 0.85], [0.03, 0.74, 0.6], [0.98, 0.78, 0.65]]
+	var spots: Array = CLOUD_NEAR_SPOTS if speed > 10.0 else CLOUD_FAR_SPOTS
 	for spot in spots:
 		var cx: float = _wrap_x(w * spot[0] + drift, w, 260.0)
 		var cy: float = h * spot[1] + sin(_time * 0.5 + spot[0] * 30.0) * 4.0
@@ -187,15 +193,7 @@ func _draw_centre_vignette(w: float, h: float) -> void:
 
 func _draw_islands(w: float, h: float) -> void:
 	# x fraction, y fraction, width, bob phase, tree?, portal?
-	var spots := [
-		[0.10, 0.225, 175.0, 0.0, true, false],
-		[0.90, 0.21, 190.0, 2.1, false, true],
-		[0.035, 0.52, 105.0, 4.0, false, false],
-		[0.97, 0.47, 105.0, 1.2, false, false],
-		[0.20, 0.12, 110.0, 3.3, false, false],
-		[0.80, 0.10, 100.0, 5.1, false, false],
-	]
-	for spot in spots:
+	for spot in ISLAND_SPOTS:
 		var bob: float = sin(_time * 0.85 + spot[3]) * 11.0
 		var sway: float = sin(_time * 0.4 + spot[3] * 1.7) * 7.0
 		var center := Vector2(w * spot[0] + sway, h * spot[1] + bob)

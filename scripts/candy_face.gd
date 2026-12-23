@@ -21,9 +21,9 @@ var glow_strength: float = 0.0 # 0..1, animated for the breathing Play button
 
 
 ## Breathing animation calls this every tween step; quantize so the face
-## only redraws when the glow visibly changes (~20x per cycle, not 60/s).
+## only redraws when the glow visibly changes, in fine 0.02 steps.
 func set_glow_strength(value: float) -> void:
-	var quantized := snappedf(clampf(value, 0.0, 1.0), 0.05)
+	var quantized := snappedf(clampf(value, 0.0, 1.0), 0.02)
 	if quantized != glow_strength:
 		glow_strength = quantized
 		queue_redraw()
