@@ -11,6 +11,7 @@ var hole_rect: Rect2 = Rect2()
 var hole_center: Vector2 = Vector2.ZERO
 var arrow_from: Vector2 = Vector2.ZERO
 var show_crosshair: bool = false
+var dim_alpha: float = 0.74
 
 const DIM_COLOR := Color(0.01, 0.02, 0.05, 0.74)
 const RING_COLOR := Color(1.0, 0.82, 0.25)
@@ -41,20 +42,26 @@ func set_hole(rect: Rect2, crosshair: bool) -> void:
 
 
 func _draw() -> void:
-	# Wide screens expand past the HUD's logical width; dim the whole
-	# visible viewport, not just this control's rect.
+	# Dim the WHOLE physical screen: wide screens expand past the
+	# HUD's logical width and the overlay sits inside the safe-area
+	# inset, so local (0,0) is not the screen corner -- the notch /
+	# edge strips stayed bright on phones (owner playtest).
 	var view: Vector2 = get_viewport_rect().size
+	var origin: Vector2 = -global_position
+	var dim := Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, dim_alpha)
 	if hole_rect.size.x <= 0.0:
-		draw_rect(Rect2(Vector2.ZERO, view), DIM_COLOR)
+		draw_rect(Rect2(origin, view), dim)
 		return
-	var hole := hole_rect.intersection(Rect2(Vector2.ZERO, view))
+	var hole := hole_rect.intersection(Rect2(origin, view))
 	# Dim everything except the hole: four rects around it.
-	draw_rect(Rect2(0, 0, view.x, hole.position.y), DIM_COLOR)
-	draw_rect(Rect2(0, hole.end.y, view.x, view.y - hole.end.y), DIM_COLOR)
-	draw_rect(Rect2(0, hole.position.y, hole.position.x, hole.size.y),
-			DIM_COLOR)
+	draw_rect(Rect2(origin.x, origin.y, view.x,
+			hole.position.y - origin.y), dim)
+	draw_rect(Rect2(origin.x, hole.end.y, view.x,
+			origin.y + view.y - hole.end.y), dim)
+	draw_rect(Rect2(origin.x, hole.position.y,
+			hole.position.x - origin.x, hole.size.y), dim)
 	draw_rect(Rect2(hole.end.x, hole.position.y,
-			view.x - hole.end.x, hole.size.y), DIM_COLOR)
+			origin.x + view.x - hole.end.x, hole.size.y), dim)
 	# Round the bright hole into an ellipse: dim its four corners.
 	var radii := Vector2(hole.size.x, hole.size.y) * 0.5
 	for quadrant: int in 4:
@@ -73,7 +80,7 @@ func _draw() -> void:
 			var angle: float = lerpf(angles[0], angles[1], float(i) / 12.0)
 			points.append(hole_center + Vector2(
 					cos(angle) * radii.x, sin(angle) * radii.y))
-		draw_colored_polygon(points, DIM_COLOR)
+		draw_colored_polygon(points, dim)
 	var pulse: float = 0.5 + 0.5 * sin(
 			float(Time.get_ticks_msec()) / 1000.0 * 5.0)
 	var ring_radius: float = maxf(hole.size.x, hole.size.y) * 0.5 \

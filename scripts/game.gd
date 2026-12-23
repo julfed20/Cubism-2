@@ -113,8 +113,8 @@ const BR_FINAL_WAVE: int = 3
 # screen at that distance.
 const HOOK_RING_ZOMBIES: int = 24
 const HOOK_RING_WAVE: int = 3
-const HOOK_RING_RADIUS: float = 470.0
-const HOOK_RING_Y_SQUASH: float = 0.72
+const HOOK_RING_RADIUS: float = 680.0
+const HOOK_RING_Y_SQUASH: float = 0.60
 const HOOK_SHIELD_SECONDS: float = 2.0
 const OPENING_ACTION_SECONDS: float = 7.0
 var opening_action_active: bool = false
@@ -579,6 +579,7 @@ func complete_tutorial() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_context_tips()
 	if not match_finished and (NetworkManager.is_single or NetworkManager.is_host):
 		_tick_match_rules(delta)
 	if NetworkManager.is_host:
@@ -590,6 +591,83 @@ func _process(delta: float) -> void:
 		if sync_timer >= SYNC_INTERVAL:
 			sync_timer = fmod(sync_timer, SYNC_INTERVAL)
 			_broadcast_snapshot()
+
+
+## Contextual lessons (owner design 2026-12-23): the game teaches by
+## situation, gradually, in every mode -- online included, so this
+## runs on clients too and never pauses. A tip fires the first time
+## its situation is about to matter: a runner/spitter/boss winding
+## up on the hero -> DASH; empty magazine -> RELOAD; first chest,
+## outside the zone, low HP. One at a time, once ever (HUD/GameState
+## enforce), never in the ring or the safe tutorial.
+func _tick_context_tips() -> void:
+	if match_finished or opening_action_active or tutorial_active:
+		return
+	var hud: Node = get_node_or_null("HUD")
+	if hud == null or not hud.has_method("show_context_tip") \
+			or bool(hud.call("context_tip_active")):
+		return
+	var local_id: int = 1 if NetworkManager.is_single \
+			else NetworkManager.get_local_player_id()
+	var player: GamePlayer = _find_player(local_id)
+	if player == null or player.is_airborne or player.hp <= 0.0:
+		return
+	for node: Node in entities.get_children():
+		if not node is GameZombie:
+			continue
+		var zombie := node as GameZombie
+		if zombie.dead:
+			continue
+		var dist: float = zombie.global_position.distance_to(
+				player.global_position)
+		if zombie.is_boss and zombie.boss_action_code != 0 \
+				and dist < 560.0:
+			if hud.call("show_context_tip", "dash_boss",
+					tr("The boss is winding up! DASH away!"),
+					Rect2(), "dash"):
+				return
+		elif zombie.is_runner and zombie.special_action_code == 1 \
+				and dist < 560.0:
+			if hud.call("show_context_tip", "dash_runner",
+					tr("Runner zombie! It lunges — dash sideways!"),
+					Rect2(), "dash"):
+				return
+		elif zombie.is_spitter and zombie.special_action_code == 3 \
+				and dist < 620.0:
+			if hud.call("show_context_tip", "dash_spitter",
+					tr("Spitter zombie! Dash away from the acid!"),
+					Rect2(), "dash"):
+				return
+	if is_battle_royale_mode() and match_elapsed > 20.0 \
+			and player.global_position.distance_to(zone_center) \
+					> zone_radius:
+		var at: Vector2 = get_viewport().get_canvas_transform() \
+				* player.global_position
+		if hud.call("show_context_tip", "zone",
+				tr("Outside the zone! Run to the circle!"),
+				Rect2(at - Vector2(120, 120), Vector2(240, 240)), "move"):
+			return
+	var weapon_id: String = player.equipped_weapon_id()
+	if not weapon_id.is_empty() \
+			and int(player.magazine.get(weapon_id, 0)) <= 0:
+		if hud.call("show_context_tip", "reload_empty",
+				tr("Magazine empty! RELOAD!"), Rect2(), "reload"):
+			return
+	if player.hp < 30.0:
+		if hud.call("show_context_tip", "low_hp",
+				tr("Low health! Find a medkit or open a chest!"),
+				Rect2(), ""):
+			return
+	for node: Node in entities.get_children():
+		if node is GameChest and not (node as GameChest).opened \
+				and node.global_position.distance_to(
+						player.global_position) < 260.0:
+			var at: Vector2 = get_viewport().get_canvas_transform() \
+					* node.global_position
+			hud.call("show_context_tip", "chest",
+					tr("A chest! Walk up to open it — loot inside!"),
+					Rect2(at - Vector2(110, 110), Vector2(220, 220)), "")
+			return
 
 
 func _tick_match_rules(delta: float) -> void:
