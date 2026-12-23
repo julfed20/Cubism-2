@@ -16,6 +16,23 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Zombie pathfinding 2026-12-23 (owner playtest: zombies stuck on
+  blocks). Root cause reproduced headless: the baked navmesh keeps
+  exactly the body's half-width from walls, so the square body
+  caught a City building corner and slid at 0.05 px/s forever.
+  Hybrid steering per the owner's rule: free line to the hero ->
+  smooth direct movement; blocked or stuck (tried to move, barely
+  moved) -> square + diagonal AStarGrid2D route through tile-cell
+  centres, no corner cutting, string-pulled when the line is clear;
+  inside a solid block -> escape to the nearest free cell. Body is
+  a circle now so corners slide. The boss routes only through gaps
+  its 84 px body fits (clearance-shifted waypoints; it used to wedge
+  in a street pinched between a building and a prop). Navmesh stays
+  as fallback + RVO avoidance. tests/zombie_pathfinding_test.gd in
+  run_all (crowd around a building, inside-block escape, boss
+  route, open-ground direct); harness tools/zombie_path_shot.tscn,
+  screenshots in goal hidden_files/zombie-pathfinding/screenshots.
+  All 43 tests pass.
 - Zombie boss 2026-12-23 (owner request): a huge (2.4x) zombie with a
   backpack stuffed with stones/grass blocks, a spiked headband and a
   bat. Spawns on every 5th classic wave (5, 10, 15...) and the BR

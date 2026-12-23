@@ -15,6 +15,26 @@ const AGGRO_RADIUS: float = 950.0
 const RUNNER_TINT := Color(1.4, 0.72, 0.42)
 const NAV_TARGET_REFRESH_INTERVAL: float = 0.15
 const PLAYER_TARGET_REFRESH_INTERVAL: float = 0.2
+# Hybrid pathfinding (owner playtest 2026-12-23: zombies got stuck
+# on blocks and stood there dumbly). Reproduced headless: the baked
+# navmesh keeps exactly the body's half-width (20 px) from walls, so
+# the old square 40x40 body caught a building corner and slid at
+# 0.05 px/s forever (the body is a circle now, so corners slide).
+# Steering follows the owner's rule: free
+# line to the target -> smooth direct ("circular") movement; blocked
+# or stuck -> square + diagonal grid path over the tile cells
+# (AStarGrid2D, no corner cutting) through cell centres, which keep
+# 25 px clearance. A stuck detector (tried to move, barely moved)
+# forces the grid route, and a zombie standing inside a solid block
+# first escapes to the nearest free cell.
+const GRID_DECISION_INTERVAL: float = 0.15
+const GRID_REPATH_INTERVAL: float = 0.45
+const GRID_WAYPOINT_REACH: float = 20.0
+const BOSS_WAYPOINT_REACH: float = 26.0
+const STUCK_CHECK_INTERVAL: float = 0.7
+const STUCK_MIN_PROGRESS: float = 14.0
+const FORCE_GRID_AFTER_STUCK: float = 1.4
+const ESCAPE_TIMEOUT: float = 1.6
 # Zombie boss (owner request 2026-12-23): a huge zombie with a
 # backpack full of stones. Up close it swings a bat; at mid range it
 # pulls a stone out of the backpack and lobs it in an arc onto a
@@ -309,6 +329,26 @@ var _windup_time: float = 0.0
 var _last_hit_physics_frame: int = -1
 var _base_modulate: Color = Color.WHITE
 var _base_sprite_scale: float = 1.0
+## Hybrid steering state (see GRID_* constants). The solid-cell grid
+## is shared by every zombie on the same tilemap.
+static var _grid_cache: Dictionary = {}
+var _tilemap_ref: WeakRef
+var _grid_path: Array[Vector2] = []
+var _grid_path_index: int = 0
+var _grid_target_cell: Vector2i = Vector2i.ZERO
+var _has_grid_target_cell: bool = false
+var _use_grid_path: bool = false
+var _grid_decision_timer: float = 0.0
+var _grid_repath_timer: float = 0.0
+var _force_grid_timer: float = 0.0
+var _no_pull_timer: float = 0.0
+var _escape_active: bool = false
+var _escape_point: Vector2 = Vector2.ZERO
+var _escape_timer: float = 0.0
+var _escape_attempt: int = 0
+var _stuck_anchor: Vector2 = Vector2.ZERO
+var _stuck_timer: float = 0.0
+var _stuck_tracking: bool = false
 
 
 func _ready() -> void:
@@ -327,6 +367,10 @@ func _ready() -> void:
 		_apply_boss_look()
 	elif is_runner:
 		_apply_runner_look()
+	# Stagger steering decisions so a whole wave does not repath on
+	# the same physics frame.
+	_grid_decision_timer = randf() * GRID_DECISION_INTERVAL
+	_grid_repath_timer = randf() * GRID_REPATH_INTERVAL
 	if network_position == Vector2.ZERO:
 		network_position = global_position
 	_last_network_health = float(health.get("current_health"))
@@ -335,6 +379,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var was_moving: bool = _ai_moving
 	_ai_moving = false
 	if dead:
 		return
@@ -342,6 +387,12 @@ func _physics_process(delta: float) -> void:
 		return
 	_nav_target_refresh_timer = maxf(0.0, _nav_target_refresh_timer - delta)
 	_player_target_refresh_timer = maxf(0.0, _player_target_refresh_timer - delta)
+	_grid_decision_timer = maxf(0.0, _grid_decision_timer - delta)
+	_grid_repath_timer = maxf(0.0, _grid_repath_timer - delta)
+	_force_grid_timer = maxf(0.0, _force_grid_timer - delta)
+	_no_pull_timer = maxf(0.0, _no_pull_timer - delta)
+	_escape_timer = maxf(0.0, _escape_timer - delta)
+	_update_stuck_tracking(delta, was_moving)
 	_tick_echo_stun(delta)
 	_process_hurt(delta)
 	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
@@ -493,6 +544,7 @@ func _process_authoritative_ai() -> void:
 		# Winding up / recovering: planted in place so the telegraph
 		# reads and the hero can step out of the strike.
 		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
 		_update_animation(false)
 		return
 	var lure: NoiseLure = _find_noise_lure()
@@ -510,6 +562,7 @@ func _process_authoritative_ai() -> void:
 	var target: GamePlayer = _current_target
 	if target == null:
 		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
 		_update_animation(false)
 		return
 	var offset: Vector2 = target.global_position - global_position
@@ -569,23 +622,389 @@ func _move_toward_position(at: Vector2, stopping_distance: float) -> void:
 	var offset: Vector2 = at - global_position
 	if not is_equal_approx(navigation_agent.target_desired_distance, stopping_distance):
 		navigation_agent.target_desired_distance = stopping_distance
-	var target_changed: bool = navigation_agent.target_position.distance_squared_to(at) >= 24.0 * 24.0
-	if _nav_target_refresh_timer <= 0.0 or target_changed:
-		navigation_agent.target_position = at
-		_nav_target_refresh_timer = NAV_TARGET_REFRESH_INTERVAL
 	if offset.length() <= stopping_distance:
 		velocity = Vector2.ZERO
 		navigation_agent.velocity = Vector2.ZERO
 		_update_animation(false)
 		return
-	var next_position: Vector2 = navigation_agent.get_next_path_position()
-	var direction: Vector2 = (next_position - global_position).normalized()
+	# Keep the agent's target current: avoidance (velocity_computed)
+	# only runs while the agent has an active navigation target, and
+	# the navmesh route stays warm as the fallback.
+	var target_changed: bool = navigation_agent.target_position.distance_squared_to(at) >= 24.0 * 24.0
+	if _nav_target_refresh_timer <= 0.0 or target_changed:
+		navigation_agent.target_position = at
+		_nav_target_refresh_timer = NAV_TARGET_REFRESH_INTERVAL
+	var direction: Vector2 = _steering_direction(at)
 	if direction == Vector2.ZERO:
 		direction = offset.normalized()
-	facing_left = direction.x < 0.0
+	if absf(direction.x) > 0.05:
+		facing_left = direction.x < 0.0
 	_ai_moving = true
+	# The NavigationAgent is kept for RVO avoidance between zombies;
+	# the desired direction itself comes from the hybrid steering.
 	navigation_agent.velocity = direction * speed * _resin_speed_multiplier()
 	_update_animation(true)
+
+
+## Free line -> direct smooth movement; blocked or stuck -> square +
+## diagonal grid path. Falls back to the baked navmesh when there is
+## no tilemap or the grid has no route (target off-map, sealed room).
+func _steering_direction(at: Vector2) -> Vector2:
+	var tm: TileMapLayer = _ground_tilemap()
+	if tm == null:
+		return _nav_agent_direction(at)
+	var margin: float = 42.0 if is_boss else 20.0
+	var data: Dictionary = _grid_data(tm)
+	var solid: Dictionary = data["solid"]
+	var my_cell: Vector2i = tm.local_to_map(tm.to_local(global_position))
+	# Standing inside a solid block (knocked in, spawned in): get out
+	# to the nearest free cell centre before doing anything else.
+	if solid.has(my_cell) or _escape_active:
+		if not _escape_active:
+			_start_escape(tm, data, my_cell)
+		if _escape_active:
+			var reach: float = BOSS_WAYPOINT_REACH if is_boss else GRID_WAYPOINT_REACH
+			if not solid.has(my_cell) \
+					and global_position.distance_to(_escape_point) <= reach:
+				_escape_active = false
+				_escape_attempt = 0
+				_force_grid_timer = maxf(_force_grid_timer, 0.6)
+				_grid_repath_timer = 0.0
+			elif _escape_timer > 0.0:
+				return (_escape_point - global_position).normalized()
+			else:
+				# That exit did not work; try the next candidate.
+				_escape_active = false
+				_escape_attempt += 1
+	if _grid_decision_timer <= 0.0:
+		_grid_decision_timer = GRID_DECISION_INTERVAL
+		_use_grid_path = _force_grid_timer > 0.0 \
+				or not has_clear_line(tm, global_position, at, margin + 4.0)
+		if not _use_grid_path:
+			_grid_path.clear()
+			_grid_path_index = 0
+	if not _use_grid_path:
+		return (at - global_position).normalized()
+	var target_cell: Vector2i = tm.local_to_map(tm.to_local(at))
+	if _grid_path.is_empty() or _grid_repath_timer <= 0.0 \
+			or not _has_grid_target_cell \
+			or _grid_target_cell.distance_squared_to(target_cell) >= 4:
+		_recompute_grid_path(tm, at, target_cell, margin)
+	if _grid_path.is_empty():
+		return _nav_agent_direction(at)
+	_advance_grid_waypoints(tm, margin)
+	if _grid_path_index >= _grid_path.size():
+		return (at - global_position).normalized()
+	var direction: Vector2 = (_grid_path[_grid_path_index] - global_position).normalized()
+	return direction if direction != Vector2.ZERO \
+			else (at - global_position).normalized()
+
+
+func _recompute_grid_path(tm: TileMapLayer, at: Vector2,
+		target_cell: Vector2i, margin: float) -> void:
+	_grid_repath_timer = GRID_REPATH_INTERVAL
+	_grid_target_cell = target_cell
+	_has_grid_target_cell = true
+	var my_cell: Vector2i = tm.local_to_map(tm.to_local(global_position))
+	var cells: Array[Vector2i] = grid_path_cells(tm, my_cell, target_cell, is_boss)
+	if cells.is_empty() and is_boss:
+		# No corridor wide enough for the boss body; squeeze through
+		# the normal grid instead of giving up.
+		cells = grid_path_cells(tm, my_cell, target_cell, false)
+	_grid_path.clear()
+	_grid_path_index = 0
+	var solid: Dictionary = _grid_data(tm)["solid"]
+	for cell: Vector2i in cells:
+		# Shift waypoints away from neighbouring blocks: a cell
+		# centre is only 25 px from the next cell's wall, less than
+		# the boss body's 42 px radius, so unshifted centres wedge
+		# the boss on building corners. Normal zombies (20 px) need
+		# no shift.
+		var point: Vector2 = tm.to_global(tm.map_to_local(cell)) \
+				+ _clearance_offset(solid, cell, margin)
+		_grid_path.append(point)
+	if not _grid_path.is_empty():
+		_grid_path.append(at)
+		_advance_grid_waypoints(tm, margin)
+
+
+static func _clearance_offset(solid: Dictionary, cell: Vector2i,
+		margin: float) -> Vector2:
+	var push: float = clampf(margin + 4.0 - 25.0, 0.0, 24.0)
+	if push <= 0.0:
+		return Vector2.ZERO
+	var offset := Vector2.ZERO
+	if solid.has(cell + Vector2i(0, 1)):
+		offset.y -= push
+	if solid.has(cell + Vector2i(0, -1)):
+		offset.y += push
+	if solid.has(cell + Vector2i(1, 0)):
+		offset.x -= push
+	if solid.has(cell + Vector2i(-1, 0)):
+		offset.x += push
+	return offset
+
+
+## Drop waypoints already reached, and string-pull: skip ahead while
+## the line to the next waypoint is clear for the whole body, so the
+## square/diagonal route still reads as smooth movement.
+func _advance_grid_waypoints(tm: TileMapLayer, margin: float) -> void:
+	var reach: float = BOSS_WAYPOINT_REACH if is_boss else GRID_WAYPOINT_REACH
+	var advanced: bool = true
+	while advanced and _grid_path_index < _grid_path.size():
+		advanced = false
+		if global_position.distance_to(_grid_path[_grid_path_index]) <= reach:
+			_grid_path_index += 1
+			advanced = true
+		elif _no_pull_timer <= 0.0 \
+				and _grid_path_index + 1 < _grid_path.size() \
+				and has_clear_line(tm, global_position,
+						_grid_path[_grid_path_index + 1], margin + 6.0, 0.0):
+			_grid_path_index += 1
+			advanced = true
+
+
+func _start_escape(tm: TileMapLayer, data: Dictionary, my_cell: Vector2i) -> void:
+	var candidates: Array[Vector2i] = _escape_candidates(data, my_cell)
+	if candidates.is_empty():
+		return
+	var cell: Vector2i = candidates[mini(_escape_attempt, candidates.size() - 1)]
+	_escape_point = tm.to_global(tm.map_to_local(cell))
+	_escape_active = true
+	_escape_timer = ESCAPE_TIMEOUT
+	_grid_path.clear()
+	_grid_path_index = 0
+
+
+## Tried to move but barely moved: pressed against a block corner,
+## wedged in a crowd, or inside a wall. Force the grid route; if
+## already on it, skip the waypoint we are pressed against.
+func _update_stuck_tracking(delta: float, was_moving: bool) -> void:
+	if not was_moving or is_attacking or is_echo_stunned() \
+			or knockback_velocity.length_squared() > 1.0:
+		_stuck_tracking = false
+		_stuck_timer = 0.0
+		return
+	if not _stuck_tracking:
+		_stuck_tracking = true
+		_stuck_anchor = global_position
+		_stuck_timer = 0.0
+		return
+	_stuck_timer += delta
+	if _stuck_timer < STUCK_CHECK_INTERVAL:
+		return
+	var progress: float = global_position.distance_to(_stuck_anchor)
+	_stuck_anchor = global_position
+	_stuck_timer = 0.0
+	if progress >= STUCK_MIN_PROGRESS:
+		return
+	_force_grid_timer = FORCE_GRID_AFTER_STUCK
+	# Follow cell centres strictly for a while: string-pulling is
+	# what shaved the corner we just wedged on.
+	_no_pull_timer = FORCE_GRID_AFTER_STUCK
+	_grid_decision_timer = 0.0
+	if _escape_active:
+		_escape_active = false
+		_escape_attempt += 1
+		_grid_path.clear()
+		_grid_path_index = 0
+		_grid_repath_timer = 0.0
+	elif _use_grid_path and _grid_path_index < _grid_path.size() - 1:
+		_grid_path_index += 1
+		_grid_repath_timer = GRID_REPATH_INTERVAL
+	else:
+		_grid_path.clear()
+		_grid_path_index = 0
+		_grid_repath_timer = 0.0
+
+
+func _ground_tilemap() -> TileMapLayer:
+	if _tilemap_ref != null:
+		var cached: Object = _tilemap_ref.get_ref()
+		if cached is TileMapLayer and is_instance_valid(cached):
+			return cached as TileMapLayer
+	var tm: TileMapLayer = get_tree().get_first_node_in_group("ground_tiles") as TileMapLayer
+	_tilemap_ref = weakref(tm) if tm != null else null
+	return tm
+
+
+## Old navmesh steering, kept as the fallback route.
+func _nav_agent_direction(at: Vector2) -> Vector2:
+	var target_changed: bool = navigation_agent.target_position.distance_squared_to(at) >= 24.0 * 24.0
+	if _nav_target_refresh_timer <= 0.0 or target_changed:
+		navigation_agent.target_position = at
+		_nav_target_refresh_timer = NAV_TARGET_REFRESH_INTERVAL
+	var next_position: Vector2 = navigation_agent.get_next_path_position()
+	var direction: Vector2 = (next_position - global_position).normalized()
+	return direction if direction != Vector2.ZERO \
+			else (at - global_position).normalized()
+
+
+## Shared solid-cell grid for a tilemap, built once per map. A cell
+## is solid when it has no tile or its tile carries a collision
+## polygon -- the same definition physics uses. The boss grid also
+## marks cells whose clearance-shifted centre would come within the
+## 84 px boss body's radius of a block, so the boss only routes
+## through gaps it actually fits (a street pinched between a
+## building and a prop is fine for a normal zombie, not the boss).
+static func _grid_data(tm: TileMapLayer) -> Dictionary:
+	var key: int = tm.get_instance_id()
+	var cached: Dictionary = _grid_cache.get(key, {})
+	if not cached.is_empty():
+		var ref: WeakRef = cached.get("tilemap_ref")
+		if ref != null and ref.get_ref() == tm:
+			return cached
+	var rect: Rect2i = tm.get_used_rect()
+	var solid: Dictionary = {}
+	for y: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			var cell := Vector2i(x, y)
+			var tile_data: TileData = tm.get_cell_tile_data(cell)
+			if tile_data == null or tile_data.get_collision_polygons_count(0) > 0:
+				solid[cell] = true
+	var built: Dictionary = {
+		"tilemap_ref": weakref(tm),
+		"rect": rect,
+		"solid": solid,
+		"astar": _make_astar(tm, rect, solid, false),
+		"astar_boss": _make_astar(tm, rect, solid, true),
+	}
+	_grid_cache[key] = built
+	return built
+
+
+static func _make_astar(tm: TileMapLayer, rect: Rect2i,
+		solid: Dictionary, boss_body: bool) -> AStarGrid2D:
+	var astar := AStarGrid2D.new()
+	astar.region = rect
+	astar.cell_size = Vector2(tm.tile_set.tile_size) if tm.tile_set != null \
+			else Vector2(50.0, 50.0)
+	# Square + diagonal steps, but never cut a solid corner.
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	astar.update()
+	for cell: Vector2i in solid.keys():
+		astar.set_point_solid(cell, true)
+	if boss_body:
+		for y: int in range(rect.position.y, rect.end.y):
+			for x: int in range(rect.position.x, rect.end.x):
+				var cell := Vector2i(x, y)
+				if not solid.has(cell) \
+						and not _boss_fits_at(solid, cell):
+					astar.set_point_solid(cell, true)
+	return astar
+
+
+## Can the boss body (radius 42) sit at this cell's clearance-
+## shifted centre without touching a neighbouring block?
+static func _boss_fits_at(solid: Dictionary, cell: Vector2i) -> bool:
+	var point: Vector2 = _clearance_offset(solid, cell, 42.0)
+	for dy: int in range(-1, 2):
+		for dx: int in range(-1, 2):
+			if not solid.has(cell + Vector2i(dx, dy)):
+				continue
+			var rect_min := Vector2(float(dx) * 50.0 - 25.0,
+					float(dy) * 50.0 - 25.0)
+			var rect_max := rect_min + Vector2(50.0, 50.0)
+			var gap := Vector2(
+					maxf(maxf(rect_min.x - point.x, point.x - rect_max.x), 0.0),
+					maxf(maxf(rect_min.y - point.y, point.y - rect_max.y), 0.0))
+			if gap.length() < 40.0:
+				return false
+	return true
+
+
+## Square/diagonal cell route between two cells. Start or goal
+## inside a solid block resolves to the nearest free cell, so a
+## zombie in a wall still gets a route out.
+static func grid_path_cells(tm: TileMapLayer, from_cell: Vector2i,
+		to_cell: Vector2i, wide: bool = false) -> Array[Vector2i]:
+	var data: Dictionary = _grid_data(tm)
+	var rect: Rect2i = data["rect"]
+	if not rect.has_point(from_cell) or not rect.has_point(to_cell):
+		return []
+	var astar: AStarGrid2D = data["astar_boss"] if wide else data["astar"]
+	var start: Variant = from_cell if not astar.is_point_solid(from_cell) \
+			else _nearest_free_cell(data, from_cell, wide)
+	var goal: Variant = to_cell if not astar.is_point_solid(to_cell) \
+			else _nearest_free_cell(data, to_cell, wide)
+	if start == null or goal == null:
+		return []
+	return astar.get_id_path(start, goal)
+
+
+static func _nearest_free_cell(data: Dictionary, origin: Vector2i,
+		wide: bool) -> Variant:
+	var rect: Rect2i = data["rect"]
+	var solid: Dictionary = data["solid"]
+	var astar: AStarGrid2D = data["astar_boss"] if wide else data["astar"]
+	for radius: int in range(0, 9):
+		var best: Variant = null
+		var best_distance: float = INF
+		for dy: int in range(-radius, radius + 1):
+			for dx: int in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var cell: Vector2i = origin + Vector2i(dx, dy)
+				if not rect.has_point(cell):
+					continue
+				var blocked: bool = astar.is_point_solid(cell) if wide \
+						else solid.has(cell)
+				if blocked:
+					continue
+				var distance: float = float(dx * dx + dy * dy)
+				if distance < best_distance:
+					best_distance = distance
+					best = cell
+		if best != null:
+			return best
+	return null
+
+
+## Free cells near a point, nearest first: escape exits from inside
+## a solid block, in the order to try them.
+static func _escape_candidates(data: Dictionary,
+		origin: Vector2i) -> Array[Vector2i]:
+	var rect: Rect2i = data["rect"]
+	var solid: Dictionary = data["solid"]
+	var candidates: Array[Vector2i] = []
+	for dy: int in range(-6, 7):
+		for dx: int in range(-6, 7):
+			var cell: Vector2i = origin + Vector2i(dx, dy)
+			if rect.has_point(cell) and not solid.has(cell):
+				candidates.append(cell)
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.distance_squared_to(origin) < b.distance_squared_to(origin))
+	return candidates
+
+
+## Is the straight line clear for a square body of half-width
+## `margin`? Samples the four body corners along the segment; the
+## first/last few px are skipped so a wall right behind the zombie
+## or right behind the hero does not force the grid route.
+static func has_clear_line(tm: TileMapLayer, from_pos: Vector2,
+		to_pos: Vector2, margin: float, endpoint_skip: float = 12.0) -> bool:
+	var data: Dictionary = _grid_data(tm)
+	var solid: Dictionary = data["solid"]
+	var distance: float = from_pos.distance_to(to_pos)
+	if distance < 1.0:
+		return true
+	var steps: int = maxi(1, int(ceil(distance / 12.0)))
+	var corners: Array[Vector2] = [
+		Vector2(-margin, -margin), Vector2(margin, -margin),
+		Vector2(-margin, margin), Vector2(margin, margin),
+	]
+	for i: int in range(steps + 1):
+		var travelled: float = distance * float(i) / float(steps)
+		if travelled < endpoint_skip or travelled > distance - endpoint_skip:
+			continue
+		var point: Vector2 = from_pos.lerp(to_pos, float(i) / float(steps))
+		for corner: Vector2 in corners:
+			var cell: Vector2i = tm.local_to_map(tm.to_local(point + corner))
+			if solid.has(cell):
+				return false
+	return true
 
 
 func _on_safe_velocity_computed(safe_velocity: Vector2) -> void:
