@@ -88,6 +88,15 @@ var _tip_id: String = ""
 var _tip_action: String = ""
 var _tip_deadline_msec: int = 0
 var _tip_cooldown_until_msec: int = 0
+# Movement lesson state (chest / zone): the target the player must
+# actually walk to, whether they have started moving toward it, and
+# how close counts as arrived. The tip ends on arrival, not on a
+# timer guess (owner spec 2026-12-23).
+var _tip_target_node: Node2D
+var _tip_target_world: Vector2 = Vector2.ZERO
+var _tip_reach_radius: float = 0.0
+var _tip_moving: bool = false
+var _tip_move_text: String = ""
 var _shop_button: Button
 var _shop_overlay: Control
 var _shop_open: bool = false
@@ -219,8 +228,8 @@ func _ready() -> void:
 func _build_armor_panel() -> void:
 	armor_panel = Panel.new()
 	armor_panel.name = "ArmorPanel"
-	armor_panel.position = Vector2(24, 236)
-	armor_panel.size = Vector2(216, 52)
+	armor_panel.position = Vector2(24, 232)
+	armor_panel.size = Vector2(340, 52)
 	armor_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	armor_panel.add_theme_stylebox_override("panel",
 			_make_panel_style(Color(0.059, 0.157, 0.251, 0.94),
@@ -308,9 +317,10 @@ func _update_boss_panel(game: Node) -> void:
 	var state: Dictionary = game.call("get_boss_hud_state") as Dictionary
 	var show: bool = bool(state.get("visible", false)) and not _drop_mode
 	boss_panel.visible = show
-	# The portal toast shares this slot; the boss bar wins it.
-	portal_toast.offset_top = 190.0 if show else 120.0
-	portal_toast.offset_bottom = 246.0 if show else 176.0
+	# The portal toast stacks under the boss plate (same edges, see
+	# _layout_hud); without a boss it sits right under the match plate.
+	portal_toast.offset_top = 188.0 if show else 116.0
+	portal_toast.offset_bottom = portal_toast.offset_top + 56.0
 	if not show:
 		return
 	var ratio: float = clampf(float(state.get("ratio", 1.0)), 0.0, 1.0)
@@ -335,7 +345,7 @@ func _update_armor_panel() -> void:
 		armor_label.text = tr("Armor -%d%%") % roundi(reduction * 100.0)
 	# The low-HP label sits where the plate is; step it down.
 	if _low_hp_label != null:
-		_low_hp_label.position.y = 300.0 if armor_panel.visible else 236.0
+		_low_hp_label.position.y = 292.0 if armor_panel.visible else 232.0
 
 
 ## BR drop (plane cutscene / flight / parachute): the whole HUD
@@ -444,14 +454,51 @@ func _layout_hud() -> void:
 	match_zone_label.offset_right = panel_width - 12.0
 	match_zone_label.offset_bottom = 92.0
 	match_zone_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# Owner playtest 2026-12-23 (0:23): the stacked top-centre plates
+	# each had their own width/centre (match 560 clamped left, portal
+	# toast a fixed 600 centred, boss up to 720 centred), so together
+	# they zigzagged instead of forming one visual rectangle. Every
+	# plate in the stack now shares the match plate's exact left and
+	# right edges, stacked with one uniform 8 px gap.
 	if boss_panel != null:
-		var boss_width: float = clampf(viewport_size.x - 48.0, 320.0, 720.0)
-		var boss_left: float = (viewport_size.x - boss_width) * 0.5
-		boss_panel.offset_left = boss_left
-		boss_panel.offset_right = boss_left + boss_width
-		boss_panel.offset_top = 118.0
-		boss_panel.offset_bottom = 182.0
-		boss_bar_background.offset_right = boss_width - 16.0
+		boss_panel.anchor_left = 0.0
+		boss_panel.anchor_right = 0.0
+		boss_panel.offset_left = panel_left
+		boss_panel.offset_right = panel_left + panel_width
+		boss_panel.offset_top = 116.0
+		boss_panel.offset_bottom = 180.0
+		boss_bar_background.offset_right = panel_width - 16.0
+		boss_bar_fill.size.x = minf(boss_bar_fill.size.x,
+				panel_width - 36.0)
+	portal_toast.anchor_left = 0.0
+	portal_toast.anchor_right = 0.0
+	portal_toast.offset_left = panel_left
+	portal_toast.offset_right = panel_left + panel_width
+	var boss_shown: bool = boss_panel != null and boss_panel.visible
+	portal_toast.offset_top = 188.0 if boss_shown else 116.0
+	portal_toast.offset_bottom = portal_toast.offset_top + 56.0
+	# Same rectangle rule for the left column: health, coins, shop
+	# and armor used to be 340/200/240/216 wide. One shared width,
+	# one left edge, uniform 8 px gaps.
+	const COLUMN_LEFT := 24.0
+	const COLUMN_WIDTH := 340.0
+	health_background.offset_left = COLUMN_LEFT
+	health_background.offset_right = COLUMN_LEFT + COLUMN_WIDTH
+	health_background.offset_top = 24.0
+	health_background.offset_bottom = 68.0
+	coins_panel.offset_left = COLUMN_LEFT
+	coins_panel.offset_right = COLUMN_LEFT + COLUMN_WIDTH
+	coins_panel.offset_top = 76.0
+	coins_panel.offset_bottom = 128.0
+	coins_label.offset_right = COLUMN_WIDTH - 12.0
+	if _shop_button != null:
+		_shop_button.position = Vector2(COLUMN_LEFT, 136.0)
+		_shop_button.size = Vector2(COLUMN_WIDTH, 88.0)
+		_shop_button.custom_minimum_size = Vector2(COLUMN_WIDTH, 88.0)
+		_shop_button.pivot_offset = _shop_button.size * 0.5
+	if armor_panel != null:
+		armor_panel.position = Vector2(COLUMN_LEFT, 232.0)
+		armor_panel.size = Vector2(COLUMN_WIDTH, 52.0)
 
 	var mobile: bool = SettingsManager.mobile_controls_enabled()
 	var margin: float = 24.0
@@ -1310,6 +1357,8 @@ func start_tutorial(_after_death: bool = false,
 	_tutorial_step = 0
 	_tutorial_overlay.visible = true
 	_tutorial_overlay.dim_alpha = 0.74
+	_tutorial_overlay.move_guide_active = false
+	_tutorial_overlay.target_marker_active = false
 	_tutorial_skip_button.visible = true
 	# Above every other HUD plate/button: the dim must cover them all
 	# except the spotlight hole.
@@ -1327,6 +1376,8 @@ func finish_tutorial() -> void:
 		return
 	_tutorial_step = -1
 	_tutorial_overlay.visible = false
+	_tutorial_overlay.move_guide_active = false
+	_tutorial_overlay.target_marker_active = false
 	dash_button.modulate = Color.WHITE
 	reload_button.modulate = Color.WHITE
 	GameState.mark_tutorial_done()
@@ -1349,23 +1400,8 @@ func is_tutorial_active() -> bool:
 ## real action or after a few seconds. Once ever per tip id.
 func show_context_tip(tip_id: String, text: String,
 		hole_global: Rect2, action: String) -> bool:
-	if _tutorial_step >= 0 or _tip_id != "" \
-			or Time.get_ticks_msec() < _tip_cooldown_until_msec \
-			or GameState.context_tip_done(tip_id):
+	if not _begin_context_tip(tip_id, action, 7000):
 		return false
-	_tip_id = tip_id
-	_tip_action = action
-	_tip_deadline_msec = Time.get_ticks_msec() + 7000
-	_tutorial_overlay.visible = true
-	_tutorial_overlay.dim_alpha = 0.45
-	_tutorial_skip_button.visible = false
-	hud_root.move_child(_tutorial_overlay, -1)
-	if action == "reload":
-		reload_button.visible = true
-	dash_button.modulate = Color(1.35, 1.35, 1.35) if action == "dash" \
-			else Color.WHITE
-	reload_button.modulate = Color(1.45, 1.45, 1.45) \
-			if action == "reload" else Color.WHITE
 	_set_text(_tutorial_title, text)
 	var hole: Rect2 = hole_global
 	if hole.size == Vector2.ZERO:
@@ -1378,18 +1414,140 @@ func show_context_tip(tip_id: String, text: String,
 	return true
 
 
+## Movement lesson (owner spec 2026-12-23): "walk to the chest" is
+## not enough -- the player must see HOW. The joystick is lit, a
+## ghost knob slides in the real hero->target direction and an
+## arrow points that way, with text saying to push the joystick
+## toward the target. Once the player actually starts moving, the
+## joystick guide disappears but a marker stays on the target. The
+## lesson completes only when the hero really arrives (or the chest
+## opens); if the player ignores it for 30 s it fades WITHOUT being
+## marked learned, so it can teach again at the next chest.
+func show_move_tip(tip_id: String, text: String, moving_text: String,
+		target_node: Node2D, target_world: Vector2,
+		reach_radius: float) -> bool:
+	if not _begin_context_tip(tip_id, "move_to_target", 30000):
+		return false
+	_tip_target_node = target_node
+	_tip_target_world = target_world
+	_tip_reach_radius = reach_radius
+	_tip_moving = false
+	_tip_move_text = moving_text
+	_set_text(_tutorial_title, text)
+	_tutorial_overlay.arrow_from = Vector2.ZERO
+	_tutorial_overlay.target_marker_active = true
+	_update_move_tip()
+	return true
+
+
+func _begin_context_tip(tip_id: String, action: String,
+		lifetime_msec: int) -> bool:
+	if _tutorial_step >= 0 or _tip_id != "" \
+			or Time.get_ticks_msec() < _tip_cooldown_until_msec \
+			or GameState.context_tip_done(tip_id):
+		return false
+	_tip_id = tip_id
+	_tip_action = action
+	_tip_deadline_msec = Time.get_ticks_msec() + lifetime_msec
+	_tip_target_node = null
+	_tip_reach_radius = 0.0
+	_tip_moving = false
+	_tutorial_overlay.visible = true
+	_tutorial_overlay.dim_alpha = 0.45
+	_tutorial_overlay.move_guide_active = false
+	_tutorial_overlay.target_marker_active = false
+	_tutorial_skip_button.visible = false
+	hud_root.move_child(_tutorial_overlay, -1)
+	if action == "reload":
+		reload_button.visible = true
+	dash_button.modulate = Color(1.35, 1.35, 1.35) if action == "dash" \
+			else Color.WHITE
+	reload_button.modulate = Color(1.45, 1.45, 1.45) \
+			if action == "reload" else Color.WHITE
+	return true
+
+
 func context_tip_active() -> bool:
 	return _tip_id != ""
 
 
-func _finish_context_tip() -> void:
+## Per-frame movement-lesson tracking: direction from the hero's
+## real position to the target's real position (camera-relative on
+## screen), arrival detection, and the guide -> marker handover.
+func _update_move_tip() -> void:
+	if _tip_action != "move_to_target" or not is_instance_valid(player):
+		return
+	if player.hp <= 0.0:
+		_finish_context_tip(false)
+		return
+	var target_world: Vector2 = _tip_target_world
+	if _tip_target_node != null:
+		if not is_instance_valid(_tip_target_node):
+			_finish_context_tip(true)
+			return
+		if _tip_target_node.get("opened") == true:
+			_finish_context_tip(true)
+			return
+		target_world = _tip_target_node.global_position
+	var to_target: Vector2 = target_world - player.global_position
+	if to_target.length() <= _tip_reach_radius:
+		_finish_context_tip(true)
+		return
+	var canvas := get_viewport().get_canvas_transform()
+	var target_screen: Vector2 = canvas * target_world
+	var player_screen: Vector2 = canvas * player.global_position
+	var overlay_origin: Vector2 = _tutorial_overlay.global_position
+	# Spotlight hole follows the target; the marker sits on it too.
+	var hole := Rect2(target_screen - Vector2(110, 110),
+			Vector2(220, 220))
+	hole.position -= overlay_origin
+	_tutorial_overlay.set_hole(hole, false)
+	_tutorial_overlay.target_center = target_screen - overlay_origin
+	# Started moving? Real joystick drag (or WASD) roughly toward
+	# the target. Then the how-to guide goes away, marker stays.
+	if not _tip_moving:
+		var input_dir: Vector2 = Vector2.ZERO
+		if SettingsManager.mobile_controls_enabled() \
+				and virtual_joystick.get("value") is Vector2:
+			input_dir = virtual_joystick.get("value")
+		else:
+			input_dir = Input.get_vector("ui_left", "ui_right",
+					"ui_up", "ui_down")
+		if input_dir.length() > 0.35 and input_dir.normalized().dot(
+				to_target.normalized()) > 0.35:
+			_tip_moving = true
+			_tutorial_overlay.move_guide_active = false
+			_tutorial_overlay.dim_alpha = 0.0
+			_set_text(_tutorial_title, _tip_move_text)
+	if _tip_moving:
+		return
+	# Guide origin: the joystick ghost on mobile, the hero on desktop.
+	var guide_screen: Vector2 = player_screen
+	var guide_radius: float = 70.0
+	if SettingsManager.mobile_controls_enabled():
+		guide_screen = virtual_joystick.call("ghost_center_global")
+		guide_radius = float(virtual_joystick.get("radius"))
+	_tutorial_overlay.guide_center = guide_screen - overlay_origin
+	_tutorial_overlay.guide_radius = guide_radius
+	_tutorial_overlay.guide_direction = \
+			(target_screen - player_screen).normalized()
+	_tutorial_overlay.move_guide_active = true
+
+
+func _finish_context_tip(mark_done: bool = true) -> void:
 	if _tip_id == "":
 		return
-	GameState.mark_context_tip_done(_tip_id)
+	if mark_done:
+		GameState.mark_context_tip_done(_tip_id)
 	_tip_id = ""
 	_tip_action = ""
+	_tip_target_node = null
+	_tip_reach_radius = 0.0
+	_tip_moving = false
 	_tip_cooldown_until_msec = Time.get_ticks_msec() + 20000
 	_tutorial_overlay.visible = false
+	_tutorial_overlay.move_guide_active = false
+	_tutorial_overlay.target_marker_active = false
 	dash_button.modulate = Color.WHITE
 	reload_button.modulate = Color.WHITE
 	_apply_control_mode()
@@ -1421,8 +1579,12 @@ func _begin_tutorial_task() -> void:
 
 
 func _update_tutorial() -> void:
+	if _tip_id != "":
+		_update_move_tip()
 	if _tip_id != "" and Time.get_ticks_msec() >= _tip_deadline_msec:
-		_finish_context_tip()
+		# A movement lesson that timed out was not learned: let it
+		# teach again next time instead of marking it done.
+		_finish_context_tip(_tip_action != "move_to_target")
 	if _tutorial_step < 0:
 		return
 	# Joystick step completes on a real drag, not a bare touch.
@@ -1574,7 +1736,7 @@ func _build_low_hp_warning() -> void:
 	_low_hp_label = Label.new()
 	_low_hp_label.name = "LowHpLabel"
 	_low_hp_label.text = tr("Low health!")
-	_low_hp_label.position = Vector2(24, 236)
+	_low_hp_label.position = Vector2(24, 232)
 	_low_hp_label.add_theme_font_size_override("font_size", 28)
 	_low_hp_label.add_theme_color_override("font_color", Color(0.89, 0.467, 0.408))
 	_low_hp_label.add_theme_color_override("font_outline_color", Color(0.02, 0.055, 0.094))
@@ -1768,9 +1930,9 @@ func _build_shop_button() -> void:
 	_shop_button.text = tr("Shop").to_upper()
 	_shop_button.tooltip_text = tr("Field Shop")
 	_shop_button.focus_mode = Control.FOCUS_NONE
-	_shop_button.position = Vector2(24, 140)
-	_shop_button.size = Vector2(240, 88)
-	_shop_button.custom_minimum_size = Vector2(240, 88)
+	_shop_button.position = Vector2(24, 136)
+	_shop_button.size = Vector2(340, 88)
+	_shop_button.custom_minimum_size = Vector2(340, 88)
 	_shop_button.add_theme_font_size_override("font_size", 30)
 	_shop_button.pressed.connect(toggle_shop)
 	hud_root.add_child(_shop_button)

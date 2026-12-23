@@ -16,6 +16,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Owner playtest fixes 2026-12-23 (video 22:47): (1) HUD panel
+  stacks now form one visual rectangle -- match/boss/portal plates
+  share exact left/right edges (were 560-clamped / 720 / fixed-600
+  centred, zigzag at 0:23), left health/coins/shop/armor column one
+  340 width (was 340/200/240/216), uniform 8 px gaps. (2) Tutorial
+  arrow shaft stops at the head base -- it used to poke through the
+  triangle and out of its point. (3) Movement lesson for chest and
+  zone (owner spec): lit joystick, animated ghost knob sliding in
+  the real hero->target direction, direction arrow, text "push the
+  joystick toward the chest"; after real movement starts the guide
+  and dim go away, a ring+pointer marker stays on the target, and
+  the lesson completes only on arrival (30 s timeout fades without
+  marking learned; new tip ids chest_move/zone_move so existing
+  players get the new lesson once; RU/SAH texts). (4) Solid outline
+  hugs the visible texture for inset-hitbox objects (trees, rocks,
+  mushrooms, cars): bounds measured from the atlas tile image
+  (background = common border colours), cut-corner octagon; the
+  small black hitbox squares inside tree canopies (1:06) are gone.
+  context_tips_test + solid_outline_weapon_test extended; run_all
+  ALL TESTS PASS (64). Screenshots hidden_files/move-tip-panels-
+  outline/screenshots/, harness tools/move_tip_shot. Not published
+  yet; ships in the next morning build.
+
 - Desert flight borders 2026-12-23 (hourly sprint, backlog #7
   remainder): the BR plane route over Desert (+-880 at MAP_ZOOM
   0.44) has the west/east border ring in frame, and past it the

@@ -702,11 +702,15 @@ func _tick_context_tips() -> void:
 	if is_battle_royale_mode() and match_elapsed > 20.0 \
 			and player.global_position.distance_to(zone_center) \
 					> zone_radius:
-		var at: Vector2 = get_viewport().get_canvas_transform() \
-				* player.global_position
-		if hud.call("show_context_tip", "zone",
-				tr("Outside the zone! Run to the circle!"),
-				Rect2(at - Vector2(120, 120), Vector2(240, 240)), "move"):
+		# Movement lesson: lit joystick + direction arrow toward the
+		# circle, marker stays until the hero is really inside.
+		var zone_text: String = tr(
+				"Outside the zone! Push the joystick toward the circle!") \
+				if SettingsManager.mobile_controls_enabled() \
+				else tr("Outside the zone! Run to the circle!")
+		if hud.call("show_move_tip", "zone_move", zone_text,
+				tr("Run to the circle!"), null, zone_center,
+				zone_radius):
 			return
 	var weapon_id: String = player.equipped_weapon_id()
 	if not weapon_id.is_empty() \
@@ -723,11 +727,16 @@ func _tick_context_tips() -> void:
 		if node is GameChest and not (node as GameChest).opened \
 				and node.global_position.distance_to(
 						player.global_position) < 260.0:
-			var at: Vector2 = get_viewport().get_canvas_transform() \
-					* node.global_position
-			hud.call("show_context_tip", "chest",
-					tr("A chest! Walk up to open it — loot inside!"),
-					Rect2(at - Vector2(110, 110), Vector2(220, 220)), "")
+			# Movement lesson (owner spec): not just "walk to the
+			# chest" -- lit joystick, ghost knob and arrow show which
+			# way to push it; the marker stays until he arrives.
+			var chest_text: String = tr(
+					"A chest! Push the joystick toward the chest to walk up to it — loot inside!") \
+					if SettingsManager.mobile_controls_enabled() \
+					else tr("A chest! Walk to it with WASD — loot inside!")
+			hud.call("show_move_tip", "chest_move", chest_text,
+					tr("That's it — walk to the chest!"),
+					node, node.global_position, 48.0)
 			return
 
 

@@ -65,6 +65,66 @@ func _run() -> void:
 			"Runner!", Rect2(), "dash")),
 			"tips: a done tip must never show again")
 
+	# Stacked HUD plates form one visual rectangle (owner 0:23):
+	# match / boss / portal share both edges, and so does the left
+	# health / coins / shop / armor column.
+	var match_panel: Control = hud.get_node("HUDRoot/MatchPanel")
+	for plate_name: String in ["BossPanel", "PortalToast"]:
+		var plate: Control = hud.get_node("HUDRoot/" + plate_name)
+		_check(is_equal_approx(plate.offset_left,
+				match_panel.offset_left)
+				and is_equal_approx(plate.offset_right,
+						match_panel.offset_right),
+				"tips: %s edges %s..%s, match plate %s..%s" % [
+						plate_name, plate.offset_left,
+						plate.offset_right, match_panel.offset_left,
+						match_panel.offset_right])
+	var health: Control = hud.get_node("HUDRoot/HealthBackground")
+	for plate_name: String in ["CoinsPanel", "ShopButton", "ArmorPanel"]:
+		var plate: Control = hud.get_node("HUDRoot/" + plate_name)
+		_check(is_equal_approx(plate.position.x, health.position.x)
+				and is_equal_approx(plate.size.x, health.size.x),
+				"tips: left column %s x=%s w=%s, health x=%s w=%s" % [
+						plate_name, plate.position.x, plate.size.x,
+						health.position.x, health.size.x])
+
+	# Movement lesson (owner spec): lit joystick guide pointing the
+	# real way to the chest, guide off once moving, marker stays,
+	# lesson ends only on arrival.
+	var player: Node2D = load("res://scenes/objects/Player.tscn") \
+			.instantiate()
+	get_root().add_child(player)
+	player.global_position = Vector2.ZERO
+	hud.set("player", player)
+	var chest := Node2D.new()
+	get_root().add_child(chest)
+	chest.global_position = Vector2(300, 0)
+	hud.set("_tip_cooldown_until_msec", 0)
+	_check(bool(hud.call("show_move_tip", "chest_move", "Push it!",
+			"Walk!", chest, chest.global_position, 48.0)),
+			"tips: chest movement lesson must show")
+	var overlay: Control = hud.get_node("HUDRoot/TutorialOverlay")
+	_check(bool(overlay.get("move_guide_active")),
+			"tips: joystick guide must be lit before moving")
+	_check((overlay.get("guide_direction") as Vector2).x > 0.9,
+			"tips: guide must point at the chest, got %s"
+			% str(overlay.get("guide_direction")))
+	joystick.set("value", Vector2.RIGHT)
+	hud.call("_update_tutorial")
+	_check(not bool(overlay.get("move_guide_active"))
+			and bool(overlay.get("target_marker_active")),
+			"tips: after moving, guide off but chest marker stays")
+	_check(bool(hud.call("context_tip_active")),
+			"tips: lesson must not end before arrival")
+	player.global_position = chest.global_position
+	hud.call("_update_tutorial")
+	_check(not bool(hud.call("context_tip_active"))
+			and GameState.context_tip_done("chest_move"),
+			"tips: arrival at the chest must complete the lesson")
+	joystick.set("value", Vector2.ZERO)
+	player.queue_free()
+	chest.queue_free()
+
 	hud.queue_free()
 	SettingsManager.set_control_mode(previous_mode)
 	GameState.context_tips_done = previous_tips

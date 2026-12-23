@@ -87,6 +87,41 @@ func _run() -> void:
 		map_instance.queue_free()
 		await process_frame
 
+	# Inset-hitbox objects (trees) outline the visible texture, not
+	# the ±13 px trunk hitbox (owner playtest 2026-12-23, 1:06).
+	var island: Node = load("res://scenes/maps/Island.tscn").instantiate()
+	arena.add_child(island)
+	await process_frame
+	var island_layer: TileMapLayer = null
+	for node: Node in island.find_children("*", "TileMapLayer", true, false):
+		if node.is_in_group("ground_tiles"):
+			island_layer = node as TileMapLayer
+	_check(island_layer != null, "island ground layer missing")
+	if island_layer != null:
+		var tree_cell := Vector2i(9999, 9999)
+		for cell: Vector2i in island_layer.get_used_cells():
+			if island_layer.get_cell_atlas_coords(cell) == Vector2i(0, 2):
+				tree_cell = cell
+				break
+		_check(tree_cell.x != 9999, "no pine tree cell on Island")
+		if tree_cell.x != 9999:
+			var tree_data := island_layer.get_cell_tile_data(tree_cell)
+			var hitbox := tree_data.get_collision_polygon_points(0, 0)
+			_check(SolidOutline._is_inset_polygon(hitbox,
+					island_layer.tile_set.tile_size),
+					"pine trunk hitbox must count as inset")
+			var outline_points: PackedVector2Array = \
+					SolidOutline._texture_outline_points(
+							island_layer, tree_cell)
+			var bounds := Rect2(outline_points[0], Vector2.ZERO)
+			for point: Vector2 in outline_points:
+				bounds = bounds.expand(point)
+			_check(bounds.size.x >= 34.0 and bounds.size.y >= 34.0,
+					"pine outline %s still hugs the hitbox, not the canopy"
+					% str(bounds.size))
+	island.queue_free()
+	await process_frame
+
 	_check(SolidOutline.OUTLINE_COLOR.r < 0.05
 			and SolidOutline.OUTLINE_COLOR.g < 0.05
 			and SolidOutline.OUTLINE_COLOR.b < 0.05,

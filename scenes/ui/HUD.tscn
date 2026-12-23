@@ -55,9 +55,9 @@ vertical_alignment = 1
 
 [node name="CoinsPanel" type="Panel" parent="HUDRoot"]
 offset_left = 24.0
-offset_top = 80.0
-offset_right = 224.0
-offset_bottom = 132.0
+offset_top = 76.0
+offset_right = 364.0
+offset_bottom = 128.0
 
 [node name="CoinIcon" type="Label" parent="HUDRoot/CoinsPanel"]
 offset_left = 14.0
