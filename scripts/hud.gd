@@ -86,6 +86,11 @@ var _ring_elapsed: float = 0.0
 const TUTORIAL_STEPS: Array[String] = ["move", "explore", "aim"]
 const TUTORIAL_EXPLORE_DISTANCE: float = 700.0
 const TUTORIAL_EXPLORE_TIMEOUT_MSEC: int = 14000
+## Dash-dodge lessons share one learning: dashing during any of
+## them means the player knows dash, so the others never repeat
+## (owner 2026-12-24: never repeated once learned).
+const DASH_LESSON_TIPS: Array[String] = [
+	"dash_runner", "dash_spitter", "dash_boss", "dash_exploder"]
 var _tutorial_overlay: TutorialOverlay
 var _tutorial_title: Label
 var _tutorial_skip_button: Button
@@ -99,6 +104,7 @@ var _tutorial_explore_from: Vector2 = Vector2.ZERO
 var _tutorial_explore_armed: bool = false
 var _tip_id: String = ""
 var _tip_action: String = ""
+var _tip_started_msec: int = 0
 var _tip_deadline_msec: int = 0
 var _tip_cooldown_until_msec: int = 0
 # Movement lesson state (chest / zone): the target the player must
@@ -1582,7 +1588,8 @@ func _begin_context_tip(tip_id: String, action: String,
 		return false
 	_tip_id = tip_id
 	_tip_action = action
-	_tip_deadline_msec = Time.get_ticks_msec() + lifetime_msec
+	_tip_started_msec = Time.get_ticks_msec()
+	_tip_deadline_msec = _tip_started_msec + lifetime_msec
 	_tip_target_node = null
 	_tip_reach_radius = 0.0
 	_tip_moving = false
@@ -1673,6 +1680,18 @@ func _finish_context_tip(mark_done: bool = true) -> void:
 		return
 	if mark_done:
 		GameState.mark_context_tip_done(_tip_id)
+		if _tip_id in DASH_LESSON_TIPS:
+			# Dash learned once, in whichever situation taught
+			# it: the other dash lessons never repeat.
+			for lesson_id: String in DASH_LESSON_TIPS:
+				GameState.mark_context_tip_done(lesson_id)
+			Analytics.track("ftue_step", {"step": "dash",
+					"duration_s": int((Time.get_ticks_msec()
+							- _tip_started_msec) / 1000)})
+		elif _tip_id == "reload_empty":
+			Analytics.track("ftue_step", {"step": "reload",
+					"duration_s": int((Time.get_ticks_msec()
+							- _tip_started_msec) / 1000)})
 	_tip_id = ""
 	_tip_action = ""
 	_tip_target_node = null
@@ -1723,9 +1742,11 @@ func _update_tutorial() -> void:
 	if _tip_id != "":
 		_update_move_tip()
 	if _tip_id != "" and Time.get_ticks_msec() >= _tip_deadline_msec:
-		# A movement lesson that timed out was not learned: let it
-		# teach again next time instead of marking it done.
-		_finish_context_tip(_tip_action != "move_to_target")
+		# A lesson that timed out was not learned: movement, dash
+		# and reload teach again at the next real situation
+		# instead of being marked done. Informational tips end.
+		_finish_context_tip(_tip_action not in [
+				"move_to_target", "dash", "reload"])
 	if _tutorial_step < 0:
 		return
 	# Joystick step completes on a real drag, not a bare touch.

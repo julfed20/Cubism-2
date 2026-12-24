@@ -128,14 +128,16 @@ const HOOK_RING_Y_SQUASH: float = 0.60
 const HOOK_SHIELD_SECONDS: float = 2.0
 const OPENING_ACTION_SECONDS: float = 7.0
 var opening_action_active: bool = false
-# Safe tutorial (owner design 2026-12-23): losing the ring test
-# means newcomer, so tasks arrive one by one in a safe place -- no
-# waves, hero shielded: move, an enemy appears (shoot it), a bullet
-# flies at you (dash away), reload. Then the menu.
+# Safe tutorial (owner design 2026-12-23, gradual 2026-12-24):
+# losing the ring test means newcomer. In a safe place, no waves,
+# hero shielded: walk, explore the map, then an enemy appears
+# (shoot it) -- then Classic begins right away. Dash, reload and
+# perks are taught later, in real matches, when their situation
+# first arrives (context tips in the HUD), never all at once and
+# never repeated once learned.
 var tutorial_active: bool = false
 var tutorial_task: String = ""
 var _tutorial_enemy: GameZombie
-var _tutorial_bullet_timer: float = -1.0
 # Supply economy (owner playtest 2026-12-23: "ammo ends by wave 9,
 # resources should appear and coins should be spendable"). Endless
 # zombie HP scales forever, so ammo sources must renew: zombie field
@@ -702,8 +704,6 @@ func begin_tutorial_task(task: String) -> void:
 	tutorial_task = task
 	if task == "aim":
 		_spawn_tutorial_enemy()
-	elif task == "dash":
-		_tutorial_bullet_timer = 0.4
 
 
 func _spawn_tutorial_enemy() -> void:
@@ -726,21 +726,6 @@ func tutorial_enemy_screen_position() -> Vector2:
 		return Vector2.ZERO
 	return get_viewport().get_canvas_transform() \
 			* _tutorial_enemy.global_position
-
-
-## A slow, harmless bullet flies at the hero again and again until
-## the dash task is done -- dodging it is the lesson, not damage.
-func _spawn_tutorial_bullet() -> void:
-	var player: GamePlayer = _find_player(1)
-	if player == null:
-		return
-	var bullet := BULLET_SCENE.instantiate() as GameBullet
-	bullet.owner_id = 999
-	bullet.local_damage = 0.0
-	bullet.local_speed = 250.0
-	bullet.local_direction = Vector2.LEFT
-	bullet.global_position = player.global_position + Vector2(430.0, -10.0)
-	entities.add_child(bullet, true)
 
 
 ## Owner 2026-12-24: after losing the ring and finishing the safe
@@ -1055,12 +1040,6 @@ func _tick_match_rules(delta: float) -> void:
 				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player)
 		return
 	match_elapsed += delta
-	if tutorial_active and tutorial_task == "dash" \
-			and _tutorial_bullet_timer >= 0.0:
-		_tutorial_bullet_timer -= delta
-		if _tutorial_bullet_timer < 0.0:
-			_spawn_tutorial_bullet()
-			_tutorial_bullet_timer = 2.6
 	_tick_waves(delta)
 	if is_battle_royale_mode():
 		match_time_left = maxf(0.0, match_time_left - delta)

@@ -41,6 +41,11 @@ func _run() -> void:
 	var previous_tutorial_done: bool = GameState.tutorial_done
 	var previous_mode: String = GameState.current_mode
 	var previous_level: int = GameState.current_level
+	# The move step is earned by a joystick drag: pin mobile
+	# controls instead of depending on persisted settings (a clean
+	# profile defaults to auto/desktop and the drag never counts).
+	var previous_control_mode: String = SettingsManager.control_mode
+	SettingsManager.set_control_mode("mobile")
 	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
 	GameState.current_mode = "classic"
 	GameState.current_level = 1
@@ -183,5 +188,6 @@ func _run() -> void:
 	GameState.current_mode = previous_mode
 	GameState.current_level = previous_level
 	GameState._save_progress()
+	SettingsManager.set_control_mode(previous_control_mode)
 	print("onboarding_chain_test failures: %d" % failures)
 	quit(0 if failures == 0 else 1)

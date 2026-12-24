@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Gradual tutorial, lesson-learning remainder 2026-12-24 (hourly
+  sprint, owner spec same day; the walk/explore/shoot safe tutorial
+  and first-perk explanation landed earlier today in 8cf4f30):
+  dash is now one shared lesson -- dashing during any dash-dodge
+  tip (runner/spitter/boss/exploder) marks all of them learned, so
+  the dash lesson never repeats across special zombies; a dash or
+  reload lesson ignored until timeout is NOT marked learned and
+  teaches again at the next real situation (fast zombie / empty
+  magazine), like the movement lesson already did. Learning dash
+  or reload in context fires ftue_step dash/reload with duration,
+  and ANALYTICS.md's FTUE funnel now reads move -> explore -> aim
+  in the safe place, dash/reload later in real matches. Dead
+  tutorial-bullet staging removed from game.gd. context_tips_test
+  and perks_test extended (dash lesson no-repeat, reload timeout
+  re-teaches, first-perk explanation once); run_all ALL TESTS PASS
+  (isolated HOME -- parallel runs share user:// and race the
+  analytics queue test). Screenshots
+  hidden_files/gradual-tutorial/screenshots/. Not published yet;
+  ships in the next morning build.
+
 - Adaptive horde 2026-12-24 (owner voice, support mode): zombies
   learn the hero's habits and use them to beat him -- "a recipe
   that learns from your decisions". scripts/adaptive_horde.gd

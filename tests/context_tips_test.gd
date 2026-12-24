@@ -64,6 +64,32 @@ func _run() -> void:
 	_check(not bool(hud.call("show_context_tip", "dash_runner",
 			"Runner!", Rect2(), "dash")),
 			"tips: a done tip must never show again")
+	# Dash learned once (gradual tutorial, owner 2026-12-24): the
+	# other dash-dodge lessons never repeat after a real dash.
+	_check(not bool(hud.call("show_context_tip", "dash_spitter",
+			"Spitter!", Rect2(), "dash")),
+			"tips: dash lesson must not repeat for the spitter")
+	_check(not bool(hud.call("show_context_tip", "dash_boss",
+			"Boss!", Rect2(), "dash")),
+			"tips: dash lesson must not repeat for the boss")
+	# A lesson ignored until timeout was not learned: reload teaches
+	# again at the next empty magazine instead of vanishing.
+	_check(bool(hud.call("show_context_tip", "reload_empty",
+			"Reload!", Rect2(), "reload")),
+			"tips: reload lesson shows at the empty magazine")
+	hud.set("_tip_deadline_msec", 0)
+	hud.call("_update_tutorial")
+	_check(not bool(hud.call("context_tip_active")),
+			"tips: timed-out lesson hides")
+	_check(not GameState.context_tip_done("reload_empty"),
+			"tips: timed-out reload lesson is not learned")
+	hud.set("_tip_cooldown_until_msec", 0)
+	_check(bool(hud.call("show_context_tip", "reload_empty",
+			"Reload!", Rect2(), "reload")),
+			"tips: reload lesson teaches again next time")
+	hud.call("_tutorial_action_done", "reload")
+	_check(GameState.context_tip_done("reload_empty"),
+			"tips: real reload learns the lesson for good")
 
 	# Stacked HUD plates form one visual rectangle (owner 0:23):
 	# match / boss / portal share both edges, and so does the left
