@@ -244,6 +244,21 @@ func arm_tutorial_launch() -> void:
 	_save_progress()
 
 
+## Tutorial finished (owner 2026-12-24): do not throw the newcomer
+## into the menu -- let them play Classic right away, same session.
+## Onboarding is DONE, so the classic run that follows is a normal
+## unstaged match and later launches boot to the menu as usual.
+func arm_classic_after_tutorial() -> void:
+	_launch_stage = STAGE_DONE
+	_onboarding_advanced = true
+	_instant_action_pending = false
+	_tutorial_pending = false
+	onboarding_stage = STAGE_DONE
+	current_mode = "classic"
+	current_level = 1
+	_save_progress()
+
+
 func _initialize_contracts() -> void:
 	contracts.clear()
 	for definition: Dictionary in CONTRACT_DEFINITIONS:

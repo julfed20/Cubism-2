@@ -16,6 +16,17 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Classic right after the tutorial 2026-12-24 (owner voice,
+  support mode): losing the ring and finishing the safe tutorial
+  no longer fades into the menu -- the newcomer plays Classic
+  immediately in the same session (wordless fade, no victory
+  ceremony; skipping the tutorial does the same). Onboarding is
+  DONE, so that run is a normal unstaged match and later launches
+  boot to the menu; ring win still fades to the menu as before.
+  GameState.arm_classic_after_tutorial, game.complete_tutorial,
+  DeathPanel.fade_to_classic; onboarding_chain_test guards the
+  destination. Not published yet; ships in the next morning build.
+
 - Loot caravan, first random match event 2026-12-24 (hourly sprint,
   backlog #2, roadmap volume layer): a golden zombie with a painted
   loot sack (tools/generate_caravan_assets.py ->

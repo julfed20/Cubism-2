@@ -720,9 +720,33 @@ func _spawn_tutorial_bullet() -> void:
 	entities.add_child(bullet, true)
 
 
+## Owner 2026-12-24: after losing the ring and finishing the safe
+## tutorial, the newcomer plays Classic immediately -- no menu in
+## between. No victory ceremony either: a smooth fade straight
+## into the classic run, menu earned after that run as usual.
 func complete_tutorial() -> void:
 	if tutorial_active and not match_finished:
-		_finish_match(true, "Tutorial complete")
+		tutorial_active = false
+		match_finished = true
+		Analytics.track("match_end", {
+			"won": true,
+			"reason": Analytics.slugify("Tutorial complete"),
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"wave": wave_number,
+			"kills": zombies_defeated,
+			"duration_s": int(match_elapsed),
+			"opening": false,
+			"tutorial": true,
+		})
+		GameState.arm_classic_after_tutorial()
+		var death_panel: Node = get_node_or_null("UI/DeathPanel")
+		if death_panel != null and death_panel.has_method(
+				"fade_to_classic"):
+			death_panel.call("fade_to_classic")
+		else:
+			get_tree().change_scene_to_file.call_deferred(
+					"res://scenes/Game.tscn")
 
 
 func _process(delta: float) -> void:

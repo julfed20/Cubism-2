@@ -1,7 +1,8 @@
 extends SceneTree
 # Regression: veteran-or-newcomer test (owner design 2026-12-23).
 # Ring with no help: win -> menu forever; die -> safe task tutorial
-# (move, shoot the enemy, dash from the bullet, reload) -> menu.
+# (move, shoot the enemy, dash from the bullet, reload) -> Classic
+# immediately, no menu in between (owner 2026-12-24).
 
 var failures: int = 0
 
@@ -26,7 +27,7 @@ func _run() -> void:
 	_check(GameState.next_onboarding_stage(GameState.STAGE_RING, false)
 			== GameState.STAGE_TUTORIAL, "chain: ring loss -> tutorial")
 	_check(GameState.next_onboarding_stage(GameState.STAGE_TUTORIAL, true)
-			== GameState.STAGE_DONE, "chain: tutorial done -> menu")
+			== GameState.STAGE_DONE, "chain: tutorial done -> onboarding done")
 	_check(bool(GameState.launch_plan_for_stage(
 			GameState.STAGE_DONE).get("menu", false)),
 			"chain: done stage boots to the menu")
@@ -160,8 +161,19 @@ func _run() -> void:
 	_check(not bool(tut_hud.call("is_tutorial_active")),
 			"chain: reload finishes the tutorial")
 	_check(GameState.onboarding_stage == GameState.STAGE_DONE,
-			"chain: tutorial completion earns the menu, got %d"
+			"chain: tutorial completion finishes onboarding, got %d"
 			% GameState.onboarding_stage)
+	_check(GameState.current_mode == "classic"
+			and GameState.current_level == 1,
+			"chain: tutorial completion arms a Classic run")
+	var tut_panel: Node = tut_game.get_node("UI/DeathPanel")
+	# The fade fires after a short beat; free the game before it so
+	# the test scene is not replaced. Destination is what matters:
+	# Classic, not the menu.
+	await process_frame
+	_check(str(tut_panel.call("fade_destination")) == "classic",
+			"chain: tutorial fades into Classic, not the menu, got %s"
+			% str(tut_panel.call("fade_destination")))
 	tut_game.queue_free()
 	await process_frame
 

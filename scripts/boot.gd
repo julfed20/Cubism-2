@@ -1,7 +1,8 @@
 extends Control
 ## Front door of the onboarding chain (owner design 2026-12-23):
-## ring fight with no help -> classic 5-minute survival -> menu, or
-## Battle Royale if survival is lost, then the menu. Boot only reads
+## ring fight with no help -> win earns the menu; lose and the safe
+## tutorial teaches, then Classic starts immediately (2026-12-24).
+## Boot only reads
 ## the persisted stage and goes straight there; it draws nothing and
 ## lives for one frame. The menu is earned, not a first wait.
 
