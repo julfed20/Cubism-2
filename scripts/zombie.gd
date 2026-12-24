@@ -209,6 +209,27 @@ const THIEF_FLEE_SECONDS: float = 6.0
 const THIEF_FLEE_SPEED: float = 182.0
 const THIEF_COOLDOWN: float = 9.0
 const THIEF_SECRET_WINDOW_MSEC: int = 5000
+## Elite planter (roadmap layer 2): a crimson zombie with a bomb
+## mark that channels a blast ring on the predicted hero spot and
+## plants a ticking bomb there. The ring is the exact blast
+## radius and the shrinking inner ring is the fuse clock: dash
+## out, or bait the ring into the horde -- the blast hurts its
+## own pack too, and five pack kills from one bomb earn the
+## seventeenth secret. Shove/echo interrupt the channel; the
+## planted bomb ticks on even if the planter dies. Boss and
+## caravan never plant.
+const SPECIAL_PLANT_CHANNEL: int = 19
+const PLANTER_TINT := Color(1.55, 0.30, 0.30)
+const PLANT_MIN_RANGE: float = 300.0
+const PLANT_MAX_RANGE: float = 680.0
+const PLANT_CHANNEL: float = 0.70
+const PLANT_RADIUS: float = 150.0
+const PLANT_FUSE: float = 1.4
+const PLANT_HERO_DAMAGE_MULT: float = 1.4
+const PLANT_PACK_DAMAGE: float = 90.0
+const PLANT_SECRET_PACK_KILLS: int = 5
+const PLANT_COOLDOWN: float = 7.0
+const PLANT_RECOVERY: float = 0.6
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -602,6 +623,24 @@ class AttackTelegraph:
 						start_a + PI * 1.25, 28,
 						Color(1.0, 0.55, 0.90, 0.55 + 0.35 * hot),
 						6.0, true)
+		elif kind == 19:
+			# Planter channel: dashed line to the exact blast ring
+			# where the bomb will sit; the ring burns hotter as the
+			# channel closes, so leaving it is the whole read.
+			var dash_x: float = 36.0
+			while dash_x < length - 20.0:
+				var dash_end: float = minf(dash_x + 24.0, length)
+				draw_line(Vector2(dash_x, 0), Vector2(dash_end, 0),
+						Color(0.30, 0.05, 0.05, 0.85), 9.0, true)
+				draw_line(Vector2(dash_x, 0), Vector2(dash_end, 0),
+						Color(1.0, 0.45, 0.30, 0.65 + 0.35 * pulse), 5.0, true)
+				dash_x += 42.0
+			draw_circle(Vector2(length, 0), 150.0,
+					Color(0.95, 0.30, 0.20, 0.10 + 0.07 * pulse))
+			draw_arc(Vector2(length, 0), 150.0, 0.0, TAU, 64,
+					Color(1.0, 0.40, 0.25, 0.70 + 0.30 * pulse), 7.0, true)
+			draw_arc(Vector2(length, 0), 150.0 * (0.30 + 0.55 * pulse),
+					0.0, TAU, 56, Color(1.0, 0.80, 0.40, 0.85), 5.0, true)
 		elif kind == 9:
 			# Mender channel: green ring IS the heal radius.
 			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
@@ -838,6 +877,167 @@ class ThiefMark:
 		if spin > 0.45:
 			draw_line(Vector2(0, -74.0 + bob), Vector2(0, -54.0 + bob),
 					Color(0.72, 0.50, 0.10, 0.95), 4.0, true)
+
+
+## Crimson ring + bomb over the planter so the one that mines
+## your next step reads before it ever channels. The fuse spark
+## sputters faster while it channels.
+class PlanterMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(1.0, 0.42, 0.28,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * 5.0) * 4.0
+		var c := Vector2(0, -72.0 + bob)
+		draw_circle(c, 20.0, Color(0.13, 0.13, 0.18, 0.98))
+		draw_arc(c, 20.0, 0.0, TAU, 32,
+				Color(0.85, 0.30, 0.22, 0.95), 4.0, true)
+		draw_circle(c + Vector2(-6, -6), 5.0,
+				Color(0.75, 0.78, 0.88, 0.9))
+		draw_rect(Rect2(c + Vector2(-4, -24), Vector2(8, 8)),
+				Color(0.45, 0.32, 0.16, 0.98))
+		var spark: float = 3.0 + 3.0 * absf(sin(_time * 13.0))
+		draw_circle(c + Vector2(7, -27), spark,
+				Color(1.0, 0.80, 0.30, 0.95))
+
+
+## Expanding blast ring left where a planter bomb went off.
+class BlastFlash:
+	extends Node2D
+	var radius: float = 150.0
+	var _age: float = 0.0
+	func _ready() -> void:
+		z_index = 4
+	func _process(delta: float) -> void:
+		_age += delta
+		queue_redraw()
+		if _age >= 0.30:
+			queue_free()
+	func _draw() -> void:
+		var frac: float = clampf(_age / 0.30, 0.0, 1.0)
+		var r: float = lerpf(30.0, radius * 1.15, frac)
+		draw_circle(Vector2.ZERO, r,
+				Color(1.0, 0.55, 0.25, 0.35 * (1.0 - frac)))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 64,
+				Color(1.0, 0.75, 0.35, 0.9 * (1.0 - frac)), 10.0, true)
+
+
+## The planted bomb itself: a free-standing node, so it ticks on
+## even if the planter dies. The ring IS the blast radius and
+## the shrinking inner ring is the fuse clock -- no guessing the
+## safe edge. Host/single bombs damage; client copies are visual
+## only (the host owns the blast and its kills).
+class PlanterBomb:
+	extends Node2D
+	var fuse_left: float = 1.4
+	var fuse_total: float = 1.4
+	var radius: float = 150.0
+	var hero_damage: float = 14.0
+	var damaging: bool = false
+	var _time: float = 0.0
+	var _beeped: int = 0
+	var _exploded: bool = false
+	func _ready() -> void:
+		z_index = -1
+	func _process(delta: float) -> void:
+		if _exploded:
+			return
+		_time += delta
+		fuse_left -= delta
+		var beeps_due: int = int((1.0 - fuse_left / fuse_total) * 5.0)
+		if beeps_due > _beeped:
+			_beeped = beeps_due
+			UISoundManager.play_ui_sound("planter_fuse.wav")
+		queue_redraw()
+		if fuse_left <= 0.0:
+			_explode()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 18.0)
+		var frac: float = clampf(fuse_left / fuse_total, 0.0, 1.0)
+		draw_circle(Vector2.ZERO, radius,
+				Color(0.95, 0.30, 0.20, 0.12 + 0.10 * pulse))
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 64,
+				Color(1.0, 0.40, 0.25, 0.75 + 0.25 * pulse), 7.0, true)
+		draw_arc(Vector2.ZERO, radius * frac, 0.0, TAU, 56,
+				Color(1.0, 0.80, 0.40, 0.9), 5.0, true)
+		var c := Vector2(0, -14)
+		var squash: float = 1.0 + 0.10 * sin(_time * 18.0)
+		draw_circle(c, 27.0 * squash, Color(0.13, 0.13, 0.18, 0.98))
+		draw_arc(c, 27.0 * squash, 0.0, TAU, 36,
+				Color(0.85, 0.30, 0.22, 0.95), 4.0, true)
+		draw_circle(c + Vector2(-7, -7), 6.0,
+				Color(0.75, 0.78, 0.88, 0.9))
+		draw_rect(Rect2(c + Vector2(-4, -28), Vector2(8, 9)),
+				Color(0.45, 0.32, 0.16, 0.98))
+		var spark: float = 3.0 + 4.0 * absf(sin(_time * 21.0))
+		draw_circle(c + Vector2(8, -31), spark,
+				Color(1.0, 0.80, 0.30, 0.95))
+	func _explode() -> void:
+		_exploded = true
+		UISoundManager.play_ui_sound("planter_boom.wav")
+		if damaging:
+			var hero_hit: bool = false
+			for node: Node in get_tree().get_nodes_in_group("player"):
+				if not node is GamePlayer:
+					continue
+				var hero := node as GamePlayer
+				if not hero.visible or hero.is_hidden \
+						or hero.is_airborne or hero.hp <= 0.0:
+					continue
+				if hero.global_position.distance_to(global_position) \
+						<= radius:
+					hero_hit = true
+					hero.take_contact_damage(hero_damage,
+							global_position, 460.0)
+			var pack_kills: int = 0
+			for node: Node in get_tree().get_nodes_in_group("enemy"):
+				if not node is GameZombie:
+					continue
+				var other := node as GameZombie
+				if other.dead or other.is_caravan:
+					continue
+				if other.global_position.distance_to(global_position) \
+						<= radius:
+					var dmg: float = GameZombie.PLANT_PACK_DAMAGE
+					if other.is_boss or other.is_exploder \
+							or other.is_shieldbearer \
+							or other.is_splitter or other.is_charger \
+							or other.is_mender or other.is_burrower \
+							or other.is_leaper or other.is_hooker \
+							or other.is_blinker or other.is_thief \
+							or other.is_planter:
+						dmg *= 0.5
+					other.take_damage(dmg, global_position, 420.0)
+					if other.dead:
+						pack_kills += 1
+			Analytics.track("elite_event", {"elite": "planter",
+					"outcome": "hero_hit" if hero_hit \
+						else ("pack_blast" if pack_kills > 0
+							else "dodged")})
+			if pack_kills >= GameZombie.PLANT_SECRET_PACK_KILLS:
+				var game: Node = get_tree().current_scene
+				if game != null and game.has_method(
+						"note_planter_friendly_fire"):
+					game.call("note_planter_friendly_fire")
+		# Blast flash: expanding ring, then gone.
+		var flash := BlastFlash.new()
+		flash.radius = radius
+		flash.global_position = global_position
+		get_parent().add_child(flash)
+		visible = false
+		queue_free()
 
 
 ## Acid drip from the mouth so the spitter reads as a different
@@ -1342,6 +1542,9 @@ var _steal_cooldown: float = 2.0
 var stolen_coins: int = 0
 var _flee_timer: float = 0.0
 var _steal_msec: int = -1000000
+var is_planter: bool = false
+var _planter_mark: PlanterMark
+var _plant_cooldown: float = 3.2
 var _charge_cooldown: float = 1.2
 var _charge_timer: float = 0.0
 var _charge_direction: Vector2 = Vector2.ZERO
@@ -1525,6 +1728,8 @@ func _ready() -> void:
 		_apply_blinker_look()
 	elif is_thief:
 		_apply_thief_look()
+	elif is_planter:
+		_apply_planter_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1569,6 +1774,7 @@ func _physics_process(delta: float) -> void:
 	_hook_cooldown = maxf(0.0, _hook_cooldown - delta)
 	_blink_cooldown = maxf(0.0, _blink_cooldown - delta)
 	_steal_cooldown = maxf(0.0, _steal_cooldown - delta)
+	_plant_cooldown = maxf(0.0, _plant_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
@@ -1630,6 +1836,10 @@ func _process(delta: float) -> void:
 		_apply_blinker_look()
 	if is_thief and _thief_mark == null:
 		_apply_thief_look()
+	if is_planter and _planter_mark == null:
+		_apply_planter_look()
+	if _planter_mark != null:
+		_planter_mark.visible = not dead
 	if _thief_mark != null:
 		_thief_mark.fleeing = special_action_code == SPECIAL_THIEF_FLEE
 		_thief_mark.visible = not dead
@@ -1990,6 +2200,15 @@ func _process_authoritative_ai() -> void:
 			_update_animation(false)
 			return
 		_blink_cooldown = 0.3
+	if is_planter and _can_attack and _plant_cooldown <= 0.0 \
+				and distance >= PLANT_MIN_RANGE \
+				and distance <= PLANT_MAX_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_planter_plant_attack(target)
+			_update_animation(false)
+			return
+		_plant_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -2826,13 +3045,13 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief else (4 if is_runner else 0))) + stolen_coins, is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter else (4 if is_runner else 0))) + stolen_coins, is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position,
 				CARAVAN_ESCAPE_SECONDS - _caravan_timer)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -2892,6 +3111,8 @@ func _die() -> void:
 		_thief_mark.visible = false
 	if _thief_sack != null:
 		_thief_sack.visible = false
+	if _planter_mark != null:
+		_planter_mark.visible = false
 	_leap_timer = 0.0
 	_burrow_timer = 0.0
 	collision_mask = 1 | 2
@@ -3299,7 +3520,8 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_HOOK_WINDUP \
 			or special_action_code == SPECIAL_HOOK_REEL \
 			or special_action_code == SPECIAL_BLINK_CHANNEL \
-			or special_action_code == SPECIAL_BLINK_GONE
+			or special_action_code == SPECIAL_BLINK_GONE \
+			or special_action_code == SPECIAL_PLANT_CHANNEL
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -3807,7 +4029,7 @@ func _leap_land() -> void:
 					or other.is_shieldbearer \
 					or other.is_splitter or other.is_charger \
 					or other.is_mender or other.is_burrower \
-					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief:
+					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter:
 				dmg *= 0.5
 			other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "leaper",
@@ -4038,7 +4260,7 @@ func _blinker_blink_attack(target: GamePlayer) -> void:
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower \
 						or other.is_leaper or other.is_hooker \
-						or other.is_blinker or other.is_thief:
+						or other.is_blinker or other.is_thief or other.is_planter:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "blinker",
@@ -4176,6 +4398,75 @@ func _process_thief_flee(delta: float) -> void:
 	_update_animation(true)
 
 
+func _apply_planter_look() -> void:
+	if _planter_mark != null:
+		return
+	_base_modulate = PLANTER_TINT
+	_base_sprite_scale = 1.08
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.0
+	_planter_mark = PlanterMark.new()
+	_planter_mark.name = "PlanterMark"
+	add_child(_planter_mark)
+
+
+## Planter attack: channel the blast ring on the predicted hero
+## spot, then plant the ticking bomb there. Dash out of the ring
+## or bait it into the horde -- the blast hurts its own pack, and
+## five pack kills from one bomb earn the seventeenth secret.
+## Shove/echo interrupt the channel; a planted bomb ticks on
+## even if the planter dies right after.
+func _planter_plant_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_PLANT_CHANNEL
+	var aim: Vector2 = _predicted_target_position(target,
+			PLANT_CHANNEL * 0.5)
+	aim = _zone_clamped_point(aim)
+	telegraph_direction = (aim - global_position).normalized()
+	if telegraph_direction == Vector2.ZERO:
+		telegraph_direction = Vector2.RIGHT
+	telegraph_length = global_position.distance_to(aim)
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("planter_plant.wav")
+	await get_tree().create_timer(PLANT_CHANNEL).timeout
+	is_winding_up = false
+	if not is_instance_valid(self):
+		return
+	if dead or _windup_interrupted or is_echo_stunned():
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		_plant_cooldown = maxf(_plant_cooldown, 2.0)
+		Analytics.track("elite_event", {"elite": "planter",
+				"outcome": "interrupted"})
+		await get_tree().create_timer(0.25).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	_plant_cooldown = PLANT_COOLDOWN
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	var game: Node = _find_game()
+	if game != null and game.has_method("spawn_planter_bomb"):
+		game.call("spawn_planter_bomb", aim,
+				attack_damage * PLANT_HERO_DAMAGE_MULT)
+	Analytics.track("elite_event", {"elite": "planter",
+			"outcome": "planted"})
+	await get_tree().create_timer(PLANT_RECOVERY).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
 ## Burrower attack: dive (shove/echo interrupt), the mound hunts
 ## the hero underground where it cannot be shot, a shaking ring
 ## telegraphs the exact eruption radius, then it bursts out --
@@ -4282,7 +4573,7 @@ func _burrower_burrow_attack(target: GamePlayer) -> void:
 						or other.is_shieldbearer \
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower or other.is_leaper \
-					or other.is_hooker or other.is_blinker or other.is_thief:
+					or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "burrower",

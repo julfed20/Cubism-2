@@ -91,6 +91,11 @@ const SECRETS: Dictionary = {
 		"found": "You caught the thief right after the snatch. Your coins!",
 		"hint": "Something runs off with your coins…",
 	},
+	"friendly_fire": {
+		"name": "FRIENDLY FIRE",
+		"found": "One planter bomb killed 5 of its own pack. Baited perfectly!",
+		"hint": "A ticking ring can turn on its own pack…",
+	},
 }
 
 @onready var cards: HBoxContainer = %Cards

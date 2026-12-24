@@ -16,6 +16,32 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite planter + seventeenth secret Friendly Fire 2026-12-25
+  (rotation lane cubism2, backlog #2): a crimson zombie with a
+  bomb mark (classic wave 16+, slot %37==19, cap 1-2; BR wave 2
+  one; HP x1.20, speed x0.92) that channels a blast ring on the
+  predicted hero spot and plants a ticking bomb there (ring =
+  exact 150 blast radius, shrinking inner ring + beeps = fuse
+  clock, 1.4 s). The blast hits the hero for 1.4x bite and its
+  own pack for 90 (elites/boss half, caravan exempt), so baiting
+  the ring into the horde turns it into your weapon; five pack
+  kills from one bomb earn the seventeenth secret, shelf now
+  seventeen cards. Shove/echo interrupt the channel; a planted
+  bomb ticks on even if the planter dies. Host owns channel and
+  blast, clients see the ring via replicated telegraph state and
+  a visual bomb copy via sync_planter_bomb RPC, spawn/late-join
+  flag included; tip/status RU/EN/SAH, synthesized plant/fuse/
+  boom sounds (tools/generate_planter_assets.py), analytics
+  elite_event planter planted/interrupted/hero_hit/pack_blast/
+  dodged + secret_friendly_fire. tests/elite_planter_test.gd in
+  run_all (cadence/caps/stats, channel plants one bomb, hero in
+  ring hit, five pack kills + secret, echo interrupt plants
+  nothing, leaving the ring dodges); run_all ALL PASS (95).
+  Screenshots hidden_files/planter-elite/screenshots/ +
+  tools/screenshots/planter-*.jpg, harness tools/planter_shot
+  (bomb body enlarged from frames). Not published yet; ships in
+  the next morning build. Phone / two-peer online not checked.
+
 - Elite thief + sixteenth secret Caught the Thief 2026-12-25
   (rotation lane cubism2, backlog #2): an olive zombie with a
   gold coin mark (classic wave 15+, slot %31==17, cap 1-2;
