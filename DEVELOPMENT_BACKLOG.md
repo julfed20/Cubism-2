@@ -16,6 +16,30 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Eclipse dark wave 2026-12-24 (hourly sprint, backlog #2,
+  second random match event): every sixth classic wave
+  (6/12/18/24/36, never boss wave 30, never BR, never a caravan
+  wave) the sun goes out for 40 s -- the world darkens indigo
+  (CanvasModulate, HUD layer stays bright), zombies glow amber
+  with a pulsing ring under their feet and run +18% (hard cap
+  175 so capped runners stay escapable; boss and caravan exempt),
+  and every coin drop pays double, so the dark wave is a farm
+  risk instead of a hiding wave. Bell toll on start
+  (tools/generate_eclipse_assets.py -> eclipse_bell.wav),
+  context tip once ever, "Eclipse! Double coins!" / "The sun is
+  back!" RU/EN/SAH, analytics match_event eclipse started/ended,
+  eclipse timer mirrors to clients in match state, wave clear
+  ends the dark early. tests/eclipse_event_test.gd in run_all
+  (cadence/no-overlap, coin double, speed cap + exemptions, real
+  scene start/darken/flag/timer-end/sunrise); run_all ALL TESTS
+  PASS. Screenshots hidden_files/eclipse-event/screenshots/
+  (dark, sunrise 2400x1080; first shots caught status truncation
+  and the amber tint drowning in the darkness -- status shortened,
+  HDR ring added and tucked under the feet), harness
+  tools/eclipse_shot. Not published yet; ships in the next
+  morning build + devlog ("the sun goes out on wave 6").
+  Remainder in Next #2.
+
 - Secret boss, the Chest Keeper 2026-12-24 (hourly sprint,
   backlog #2 secrets + #3 secret collection): opening EVERY chest
   on the map by wave 6 of a classic run (Island 4, Desert 8; never
@@ -1839,8 +1863,8 @@ next game.
 2. [Volume: situations, not content] Elite exploder + screamer +
    shieldbearer + loot caravan event + secret Chest Keeper boss
    done 2026-12-24 (see Completed). Remainder, one at a time, each
-   built for a clippable moment: more random match events (eclipse,
-   unstable portals), and more secrets on the same collection.
+   built for a clippable moment: more random match events (eclipse done
+   2026-12-24; unstable portals next), and more secrets on the same collection.
    Enemy
    variety means new behaviour and combinations, not just more HP.
    Analytics event per situation (elite_event started) so we can

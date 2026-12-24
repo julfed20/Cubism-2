@@ -440,6 +440,31 @@ class ExploderMark:
 					3.2, Color(0.98, 0.72, 0.28, 0.85))
 
 
+## Amber ring under an eclipse zombie: the tint alone drowns in the
+## CanvasModulate darkness, the ring (drawn HDR-bright) punches
+## through and reads as "this one runs faster in the dark".
+class EclipseMark:
+	extends Node2D
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 6.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * (38.0 + pulse * 4.0),
+					34.0 + sin(a) * (10.5 + pulse * 1.5)))
+		draw_polyline(ring, Color(2.4, 1.45, 0.35, 0.45 + 0.35 * pulse),
+				5.0, true)
+
+
 ## Gold ring + orbiting coin glints under the loot caravan, so the
 ## fleeing prize reads across the screen before the tip explains it.
 class CaravanMark:
@@ -846,6 +871,14 @@ var _scream_cooldown: float = 2.0
 ## Frenzy from a screamer's cry: host ticks the timer and the speed;
 ## is_frenzied replicates so clients draw the violet pulse too.
 var is_frenzied: bool = false
+## Eclipse event (game.gd): amber glow + faster feet while the sun
+## is out. Set by the game on every zombie (spawn + start/end);
+## clients get it from the mirrored eclipse timer, no extra sync.
+var eclipse_active: bool = false
+var _eclipse_mark: EclipseMark
+const ECLIPSE_SPEED_MULT: float = 1.18
+## Hard cap: a capped runner (165) must stay escapable in the dark.
+const ECLIPSE_SPEED_CAP: float = 175.0
 var _frenzy_timer: float = 0.0
 var _frenzy_visual_time: float = 0.0
 var _exploded: bool = false
@@ -1043,8 +1076,14 @@ func _process(delta: float) -> void:
 		_apply_caravan_look()
 	if is_shieldbearer:
 		_update_shield_visual(delta)
-	if is_frenzied:
+	if is_frenzied or eclipse_active:
 		_frenzy_visual_time += delta
+	if eclipse_active and not is_caravan and _eclipse_mark == null:
+		_eclipse_mark = EclipseMark.new()
+		_eclipse_mark.name = "EclipseMark"
+		add_child(_eclipse_mark)
+	if _eclipse_mark != null:
+		_eclipse_mark.visible = eclipse_active and not is_caravan
 	_update_attack_telegraph(delta)
 	_update_telegraph_visual(delta)
 	if _boss_shadow != null:
@@ -1339,7 +1378,7 @@ func _process_spitter_ai(target: GamePlayer, offset: Vector2,
 		_spit_cooldown = 0.3
 	var strafe_sign: float = 1.0 if absi(hash(zombie_id)) % 2 == 0 else -1.0
 	velocity = offset.normalized().orthogonal() * strafe_sign \
-			* speed * 0.45 * _resin_speed_multiplier() * frenzy_speed_multiplier()
+			* _move_speed() * 0.45 * _resin_speed_multiplier() * frenzy_speed_multiplier()
 	facing_left = offset.x < 0.0
 	move_and_slide()
 	network_position = global_position
@@ -1420,7 +1459,7 @@ func _move_toward_position(at: Vector2, stopping_distance: float) -> void:
 	_ai_moving = true
 	# The NavigationAgent is kept for RVO avoidance between zombies;
 	# the desired direction itself comes from the hybrid steering.
-	navigation_agent.velocity = direction * speed * _resin_speed_multiplier() * frenzy_speed_multiplier()
+	navigation_agent.velocity = direction * _move_speed() * _resin_speed_multiplier() * frenzy_speed_multiplier()
 	_update_animation(true)
 
 
@@ -1990,10 +2029,13 @@ func _die() -> void:
 		_shield_sprite.visible = false
 	if _caravan_mark != null:
 		_caravan_mark.visible = false
+	if _eclipse_mark != null:
+		_eclipse_mark.visible = false
 	if _caravan_sack != null:
 		_caravan_sack.visible = false
 	_noise_lures.clear()
 	is_frenzied = false
+	eclipse_active = false
 	_frenzy_timer = 0.0
 	_echo_stun_timer = 0.0
 	_clear_echo_stun_label()
@@ -2419,6 +2461,14 @@ func apply_frenzy(duration: float) -> bool:
 	is_frenzied = true
 	_alerted = true
 	return true
+
+
+## Eclipse feet: +18% but never past the cap, and never for the
+## boss (enrage already speeds it) or the caravan (chase stays fair).
+func _move_speed() -> float:
+	if eclipse_active and not is_boss and not is_caravan:
+		return minf(speed * ECLIPSE_SPEED_MULT, ECLIPSE_SPEED_CAP)
+	return speed
 
 
 func frenzy_speed_multiplier() -> float:
@@ -2869,6 +2919,11 @@ func _update_telegraph_visual(delta: float) -> void:
 			animated_sprite.scale = Vector2.ONE * _base_sprite_scale \
 					* (1.0 + 0.18 * reveal_pulse)
 		return
+	elif eclipse_active and not is_caravan and not is_frenzied:
+		# Amber eclipse glow: readable in the dark, reads as "faster".
+		var eclipse_pulse: float = 0.5 + 0.5 * sin(_frenzy_visual_time * 6.0)
+		modulate = _base_modulate.lerp(Color(2.7, 1.75, 0.65),
+				0.55 + 0.25 * eclipse_pulse)
 	elif is_frenzied:
 		# Violet frenzy pulse: this zombie was woken by a scream.
 		var frenzy_pulse: float = 0.5 + 0.5 * sin(_frenzy_visual_time * 12.0)

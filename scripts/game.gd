@@ -194,6 +194,14 @@ var _boss_spawned_wave: int = 0
 var _chests_total: int = 0
 var _chests_opened_ids: Dictionary = {}
 var _secret_boss_spawned: bool = false
+## Eclipse (roadmap layer 2, second random match event): classic
+## waves 6/12/18... go dark for ECLIPSE_SECONDS -- zombies run
+## faster (capped, see zombie.gd) but every coin drop pays double,
+## so the dark wave is a risk the hero wants to farm, not hide from.
+## Host/single owns the timer; clients mirror it via match state.
+const ECLIPSE_SECONDS: float = 40.0
+var eclipse_time_left: float = 0.0
+var _eclipse_modulate: CanvasModulate = null
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
@@ -763,6 +771,7 @@ func complete_tutorial() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_eclipse(delta)
 	_tick_perk_deadlines(delta)
 	# One FPS sample a second (first 2 s skipped: scene-load hitch is
 	# load time, not match performance). Cheap enough for any phone.
@@ -807,6 +816,11 @@ func _tick_context_tips() -> void:
 	var player: GamePlayer = _find_player(local_id)
 	if player == null or player.is_airborne or player.hp <= 0.0:
 		return
+	if eclipse_time_left > 0.0:
+		if hud.call("show_context_tip", "eclipse",
+				tr("Eclipse! Zombies are faster — but coins pay double!"),
+				Rect2(), ""):
+			return
 	for node: Node in entities.get_children():
 		if not node is GameZombie:
 			continue
@@ -1042,7 +1056,7 @@ func _tick_match_rules(delta: float) -> void:
 		if _state_sync_timer >= 0.2:
 			_state_sync_timer = 0.0
 			if NetworkManager.is_host:
-				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player)
+				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left)
 		return
 	match_elapsed += delta
 	_tick_waves(delta)
@@ -1103,7 +1117,7 @@ func _tick_match_rules(delta: float) -> void:
 	if _state_sync_timer >= 0.2:
 		_state_sync_timer = 0.0
 		if NetworkManager.is_host:
-			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player)
+			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left)
 
 
 func _remaining_enemies() -> int:
@@ -1255,7 +1269,9 @@ func drop_zombie_rewards(at: Vector2, bonus: int = 0,
 		is_boss: bool = false) -> void:
 	if NetworkManager.is_client:
 		return
-	var total: int = zombie_coin_reward(wave_number, randi_range(0, 2)) + maxi(bonus, 0)
+	var total: int = eclipse_coin_total(
+			zombie_coin_reward(wave_number, randi_range(0, 2)) + maxi(bonus, 0),
+			eclipse_time_left > 0.0)
 	var parts: Array[int] = split_coin_reward(total)
 	for i: int in parts.size():
 		var angle: float = TAU * float(i) / float(maxi(parts.size(), 1)) \
@@ -1774,6 +1790,9 @@ func _tick_waves(delta: float) -> void:
 			if wave_has_caravan(wave_number, is_battle_royale_mode()) \
 					and not opening_action_active and not tutorial_active:
 				_spawn_caravan()
+			if wave_has_eclipse(wave_number, is_battle_royale_mode()) \
+					and not opening_action_active and not tutorial_active:
+				_start_eclipse()
 		return
 	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
 	var boss_alive: bool = _boss_alive()
@@ -1798,6 +1817,8 @@ func _tick_waves(delta: float) -> void:
 			_finish_match(true, "Ring cleared")
 			return
 		_save_adaptive_habits()
+		if eclipse_time_left > 0.0:
+			_end_eclipse()
 		_wave_intermission_timer = WAVE_INTERMISSION
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 		if not is_battle_royale_mode():
@@ -1933,6 +1954,7 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_shieldbearer = is_shieldbearer
 	zombie.is_caravan = is_caravan
 	zombie.is_secret_boss = is_secret_boss
+	zombie.eclipse_active = eclipse_time_left > 0.0
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
 	zombie.hunts_always = true
@@ -2103,6 +2125,82 @@ func on_caravan_escaped() -> void:
 			"outcome": "escaped", "wave": wave_number,
 			"mode": "battle_royale" if is_battle_royale_mode() else "classic",
 			"map": NetworkManager.map_name.to_lower()})
+
+
+## Eclipse (roadmap layer 2, second random match event): every
+## sixth classic wave the sun goes out for ECLIPSE_SECONDS. The
+## world darkens (CanvasModulate, HUD layer untouched), zombies
+## glow amber and run +18% (hard cap in zombie.gd so runners stay
+## escapable), and coin drops pay double -- a dark wave you farm
+## hard instead of kiting safely. Never a boss wave (30/60 stay
+## boss-only), never BR (the zone already squeezes those waves).
+## Pure cadence/coin math, unit-tested.
+static func wave_has_eclipse(wave: int, battle_royale: bool) -> bool:
+	if battle_royale:
+		return false
+	return wave >= 6 and wave % 6 == 0 and wave % 5 != 0
+
+
+static func eclipse_coin_total(total: int, eclipse_active: bool) -> int:
+	return total * 2 if eclipse_active else total
+
+
+func _start_eclipse() -> void:
+	if eclipse_time_left > 0.0:
+		return
+	eclipse_time_left = ECLIPSE_SECONDS
+	_apply_eclipse_visual()
+	match_status = "Eclipse! Double coins!"
+	UISoundManager.play_ui_sound("eclipse_bell.wav")
+	Analytics.track("match_event", {"event": "eclipse",
+			"outcome": "started", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+func _end_eclipse() -> void:
+	if eclipse_time_left <= 0.0:
+		return
+	eclipse_time_left = 0.0
+	_apply_eclipse_visual()
+	if not match_finished:
+		match_status = "The sun is back!"
+	Analytics.track("match_event", {"event": "eclipse",
+			"outcome": "ended", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+## Every peer ticks its own copy down (host state sync corrects
+## clients 5x/s); only host/single announces the end, so analytics
+## and the status line fire once.
+func _tick_eclipse(delta: float) -> void:
+	if eclipse_time_left <= 0.0:
+		return
+	eclipse_time_left = maxf(0.0, eclipse_time_left - delta)
+	if eclipse_time_left > 0.0:
+		return
+	if NetworkManager.is_client:
+		_apply_eclipse_visual()
+	else:
+		# _end_eclipse guards on > 0, so re-arm a hair before calling.
+		eclipse_time_left = 0.001
+		_end_eclipse()
+
+
+## Darkness + amber zombies. CanvasModulate tints the world layer
+## only; the HUD sits on its own CanvasLayer and stays readable.
+func _apply_eclipse_visual() -> void:
+	var active: bool = eclipse_time_left > 0.0
+	if _eclipse_modulate == null:
+		_eclipse_modulate = CanvasModulate.new()
+		_eclipse_modulate.name = "EclipseModulate"
+		add_child(_eclipse_modulate)
+	_eclipse_modulate.color = Color(0.42, 0.46, 0.70) if active \
+			else Color.WHITE
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node is GameZombie:
+			(node as GameZombie).eclipse_active = active
 
 
 ## Secret boss (roadmap layer 2, first secret): open EVERY chest
@@ -2334,7 +2432,7 @@ func get_portal_hud_state() -> Dictionary:
 @rpc("authority", "call_remote", "unreliable")
 func receive_match_state(time_left: float, radius: float, status: String, finished: bool,
 		winner_id: int = -1, wave: int = 1, defeated: int = 0,
-		lives: Dictionary = {}) -> void:
+		lives: Dictionary = {}, eclipse_left: float = 0.0) -> void:
 	# Classic sends survival time in the time slot; BR sends time left.
 	if is_battle_royale_mode():
 		match_time_left = time_left
@@ -2348,6 +2446,11 @@ func receive_match_state(time_left: float, radius: float, status: String, finish
 	match_winner_id = winner_id
 	wave_number = wave
 	zombies_defeated = defeated
+	if (eclipse_left > 0.0) != (eclipse_time_left > 0.0):
+		eclipse_time_left = eclipse_left
+		_apply_eclipse_visual()
+	else:
+		eclipse_time_left = eclipse_left
 	if finished:
 		_bank_match_coins()
 	if finished and winner_id > 0:
