@@ -19,6 +19,7 @@ const PULSE_BEACON_SCENE: PackedScene = preload("res://scenes/objects/PulseBeaco
 const THROWN_ITEM_VISUAL_SCENE: PackedScene = preload("res://scenes/objects/ThrownItemVisual.tscn")
 const BOMB_EXPLOSION_SCRIPT: GDScript = preload("res://scripts/bomb_explosion.gd")
 const STORM_STRIKE_SCRIPT: GDScript = preload("res://scripts/storm_strike.gd")
+const SUPPLY_DROP_SCRIPT: GDScript = preload("res://scripts/supply_drop.gd")
 const ZOMBIE_SCENE: PackedScene = preload("res://scenes/objects/Zombie.tscn")
 
 @export var map_scene: PackedScene = preload("res://scenes/maps/Island.tscn")
@@ -242,6 +243,14 @@ var _storm_kills: int = 0
 var _storm_strike_timer: float = 0.0
 var _storm_modulate: CanvasModulate = null
 var _storm_rain: CPUParticles2D = null
+## Supply drop (roadmap layer 2, fifth random match event): classic
+## waves 11/29/38... a parachute crate falls near the action and
+## waits SUPPLY_DROP_WAIT_SECONDS on the ground. Reach it through
+## the horde for coins + medkit + ammo; ignore it and it is gone.
+## Host/single owns spawn/claim/expiry; clients get the crate by RPC.
+const SUPPLY_DROP_WAIT_SECONDS: float = 35.0
+const SUPPLY_DROP_CLAIM_RADIUS: float = 95.0
+var _supply_drop: GameSupplyDrop = null
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
@@ -967,6 +976,7 @@ func _process(delta: float) -> void:
 	_tick_eclipse(delta)
 	_tick_unstable_portals(delta)
 	_tick_storm(delta)
+	_tick_supply_drop(delta)
 	_tick_perk_deadlines(delta)
 	# One FPS sample a second (first 2 s skipped: scene-load hitch is
 	# load time, not match performance). Cheap enough for any phone.
@@ -1014,6 +1024,11 @@ func _tick_context_tips() -> void:
 	if unstable_portals_time_left > 0.0:
 		if hud.call("show_context_tip", "unstable_portals",
 				tr("Portals are unstable! They stay open — but exits throw you aside!"),
+				Rect2(), ""):
+			return
+	if _supply_drop != null and is_instance_valid(_supply_drop):
+		if hud.call("show_context_tip", "supply_drop",
+				tr("Supply drop! Race to the crate before time runs out!"),
 				Rect2(), ""):
 			return
 	if storm_time_left > 0.0:
@@ -2032,6 +2047,9 @@ func _tick_waves(delta: float) -> void:
 			if wave_has_storm(wave_number, is_battle_royale_mode()) \
 					and not opening_action_active and not tutorial_active:
 				_start_storm()
+			if wave_has_supply_drop(wave_number, is_battle_royale_mode()) \
+					and not opening_action_active and not tutorial_active:
+				_start_supply_drop()
 		return
 	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
 	var boss_alive: bool = _boss_alive()
@@ -2856,6 +2874,125 @@ func _note_storm_kill() -> void:
 	UISoundManager.play_ui_sound("caravan_jingle.wav")
 	if not match_finished:
 		match_status = "NEW SECRET FOUND!"
+
+
+
+## Supply drop (roadmap layer 2, fifth random match event): waves
+## 11/29/38/47/56... -- never boss (%5), caravan (%3==1), eclipse
+## (%6==0), unstable-portal (%9==8) or storm (%9==5) waves, never
+## BR. A crate parachutes down 520-820 px from a living hero: far
+## enough to be a race through the horde, near enough to win it.
+## Pure cadence/reward math, unit-tested.
+static func wave_has_supply_drop(wave: int, battle_royale: bool) -> bool:
+	if battle_royale:
+		return false
+	return wave >= 11 and wave % 9 == 2 and wave % 5 != 0
+
+
+static func supply_drop_coins(wave: int) -> int:
+	return 40 + wave * 2
+
+
+func _start_supply_drop() -> void:
+	if NetworkManager.is_client:
+		return
+	if _supply_drop != null and is_instance_valid(_supply_drop):
+		return
+	var heroes: Array = _alive_players()
+	if heroes.is_empty():
+		return
+	var hero: GamePlayer = heroes[randi() % heroes.size()]
+	var angle: float = randf() * TAU
+	var at: Vector2 = hero.global_position \
+			+ Vector2.RIGHT.rotated(angle) * randf_range(520.0, 820.0)
+	_spawn_supply_drop(at)
+	if NetworkManager.is_host:
+		show_supply_drop.rpc(at, SUPPLY_DROP_WAIT_SECONDS)
+	match_status = "Supply drop! Race to the crate!"
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	Analytics.track("match_event", {"event": "supply_drop",
+			"outcome": "started", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+func _spawn_supply_drop(at: Vector2) -> GameSupplyDrop:
+	var crate := SUPPLY_DROP_SCRIPT.new() as GameSupplyDrop
+	crate.name = "SupplyDrop"
+	crate.global_position = at
+	crate.configure(SUPPLY_DROP_WAIT_SECONDS)
+	entities.add_child(crate)
+	_supply_drop = crate
+	return crate
+
+
+@rpc("authority", "call_remote", "reliable")
+func show_supply_drop(at: Vector2, wait_seconds: float) -> void:
+	if not NetworkManager.is_client:
+		return
+	if _supply_drop != null and is_instance_valid(_supply_drop):
+		return
+	var crate := SUPPLY_DROP_SCRIPT.new() as GameSupplyDrop
+	crate.name = "SupplyDrop"
+	crate.global_position = at
+	crate.configure(wait_seconds)
+	entities.add_child(crate)
+	_supply_drop = crate
+
+
+@rpc("authority", "call_remote", "reliable")
+func hide_supply_drop() -> void:
+	if _supply_drop != null and is_instance_valid(_supply_drop):
+		_supply_drop.queue_free()
+	_supply_drop = null
+
+
+## Host/single: claim when a living hero reaches the landed crate,
+## expiry when its timer arc closes. Clients only watch.
+func _tick_supply_drop(_delta: float) -> void:
+	if _supply_drop == null or not is_instance_valid(_supply_drop):
+		_supply_drop = null
+		return
+	if NetworkManager.is_client or match_finished:
+		return
+	if _supply_drop.landed:
+		for player: GamePlayer in _alive_players():
+			if player.global_position.distance_to(
+					_supply_drop.global_position) <= SUPPLY_DROP_CLAIM_RADIUS:
+				_claim_supply_drop(player)
+				return
+	if _supply_drop.time_left() <= 0.0:
+		var at: Vector2 = _supply_drop.global_position
+		hide_supply_drop()
+		if NetworkManager.is_host:
+			hide_supply_drop.rpc()
+		match_status = "The supply crate is gone!"
+		Analytics.track("match_event", {"event": "supply_drop",
+				"outcome": "escaped", "wave": wave_number,
+				"mode": "classic",
+				"map": NetworkManager.map_name.to_lower()})
+
+
+func _claim_supply_drop(player: GamePlayer) -> void:
+	var at: Vector2 = _supply_drop.global_position
+	hide_supply_drop()
+	if NetworkManager.is_host:
+		hide_supply_drop.rpc()
+	var parts: Array[int] = split_coin_reward(supply_drop_coins(wave_number))
+	for i: int in parts.size():
+		var angle: float = TAU * float(i) / float(maxi(parts.size(), 1))
+		spawn_pickup("coin", parts[i],
+				at + Vector2.RIGHT.rotated(angle) * 42.0,
+				Vector2.ZERO, "", COIN_DROP_LIFETIME)
+	spawn_pickup("medkit", 1, at + Vector2(0.0, -64.0),
+			Vector2.ZERO, "", SUPPLY_DROP_LIFETIME)
+	_drop_ammo_pack(at + Vector2(0.0, 64.0), SUPPLY_DROP_LIFETIME, player)
+	match_status = "Supply crate opened! Grab the loot!"
+	UISoundManager.play_ui_sound("chest_open.wav")
+	Analytics.track("match_event", {"event": "supply_drop",
+			"outcome": "caught", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
 
 
 ## Scrambled exit: random safe ground in the ring around the exit

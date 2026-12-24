@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Supply-drop crate race 2026-12-25 (rotation lane cubism2,
+  backlog #2, roadmap volume layer): fifth random match event --
+  classic waves 11/29/38/47/56 (never boss/caravan/eclipse/
+  portals/storm, never BR) a parachute crate (scripts/
+  supply_drop.gd, drawn crate + canopy + landing ring + light
+  column) falls 520-820 px from a living hero over 4 s, then
+  waits 35 s with a shrinking gold timer arc. Reach the landed
+  crate through the horde: coins 40+2/wave, medkit and an ammo
+  pack typed for the claimer; ignore it and it vanishes, no
+  penalty. Host/single owns spawn/claim/expiry, clients get the
+  crate and its removal by RPC; context tip + status RU/EN/SAH,
+  analytics match_event supply_drop started/caught/escaped
+  (ANALYTICS.md). tests/supply_drop_event_test.gd in run_all
+  (cadence vs every other event, reward math, spawn distance,
+  no claim mid-fall, claim loot, expiry); run_all ALL PASS (86).
+  Screenshots hidden_files/supply-drop/screenshots/ +
+  tools/screenshots/supply-drop-*.jpg, harness
+  tools/supply_drop_shot. Not published yet; ships in the next
+  morning build. Phone / two-peer online not checked.
 - Elite splitter + fourth secret 2026-12-25 (roadmap layer 2,
   third elite behaviour): a bloated violet zombie (classic wave
   8+, slot %9==7, cap 1-2; Battle Royale wave 2, one; HP x1.35,
@@ -2140,7 +2159,7 @@ next game.
    done 2026-12-24 (see Completed); elite splitter + fourth
    secret done 2026-12-25 (see Completed). Remainder, one at a
    time, each built for a clippable moment: more random match
-   events (eclipse, unstable portals and storm done 2026-12-24),
+   events (eclipse, unstable portals, storm and supply drop done),
    and more secrets on the same collection (four shipped).
    Enemy
    variety means new behaviour and combinations, not just more HP.
