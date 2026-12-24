@@ -813,6 +813,11 @@ func _tick_context_tips() -> void:
 					tr("Shield zombie! Flank it — dash behind the shield!"),
 					Rect2(), "dash"):
 				return
+		elif zombie.is_caravan and dist < 760.0:
+			if hud.call("show_context_tip", "caravan_chase",
+					tr("Golden zombie! It flees — catch it for the loot!"),
+					Rect2(), ""):
+				return
 	if is_battle_royale_mode() and match_elapsed > 20.0 \
 			and player.global_position.distance_to(zone_center) \
 					> zone_radius:
@@ -939,7 +944,10 @@ func _tick_match_rules(delta: float) -> void:
 func _remaining_enemies() -> int:
 	var remaining: int = 0
 	for node: Node in get_tree().get_nodes_in_group("enemy"):
-		if node is GameZombie and not (node as GameZombie).dead:
+		# The loot caravan is an event, not wave quota: it must never
+		# hold a cleared wave open while it flees.
+		if node is GameZombie and not (node as GameZombie).dead \
+				and not (node as GameZombie).is_caravan:
 			remaining += 1
 	return remaining
 
@@ -976,7 +984,8 @@ func _update_zombie_defeat_counter() -> int:
 	# Count each zombie once when it leaves the alive set (death frees it).
 	var alive_ids: Dictionary = {}
 	for node: Node in get_tree().get_nodes_in_group("enemy"):
-		if node is GameZombie and not (node as GameZombie).dead:
+		if node is GameZombie and not (node as GameZombie).dead \
+				and not (node as GameZombie).is_caravan:
 			alive_ids[node.get_instance_id()] = true
 	for known_id: Variant in _known_alive_zombie_ids:
 		if not alive_ids.has(known_id):
@@ -1566,6 +1575,9 @@ func _tick_waves(delta: float) -> void:
 				_boss_spawned_wave = wave_number
 				_spawn_boss()
 				match_status = "BOSS! Wave %d — dodge the stones!" % wave_number
+			if wave_has_caravan(wave_number, is_battle_royale_mode()) \
+					and not opening_action_active and not tutorial_active:
+				_spawn_caravan()
 		return
 	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
 	var boss_alive: bool = _boss_alive()
@@ -1703,7 +1715,8 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
 		is_boss: bool = false, is_spitter: bool = false,
 		is_exploder: bool = false, is_screamer: bool = false,
-		is_shieldbearer: bool = false) -> GameZombie:
+		is_shieldbearer: bool = false,
+		is_caravan: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -1720,6 +1733,7 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_exploder = is_exploder
 	zombie.is_screamer = is_screamer
 	zombie.is_shieldbearer = is_shieldbearer
+	zombie.is_caravan = is_caravan
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
 	zombie.hunts_always = true
@@ -1801,12 +1815,90 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
 		is_boss: bool = false, is_spitter: bool = false,
 		is_exploder: bool = false, is_screamer: bool = false,
-		is_shieldbearer: bool = false) -> void:
+		is_shieldbearer: bool = false,
+		is_caravan: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
 			is_runner, damage, is_boss, is_spitter, is_exploder,
-			is_screamer, is_shieldbearer), true)
+			is_screamer, is_shieldbearer, is_caravan), true)
+
+
+## Loot caravan (roadmap layer 2, first random match event): a golden
+## zombie with a sack of coins runs through the match fleeing the
+## heroes and dropping a coin trail. Catch it before it escapes
+## (28 s) for a coin burst + medkit; ignore it and the wave still
+## clears -- it is a chase moment, never a blocker. Classic waves
+## 4/7/13/16... (never a boss wave), Battle Royale wave 2. Pure
+## cadence/stats, unit-tested.
+static func wave_has_caravan(wave: int, battle_royale: bool) -> bool:
+	if battle_royale:
+		return wave == 2
+	return wave >= 4 and wave % 3 == 1 and wave % 5 != 0
+
+
+static func caravan_hp(base_hp: float) -> float:
+	return base_hp * 1.8
+
+
+static func caravan_speed(wave: int) -> float:
+	# Slower than the hero (200) so the chase is winnable, fast enough
+	# that standing still shooting the wave lets it escape.
+	return minf(148.0 + float(maxi(wave, 1)) * 2.0, 172.0)
+
+
+func _spawn_caravan() -> void:
+	var zombie_id: String = "caravan_wave%d" % wave_number
+	if _find_zombie(zombie_id) != null:
+		return
+	var at: Vector2 = _wave_spawn_position()
+	var hp: float = caravan_hp(wave_zombie_hp(wave_number))
+	var speed: float = caravan_speed(wave_number)
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
+			false, 0.0, false, false, false, false, false, true), true)
+	if NetworkManager.is_host:
+		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
+		sync_wave_zombie.rpc(zombie_id, at, hp, speed, false, 0.0,
+				false, false, false, false, false, true)
+	match_status = "Loot caravan — catch it!"
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	Analytics.track("match_event", {"event": "loot_caravan",
+			"outcome": "started", "wave": wave_number,
+			"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+## Host/single: one trail coin where the caravan just ran.
+func drop_caravan_coin(at: Vector2) -> void:
+	if NetworkManager.is_client:
+		return
+	spawn_pickup("coin", 2, at, Vector2.ZERO, "", 20.0)
+
+
+func on_caravan_caught(at: Vector2) -> void:
+	if NetworkManager.is_client:
+		return
+	spawn_pickup("medkit", 1, at + Vector2(0.0, -64.0),
+			Vector2.ZERO, "", SUPPLY_DROP_LIFETIME)
+	_drop_ammo_pack(at + Vector2(64.0, 24.0), SUPPLY_DROP_LIFETIME)
+	if not match_finished:
+		match_status = "Caravan caught! Grab the loot!"
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	Analytics.track("match_event", {"event": "loot_caravan",
+			"outcome": "caught", "wave": wave_number,
+			"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+func on_caravan_escaped() -> void:
+	if NetworkManager.is_client:
+		return
+	if not match_finished:
+		match_status = "The loot caravan escaped!"
+	Analytics.track("match_event", {"event": "loot_caravan",
+			"outcome": "escaped", "wave": wave_number,
+			"mode": "battle_royale" if is_battle_royale_mode() else "classic",
+			"map": NetworkManager.map_name.to_lower()})
 
 
 ## The boss joins the wave on top of the normal quota; the wave
@@ -2535,9 +2627,9 @@ func client_game_ready() -> void:
 				"throw_velocity": Vector2.ZERO,
 				"lifetime": pickup.lifetime_seconds
 			})
-		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_")):
+		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_screamer, wave_zombie.is_shieldbearer)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_screamer, wave_zombie.is_shieldbearer, wave_zombie.is_caravan)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))

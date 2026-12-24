@@ -16,6 +16,34 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Loot caravan, first random match event 2026-12-24 (hourly sprint,
+  backlog #2, roadmap volume layer): a golden zombie with a painted
+  loot sack (tools/generate_caravan_assets.py ->
+  sprites/zombie/loot_sack.png + synthesized caravan_jingle.wav)
+  runs through the match on classic waves 4/7/13/16... (never a boss
+  wave) and BR wave 2. It never attacks: it flees the nearest hero
+  (heading bent toward the arena centre, sideways along the border
+  when cornered, so the chase loops instead of pinning on a wall),
+  drops a 2-coin trail every 1.4 s, and escapes after 28 s if not
+  caught. Speed 148+2/wave capped 172 (hero 200: winnable chase,
+  ignoring it loses it), HP x1.8. Caught: +60 bonus coins, medkit
+  and an ammo pack, jingle, "Caravan caught! Grab the loot!".
+  Escaped: honest status, no penalty. It is excluded from the wave
+  quota / defeat counter, so it can never hold a cleared wave open.
+  Context tip "Golden zombie! It flees -- catch it for the loot!"
+  RU/EN/SAH, analytics match_event loot_caravan
+  started/caught/escaped (ANALYTICS.md, whitelist), online spawn +
+  late-joiner sync + escape despawn RPC. tests/loot_caravan_test.gd
+  in run_all (cadence, flee heading + border bend, gold look/sack,
+  flees and never bites point-blank, coin trail, escape despawn,
+  catch bonus, quota exclusion); run_all ALL TESTS PASS.
+  Screenshots hidden_files/loot-caravan/screenshots/ (chase, caught
+  2400x1080; first shot caught the sack covering the zombie and the
+  status text truncating -- sack shrunk, status shortened), harness
+  tools/loot_caravan_shot. Not published yet; ships in the next
+  morning build + devlog ("catch the golden zombie"). Remainder in
+  Next #2.
+
 - Elite shieldbearer, third elite behaviour 2026-12-24 (hourly
   sprint, backlog #2, roadmap volume layer): a slate, bigger zombie
   carrying a painted wooden door-shield (tools/
@@ -1671,10 +1699,11 @@ next game.
    once combinations prove out. Do not add flat
    +damage perks -- combinations carry the run.
 2. [Volume: situations, not content] Elite exploder + screamer +
-   shieldbearer done 2026-12-24 (see Completed). Remainder, one at
-   a time, each built for a clippable moment: random match events (eclipse,
-   unstable portals, a loot caravan), and secrets (e.g. a hidden
-   boss triggered by opening every chest before a set wave). Enemy
+   shieldbearer + loot caravan event done 2026-12-24 (see
+   Completed). Remainder, one at a time, each built for a clippable
+   moment: more random match events (eclipse, unstable portals),
+   and secrets (e.g. a hidden boss triggered by opening every chest
+   before a set wave). Enemy
    variety means new behaviour and combinations, not just more HP.
    Analytics event per situation (elite_event started) so we can
    see which moments players actually reach and survive.

@@ -112,6 +112,10 @@ const SHIELD_TEXTURES: Array[String] = [
 	"res://sprites/zombie/shield_2.png",
 ]
 const EXPLODER_TINT := Color(1.58, 0.36, 0.32)
+const CARAVAN_TINT := Color(1.70, 1.35, 0.35)
+const CARAVAN_ESCAPE_SECONDS: float = 28.0
+const CARAVAN_COIN_INTERVAL: float = 1.4
+const CARAVAN_SACK_TEXTURE: String = "res://sprites/zombie/loot_sack.png"
 const FUSE_TRIGGER_RANGE: float = 128.0
 const FUSE_SECONDS: float = 1.1
 const BLAST_RADIUS: float = 168.0
@@ -396,6 +400,41 @@ class ExploderMark:
 			var a: float = _time * 2.2 + TAU * float(i) / 5.0
 			draw_circle(Vector2(cos(a) * 40.0, 52.0 + sin(a) * 11.0),
 					3.2, Color(0.98, 0.72, 0.28, 0.85))
+
+
+## Gold ring + orbiting coin glints under the loot caravan, so the
+## fleeing prize reads across the screen before the tip explains it.
+class CaravanMark:
+	extends Node2D
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var points := PackedVector2Array()
+		for i: int in 28:
+			var a: float = TAU * float(i) / 28.0
+			points.append(Vector2(cos(a) * 46.0, 52.0 + sin(a) * 13.0))
+		draw_colored_polygon(points, Color(0.12, 0.08, 0.02, 0.30))
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * (48.0 + pulse * 6.0),
+					52.0 + sin(a) * (14.0 + pulse * 2.0)))
+		draw_polyline(ring, Color(0.98, 0.78, 0.30, 0.55 + 0.40 * pulse),
+				6.0, true)
+		for i: int in 6:
+			var a: float = _time * 3.0 + TAU * float(i) / 6.0
+			var at := Vector2(cos(a) * 44.0, 52.0 + sin(a) * 12.0)
+			draw_circle(at, 5.0, Color(0.95, 0.75, 0.39, 0.95))
+			draw_arc(at, 5.0, 0.0, TAU, 12, Color(0.72, 0.49, 0.16, 0.95),
+					2.0, true)
 
 
 ## Violet ring + sound arcs over the screamer's head so the priority
@@ -743,6 +782,14 @@ var _exploder_mark: ExploderMark
 var is_screamer: bool = false
 var _screamer_mark: ScreamerMark
 var is_shieldbearer: bool = false
+## Loot caravan (random match event): a golden zombie with a sack of
+## coins that never attacks -- it flees the nearest hero, drops a coin
+## trail, and escapes after CARAVAN_ESCAPE_SECONDS if not caught.
+var is_caravan: bool = false
+var _caravan_mark: CaravanMark
+var _caravan_sack: Sprite2D
+var _caravan_timer: float = CARAVAN_ESCAPE_SECONDS
+var _caravan_coin_timer: float = CARAVAN_COIN_INTERVAL
 var _shield_mark: ShieldMark
 var _shield_sprite: Sprite2D
 ## Shield state: facing + remaining integrity replicate so clients
@@ -859,6 +906,8 @@ func _ready() -> void:
 		_apply_screamer_look()
 	elif is_shieldbearer:
 		_apply_shieldbearer_look()
+	elif is_caravan:
+		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
 		# Hat painted into the winter zombie sheets, frame by frame.
 		animated_sprite.sprite_frames = _winter_zombie_frames("zombie")
@@ -896,6 +945,8 @@ func _physics_process(delta: float) -> void:
 	_scream_cooldown = maxf(0.0, _scream_cooldown - delta)
 	_tick_frenzy(delta)
 	_tick_shield(delta)
+	if is_caravan and _tick_caravan(delta):
+		return
 	if _lunge_timer > 0.0:
 		_process_lunge_leap(delta)
 		return
@@ -924,6 +975,8 @@ func _process(delta: float) -> void:
 		_apply_screamer_look()
 	if is_shieldbearer and _shield_mark == null:
 		_apply_shieldbearer_look()
+	if is_caravan and _caravan_mark == null:
+		_apply_caravan_look()
 	if is_shieldbearer:
 		_update_shield_visual(delta)
 	if is_frenzied:
@@ -1089,6 +1142,9 @@ func _process_authoritative_ai() -> void:
 		velocity = Vector2.ZERO
 		navigation_agent.velocity = Vector2.ZERO
 		_update_animation(false)
+		return
+	if is_caravan:
+		_process_caravan_ai()
 		return
 	var lure: NoiseLure = _find_noise_lure()
 	if lure != null:
@@ -1791,7 +1847,9 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	var game: Node = _find_game()
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (10 if is_exploder or is_screamer or is_shieldbearer else (4 if is_runner else 0)), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_screamer or is_shieldbearer else (4 if is_runner else 0))), is_boss)
+	if is_caravan and game != null and game.has_method("on_caravan_caught"):
+		game.call("on_caravan_caught", global_position)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
 				70 if is_boss else (10 if is_screamer else (6 if is_spitter else (4 if is_runner else 0))))
@@ -1828,6 +1886,10 @@ func _die() -> void:
 		_shield_mark.visible = false
 	if _shield_sprite != null:
 		_shield_sprite.visible = false
+	if _caravan_mark != null:
+		_caravan_mark.visible = false
+	if _caravan_sack != null:
+		_caravan_sack.visible = false
 	_noise_lures.clear()
 	is_frenzied = false
 	_frenzy_timer = 0.0
@@ -2442,6 +2504,102 @@ func _update_shield_visual(delta: float) -> void:
 			+ (0.55 if lowered else 0.0)
 	_shield_sprite.modulate = Color(2.0, 2.0, 2.0) \
 			if _shield_flash_timer > 0.0 else Color.WHITE
+
+
+func _apply_caravan_look() -> void:
+	if _caravan_mark != null:
+		return
+	_base_modulate = CARAVAN_TINT
+	_base_sprite_scale = 1.12
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.35
+	_caravan_mark = CaravanMark.new()
+	_caravan_mark.name = "CaravanMark"
+	add_child(_caravan_mark)
+	_caravan_sack = Sprite2D.new()
+	_caravan_sack.name = "LootSack"
+	_caravan_sack.texture = load(CARAVAN_SACK_TEXTURE) as Texture2D
+	_caravan_sack.scale = Vector2.ONE * 0.46
+	_caravan_sack.position = Vector2(34.0, -2.0)
+	_caravan_sack.rotation = 0.18
+	_caravan_sack.z_index = 2
+	add_child(_caravan_sack)
+
+
+## Host/single: escape clock + coin trail. Returns true when the
+## caravan escaped this tick (despawned, no rewards).
+func _tick_caravan(delta: float) -> bool:
+	_caravan_timer -= delta
+	_caravan_coin_timer -= delta
+	if _caravan_coin_timer <= 0.0:
+		_caravan_coin_timer = CARAVAN_COIN_INTERVAL
+		var game: Node = _find_game()
+		if game != null and game.has_method("drop_caravan_coin"):
+			game.call("drop_caravan_coin", global_position)
+	if _caravan_timer > 0.0:
+		return false
+	var game: Node = _find_game()
+	if game != null and game.has_method("on_caravan_escaped"):
+		game.call("on_caravan_escaped")
+	if NetworkManager.is_single:
+		_despawn_caravan()
+	else:
+		_despawn_caravan.rpc()
+	return true
+
+
+@rpc("authority", "call_local", "reliable")
+func _despawn_caravan() -> void:
+	dead = true
+	network_alive = false
+	velocity = Vector2.ZERO
+	queue_free()
+
+
+## Pure flee heading: straight away from the hero, bent toward the
+## arena centre so the chase loops around the map instead of pinning
+## the caravan on a border wall. Unit-tested.
+static func caravan_flee_direction(at: Vector2, hero: Vector2,
+		centre: Vector2) -> Vector2:
+	var away: Vector2 = at - hero
+	if away.length_squared() < 1.0:
+		away = Vector2.RIGHT
+	var to_centre: Vector2 = centre - at
+	var centre_weight: float = clampf(to_centre.length() / 900.0, 0.0, 0.55)
+	var heading: Vector2 = away.normalized() \
+			+ to_centre.normalized() * centre_weight
+	if to_centre.length() > 900.0 \
+			and away.normalized().dot(to_centre.normalized()) < -0.5:
+		# Fleeing straight out from the centre: the pull above only
+		# cancels on paper and the caravan would pin itself on the
+		# border, so bend the run sideways along the arena edge.
+		heading += away.normalized().orthogonal() * centre_weight * 1.6
+	if heading.length_squared() < 0.01:
+		return away.normalized()
+	return heading.normalized()
+
+
+func _process_caravan_ai() -> void:
+	var hero: GamePlayer = _find_nearest_alive_player(INF)
+	if hero == null:
+		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
+		_update_animation(false)
+		return
+	var centre: Vector2 = global_position
+	var game: Node = _find_game()
+	if game != null and "zone_center" in game:
+		centre = game.get("zone_center")
+	var heading: Vector2 = caravan_flee_direction(
+			global_position, hero.global_position, centre)
+	# Sack bounces on the back, opposite the run direction.
+	if _caravan_sack != null:
+		_caravan_sack.position = Vector2(
+			-34.0 if heading.x > 0.0 else 34.0, -2.0)
+		_caravan_sack.rotation = -0.18 if heading.x > 0.0 else 0.18
+	_move_toward_position(global_position + heading * 420.0, 12.0)
 
 
 func _apply_runner_look() -> void:
