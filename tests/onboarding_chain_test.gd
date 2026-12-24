@@ -1,7 +1,8 @@
 extends SceneTree
 # Regression: veteran-or-newcomer test (owner design 2026-12-23).
 # Ring with no help: win -> menu forever; die -> safe task tutorial
-# (move, shoot the enemy, dash from the bullet, reload) -> menu.
+# (move, explore the map, shoot the enemy) -> Classic; dash/reload later in context
+# immediately, no menu in between (owner 2026-12-24).
 
 var failures: int = 0
 
@@ -26,7 +27,7 @@ func _run() -> void:
 	_check(GameState.next_onboarding_stage(GameState.STAGE_RING, false)
 			== GameState.STAGE_TUTORIAL, "chain: ring loss -> tutorial")
 	_check(GameState.next_onboarding_stage(GameState.STAGE_TUTORIAL, true)
-			== GameState.STAGE_DONE, "chain: tutorial done -> menu")
+			== GameState.STAGE_DONE, "chain: tutorial done -> onboarding done")
 	_check(bool(GameState.launch_plan_for_stage(
 			GameState.STAGE_DONE).get("menu", false)),
 			"chain: done stage boots to the menu")
@@ -40,6 +41,11 @@ func _run() -> void:
 	var previous_tutorial_done: bool = GameState.tutorial_done
 	var previous_mode: String = GameState.current_mode
 	var previous_level: int = GameState.current_level
+	# The move step is earned by a joystick drag: pin mobile
+	# controls instead of depending on persisted settings (a clean
+	# profile defaults to auto/desktop and the drag never counts).
+	var previous_control_mode: String = SettingsManager.control_mode
+	SettingsManager.set_control_mode("mobile")
 	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
 	GameState.current_mode = "classic"
 	GameState.current_level = 1
@@ -134,8 +140,13 @@ func _run() -> void:
 	joystick.set("value", Vector2.RIGHT)
 	tut_hud.call("_update_tutorial")
 	joystick.set("value", Vector2.ZERO)
+	_check(str(tut_hud.call("tutorial_step_name")) == "explore",
+			"chain: moving advances to exploring the map")
+	_check(not bool(tut_game.call("tutorial_enemy_alive")),
+			"chain: no enemy while exploring")
+	tut_hud.call("_tutorial_action_done", "explore")
 	_check(str(tut_hud.call("tutorial_step_name")) == "aim",
-			"chain: moving advances to the enemy task")
+			"chain: exploring advances to the enemy task")
 	_check(bool(tut_game.call("tutorial_enemy_alive")),
 			"chain: an enemy appears for the shooting task")
 	# Tapping the enemy is not shooting it.
@@ -148,20 +159,25 @@ func _run() -> void:
 	var enemy: Node = tut_game.get("_tutorial_enemy")
 	enemy.call("take_damage", 999.0, enemy.get("global_position"), 0.0)
 	tut_hud.call("_update_tutorial")
-	_check(str(tut_hud.call("tutorial_step_name")) == "dash",
-			"chain: shooting the enemy advances to dash, got %s"
-			% str(tut_hud.call("tutorial_step_name")))
-	var dash_button: Button = tut_hud.get_node("HUDRoot/DashButton")
-	dash_button.pressed.emit()
-	_check(str(tut_hud.call("tutorial_step_name")) == "reload",
-			"chain: dash advances to reload")
-	var reload_button: Button = tut_hud.get_node("HUDRoot/ReloadButton")
-	reload_button.pressed.emit()
+	# Dash/reload are taught later in context, not dumped here:
+	# shooting the enemy finishes the safe tutorial.
 	_check(not bool(tut_hud.call("is_tutorial_active")),
-			"chain: reload finishes the tutorial")
+			"chain: shooting finishes the tutorial, got %s"
+			% str(tut_hud.call("tutorial_step_name")))
 	_check(GameState.onboarding_stage == GameState.STAGE_DONE,
-			"chain: tutorial completion earns the menu, got %d"
+			"chain: tutorial completion finishes onboarding, got %d"
 			% GameState.onboarding_stage)
+	_check(GameState.current_mode == "classic"
+			and GameState.current_level == 1,
+			"chain: tutorial completion arms a Classic run")
+	var tut_panel: Node = tut_game.get_node("UI/DeathPanel")
+	# The fade fires after a short beat; free the game before it so
+	# the test scene is not replaced. Destination is what matters:
+	# Classic, not the menu.
+	await process_frame
+	_check(str(tut_panel.call("fade_destination")) == "classic",
+			"chain: tutorial fades into Classic, not the menu, got %s"
+			% str(tut_panel.call("fade_destination")))
 	tut_game.queue_free()
 	await process_frame
 
@@ -172,5 +188,6 @@ func _run() -> void:
 	GameState.current_mode = previous_mode
 	GameState.current_level = previous_level
 	GameState._save_progress()
+	SettingsManager.set_control_mode(previous_control_mode)
 	print("onboarding_chain_test failures: %d" % failures)
 	quit(0 if failures == 0 else 1)

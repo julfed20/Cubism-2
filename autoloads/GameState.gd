@@ -60,6 +60,11 @@ var context_tips_done: Dictionary = {}
 ## between sessions, e.g. "chest_keeper" for waking the hidden boss.
 var secrets_found: Dictionary = {}
 var onboarding_stage: int = STAGE_RING
+## Adaptive horde memory (owner idea 2026-12-24): per-map habit data
+## (favorite ground/bush, dash direction, fight range, gun) the
+## zombies learn from. Stored locally only, faded between runs by
+## AdaptiveHorde.from_dict; never sent anywhere.
+var adaptive_habits: Dictionary = {}
 var _launch_registered: bool = false
 var _instant_action_pending: bool = false
 var _tutorial_pending: bool = false
@@ -126,6 +131,12 @@ func load_settings() -> void:
 		onboarding_stage = clampi(int(config.get_value(
 				"progress", "onboarding_stage", STAGE_RING)),
 				STAGE_RING, STAGE_DONE)
+		var habits_json: String = str(config.get_value(
+				"progress", "adaptive_habits", ""))
+		if not habits_json.is_empty():
+			var parsed: Variant = JSON.parse_string(habits_json)
+			if parsed is Dictionary:
+				adaptive_habits = parsed
 		contracts_last_reset_date = maxi(0, int(config.get_value("contracts", "last_reset_date", 0)))
 		daily_best_wave_today = maxi(0, int(config.get_value("daily", "best_wave_today", 0)))
 		daily_best_wave_ever = maxi(0, int(config.get_value("daily", "best_wave_ever", 0)))
@@ -217,6 +228,16 @@ func mark_tutorial_done() -> void:
 	_save_progress()
 
 
+func adaptive_habits_for(map_key: String) -> Dictionary:
+	var data: Variant = adaptive_habits.get(map_key, {})
+	return data if data is Dictionary else {}
+
+
+func save_adaptive_habits(map_key: String, data: Dictionary) -> void:
+	adaptive_habits[map_key] = data
+	_save_progress()
+
+
 func context_tip_done(tip_id: String) -> bool:
 	return bool(context_tips_done.get(tip_id, false))
 
@@ -242,6 +263,12 @@ func mark_secret_found(secret_id: String) -> bool:
 	return true
 
 
+## Peek without consuming: staged onboarding (ring/tutorial) keeps its
+## fixed clearing spawn; only a normal Classic run spawns at random.
+func has_pending_onboarding() -> bool:
+	return _instant_action_pending or _tutorial_pending
+
+
 func consume_instant_action() -> bool:
 	var pending: bool = _instant_action_pending
 	_instant_action_pending = false
@@ -261,6 +288,21 @@ func arm_tutorial_launch() -> void:
 	_onboarding_advanced = false
 	_tutorial_pending = true
 	onboarding_stage = STAGE_TUTORIAL
+	_save_progress()
+
+
+## Tutorial finished (owner 2026-12-24): do not throw the newcomer
+## into the menu -- let them play Classic right away, same session.
+## Onboarding is DONE, so the classic run that follows is a normal
+## unstaged match and later launches boot to the menu as usual.
+func arm_classic_after_tutorial() -> void:
+	_launch_stage = STAGE_DONE
+	_onboarding_advanced = true
+	_instant_action_pending = false
+	_tutorial_pending = false
+	onboarding_stage = STAGE_DONE
+	current_mode = "classic"
+	current_level = 1
 	_save_progress()
 
 
@@ -527,6 +569,8 @@ func _save_progress() -> Error:
 	config.set_value("progress", "secrets_found",
 			",".join(PackedStringArray(secrets_found.keys())))
 	config.set_value("progress", "onboarding_stage", onboarding_stage)
+	config.set_value("progress", "adaptive_habits",
+			JSON.stringify(adaptive_habits))
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
 	config.set_value("daily", "best_wave_today", daily_best_wave_today)
 	config.set_value("daily", "best_wave_ever", daily_best_wave_ever)

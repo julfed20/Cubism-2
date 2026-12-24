@@ -1,7 +1,7 @@
 extends Node
 ## Play-test harness: spotlight tutorial over the opening action
 ## scene, one step per shot.
-## Usage: godot --resolution 2400x1080 res://tools/tutorial_shot.tscn -- out=/abs/shot.png [step=move|aim|dash|reload] [locale=ru]
+## Usage: godot --resolution 2400x1080 res://tools/tutorial_shot.tscn -- out=/abs/shot.png [step=move|explore|aim] [locale=ru]
 
 func _ready() -> void:
 	var args := {}
@@ -26,7 +26,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	var wanted: String = str(args.get("step", "move"))
-	for action: String in ["move", "aim", "dash", "reload"]:
+	for action: String in ["move", "explore", "aim"]:
 		if action == wanted:
 			break
 		hud.call("_tutorial_action_done", action)

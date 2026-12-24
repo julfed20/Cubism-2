@@ -128,14 +128,16 @@ const HOOK_RING_Y_SQUASH: float = 0.60
 const HOOK_SHIELD_SECONDS: float = 2.0
 const OPENING_ACTION_SECONDS: float = 7.0
 var opening_action_active: bool = false
-# Safe tutorial (owner design 2026-12-23): losing the ring test
-# means newcomer, so tasks arrive one by one in a safe place -- no
-# waves, hero shielded: move, an enemy appears (shoot it), a bullet
-# flies at you (dash away), reload. Then the menu.
+# Safe tutorial (owner design 2026-12-23, gradual 2026-12-24):
+# losing the ring test means newcomer. In a safe place, no waves,
+# hero shielded: walk, explore the map, then an enemy appears
+# (shoot it) -- then Classic begins right away. Dash, reload and
+# perks are taught later, in real matches, when their situation
+# first arrives (context tips in the HUD), never all at once and
+# never repeated once learned.
 var tutorial_active: bool = false
 var tutorial_task: String = ""
 var _tutorial_enemy: GameZombie
-var _tutorial_bullet_timer: float = -1.0
 # Supply economy (owner playtest 2026-12-23: "ammo ends by wave 9,
 # resources should appear and coins should be spendable"). Endless
 # zombie HP scales forever, so ammo sources must renew: zombie field
@@ -151,6 +153,16 @@ const RESOURCE_AMMO_PITY_KILLS: int = 7
 const RESOURCE_DROP_LIFETIME: float = 35.0
 const SUPPLY_DROP_LIFETIME: float = 45.0
 const COIN_DROP_LIFETIME: float = 45.0
+## Ground-loot hygiene (owner 2026-12-24): chest loot and dropped
+## inventory used to lie forever, so a long run carpeted the map
+## with junk. Everything on the ground now expires -- ordinary
+## items in 90 s, weapons/armor (the finds worth returning for)
+## in 180 s, with a blink warning before vanishing -- and the
+## number of lying items is capped, oldest ordinary loot first.
+const GROUND_LOOT_LIFETIME: float = 90.0
+const VALUABLE_LOOT_LIFETIME: float = 180.0
+const MAX_GROUND_PICKUPS: int = 36
+const MAX_GROUND_COINS: int = 72
 const SUPPLY_MEDKIT_EVERY_WAVES: int = 5
 const SUPPLY_AMMO_PRICE: int = 45
 const SUPPLY_MEDKIT_PRICE: int = 100
@@ -195,6 +207,18 @@ var _perk_pending: Dictionary = {} # peer_id -> Array[String] queued milestone r
 var _perk_kills_by_player: Dictionary = {} # peer_id -> personal kills (BR event)
 var _br_event_perk_done: Dictionary = {} # peer_id -> bool, once per BR match
 var _perk_rng := RandomNumberGenerator.new()
+## Adaptive horde (owner idea 2026-12-24): zombies learn the hero's
+## habits and a growing minority of each wave acts on them -- ambush
+## at favorite ground, wait in the favorite bush, lead shots toward
+## the habitual dash. Host/single only; clients mirror the result.
+var adaptive_horde := AdaptiveHorde.new()
+var _adaptive_observe_timer: float = 0.0
+var _adaptive_save_timer: float = 20.0
+var _adaptive_credit: float = 0.0
+var _adaptive_was_dashing: bool = false
+var _adaptive_was_hidden: bool = false
+const ADAPTIVE_OBSERVE_INTERVAL: float = 0.5
+const ADAPTIVE_MAX_BUSH_AMBUSHERS: int = 2
 var _portal_effect_revisions: Dictionary = {}
 
 
@@ -547,6 +571,7 @@ func _ready() -> void:
 	_configure_spawners()
 	_start_music()
 	_select_and_load_map()
+	_load_adaptive_habits()
 	_configure_match_rules()
 	_configure_portals()
 	_capture_wave_anchors()
@@ -684,8 +709,6 @@ func begin_tutorial_task(task: String) -> void:
 	tutorial_task = task
 	if task == "aim":
 		_spawn_tutorial_enemy()
-	elif task == "dash":
-		_tutorial_bullet_timer = 0.4
 
 
 func _spawn_tutorial_enemy() -> void:
@@ -710,24 +733,33 @@ func tutorial_enemy_screen_position() -> Vector2:
 			* _tutorial_enemy.global_position
 
 
-## A slow, harmless bullet flies at the hero again and again until
-## the dash task is done -- dodging it is the lesson, not damage.
-func _spawn_tutorial_bullet() -> void:
-	var player: GamePlayer = _find_player(1)
-	if player == null:
-		return
-	var bullet := BULLET_SCENE.instantiate() as GameBullet
-	bullet.owner_id = 999
-	bullet.local_damage = 0.0
-	bullet.local_speed = 250.0
-	bullet.local_direction = Vector2.LEFT
-	bullet.global_position = player.global_position + Vector2(430.0, -10.0)
-	entities.add_child(bullet, true)
-
-
+## Owner 2026-12-24: after losing the ring and finishing the safe
+## tutorial, the newcomer plays Classic immediately -- no menu in
+## between. No victory ceremony either: a smooth fade straight
+## into the classic run, menu earned after that run as usual.
 func complete_tutorial() -> void:
 	if tutorial_active and not match_finished:
-		_finish_match(true, "Tutorial complete")
+		tutorial_active = false
+		match_finished = true
+		Analytics.track("match_end", {
+			"won": true,
+			"reason": Analytics.slugify("Tutorial complete"),
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"wave": wave_number,
+			"kills": zombies_defeated,
+			"duration_s": int(match_elapsed),
+			"opening": false,
+			"tutorial": true,
+		})
+		GameState.arm_classic_after_tutorial()
+		var death_panel: Node = get_node_or_null("UI/DeathPanel")
+		if death_panel != null and death_panel.has_method(
+				"fade_to_classic"):
+			death_panel.call("fade_to_classic")
+		else:
+			get_tree().change_scene_to_file.call_deferred(
+					"res://scenes/Game.tscn")
 
 
 func _process(delta: float) -> void:
@@ -742,6 +774,7 @@ func _process(delta: float) -> void:
 				_fps_sample_sum += Engine.get_frames_per_second()
 				_fps_sample_count += 1
 	_tick_context_tips()
+	_tick_adaptive_horde(delta)
 	if not match_finished and (NetworkManager.is_single or NetworkManager.is_host):
 		_tick_match_rules(delta)
 	if NetworkManager.is_host:
@@ -870,6 +903,139 @@ func _tick_context_tips() -> void:
 			return
 
 
+func _adaptive_map_key() -> String:
+	return NetworkManager.map_name.to_lower()
+
+
+func _load_adaptive_habits() -> void:
+	adaptive_horde.from_dict(
+			GameState.adaptive_habits_for(_adaptive_map_key()))
+
+
+func _save_adaptive_habits() -> void:
+	if NetworkManager.is_client:
+		return
+	GameState.save_adaptive_habits(_adaptive_map_key(),
+			adaptive_horde.to_dict())
+
+
+## Watch the local hero and feed the horde's memory: where he
+## stands/runs (heat map), which bush he cuts through, which way he
+## dashes, how close he fights, which gun he holds, how he moves.
+func _tick_adaptive_horde(delta: float) -> void:
+	if match_finished or opening_action_active or tutorial_active:
+		return
+	if not NetworkManager.is_single and not NetworkManager.is_host:
+		return
+	var player: GamePlayer = _find_player(1)
+	if player == null or player.hp <= 0.0 or player.is_airborne:
+		return
+	adaptive_horde.observe_strafe(player.velocity, delta)
+	var dashing: bool = player.is_dashing()
+	if dashing and not _adaptive_was_dashing \
+			and player.velocity.length() > 1.0:
+		adaptive_horde.observe_dash(player.velocity.normalized())
+	_adaptive_was_dashing = dashing
+	if player.is_hidden and not _adaptive_was_hidden:
+		var nearest_bush: Node2D = null
+		var nearest_distance: float = INF
+		for node: Node in get_tree().get_nodes_in_group("stealth_bush"):
+			if node is Node2D:
+				var dist: float = (node as Node2D).global_position \
+						.distance_to(player.global_position)
+				if dist < nearest_distance:
+					nearest_distance = dist
+					nearest_bush = node as Node2D
+		if nearest_bush != null:
+			adaptive_horde.observe_bush(nearest_bush.global_position)
+	_adaptive_was_hidden = player.is_hidden
+	_adaptive_observe_timer -= delta
+	if _adaptive_observe_timer <= 0.0:
+		_adaptive_observe_timer = ADAPTIVE_OBSERVE_INTERVAL
+		adaptive_horde.observe_position(player.global_position)
+		adaptive_horde.observe_velocity(player.velocity)
+		adaptive_horde.observe_weapon(player.equipped_weapon_id())
+		var nearest_enemy: float = INF
+		for node: Node in entities.get_children():
+			if node is GameZombie and not (node as GameZombie).dead \
+					and not (node as GameZombie).is_caravan:
+				nearest_enemy = minf(nearest_enemy,
+						node.global_position.distance_to(
+								player.global_position))
+		adaptive_horde.observe_combat_distance(nearest_enemy)
+	_adaptive_save_timer -= delta
+	if _adaptive_save_timer <= 0.0:
+		_adaptive_save_timer = 20.0
+		_save_adaptive_habits()
+
+
+## Decide whether this spawn is one of the adaptive minority, and
+## arm it with what the horde has learned. Returns the zombie.
+func _arm_adaptive_zombie(zombie: GameZombie) -> GameZombie:
+	_adaptive_credit += AdaptiveHorde.adaptive_share(wave_number)
+	if _adaptive_credit < 1.0 or not adaptive_horde.has_habits():
+		return zombie
+	_adaptive_credit -= 1.0
+	var player: GamePlayer = _find_player(1)
+	var hero_position: Vector2 = player.global_position \
+			if player != null else zombie.global_position
+	zombie.is_adaptive = true
+	zombie.adaptive_lead = adaptive_horde.dash_lead()
+	zombie.adaptive_habitual_velocity = \
+			adaptive_horde.habitual_velocity()
+	zombie.adaptive_keep_distance = adaptive_horde.fights_close()
+	zombie.adaptive_strafe = adaptive_horde.strafe_pattern()
+	var bush: Dictionary = adaptive_horde.favorite_bush()
+	var ambushers: int = 0
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node is GameZombie and (node as GameZombie).ambush_state > 0 \
+				and not (node as GameZombie).dead:
+			ambushers += 1
+	if wave_number >= 4 and not bush.is_empty() \
+			and ambushers < ADAPTIVE_MAX_BUSH_AMBUSHERS \
+			and not zombie.is_spitter and not zombie.is_boss:
+		# Owner example: the bush he always runs through -- this one
+		# walks there and waits inside it, hidden, until he comes.
+		zombie.adaptive_goal = bush["point"]
+		zombie.has_adaptive_goal = true
+		zombie.ambush_state = 1
+	elif adaptive_horde.has_favorite_zone():
+		zombie.adaptive_goal = adaptive_horde.ambush_point(hero_position)
+		zombie.has_adaptive_goal = true
+	if not GameState.context_tip_done("adaptive_horde"):
+		GameState.mark_context_tip_done("adaptive_horde")
+		match_status = "The zombies remembered your favorite places!"
+	return zombie
+
+
+## Adaptive spawns come from the anchor nearest the favorite ground
+## (still a fair distance from the hero), so the ambush is already
+## forming where he likes to be. Falls back to the normal anchor.
+func _adaptive_spawn_position() -> Vector2:
+	var zone: Dictionary = adaptive_horde.favorite_zone()
+	var bush: Dictionary = adaptive_horde.favorite_bush()
+	var focus: Vector2 = bush["point"] if not bush.is_empty() \
+			else (zone["point"] if not zone.is_empty() else Vector2.ZERO)
+	if focus == Vector2.ZERO:
+		return _wave_spawn_position()
+	var player: GamePlayer = _find_player(1)
+	var hero_position: Vector2 = player.global_position \
+			if player != null else focus
+	var anchors: Array[Vector2] = _wave_anchors.duplicate()
+	anchors.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		return a.distance_squared_to(focus) < b.distance_squared_to(focus))
+	for anchor: Vector2 in anchors:
+		if anchor.distance_to(hero_position) < 650.0:
+			continue
+		for radius: float in [0.0, 48.0, 96.0]:
+			for step: int in 8:
+				var candidate: Vector2 = anchor + Vector2.RIGHT.rotated(
+						TAU * float(step) / 8.0) * radius
+				if _is_spawn_point_clear(candidate):
+					return candidate
+	return _wave_spawn_position()
+
+
 func _tick_match_rules(delta: float) -> void:
 	if _drop_hold_active(delta):
 		_state_sync_timer += delta
@@ -879,12 +1045,6 @@ func _tick_match_rules(delta: float) -> void:
 				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player)
 		return
 	match_elapsed += delta
-	if tutorial_active and tutorial_task == "dash" \
-			and _tutorial_bullet_timer >= 0.0:
-		_tutorial_bullet_timer -= delta
-		if _tutorial_bullet_timer < 0.0:
-			_spawn_tutorial_bullet()
-			_tutorial_bullet_timer = 2.6
 	_tick_waves(delta)
 	if is_battle_royale_mode():
 		match_time_left = maxf(0.0, match_time_left - delta)
@@ -1061,6 +1221,18 @@ static func resource_drop_kind(kills_since_ammo: int, roll: int) -> String:
 			+ RESOURCE_MEDKIT_CHANCE_PERCENT:
 		return "medkit"
 	return ""
+
+
+## Default ground lifetime for an item whose caller passed none
+## (chest loot, dropped inventory, death drops). Weapons/armor are
+## the valuable finds and live twice as long. Pure, unit-tested.
+static func ground_loot_lifetime(item_id: String, item_type: String) -> float:
+	if item_id == "coin":
+		return COIN_DROP_LIFETIME
+	if item_type in ["weapon", "armor"] \
+			or item_id in ["pistol", "smg", "shotgun", "rifle"]:
+		return VALUABLE_LOOT_LIFETIME
+	return GROUND_LOOT_LIFETIME
 
 
 ## Field-pack size for a weapon (ItemDB "field_pack"). Pure.
@@ -1625,6 +1797,7 @@ func _tick_waves(delta: float) -> void:
 			# on the next launch.
 			_finish_match(true, "Ring cleared")
 			return
+		_save_adaptive_habits()
 		_wave_intermission_timer = WAVE_INTERMISSION
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 		if not is_battle_royale_mode():
@@ -1773,7 +1946,9 @@ func _spawn_wave_zombie() -> void:
 	var spawn_index: int = _next_wave_zombie_id
 	var zombie_id: String = "wave%d_%d" % [wave_number, spawn_index]
 	_next_wave_zombie_id += 1
-	var at: Vector2 = _wave_spawn_position()
+	var at: Vector2 = _adaptive_spawn_position() \
+			if AdaptiveHorde.adaptive_share(wave_number) > 0.0 \
+			and adaptive_horde.has_habits() else _wave_spawn_position()
 	var hp: float = wave_zombie_hp(wave_number)
 	var damage: float = wave_zombie_damage(wave_number)
 	# Per-zombie speed variance so a wave arrives as a ragged pack,
@@ -1827,9 +2002,10 @@ func _spawn_wave_zombie() -> void:
 		speed = shieldbearer_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
 		match_status = "Shield zombie! Flank it!"
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
-			is_runner, damage, false, is_spitter, is_exploder,
-			is_screamer, is_shieldbearer), true)
+	var zombie: GameZombie = _arm_adaptive_zombie(_make_wave_zombie(
+			zombie_id, at, hp, speed, is_runner, damage, false,
+			is_spitter, is_exploder, is_screamer, is_shieldbearer))
+	entities.add_child(zombie, true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
@@ -1986,8 +2162,15 @@ func _spawn_boss() -> void:
 	var at: Vector2 = _wave_spawn_position()
 	var hp: float = boss_hp(wave_number, is_battle_royale_mode())
 	var damage: float = boss_bat_damage(wave_number)
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, boss_speed(),
-			false, damage, true), true)
+	var boss: GameZombie = _make_wave_zombie(zombie_id, at, hp,
+			boss_speed(), false, damage, true)
+	if adaptive_horde.has_habits():
+		boss.is_adaptive = true
+		boss.adaptive_lead = adaptive_horde.dash_lead()
+		boss.adaptive_habitual_velocity = \
+				adaptive_horde.habitual_velocity()
+		boss.adaptive_strafe = adaptive_horde.strafe_pattern()
+	entities.add_child(boss, true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, boss_speed(), false,
@@ -1998,6 +2181,7 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 	if match_finished:
 		return
 	match_finished = true
+	_save_adaptive_habits()
 	match_winner_id = winner_id
 	var match_end_props: Dictionary = {
 		"won": won if winner_id <= 0 else winner_id == (1 if NetworkManager.is_single else NetworkManager.get_local_player_id()),
@@ -2207,6 +2391,7 @@ func _broadcast_snapshot() -> void:
 			"y": world_position.y,
 			"hp": zombie.hp,
 			"zombie_id": zombie.zombie_id,
+			"ambush": zombie.ambush_state,
 		}
 
 	var portal_states: Dictionary = _portal_states()
@@ -2297,6 +2482,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 			zombie.set_trajectory(trajectory_position, trajectory_velocity)
 		zombie.hp = float(zombie_state.get("hp", zombie.hp))
 		zombie.network_health = zombie.hp
+		zombie.ambush_state = int(zombie_state.get("ambush", 0))
 
 
 func _configure_spawners() -> void:
@@ -2486,11 +2672,29 @@ func _nearest_threat_distance(world_position: Vector2, exclude: GamePlayer = nul
 	return nearest
 
 
-## Players used to all spawn within 96 px of one point (in BR that meant
-## an instant pile-up). Classic spreads around the spawn clearing; BR
-## spreads on a ring inside the starting zone. Candidates are validated
-## against the tilemap and kept away from players/zombies when possible.
+## Classic heroes spawn/respawn at a random safe place on the map
+## (owner 2026-12-24: not always the same point, so every run starts
+## differently). Staged onboarding (ring/tutorial) keeps the fixed
+## spawn clearing, and BR keeps its ring inside the starting zone.
+## Online the host picks the point: initial spawn rides the
+## MultiplayerSpawner data, respawn rides on_player_respawned.
+const CLASSIC_SPAWN_MIN_THREAT_DISTANCE: float = 420.0
+const CLASSIC_SPAWN_RELAXED_THREAT_DISTANCE: float = 260.0
+
+
 func _spawn_position(_peer: int) -> Vector2:
+	if is_battle_royale_mode():
+		return _ring_spawn_position()
+	if GameState.has_pending_onboarding() or opening_action_active \
+			or tutorial_active:
+		return _ring_spawn_position()
+	return _random_classic_spawn_position()
+
+
+## Ring spawn: BR inside the starting zone, staged onboarding around
+## the spawn clearing. Candidates are validated against the tilemap
+## and kept away from players/zombies when possible.
+func _ring_spawn_position() -> Vector2:
 	var spawn: Node2D = get_tree().get_first_node_in_group("player_spawn") as Node2D
 	var base: Vector2 = spawn.global_position if spawn != null else zone_center
 	var center: Vector2 = zone_center if is_battle_royale_mode() else base
@@ -2518,27 +2722,85 @@ func _spawn_position(_peer: int) -> Vector2:
 	return best
 
 
-## Respawn used to reuse the exact spawn point with no protection, so a
-## zombie camping it killed you again instantly. Pick the clear point
-## around the spawn clearing that is farthest from zombies and players;
-## the caller adds a short shield on top.
-func get_safe_respawn_position(exclude: GamePlayer = null) -> Vector2:
-	var spawn: Node2D = get_tree().get_first_node_in_group("player_spawn") as Node2D
-	var base: Vector2 = spawn.global_position if spawn != null else zone_center
-	var best: Vector2 = base
+## World rect of the playable ground layer, so random Classic spawns
+## cover the whole map (Island/City/Desert alike), not a fixed circle.
+func _map_world_rect() -> Rect2:
+	var tilemap := get_tree().get_first_node_in_group("ground_tiles") as TileMapLayer
+	if tilemap != null and tilemap.tile_set != null:
+		var rect: Rect2i = tilemap.get_used_rect()
+		if rect.get_area() > 0:
+			var half_tile: Vector2 = Vector2(tilemap.tile_set.tile_size) * 0.5
+			var min_corner: Vector2 = tilemap.to_global(
+				tilemap.map_to_local(rect.position) - half_tile)
+			var max_corner: Vector2 = tilemap.to_global(
+				tilemap.map_to_local(rect.position + rect.size - Vector2i.ONE)
+				+ half_tile)
+			return Rect2(min_corner, max_corner - min_corner)
+	return Rect2(zone_center - Vector2.ONE * zone_start_radius,
+		Vector2.ONE * zone_start_radius * 2.0)
+
+
+## The whole hero (40x40 body) must fit: clear ground under the centre
+## and the four sides, and no world collision body overlapping.
+func _is_spawn_area_clear(world_position: Vector2) -> bool:
+	for offset: Vector2 in [Vector2.ZERO, Vector2(30, 0), Vector2(-30, 0),
+			Vector2(0, 30), Vector2(0, -30)]:
+		if not _is_spawn_point_clear(world_position + offset):
+			return false
+	var shape := CircleShape2D.new()
+	shape.radius = 26.0
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = shape
+	query.transform = Transform2D(0.0, world_position)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	return get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## Random safe Classic spawn anywhere on the map: walkable ground, no
+## obstacle/water/building overlap, and a minimum distance from live
+## zombies and other heroes. The threat distance relaxes in steps so a
+## crowded late wave still finds a point; the clearing ring is the
+## last resort.
+func _random_classic_spawn_position(exclude: GamePlayer = null) -> Vector2:
+	var rect: Rect2 = _map_world_rect().grow(-90.0)
+	var safe: Array[Vector2] = []
+	var relaxed: Array[Vector2] = []
+	var best: Vector2 = Vector2.INF
 	var best_score: float = -1.0
-	for radius: float in [0.0, 130.0, 230.0]:
-		var steps: int = 1 if radius == 0.0 else 12
-		for step: int in range(steps):
-			var candidate: Vector2 = base \
-				+ Vector2.from_angle(TAU * float(step) / float(steps)) * radius
-			if not _is_spawn_point_clear(candidate):
-				continue
-			var score: float = minf(_nearest_threat_distance(candidate, exclude), 700.0)
-			if score > best_score:
-				best_score = score
-				best = candidate
-	return best
+	for attempt: int in range(160):
+		var candidate := Vector2(
+			randf_range(rect.position.x, rect.position.x + rect.size.x),
+			randf_range(rect.position.y, rect.position.y + rect.size.y))
+		if not _is_spawn_area_clear(candidate):
+			continue
+		var threat: float = _nearest_threat_distance(candidate, exclude)
+		if threat >= CLASSIC_SPAWN_MIN_THREAT_DISTANCE:
+			safe.append(candidate)
+			if safe.size() >= 12:
+				break
+		elif threat >= CLASSIC_SPAWN_RELAXED_THREAT_DISTANCE:
+			relaxed.append(candidate)
+		if threat > best_score:
+			best_score = threat
+			best = candidate
+	if not safe.is_empty():
+		return safe[randi() % safe.size()]
+	if not relaxed.is_empty():
+		return relaxed[randi() % relaxed.size()]
+	if best.is_finite():
+		return best
+	return _ring_spawn_position()
+
+
+## Classic respawn lands at a random safe place on the map (the caller
+## adds a short shield on top); BR has no respawn, but keep the old
+## clearing behaviour if it is ever asked.
+func get_safe_respawn_position(exclude: GamePlayer = null) -> Vector2:
+	if is_battle_royale_mode():
+		return _ring_spawn_position()
+	return _random_classic_spawn_position(exclude)
 
 
 func _bind_existing_local_player() -> void:
@@ -2709,7 +2971,9 @@ func client_game_ready() -> void:
 				"amount": pickup.amount,
 				"position": pickup.global_position,
 				"throw_velocity": Vector2.ZERO,
-				"lifetime": pickup.lifetime_seconds
+				# Remaining, not full: a late joiner must not
+				# resurrect loot that is about to expire.
+				"lifetime": pickup.remaining_seconds()
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_") or (node as GameZombie).zombie_id.begins_with("secret_boss_")):
 			var wave_zombie := node as GameZombie
@@ -3089,6 +3353,25 @@ func _throw_landing_position(player: GamePlayer, direction: Vector2, throw_range
 	return landing
 
 
+## Aim preview data for a selected throwable: the SAME landing math
+## the throw itself uses, so the ring the hero aims with is the ring
+## that explodes. Tar bomb ring = blast radius; noise lure ring is a
+## landing marker only (its attraction radius would cover the screen).
+func throw_preview_for(player: GamePlayer, item_id: String,
+		direction: Vector2) -> Dictionary:
+	if player == null or not direction.is_finite() \
+			or not player.global_position.is_finite():
+		return {}
+	var item_data: Dictionary = ItemDB.get_item(item_id)
+	if item_data.is_empty():
+		return {}
+	var landing: Vector2 = _throw_landing_position(player, direction,
+			float(item_data.get("throw_range", 260.0)))
+	var radius: float = float(item_data.get("blast_radius", 46.0)) \
+			if item_id == "tar_bomb" else 46.0
+	return {"landing": landing, "radius": radius}
+
+
 func throw_noise_lure(player: GamePlayer, direction: Vector2, slot_index: int) -> void:
 	if not NetworkManager.is_single and not NetworkManager.is_host:
 		return
@@ -3153,7 +3436,8 @@ func throw_resin_bomb(player: GamePlayer, direction: Vector2, slot_index: int) -
 	if not direction.is_finite() or not player.global_position.is_finite():
 		return
 	var start_position: Vector2 = player.global_position
-	var landing: Vector2 = _throw_landing_position(player, direction, float(item_data.get("throw_range", 260.0)))
+	# Same call the aim preview makes: preview ring == blast ring.
+	var landing: Vector2 = throw_preview_for(player, "tar_bomb", direction)["landing"]
 	if not player.inventory.remove_item("tar_bomb", 1):
 		return
 	UISoundManager.play_ui_sound("shoot_shotgun.wav")
@@ -3466,6 +3750,11 @@ func sync_bomb_explosion(p_position: Vector2, blast_radius: float,
 func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_velocity: Vector2 = Vector2.ZERO, p_pickup_id: String = "", lifetime: float = 0.0) -> GamePickup:
 	if NetworkManager.is_client:
 		return null
+	if lifetime <= 0.0:
+		# No caller lifetime = chest loot / dropped inventory /
+		# death drop: it still expires, valuable loot lasts longer.
+		lifetime = ground_loot_lifetime(item_id,
+				str(ItemDB.get_item(item_id).get("type", "")))
 	var data: Dictionary = {
 		"id": p_pickup_id if not p_pickup_id.is_empty() else "Pickup_%d" % _next_pickup_id,
 		"item_id": item_id,
@@ -3478,12 +3767,15 @@ func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_veloc
 	if NetworkManager.is_single:
 		var pickup: GamePickup = _spawn_pickup(data) as GamePickup
 		entities.call_deferred("add_child", pickup, true)
+		# After the add, so the cap sweep counts this item too.
+		_enforce_ground_loot_cap.call_deferred()
 		return pickup
 	# Выброшенные при смерти предметы приходят клиентам отдельным RPC,
 	# поэтому не пропускаем их через MultiplayerSpawner второй раз.
 	if throw_velocity.length_squared() > 0.0:
 		var dropped_pickup: GamePickup = _spawn_pickup(data) as GamePickup
 		entities.call_deferred("add_child", dropped_pickup, true)
+		_enforce_ground_loot_cap.call_deferred()
 		return dropped_pickup
 	# MultiplayerSpawner may be triggered from an Area2D callback (for example,
 	# when a chest opens). Defer it so physics queries have finished first.
@@ -3503,8 +3795,67 @@ func _spawn_pickup(data: Variant) -> Node:
 	pickup.global_position = pickup_position
 	pickup.throw_velocity = pickup_velocity
 	pickup.lifetime_seconds = maxf(0.0, float(pickup_data.get("lifetime", 0.0)))
+	if pickup.lifetime_seconds <= 0.0:
+		# Replicated death drops arrive through here without a
+		# lifetime; they expire like everything else on the ground.
+		pickup.lifetime_seconds = ground_loot_lifetime(pickup.item_id,
+				str(ItemDB.get_item(pickup.item_id).get("type", "")))
 	pickup.set_multiplayer_authority(1, true)
+	if not NetworkManager.is_client:
+		# Host/single owns the ground-loot cap; deferred so the
+		# spawner has actually added the node before we count.
+		_enforce_ground_loot_cap.call_deferred()
 	return pickup
+
+
+## Cap lying loot so a long run cannot carpet the map: over the
+## limit, the oldest ordinary items go first, weapons/armor last;
+## coins have their own (higher) cap. Host/single only; clients
+## learn about removals via remove_pickup (spawner despawn also
+## covers spawner-created nodes, the RPC covers thrown drops).
+func _enforce_ground_loot_cap() -> void:
+	if NetworkManager.is_client or not is_inside_tree():
+		return
+	var items: Array[GamePickup] = []
+	var coins: Array[GamePickup] = []
+	for node: Node in entities.get_children():
+		if node is GamePickup and not (node as GamePickup).is_queued_for_deletion():
+			var pickup := node as GamePickup
+			if pickup.item_id == "coin":
+				coins.append(pickup)
+			else:
+				items.append(pickup)
+	_sweep_ground_loot(items, MAX_GROUND_PICKUPS)
+	_sweep_ground_loot(coins, MAX_GROUND_COINS)
+
+
+func _sweep_ground_loot(pickups: Array[GamePickup], cap: int) -> void:
+	var excess: int = pickups.size() - cap
+	if excess <= 0:
+		return
+	# Removal order: ordinary before valuable, oldest first; an
+	# item that just landed (<1.5 s) is spared while older junk
+	# exists, so a fresh drop never vanishes under the player.
+	pickups.sort_custom(func(a: GamePickup, b: GamePickup) -> bool:
+		var a_rank: int = (2 if a.is_valuable() else 0) \
+				+ (1 if a.age_seconds() < 1.5 else 0)
+		var b_rank: int = (2 if b.is_valuable() else 0) \
+				+ (1 if b.age_seconds() < 1.5 else 0)
+		if a_rank != b_rank:
+			return a_rank < b_rank
+		return a.age_seconds() > b.age_seconds())
+	for i: int in excess:
+		var pickup: GamePickup = pickups[i]
+		if not NetworkManager.is_single:
+			remove_pickup.rpc(pickup.pickup_id)
+		pickup.expire_now()
+
+
+@rpc("authority", "call_remote", "reliable")
+func remove_pickup(pickup_id: String) -> void:
+	var pickup: GamePickup = _find_pickup(pickup_id)
+	if pickup != null:
+		pickup.expire_now()
 
 
 func collect_pickup_authoritative(pickup_id: String, player_id: int) -> void:
@@ -3541,6 +3892,11 @@ func handle_network_action(player_id: int, action: Dictionary) -> void:
 	match str(action.get("type", "")):
 		"pickup":
 			collect_pickup_authoritative(str(action.get("entity_id", "")), player_id)
+		"drop_item":
+			var drop_player: GamePlayer = _find_player(player_id)
+			if drop_player != null:
+				drop_player.drop_inventory_slot(
+						int(action.get("slot", -1)))
 		"open_chest":
 			var chest: GameChest = _find_chest(str(action.get("entity_id", "")))
 			var player: GamePlayer = _find_player(player_id)

@@ -77,7 +77,20 @@ var _opening_menu_button: Button
 var _fight_label: VBoxContainer
 var _ring_minimal: bool = false
 var _ring_elapsed: float = 0.0
-const TUTORIAL_STEPS: Array[String] = ["move", "aim", "dash", "reload"]
+## Gradual, as-needed teaching (owner spec 2026-12-24): the safe
+## tutorial only teaches walking, exploring the map, then shooting.
+## Dash and reload are NOT dumped here -- they are taught later, in
+## context, when a runner/special zombie or an empty magazine makes
+## them matter (context tips, once ever). Perks are explained at the
+## first perk offer, when their time comes.
+const TUTORIAL_STEPS: Array[String] = ["move", "explore", "aim"]
+const TUTORIAL_EXPLORE_DISTANCE: float = 700.0
+const TUTORIAL_EXPLORE_TIMEOUT_MSEC: int = 14000
+## Dash-dodge lessons share one learning: dashing during any of
+## them means the player knows dash, so the others never repeat
+## (owner 2026-12-24: never repeated once learned).
+const DASH_LESSON_TIPS: Array[String] = [
+	"dash_runner", "dash_spitter", "dash_boss", "dash_exploder"]
 var _tutorial_overlay: TutorialOverlay
 var _tutorial_title: Label
 var _tutorial_skip_button: Button
@@ -87,8 +100,11 @@ var _tutorial_safe_tasks: bool = false
 ## FTUE funnel timing (ftue_step events, see ANALYTICS.md).
 var _tutorial_started_msec: int = 0
 var _tutorial_step_started_msec: int = 0
+var _tutorial_explore_from: Vector2 = Vector2.ZERO
+var _tutorial_explore_armed: bool = false
 var _tip_id: String = ""
 var _tip_action: String = ""
+var _tip_started_msec: int = 0
 var _tip_deadline_msec: int = 0
 var _tip_cooldown_until_msec: int = 0
 # Movement lesson state (chest / zone): the target the player must
@@ -100,6 +116,14 @@ var _tip_target_world: Vector2 = Vector2.ZERO
 var _tip_reach_radius: float = 0.0
 var _tip_moving: bool = false
 var _tip_move_text: String = ""
+## Drag a slot out of the bar to drop the item (owner 2026-12-24:
+## drag only, no drop button). Press still just selects; the drag
+## starts after a real move so taps keep working as before.
+var _drag_slot: int = -1
+var _drag_start: Vector2 = Vector2.ZERO
+var _drag_active: bool = false
+var _drag_ghost: TextureRect
+const SLOT_DRAG_THRESHOLD: float = 28.0
 var _shop_button: Button
 var _shop_overlay: Control
 var _shop_panel: PanelContainer
@@ -791,6 +815,9 @@ func _update_action_button(force: bool = false) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _track_slot_drag(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _tutorial_step < 0:
 		return
 	# Safe-task aim is earned by shooting the enemy, not tapping it.
@@ -975,14 +1002,100 @@ func _on_inventory_changed() -> void:
 
 func _on_slot_gui_input(event: InputEvent, index: int) -> void:
 	var pressed: bool = false
+	var press_position: Vector2 = Vector2.ZERO
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
 		pressed = mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.pressed
+		press_position = mouse_event.position
 	elif event is InputEventScreenTouch:
-		pressed = (event as InputEventScreenTouch).pressed
+		var touch_event := event as InputEventScreenTouch
+		pressed = touch_event.pressed
+		press_position = touch_event.position
 	if pressed and is_instance_valid(player):
 		player.select_inventory_slot(index)
+		# Arm a possible drag-out; an empty slot has nothing to throw.
+		if not player.inventory.get_slot(index).is_empty():
+			_drag_slot = index
+			_drag_start = press_position
+			_drag_active = false
 		get_viewport().set_input_as_handled()
+
+
+## Track the armed slot drag globally: once the pointer leaves the
+## slot bar with the item ghost, releasing throws the stack onto
+## the ground; releasing back over the bar cancels (tap = select).
+func _track_slot_drag(event: InputEvent) -> bool:
+	if _drag_slot < 0:
+		return false
+	var pointer: Vector2 = Vector2.ZERO
+	var moving: bool = false
+	var released: bool = false
+	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		moving = (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0
+		pointer = motion.position
+	elif event is InputEventScreenDrag:
+		moving = true
+		pointer = (event as InputEventScreenDrag).position
+	elif event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		released = button.button_index == MOUSE_BUTTON_LEFT \
+				and not button.pressed
+		pointer = button.position
+	elif event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		released = not touch.pressed
+		pointer = touch.position
+	if moving:
+		if not _drag_active \
+				and pointer.distance_to(_drag_start) >= SLOT_DRAG_THRESHOLD:
+			_drag_active = true
+			_show_drag_ghost(pointer)
+		elif _drag_active:
+			_move_drag_ghost(pointer)
+		return _drag_active
+	if released:
+		var was_active: bool = _drag_active
+		var slot_index: int = _drag_slot
+		_cancel_slot_drag()
+		if was_active and is_instance_valid(player) \
+				and not slot_container.get_global_rect() \
+						.grow(24.0).has_point(pointer):
+			player.drop_inventory_slot(slot_index)
+		return was_active
+	return false
+
+
+func _show_drag_ghost(pointer: Vector2) -> void:
+	if _drag_ghost == null:
+		_drag_ghost = TextureRect.new()
+		_drag_ghost.name = "SlotDragGhost"
+		_drag_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_drag_ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_drag_ghost.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_drag_ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_drag_ghost.size = Vector2(96, 96)
+		_drag_ghost.z_index = 50
+		hud_root.add_child(_drag_ghost)
+	if _drag_slot >= 0 and _drag_slot < slot_icons.size():
+		_drag_ghost.texture = slot_icons[_drag_slot].texture
+	_drag_ghost.modulate = Color(1, 1, 1, 0.9)
+	_drag_ghost.visible = true
+	_move_drag_ghost(pointer)
+
+
+func _move_drag_ghost(pointer: Vector2) -> void:
+	if _drag_ghost != null:
+		# Ghost is a HUDRoot child; pointer is in viewport coords.
+		_drag_ghost.position = pointer - hud_root.global_position \
+				- _drag_ghost.size * 0.5
+
+
+func _cancel_slot_drag() -> void:
+	_drag_slot = -1
+	_drag_active = false
+	if _drag_ghost != null:
+		_drag_ghost.visible = false
 
 
 func _update_selected_item_label() -> void:
@@ -1370,7 +1483,8 @@ func _build_tutorial() -> void:
 ## spotlight form (unit tests / harness).
 func start_tutorial(_after_death: bool = false,
 		safe_tasks: bool = false) -> void:
-	if _tutorial_step >= 0:
+	# Learned once, never taught again on later launches.
+	if _tutorial_step >= 0 or GameState.tutorial_done:
 		return
 	_tutorial_started = true
 	_tutorial_safe_tasks = safe_tasks
@@ -1476,7 +1590,8 @@ func _begin_context_tip(tip_id: String, action: String,
 		return false
 	_tip_id = tip_id
 	_tip_action = action
-	_tip_deadline_msec = Time.get_ticks_msec() + lifetime_msec
+	_tip_started_msec = Time.get_ticks_msec()
+	_tip_deadline_msec = _tip_started_msec + lifetime_msec
 	_tip_target_node = null
 	_tip_reach_radius = 0.0
 	_tip_moving = false
@@ -1567,6 +1682,18 @@ func _finish_context_tip(mark_done: bool = true) -> void:
 		return
 	if mark_done:
 		GameState.mark_context_tip_done(_tip_id)
+		if _tip_id in DASH_LESSON_TIPS:
+			# Dash learned once, in whichever situation taught
+			# it: the other dash lessons never repeat.
+			for lesson_id: String in DASH_LESSON_TIPS:
+				GameState.mark_context_tip_done(lesson_id)
+			Analytics.track("ftue_step", {"step": "dash",
+					"duration_s": int((Time.get_ticks_msec()
+							- _tip_started_msec) / 1000)})
+		elif _tip_id == "reload_empty":
+			Analytics.track("ftue_step", {"step": "reload",
+					"duration_s": int((Time.get_ticks_msec()
+							- _tip_started_msec) / 1000)})
 	_tip_id = ""
 	_tip_action = ""
 	_tip_target_node = null
@@ -1596,6 +1723,7 @@ func _tutorial_action_done(action: String) -> void:
 			- _tutorial_step_started_msec) / 1000),
 	})
 	_tutorial_step_started_msec = Time.get_ticks_msec()
+	_tutorial_explore_armed = false
 	_tutorial_step += 1
 	if _tutorial_step >= TUTORIAL_STEPS.size():
 		finish_tutorial()
@@ -1616,9 +1744,11 @@ func _update_tutorial() -> void:
 	if _tip_id != "":
 		_update_move_tip()
 	if _tip_id != "" and Time.get_ticks_msec() >= _tip_deadline_msec:
-		# A movement lesson that timed out was not learned: let it
-		# teach again next time instead of marking it done.
-		_finish_context_tip(_tip_action != "move_to_target")
+		# A lesson that timed out was not learned: movement, dash
+		# and reload teach again at the next real situation
+		# instead of being marked done. Informational tips end.
+		_finish_context_tip(_tip_action not in [
+				"move_to_target", "dash", "reload"])
 	if _tutorial_step < 0:
 		return
 	# Joystick step completes on a real drag, not a bare touch.
@@ -1627,6 +1757,24 @@ func _update_tutorial() -> void:
 			and virtual_joystick.get("value") is Vector2 \
 			and (virtual_joystick.get("value") as Vector2).length() > 0.35:
 		_tutorial_action_done("move")
+		return
+	# Explore step: free play, no enemies, no dim. It completes
+	# after the hero has really walked around the map (or a gentle
+	# timeout so nobody is stuck), only then shooting is taught.
+	if TUTORIAL_STEPS[_tutorial_step] == "explore":
+		if is_instance_valid(player):
+			if not _tutorial_explore_armed:
+				_tutorial_explore_armed = true
+				_tutorial_explore_from = player.global_position
+			elif player.global_position.distance_to(
+					_tutorial_explore_from) >= TUTORIAL_EXPLORE_DISTANCE:
+				_tutorial_action_done("explore")
+				return
+		if Time.get_ticks_msec() - _tutorial_step_started_msec \
+				>= TUTORIAL_EXPLORE_TIMEOUT_MSEC:
+			_tutorial_action_done("explore")
+			return
+		_refresh_tutorial_step()
 		return
 	# Aim task completes when the spawned enemy is really shot dead.
 	if _tutorial_safe_tasks and TUTORIAL_STEPS[_tutorial_step] == "aim":
@@ -1644,6 +1792,8 @@ func _tutorial_step_text(step: String) -> String:
 		"move":
 			return tr("This is the joystick — drag to move!") if mobile \
 					else tr("Move with WASD!")
+		"explore":
+			return tr("Walk around and explore the map!")
 		"aim":
 			return tr("An enemy! Aim and shoot it!") if _tutorial_safe_tasks \
 					else tr("Aim! Tap the target to shoot!")
@@ -1699,6 +1849,8 @@ func _refresh_tutorial_step() -> void:
 	if _tutorial_step < 0 or _tutorial_overlay == null:
 		return
 	var step: String = TUTORIAL_STEPS[_tutorial_step]
+	# Exploring is free play: no dim, no spotlight, just the words.
+	_tutorial_overlay.dim_alpha = 0.0 if step == "explore" else 0.74
 	# Brighten the spotlighted button itself (reload's icon is dark).
 	dash_button.modulate = Color(1.35, 1.35, 1.35) if step == "dash" \
 			else Color.WHITE
@@ -2457,7 +2609,12 @@ func _on_perk_offer(offer_ids: Array, deadline_seconds: float = 0.0,
 	_perk_title_label.text = tr("CHOOSE A PERK")
 	# Name what earned the milestone, so the BR event perk reads as
 	# a reward for aggression/survival, not a random popup.
+	# First perk ever: teach choosing now, when its time has come
+	# (after walking, shooting and dodging) -- once, never again.
+	var first_perk: bool = not GameState.context_tip_done("perk_first")
 	_perk_subtitle_label.text = tr(
+			"Choose 1 of 3 perks — it stays for this run!") \
+			if first_perk else tr(
 			"15 kills! Bonus perk — combinations win!") \
 			if reason == "br_kills" else tr(
 			"You outlived the zone! Bonus perk — combinations win!") \
@@ -2545,6 +2702,7 @@ func _build_perk_card(perk_id: String) -> Button:
 
 
 func _on_perk_card_pressed(perk_id: String) -> void:
+	GameState.mark_context_tip_done("perk_first")
 	var game: Node = _game_node()
 	if game != null and game.has_method("choose_perk"):
 		UISoundManager.play_ui_sound("click.wav")

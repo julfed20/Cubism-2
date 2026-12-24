@@ -40,6 +40,119 @@ Rules agreed with the owner (2026-12-22):
   tools/secret_boss_shot. Not published yet; ships in the next
   morning build + devlog (tease, don't spoil the trigger).
   Remainder in Next #2/#3.
+- Gradual tutorial, lesson-learning remainder 2026-12-24 (hourly
+  sprint, owner spec same day; the walk/explore/shoot safe tutorial
+  and first-perk explanation landed earlier today in 8cf4f30):
+  dash is now one shared lesson -- dashing during any dash-dodge
+  tip (runner/spitter/boss/exploder) marks all of them learned, so
+  the dash lesson never repeats across special zombies; a dash or
+  reload lesson ignored until timeout is NOT marked learned and
+  teaches again at the next real situation (fast zombie / empty
+  magazine), like the movement lesson already did. Learning dash
+  or reload in context fires ftue_step dash/reload with duration,
+  and ANALYTICS.md's FTUE funnel now reads move -> explore -> aim
+  in the safe place, dash/reload later in real matches. Dead
+  tutorial-bullet staging removed from game.gd. context_tips_test
+  and perks_test extended (dash lesson no-repeat, reload timeout
+  re-teaches, first-perk explanation once); run_all ALL TESTS PASS
+  (isolated HOME -- parallel runs share user:// and race the
+  analytics queue test). Screenshots
+  hidden_files/gradual-tutorial/screenshots/. Not published yet;
+  ships in the next morning build.
+
+- Adaptive horde 2026-12-24 (owner voice, support mode): zombies
+  learn the hero's habits and use them to beat him -- "a recipe
+  that learns from your decisions". scripts/adaptive_horde.gd
+  remembers favorite ground (256 px heat map), the favorite bush
+  he keeps running through, habitual dash direction, 2D strafe
+  rhythm (per-axis sign flips + period, any direction), habitual
+  velocity, fight range and favorite gun; memory decays as habits
+  change and persists locally per map between runs (faded on load,
+  never sent anywhere). From wave 3 a growing minority of the wave
+  is adaptive (15% -> 45% cap): spawns near the favorite ground,
+  ambushes/cuts the route back, up to 2 zombies wait hidden in the
+  favorite bush (translucent rustle, 0.45 s reveal warning + alert
+  + sound before hunting, 25 s give-up), spitters keep a wider band
+  vs close-range brawlers, and telegraphed shots (spitter glob,
+  runner lunge, boss stone) lead toward the predicted position --
+  velocity + habitual velocity + dash lead + strafe-pattern
+  displacement, so the boss shoots where the pacing hero will be.
+  Fair: no extra speed/damage, every telegraph stays, changing
+  habits erases the advantage. One honest hint once ever
+  ("The zombies remembered your favorite places!" RU/EN/SAH).
+  Host-authoritative online, ambush state in snapshots.
+  adaptive_horde_test in run_all; ALL TESTS PASS. Not published
+  yet; ships in the next morning build.
+
+- Random Classic spawn/respawn 2026-12-24 (owner voice, support
+  mode): the hero now starts and respawns at a random safe place
+  anywhere on the map instead of always around the spawn clearing,
+  so every run begins differently. Candidates are sampled over the
+  whole ground layer and must be walkable ground fitting the whole
+  40x40 body (no obstacle/water/building overlap, physics shape
+  check) at least 420 px from live zombies/other heroes (relaxing
+  to 260, then best available, then the old clearing ring). Staged
+  onboarding (ring/tutorial) keeps its fixed clearing spawn; BR
+  keeps its zone ring. Online the host picks the point (spawner
+  data / respawn RPC), so peers stay in sync. zone_respawn_test
+  guards spread, clearance and threat distance on Island, City and
+  Desert; run_all ALL TESTS PASS. Not published yet; ships in the
+  next morning build.
+
+- Gradual as-needed tutorial 2026-12-24 (owner voice, support
+  mode): teaching is never dumped all at once and never repeated
+  once learned. Safe tutorial is now move -> explore the map (free
+  play, no dim/enemies, completes after really walking 700 px or a
+  gentle 14 s timeout) -> shoot the enemy, then Classic immediately
+  as before. Dash and reload left the tutorial: they are taught
+  later in context (runner/spitter/boss/elite tips from wave 2-3,
+  empty-magazine reload tip), once ever. Perks are explained at the
+  first perk offer ("Choose 1 of 3 perks -- it stays for this
+  run!", RU/EN/SAH, once ever via perk_first). start_tutorial
+  refuses to run when tutorial_done. spotlight_tutorial_test +
+  onboarding_chain_test updated; run_all ALL TESTS PASS.
+  Screenshots hidden_files/gradual-tutorial/ (move/explore/aim
+  2400x1080). Not published yet; ships in the next morning build.
+- Ranged-attack telegraphs audit 2026-12-24 (owner voice, support
+  mode): tar bomb (and noise lure) now show an aim preview while
+  selected -- dotted flight arc + landing ring whose radius IS the
+  blast radius, computed by the throw's own landing math
+  (game.throw_preview_for, wall-shortened too). Boss stone throw
+  telegraphs arc + exact 88 px landing ring during the whole windup
+  (enrage fan shows all three rings; boss_enraged now replicates),
+  boss bat shows its exact strike ring. Already telegraphed and
+  left as-is: spitter aim line + puddle ring, runner lunge lane,
+  exploder fuse ring, screamer inhale ring, shieldbearer cone,
+  player tap-aim marker. No gunner zombie exists; sentry tower is
+  friendly fire support, no warning needed. aim_telegraphs_test
+  guards preview==landing and boss telegraph state; shots in
+  goals/cubism-2-10/hidden_files/aim-telegraphs/. Not published
+  yet; ships in the next morning build.
+- Ground-loot hygiene + drag-drop 2026-12-24 (owner voice,
+  support mode): chest loot and dropped inventory no longer lie
+  forever carpeting the map -- every ground item expires
+  (ordinary 90 s, weapons/armor 180 s, blink warning before
+  vanishing), lying loot is capped (36 items / 72 coins, oldest
+  ordinary swept first, valuable last, host-authoritative with
+  remove_pickup RPC + remaining-lifetime late-joiner sync).
+  Throwing an item away is drag-only (owner correction, no drop
+  button): drag a slot out of the inventory bar, ghost follows
+  the finger/mouse, release outside the bar drops the whole
+  stack beside the hero (host re-reads the slot online);
+  release over the bar cancels, tap still just selects.
+  tests/loot_lifetime_test.gd in run_all; ALL TESTS PASS.
+  Not published yet; ships in the next morning build.
+
+- Classic right after the tutorial 2026-12-24 (owner voice,
+  support mode): losing the ring and finishing the safe tutorial
+  no longer fades into the menu -- the newcomer plays Classic
+  immediately in the same session (wordless fade, no victory
+  ceremony; skipping the tutorial does the same). Onboarding is
+  DONE, so that run is a normal unstaged match and later launches
+  boot to the menu; ring win still fades to the menu as before.
+  GameState.arm_classic_after_tutorial, game.complete_tutorial,
+  DeathPanel.fade_to_classic; onboarding_chain_test guards the
+  destination. Not published yet; ships in the next morning build.
 
 - Loot caravan, first random match event 2026-12-24 (hourly sprint,
   backlog #2, roadmap volume layer): a golden zombie with a painted

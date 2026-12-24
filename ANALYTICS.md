@@ -25,7 +25,7 @@ deletes the unsent queue). Keep this file and the whitelist in sync.
 | `upgrade_bought` | meta upgrade purchased | `upgrade`, `first_time` |
 | `perk_offered` | perk draft shown | `wave`, `mode`, `perk` (first card), `reason` (`wave`/`br_kills`/`br_zone`) |
 | `perk_chosen` | perk picked | `wave`, `mode`, `perk`, `auto` (online deadline auto-pick) |
-| `ftue_step` | tutorial step done / tutorial ends | `step` (`move`/`aim`/`dash`/`reload`/`done`/`skipped`), `duration_s` |
+| `ftue_step` | tutorial step done / tutorial ends | `step` (`move`/`explore`/`aim`/`dash`/`reload`/`done`/`skipped`), `duration_s` |
 | `daily_run` | daily-challenge run ends | `mutator` (slug), `wave`, `target_wave`, `reached` |
 | `elite_event` | elite zombie resolves its moment (exploder detonates/defused, screamer screams/interrupted, shieldbearer shield shattered) | `elite` (slug), `outcome` (`exploded`/`defused`/`screamed`/`interrupted`/`shield_broken`) |
 | `match_event` | random match event / secret starts / resolves (loot caravan chase, secret Chest Keeper boss) | `event` (slug: `loot_caravan`/`secret_boss`), `outcome` (`started`/`caught`/`escaped`/`defeated`), `wave`, `mode`, `map`, `first_time` (secret only) |
@@ -44,9 +44,16 @@ noted:
 1. First launch — `session_start` with `first_launch = true`.
 2. Ring outcome — `match_end` with `opening = true`, split by `won`.
    (No `match_end` at all = quit inside the ring: the hook failed.)
-3. Tutorial steps — `ftue_step` `move` → `aim` → `dash` → `reload`,
-   ending `done` vs `skipped`. Only ring losers see the tutorial, so
-   denominator is ring losers, not all installs.
+3. Tutorial steps — gradual (2026-12-24): safe place teaches
+   `ftue_step` `move` → `explore` → `aim`, ending `done` vs
+   `skipped`, then Classic begins immediately. `dash` and `reload`
+   arrive later, in real matches, when their situation first
+   threatens (fast/special zombie, empty magazine); each fires
+   once, when the player really does the action, and a timed-out
+   lesson teaches again next time. Only ring losers see the safe
+   tutorial, so its denominator is ring losers, not all installs;
+   `dash`/`reload` denominator is everyone who reached a real
+   match.
 4. First real match — `match_start` with `first_time = true`
    (`opening`/`tutorial` false by construction).
 5. First shop visit — `shop_opened` with `first_time = true`.

@@ -252,8 +252,25 @@ func _run() -> void:
 			# HUD countdown: visible with a deadline, hidden without.
 			var hud: Node = game.get_node_or_null("HUD")
 			if hud != null:
+				# Perks teach themselves when their time comes
+				# (owner 2026-12-24): first offer ever explains,
+				# after a card is taken the lesson never repeats.
+				var saved_tips: Dictionary = \
+						GameState.context_tips_done.duplicate()
+				GameState.context_tips_done.erase("perk_first")
 				hud.call("_on_perk_offer", ["ricochet", "echo_amp",
 						"portal_dash"], 14.0)
+				var subtitle: Label = hud.get("_perk_subtitle_label")
+				_check(subtitle != null and "1 of 3" in subtitle.text,
+						"perks: first offer must explain perks, got %s"
+						% (subtitle.text if subtitle != null else "none"))
+				GameState.mark_context_tip_done("perk_first")
+				hud.call("_on_perk_offer", ["ricochet", "echo_amp",
+						"portal_dash"], 14.0)
+				_check(not ("1 of 3" in subtitle.text),
+						"perks: perk lesson must not repeat")
+				GameState.context_tips_done = saved_tips
+				GameState._save_progress()
 				var timer_label: Label = hud.get("_perk_timer_label")
 				_check(timer_label != null and timer_label.visible
 						and "14" in timer_label.text,

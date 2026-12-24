@@ -2,9 +2,11 @@ extends Control
 ## Death / defeat / victory screen: the big title over the open game
 ## view, HUD hidden, respawn countdown under it. Dying in the ring
 ## test means newcomer: countdown, then the safe task tutorial.
-## Victory (ring won / tutorial done) smoothly fades to the menu on
-## its own; defeat exits on any tap/click/key after a short grace
-## period, so the fire tap held at death cannot exit by accident.
+## Victory (ring won) smoothly fades to the menu on its own;
+## tutorial done fades straight into a Classic run instead (owner
+## 2026-12-24: let them play, no menu in between). Defeat exits on
+## any tap/click/key after a short grace period, so the fire tap
+## held at death cannot exit by accident.
 
 const EXIT_GRACE_SECONDS: float = 1.2
 
@@ -19,6 +21,7 @@ var _subtitle_label: Label
 var _to_tutorial: bool = false
 var _victory: bool = false
 var _fade: ColorRect
+var _fade_destination: String = "menu"
 
 signal respawn_requested
 
@@ -49,7 +52,7 @@ func _ready() -> void:
 
 func show_death(seconds: float = 5.0) -> void:
 	# Ring test lost: no respawn in the ring -- countdown, then the
-	# safe tutorial teaches, then the menu.
+	# safe tutorial teaches, then Classic starts right away.
 	var game: Node = get_node_or_null("../..")
 	_to_tutorial = NetworkManager.is_single \
 			and GameState.launch_stage() == GameState.STAGE_RING \
@@ -84,6 +87,7 @@ func show_defeat(_reason: String = "You were eliminated") -> void:
 ## The last kill lands, then the game simply, smoothly fades
 ## into the menu with no warning.
 func show_victory(_reason: String = "") -> void:
+	_fade_destination = "menu"
 	_active = false
 	_defeat = true
 	_victory = true
@@ -95,6 +99,27 @@ func show_victory(_reason: String = "") -> void:
 	var tween: Tween = create_tween()
 	tween.tween_interval(0.35)
 	tween.tween_callback(_fade_to_menu)
+
+
+## Tutorial done: same wordless fade, but into Classic, not the
+## menu (owner 2026-12-24).
+func fade_to_classic() -> void:
+	_fade_destination = "classic"
+	_active = false
+	_defeat = true
+	_victory = true
+	_defeat_elapsed = 0.0
+	visible = true
+	title_label.visible = false
+	_subtitle_label.visible = false
+	_set_hud_hidden(true)
+	var tween: Tween = create_tween()
+	tween.tween_interval(0.35)
+	tween.tween_callback(_fade_to_classic)
+
+
+func fade_destination() -> String:
+	return _fade_destination
 
 
 func hide_panel() -> void:
@@ -144,16 +169,26 @@ func _exit_to_menu() -> void:
 
 
 func _fade_to_menu() -> void:
+	_fade_to_scene("menu", "res://scenes/MainMenu.tscn", true)
+
+
+func _fade_to_classic() -> void:
+	_fade_to_scene("classic", "res://scenes/Game.tscn", false)
+
+
+func _fade_to_scene(destination: String, scene: String,
+		leave: bool) -> void:
 	if _fade.visible:
 		return
+	_fade_destination = destination
 	_defeat = false
 	_fade.visible = true
 	var tween: Tween = create_tween()
 	tween.tween_property(_fade, "color:a", 1.0, 0.7)
 	tween.tween_callback(func() -> void:
-			NetworkManager.leave_game()
-			get_tree().change_scene_to_file(
-					"res://scenes/MainMenu.tscn"))
+			if leave:
+				NetworkManager.leave_game()
+			get_tree().change_scene_to_file(scene))
 
 
 func _input(event: InputEvent) -> void:

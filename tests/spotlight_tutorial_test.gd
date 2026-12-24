@@ -1,9 +1,9 @@
 extends SceneTree
-# Regression: spotlight tutorial (owner request 2026-12-23). Inside
-# the opening action scene the game pauses, the screen darkens
-# except the control to learn, and each step (joystick -> aim tap ->
-# dash -> reload) advances only on the real action. Skip works, the
-# finish unpauses and persists tutorial_done.
+# Regression: gradual tutorial (owner spec 2026-12-24). Teaching is
+# as-needed, never dumped all at once: joystick -> explore the map
+# (free play, no dim) -> aim/shoot. Dash and reload are taught
+# later in context, not here. Skip works, the finish unpauses and
+# persists tutorial_done, and a learned tutorial never repeats.
 
 var failures: int = 0
 
@@ -56,12 +56,19 @@ func _run() -> void:
 	var joystick: Control = hud.get_node("HUDRoot/VirtualJoystick")
 	joystick.set("value", Vector2.RIGHT)
 	hud.call("_update_tutorial")
+	_check(str(hud.call("tutorial_step_name")) == "explore",
+			"tutorial: joystick drag must advance to explore, got %s"
+			% str(hud.call("tutorial_step_name")))
+	joystick.set("value", Vector2.ZERO)
+	hud.call("_update_tutorial")
+	_check(is_equal_approx(float(overlay.get("dim_alpha")), 0.0),
+			"tutorial: explore must not dim the map")
+	hud.call("_tutorial_action_done", "explore")
 	_check(str(hud.call("tutorial_step_name")) == "aim",
-			"tutorial: joystick drag must advance to aim, got %s"
+			"tutorial: explore must advance to aim, got %s"
 			% str(hud.call("tutorial_step_name")))
 	_check(bool(overlay.get("show_crosshair")),
 			"tutorial: aim step must draw the crosshair")
-	joystick.set("value", Vector2.ZERO)
 
 	# Tapping far from the target does nothing; tapping it advances.
 	var miss := InputEventScreenTouch.new()
@@ -74,30 +81,22 @@ func _run() -> void:
 	tap.position = overlay.get("hole_center")
 	tap.pressed = true
 	hud.call("_input", tap)
-	_check(str(hud.call("tutorial_step_name")) == "dash",
-			"tutorial: target tap must advance to dash, got %s"
-			% str(hud.call("tutorial_step_name")))
 
-	var dash_button: Button = hud.get_node("HUDRoot/DashButton")
-	_check((overlay.get("hole_rect") as Rect2).has_point(
-			dash_button.get_global_rect().get_center()),
-			"tutorial: dash hole must spotlight the dash button")
-	dash_button.pressed.emit()
-	_check(str(hud.call("tutorial_step_name")) == "reload",
-			"tutorial: dash press must advance to reload, got %s"
-			% str(hud.call("tutorial_step_name")))
-
-	var reload_button: Button = hud.get_node("HUDRoot/ReloadButton")
-	_check((overlay.get("hole_rect") as Rect2).has_point(
-			reload_button.get_global_rect().get_center()),
-			"tutorial: reload hole must spotlight the reload button")
-	reload_button.pressed.emit()
+	# Shooting the target finishes the safe tutorial: dash and
+	# reload are taught later in context, not dumped here.
 	_check(not bool(hud.call("is_tutorial_active")),
-			"tutorial: reload press must finish the tutorial")
+		"tutorial: aim tap must finish the tutorial")
 	_check(not overlay.visible, "tutorial: overlay must hide at the end")
 	_check(not _is_paused(), "tutorial: finish must unpause the fight")
 	_check(GameState.tutorial_done,
-			"tutorial: finish must persist tutorial_done")
+		"tutorial: finish must persist tutorial_done")
+
+	# Learned once, never repeated on later launches.
+	hud.set("_tutorial_started", false)
+	hud.call("start_tutorial")
+	await process_frame
+	_check(not bool(hud.call("is_tutorial_active")),
+		"tutorial: a learned tutorial must not repeat")
 
 	# Skip path: a returning player can bail out in one tap.
 	GameState.tutorial_done = false

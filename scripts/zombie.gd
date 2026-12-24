@@ -283,6 +283,8 @@ class AttackTelegraph:
 	extends Node2D
 	var kind: int = 0
 	var length: float = 0.0
+	# Boss enrage fan: three landing rings instead of one.
+	var fan: bool = false
 	var _time: float = 0.0
 
 	func _ready() -> void:
@@ -345,6 +347,42 @@ class AttackTelegraph:
 				var rr: float = length * (0.30 + 0.22 * float(i) + 0.10 * pulse)
 				draw_arc(Vector2.ZERO, rr, 0.0, TAU, 56,
 						Color(0.85, 0.70, 1.0, 0.55 - 0.12 * float(i)), 5.0, true)
+		elif kind == 6:
+			# Boss stone throw (owner request 2026-12-24): the arc the
+			# stone will fly (same 88 px hop as BossStone) plus the
+			# landing ring at the exact damage radius, shown during
+			# the whole windup so the dodge starts before the throw.
+			# Enraged fan shows all three rings.
+			var centres: Array[Vector2] = [Vector2(length, 0)]
+			if fan:
+				centres = [Vector2(length, 0), Vector2(length, 145.0),
+						Vector2(length, -145.0)]
+			for centre: Vector2 in centres:
+				draw_circle(centre, 88.0,
+						Color(0.863, 0.361, 0.259, 0.13 + 0.07 * pulse))
+				draw_arc(centre, 88.0, 0.0, TAU, 56,
+						Color(0.145, 0.086, 0.043, 0.85), 9.0, true)
+				draw_arc(centre, 88.0, 0.0, TAU, 56,
+						Color(0.867, 0.416, 0.282, 0.70 + 0.30 * pulse), 5.0, true)
+				draw_arc(centre, 88.0 * (0.30 + 0.45 * pulse), 0.0, TAU, 44,
+						Color(0.89, 0.784, 0.408, 0.85), 4.0, true)
+			for i: int in range(1, 10):
+				var t: float = float(i) / 10.0
+				var point := Vector2(length * t, -sin(t * PI) * 88.0)
+				var dot_radius: float = lerpf(4.5, 8.0, t)
+				draw_circle(point, dot_radius + 2.5,
+						Color(0.145, 0.086, 0.043, 0.85))
+				draw_circle(point, dot_radius,
+						Color(0.98, 0.72, 0.36, 0.55 + 0.45 * t))
+		elif kind == 7:
+			# Boss bat windup: the swing hits everyone inside the
+			# strike radius, so the telegraph is that exact ring.
+			draw_circle(Vector2.ZERO, length,
+					Color(0.863, 0.361, 0.259, 0.10 + 0.06 * pulse))
+			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
+					Color(0.145, 0.086, 0.043, 0.85), 9.0, true)
+			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
+					Color(0.867, 0.416, 0.282, 0.70 + 0.30 * pulse), 5.0, true)
 
 
 ## Acid drip from the mouth so the spitter reads as a different
@@ -835,6 +873,28 @@ var _boss_windup_duration: float = BOSS_BAT_WINDUP
 ## Wave zombies hunt across the whole map; map-placed zombies wait
 ## until a hero comes inside AGGRO_RADIUS or hurts them.
 var hunts_always: bool = false
+## Adaptive horde (owner idea 2026-12-24): this zombie acts on the
+## hero's learned habits (scripts/adaptive_horde.gd). No extra speed
+## or damage -- smarter ground only: head for the favorite zone /
+## cut the route back, wait hidden in the favorite bush, lead
+## telegraphed shots toward the habitual dash and predicted spot.
+var is_adaptive: bool = false
+var adaptive_goal: Vector2 = Vector2.ZERO
+var has_adaptive_goal: bool = false
+var adaptive_lead: Vector2 = Vector2.ZERO
+var adaptive_habitual_velocity: Vector2 = Vector2.ZERO
+var adaptive_keep_distance: bool = false
+## Learned strafe rhythm (boss/spitter prediction): axis/sign/speed/
+## period of the hero's left-right pacing and time to the next flip.
+var adaptive_strafe: Dictionary = {}
+## Bush ambush: 0 none, 1 walking to the bush, 2 hidden waiting,
+## 3 revealing (rustle + alert, planted -- the fair warning).
+var ambush_state: int = 0
+var _ambush_wait_timer: float = 0.0
+var _ambush_reveal_timer: float = 0.0
+const AMBUSH_TRIGGER_RANGE: float = 300.0
+const AMBUSH_REVEAL_SECONDS: float = 0.45
+const AMBUSH_MAX_WAIT: float = 25.0
 ## Opening ring: zombies hold their ground while the FIGHT text is
 ## up, then close in as it fades (owner playtest: they attacked
 ## before the text had even disappeared).
@@ -948,6 +1008,7 @@ func _physics_process(delta: float) -> void:
 	_scream_cooldown = maxf(0.0, _scream_cooldown - delta)
 	_tick_frenzy(delta)
 	_tick_shield(delta)
+	_tick_ambush(delta)
 	if is_caravan and _tick_caravan(delta):
 		return
 	if _lunge_timer > 0.0:
@@ -1168,6 +1229,19 @@ func _process_authoritative_ai() -> void:
 		_update_animation(false)
 		return
 	var offset: Vector2 = target.global_position - global_position
+	if ambush_state == 2:
+		# Hidden in the bush, waiting for the hero's usual route.
+		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
+		_update_animation(false)
+		if offset.length() <= AMBUSH_TRIGGER_RANGE:
+			_begin_ambush_reveal()
+		return
+	if ambush_state == 3:
+		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
+		_update_animation(false)
+		return
 	if is_boss and _can_attack:
 		if offset.length() <= BOSS_BAT_RANGE:
 			velocity = Vector2.ZERO
@@ -1217,6 +1291,24 @@ func _process_authoritative_ai() -> void:
 			_attack(target)
 		_update_animation(false)
 		return
+	if is_adaptive and has_adaptive_goal and not is_boss \
+			and distance > 520.0 \
+			and global_position.distance_to(adaptive_goal) > 90.0:
+		# Ambush / cut-off: head for the hero's favorite ground (or
+		# the bush on his usual route) instead of chasing him. Once
+		# he is close, normal hunting takes over.
+		_move_toward_position(adaptive_goal, 60.0)
+		return
+	if ambush_state == 1 and has_adaptive_goal \
+			and global_position.distance_to(adaptive_goal) <= 90.0 \
+			and distance > AMBUSH_TRIGGER_RANGE + 60.0:
+		# Arrived at the bush unseen: settle in and wait.
+		ambush_state = 2
+		_ambush_wait_timer = AMBUSH_MAX_WAIT
+		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
+		_update_animation(false)
+		return
 	_move_toward_position(target.global_position,
 			BOSS_BAT_RANGE * 0.8 if is_boss else attack_range * 0.75)
 
@@ -1227,7 +1319,11 @@ func _process_authoritative_ai() -> void:
 ## standing as a free target.
 func _process_spitter_ai(target: GamePlayer, offset: Vector2,
 		distance: float) -> void:
-	if distance < SPIT_MIN_RANGE:
+	# Adaptive spitter vs a close-range brawler: keep a wider band
+	# instead of standing in shotgun range. Same speed, smarter ground.
+	var min_range: float = SPIT_MIN_RANGE + (70.0 if is_adaptive
+			and adaptive_keep_distance else 0.0)
+	if distance < min_range:
 		_move_toward_position(
 				global_position - offset.normalized() * 280.0, 12.0)
 		return
@@ -1718,6 +1814,9 @@ func _is_current_target_valid() -> bool:
 
 
 func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> void:
+	if ambush_state == 2:
+		# Shot in the bush: no free ambush after being spotted.
+		_begin_ambush_reveal()
 	if NetworkManager.is_client or dead or hp <= 0.0 or amount <= 0.0:
 		return
 	# Brief i-frames stop double-taps, but pellets of one shotgun blast
@@ -1933,6 +2032,67 @@ func _apply_network_state() -> void:
 		_die()
 
 
+## Where the hero will be: plain velocity lead for a normal zombie;
+## an adaptive one blends in the habitual velocity and the habitual
+## dash (sniper prediction, owner example). The telegraph shows the
+## lane either way, so a direction change still dodges.
+func _predicted_target_position(target: GamePlayer,
+		lead_time: float) -> Vector2:
+	if not is_adaptive:
+		return target.global_position + target.velocity * lead_time
+	var predicted: Vector2 = AdaptiveHorde.predict_position(
+			target.global_position, target.velocity,
+			adaptive_habitual_velocity, adaptive_lead, lead_time)
+	if not adaptive_strafe.is_empty():
+		# He paces in a rhythm (any direction, both axes): replace
+		# the linear guess on each patterned axis with where the
+		# pattern actually puts him. The telegraph still shows the
+		# lane -- break the rhythm to dodge.
+		for axis: int in 2:
+			var axis_pattern: Dictionary = adaptive_strafe.get(
+					"x" if axis == 0 else "y", {})
+			if axis_pattern.is_empty():
+				continue
+			var pattern: Vector2 = AdaptiveHorde.pattern_displacement(
+					axis, float(axis_pattern.get("sign", 1.0)),
+					float(axis_pattern.get("speed", 0.0)),
+					float(axis_pattern.get("period", 0.0)),
+					float(axis_pattern.get("to_flip", 0.0)), lead_time)
+			if axis == 0:
+				predicted.x = target.global_position.x + pattern.x \
+						+ adaptive_lead.x
+			else:
+				predicted.y = target.global_position.y + pattern.y \
+						+ adaptive_lead.y
+	return predicted
+
+
+func _begin_ambush_reveal() -> void:
+	ambush_state = 3
+	_ambush_reveal_timer = AMBUSH_REVEAL_SECONDS
+	_windup_time = 0.0
+	modulate = _base_modulate
+	_show_alert_label()
+	UISoundManager.play_ui_sound("weapon_swing.wav")
+
+
+func _tick_ambush(delta: float) -> void:
+	if ambush_state == 2:
+		_ambush_wait_timer -= delta
+		if _ambush_wait_timer <= 0.0:
+			# The hero changed his route: give up the bush and hunt.
+			# A wave must never stall on a zombie waiting forever.
+			ambush_state = 0
+			has_adaptive_goal = false
+			modulate = _base_modulate
+	elif ambush_state == 3:
+		_ambush_reveal_timer -= delta
+		if _ambush_reveal_timer <= 0.0:
+			ambush_state = 0
+			has_adaptive_goal = false
+			modulate = _base_modulate
+
+
 func _attack(target: GamePlayer) -> void:
 	# Telegraph first, strike second: the zombie plants, flashes and
 	# swells for ATTACK_WINDUP, then hits only if the hero is still in
@@ -1972,7 +2132,7 @@ func _runner_lunge_attack(target: GamePlayer) -> void:
 	special_action_code = SPECIAL_LUNGE_WINDUP
 	var distance: float = global_position.distance_to(target.global_position)
 	var lead_time: float = (LUNGE_WINDUP + distance / LUNGE_SPEED) * 0.85
-	var predicted: Vector2 = target.global_position + target.velocity * lead_time
+	var predicted: Vector2 = _predicted_target_position(target, lead_time)
 	telegraph_direction = (predicted - global_position).normalized()
 	telegraph_length = LUNGE_SPEED * LUNGE_DURATION
 	facing_left = telegraph_direction.x < 0.0
@@ -2049,7 +2209,7 @@ func _spitter_attack(target: GamePlayer) -> void:
 	special_action_code = SPECIAL_SPIT_WINDUP
 	var distance: float = global_position.distance_to(target.global_position)
 	var lead_time: float = (SPIT_WINDUP + distance / ACID_GLOB_SPEED) * 0.8
-	var predicted: Vector2 = target.global_position + target.velocity * lead_time
+	var predicted: Vector2 = _predicted_target_position(target, lead_time)
 	telegraph_direction = (predicted - global_position).normalized()
 	telegraph_length = global_position.distance_to(predicted)
 	facing_left = telegraph_direction.x < 0.0
@@ -2312,11 +2472,19 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_SPIT_WINDUP \
 			or special_action_code == SPECIAL_FUSE \
 			or special_action_code == SPECIAL_SCREAM
-	_telegraph.visible = winding and telegraph_direction != Vector2.ZERO \
-			and not dead
+	# Boss windups telegraph too: stone arc + landing ring (kind 6),
+	# bat strike ring (kind 7). Aim state replicates like the rest.
+	var boss_kind: int = 0
+	if boss_action_code == BOSS_ACTION_THROW_WINDUP:
+		boss_kind = 6
+	elif boss_action_code == BOSS_ACTION_BAT_WINDUP:
+		boss_kind = 7
+	_telegraph.visible = (winding or boss_kind != 0) \
+			and telegraph_direction != Vector2.ZERO and not dead
 	if _telegraph.visible:
-		_telegraph.kind = special_action_code
+		_telegraph.kind = boss_kind if boss_kind != 0 else special_action_code
 		_telegraph.length = telegraph_length
+		_telegraph.fan = boss_kind == 6 and boss_enraged
 		_telegraph.rotation = telegraph_direction.angle()
 	if special_action_code == SPECIAL_LUNGE_LEAP and not dead:
 		_leap_ghost_timer -= delta
@@ -2680,6 +2848,27 @@ func _update_telegraph_visual(delta: float) -> void:
 				var swell: float = _base_sprite_scale * (1.0 + 0.16 * pulse)
 				animated_sprite.scale = Vector2.ONE * swell
 		return
+	elif ambush_state == 2:
+		# Hidden in the favorite bush: mostly leaves, a faint shape
+		# and a slow rustle swell -- spotable up close, not invisible.
+		var rustle: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+		modulate = Color(_base_modulate.r, _base_modulate.g,
+				_base_modulate.b, 0.32 + 0.10 * rustle)
+		if animated_sprite != null:
+			animated_sprite.scale = _base_sprite_scale \
+					* Vector2(1.0 + 0.05 * rustle, 1.0 - 0.04 * rustle)
+		return
+	elif ambush_state == 3:
+		# Revealing: bright flash + swell, planted. This is the
+		# warning that makes the ambush fair -- dash now.
+		var reveal_pulse: float = 0.5 + 0.5 * sin(_windup_time * 30.0)
+		_windup_time += delta
+		modulate = _base_modulate.lerp(Color(2.0, 1.6, 0.4),
+				0.4 + 0.4 * reveal_pulse)
+		if animated_sprite != null:
+			animated_sprite.scale = Vector2.ONE * _base_sprite_scale \
+					* (1.0 + 0.18 * reveal_pulse)
+		return
 	elif is_frenzied:
 		# Violet frenzy pulse: this zombie was woken by a scream.
 		var frenzy_pulse: float = 0.5 + 0.5 * sin(_frenzy_visual_time * 12.0)
@@ -2939,12 +3128,17 @@ func _boss_bat_attack(target: GamePlayer) -> void:
 	boss_action_code = BOSS_ACTION_BAT_WINDUP
 	_boss_windup_duration = BOSS_BAT_WINDUP
 	facing_left = target.global_position.x < global_position.x
+	# Ground ring = exact strike radius for the whole windup.
+	telegraph_direction = Vector2.RIGHT
+	telegraph_length = BOSS_BAT_STRIKE_RANGE
 	_windup_interrupted = false
 	_windup_time = 0.0
 	_update_animation(false)
 	await get_tree().create_timer(BOSS_BAT_WINDUP).timeout
 	is_winding_up = false
 	boss_action_code = BOSS_ACTION_BAT_SWING
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
 	UISoundManager.play_ui_sound("weapon_swing.wav")
 	if is_instance_valid(self) and not dead and not _windup_interrupted \
 			and is_instance_valid(target) and target.hp > 0.0 \
@@ -2976,10 +3170,16 @@ func _boss_throw_attack(target: GamePlayer) -> void:
 	# Aim locks when the windup starts: moving during the windup or
 	# the flight both dodge the ring. Re-aiming at launch would
 	# punish exactly the dodge the telegraph asks for.
-	var aim: Vector2 = target.global_position + target.velocity * 0.32
+	var aim: Vector2 = _predicted_target_position(target, 0.32)
+	# Arc + landing ring from the first windup frame, locked to the
+	# same aim the stone will use (replicates via telegraph state).
+	telegraph_direction = (aim - global_position).normalized()
+	telegraph_length = global_position.distance_to(aim)
 	await get_tree().create_timer(BOSS_THROW_WINDUP).timeout
 	is_winding_up = false
 	boss_action_code = BOSS_ACTION_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
 	_throw_cooldown = 1.7 if boss_enraged else 2.7
 	if is_instance_valid(self) and not dead and not _windup_interrupted \
 			and is_instance_valid(target) and target.hp > 0.0:
