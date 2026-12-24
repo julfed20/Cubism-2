@@ -75,6 +75,22 @@ const SPECIAL_SPIT_WINDUP: int = 3
 ## it (windup interrupt) or echo-stun it. If it detonates it drops
 ## nothing: the explosion was the price of ignoring it.
 const SPECIAL_FUSE: int = 4
+## Elite screamer (roadmap layer 2, second elite behaviour): a violet
+## zombie that hangs back with the pack, plants, and screams -- every
+## zombie inside the telegraphed ring goes frenzied (faster, alerted)
+## for a few seconds. It turns a manageable pack into a surge, so the
+## counterplay is priority: kill it, shove it or echo-stun it during
+## the inhale, before the scream lands. Alone it is just a zombie:
+## it only screams with a pack around it worth waking.
+const SPECIAL_SCREAM: int = 5
+const SCREAMER_TINT := Color(1.30, 0.85, 1.75)
+const SCREAM_TRIGGER_RANGE: float = 480.0
+const SCREAM_RADIUS: float = 340.0
+const SCREAM_WINDUP: float = 0.9
+const SCREAM_COOLDOWN: float = 7.0
+const SCREAM_MIN_PACK: int = 2
+const FRENZY_SECONDS: float = 3.5
+const FRENZY_SPEED_MULT: float = 1.45
 const EXPLODER_TINT := Color(1.58, 0.36, 0.32)
 const FUSE_TRIGGER_RANGE: float = 128.0
 const FUSE_SECONDS: float = 1.1
@@ -295,6 +311,16 @@ class AttackTelegraph:
 					Color(0.95, 0.36, 0.22, 0.70 + 0.30 * pulse), 7.0, true)
 			draw_arc(Vector2.ZERO, length * (0.25 + 0.65 * pulse), 0.0, TAU, 56,
 					Color(0.98, 0.75, 0.30, 0.85), 5.0, true)
+		elif kind == 5:
+			# Screamer inhale: the ring IS the frenzy radius; rings
+			# collapsing inward are the breath being taken.
+			draw_circle(Vector2.ZERO, length, Color(0.55, 0.35, 0.90, 0.10 + 0.07 * pulse))
+			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
+					Color(0.72, 0.50, 1.0, 0.70 + 0.30 * pulse), 7.0, true)
+			for i: int in 3:
+				var rr: float = length * (0.30 + 0.22 * float(i) + 0.10 * pulse)
+				draw_arc(Vector2.ZERO, rr, 0.0, TAU, 56,
+						Color(0.85, 0.70, 1.0, 0.55 - 0.12 * float(i)), 5.0, true)
 
 
 ## Acid drip from the mouth so the spitter reads as a different
@@ -350,6 +376,69 @@ class ExploderMark:
 			var a: float = _time * 2.2 + TAU * float(i) / 5.0
 			draw_circle(Vector2(cos(a) * 40.0, 52.0 + sin(a) * 11.0),
 					3.2, Color(0.98, 0.72, 0.28, 0.85))
+
+
+## Violet ring + sound arcs over the screamer's head so the priority
+## target reads from across the screen, before the inhale starts.
+class ScreamerMark:
+	extends Node2D
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = 2
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 5.0)
+		var points := PackedVector2Array()
+		for i: int in 28:
+			var a: float = TAU * float(i) / 28.0
+			points.append(Vector2(cos(a) * 44.0, 52.0 + sin(a) * 12.0))
+		draw_colored_polygon(points, Color(0.08, 0.05, 0.12, 0.30))
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * (46.0 + pulse * 5.0),
+					52.0 + sin(a) * (13.0 + pulse * 2.0)))
+		draw_polyline(ring, Color(0.72, 0.50, 1.0, 0.45 + 0.35 * pulse),
+				5.0, true)
+		# Sound arcs bursting from the head, cycling outward.
+		for i: int in 3:
+			var phase: float = fmod(_time * 1.6 + float(i) / 3.0, 1.0)
+			var r: float = 18.0 + phase * 40.0
+			var alpha: float = (1.0 - phase) * 0.95
+			draw_arc(Vector2(0, -34), r, -2.35, -0.79, 20,
+					Color(0.88, 0.72, 1.0, alpha), 6.0, true)
+
+
+## The scream itself: violet rings racing out to the frenzy radius.
+## Visual only; the host applies frenzy, clients mirror the wave.
+class ScreamWave:
+	extends Node2D
+	var radius: float = 340.0
+	var _age: float = 0.0
+
+	func _ready() -> void:
+		z_index = 3
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= 0.65:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(_age / 0.65, 0.0, 1.0)
+		for i: int in 3:
+			var tt: float = clampf(t * 1.25 - float(i) * 0.14, 0.0, 1.0)
+			if tt <= 0.0:
+				continue
+			draw_arc(Vector2.ZERO, radius * tt, 0.0, TAU, 64,
+					Color(0.80, 0.62, 1.0, (1.0 - tt) * 0.85), 8.0, true)
 
 
 ## Acid glob spat by the spitter: fast, swept collision so it cannot
@@ -574,6 +663,14 @@ var is_spitter: bool = false
 var is_boss: bool = false
 var is_exploder: bool = false
 var _exploder_mark: ExploderMark
+var is_screamer: bool = false
+var _screamer_mark: ScreamerMark
+var _scream_cooldown: float = 2.0
+## Frenzy from a screamer's cry: host ticks the timer and the speed;
+## is_frenzied replicates so clients draw the violet pulse too.
+var is_frenzied: bool = false
+var _frenzy_timer: float = 0.0
+var _frenzy_visual_time: float = 0.0
 var _exploded: bool = false
 ## Replicated dash-threat state so clients draw the same telegraph:
 ## which special attack is winding up, its locked aim and length.
@@ -669,6 +766,8 @@ func _ready() -> void:
 		_apply_spitter_look()
 	elif is_exploder:
 		_apply_exploder_look()
+	elif is_screamer:
+		_apply_screamer_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
 		# Hat painted into the winter zombie sheets, frame by frame.
 		animated_sprite.sprite_frames = _winter_zombie_frames("zombie")
@@ -703,6 +802,8 @@ func _physics_process(delta: float) -> void:
 	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
 	_lunge_cooldown = maxf(0.0, _lunge_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
+	_scream_cooldown = maxf(0.0, _scream_cooldown - delta)
+	_tick_frenzy(delta)
 	if _lunge_timer > 0.0:
 		_process_lunge_leap(delta)
 		return
@@ -727,6 +828,10 @@ func _process(delta: float) -> void:
 		_apply_spitter_look()
 	if is_exploder and _exploder_mark == null:
 		_apply_exploder_look()
+	if is_screamer and _screamer_mark == null:
+		_apply_screamer_look()
+	if is_frenzied:
+		_frenzy_visual_time += delta
 	_update_attack_telegraph(delta)
 	_update_telegraph_visual(delta)
 	if _boss_shadow != null:
@@ -798,6 +903,9 @@ func apply_echo_stun(duration: float) -> bool:
 		_windup_interrupted = true
 	if special_action_code == SPECIAL_FUSE:
 		# The pulse snuffs the fuse: defused, no detonation.
+		_windup_interrupted = true
+	if special_action_code == SPECIAL_SCREAM:
+		# The pulse cuts the inhale: no scream, no frenzy.
 		_windup_interrupted = true
 	if _lunge_timer > 0.0:
 		# The pulse also stops a leap already in the air.
@@ -933,6 +1041,16 @@ func _process_authoritative_ai() -> void:
 	if is_spitter and distance > attack_range:
 		_process_spitter_ai(target, offset, distance)
 		return
+	if is_screamer and _can_attack and _scream_cooldown <= 0.0 \
+			and distance > attack_range and distance <= SCREAM_TRIGGER_RANGE \
+			and _pack_in_scream_radius() >= SCREAM_MIN_PACK:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_screamer_attack(target)
+			_update_animation(false)
+			return
+		# Another telegraph is up: stagger so reads never stack.
+		_scream_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -970,7 +1088,7 @@ func _process_spitter_ai(target: GamePlayer, offset: Vector2,
 		_spit_cooldown = 0.3
 	var strafe_sign: float = 1.0 if absi(hash(zombie_id)) % 2 == 0 else -1.0
 	velocity = offset.normalized().orthogonal() * strafe_sign \
-			* speed * 0.45 * _resin_speed_multiplier()
+			* speed * 0.45 * _resin_speed_multiplier() * frenzy_speed_multiplier()
 	facing_left = offset.x < 0.0
 	move_and_slide()
 	network_position = global_position
@@ -1051,7 +1169,7 @@ func _move_toward_position(at: Vector2, stopping_distance: float) -> void:
 	_ai_moving = true
 	# The NavigationAgent is kept for RVO avoidance between zombies;
 	# the desired direction itself comes from the hybrid steering.
-	navigation_agent.velocity = direction * speed * _resin_speed_multiplier()
+	navigation_agent.velocity = direction * speed * _resin_speed_multiplier() * frenzy_speed_multiplier()
 	_update_animation(true)
 
 
@@ -1537,15 +1655,19 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		# Killed with the fuse lit: defused by damage.
 		Analytics.track("elite_event", {"elite": "exploder",
 				"outcome": "defused"})
+	if is_screamer and special_action_code == SPECIAL_SCREAM:
+		# Killed mid-inhale: the priority play worked.
+		Analytics.track("elite_event", {"elite": "screamer",
+				"outcome": "interrupted"})
 	# Authoritative death (host/single only; clients get die_network):
 	# the game drops the coin reward so it replicates via the spawner.
 	var game: Node = _find_game()
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (10 if is_exploder else (4 if is_runner else 0)), is_boss)
+				70 if is_boss else (10 if is_exploder or is_screamer else (4 if is_runner else 0)), is_boss)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (6 if is_spitter else (4 if is_runner else 0)))
+				70 if is_boss else (10 if is_screamer else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated")
 	if game != null and game.has_method("on_zombie_killed"):
@@ -1576,6 +1698,8 @@ func _die() -> void:
 	if _boss_shadow != null:
 		_boss_shadow.visible = false
 	_noise_lures.clear()
+	is_frenzied = false
+	_frenzy_timer = 0.0
 	_echo_stun_timer = 0.0
 	_clear_echo_stun_label()
 	if animated_sprite != null:
@@ -1846,6 +1970,113 @@ static func blast_damage(max_damage: float, distance: float) -> float:
 	return max_damage * lerpf(1.0, 0.4, ratio)
 
 
+## Screamer inhale: plant, swell, ring on the ground for SCREAM_WINDUP.
+## Killing it, shoving it or echo-stunning it cuts the scream;
+## otherwise the pack inside the ring goes frenzied.
+func _screamer_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_SCREAM
+	telegraph_direction = Vector2.RIGHT
+	telegraph_length = SCREAM_RADIUS
+	facing_left = target.global_position.x < global_position.x
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	await get_tree().create_timer(SCREAM_WINDUP).timeout
+	is_winding_up = false
+	if not is_instance_valid(self) or dead:
+		return
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	if _windup_interrupted or is_echo_stunned():
+		Analytics.track("elite_event", {"elite": "screamer",
+				"outcome": "interrupted"})
+		_scream_cooldown = 3.0
+	else:
+		_scream_cooldown = SCREAM_COOLDOWN
+		_release_scream()
+	await get_tree().create_timer(0.6).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+func _release_scream() -> void:
+	Analytics.track("elite_event", {"elite": "screamer",
+			"outcome": "screamed"})
+	_spawn_scream_wave(global_position)
+	UISoundManager.play_ui_sound("screamer_scream.wav")
+	if NetworkManager.is_host:
+		sync_scream_wave.rpc(global_position)
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead or other.is_boss:
+			continue
+		if other.global_position.distance_to(global_position) <= SCREAM_RADIUS:
+			other.apply_frenzy(FRENZY_SECONDS)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_scream_wave(at: Vector2) -> void:
+	_spawn_scream_wave(at)
+	UISoundManager.play_ui_sound("screamer_scream.wav")
+
+
+func _spawn_scream_wave(at: Vector2) -> void:
+	var parent: Node = get_parent()
+	if parent == null:
+		return
+	var wave := ScreamWave.new()
+	wave.radius = SCREAM_RADIUS
+	parent.add_child(wave)
+	wave.global_position = at
+
+
+## Pack zombies the scream would actually wake (boss excluded: it
+## does not take orders from a screamer).
+func _pack_in_scream_radius() -> int:
+	var count: int = 0
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead or other.is_boss:
+			continue
+		if other.global_position.distance_to(global_position) <= SCREAM_RADIUS:
+			count += 1
+	return count
+
+
+## Frenzy: faster feet and full alert for a few seconds. Host/single
+## only; clients mirror is_frenzied for the violet pulse.
+func apply_frenzy(duration: float) -> bool:
+	if not NetworkManager.is_single and not NetworkManager.is_host:
+		return false
+	if dead or hp <= 0.0 or is_boss or duration <= 0.0:
+		return false
+	_frenzy_timer = maxf(_frenzy_timer, duration)
+	is_frenzied = true
+	_alerted = true
+	return true
+
+
+func frenzy_speed_multiplier() -> float:
+	return FRENZY_SPEED_MULT if is_frenzied else 1.0
+
+
+func _tick_frenzy(delta: float) -> void:
+	if _frenzy_timer <= 0.0:
+		return
+	_frenzy_timer = maxf(0.0, _frenzy_timer - delta)
+	if _frenzy_timer <= 0.0:
+		is_frenzied = false
+
+
 func _launch_acid_glob(direction: Vector2) -> void:
 	var from_pos: Vector2 = global_position + Vector2(0, -34)
 	_spawn_acid_glob(from_pos, direction * ACID_GLOB_SPEED, true)
@@ -1883,7 +2114,8 @@ func _update_attack_telegraph(delta: float) -> void:
 		add_child(_telegraph)
 	var winding: bool = special_action_code == SPECIAL_LUNGE_WINDUP \
 			or special_action_code == SPECIAL_SPIT_WINDUP \
-			or special_action_code == SPECIAL_FUSE
+			or special_action_code == SPECIAL_FUSE \
+			or special_action_code == SPECIAL_SCREAM
 	_telegraph.visible = winding and telegraph_direction != Vector2.ZERO \
 			and not dead
 	if _telegraph.visible:
@@ -1953,6 +2185,20 @@ func _apply_exploder_look() -> void:
 	add_child(_exploder_mark)
 
 
+func _apply_screamer_look() -> void:
+	if _screamer_mark != null:
+		return
+	_base_modulate = SCREAMER_TINT
+	_base_sprite_scale = 1.12
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 0.95
+	_screamer_mark = ScreamerMark.new()
+	_screamer_mark.name = "ScreamerMark"
+	add_child(_screamer_mark)
+
+
 func _apply_runner_look() -> void:
 	# Runners bite softer than the wave's normal zombie (10 -> 8 at
 	# wave 1) at every wave, instead of a flat 8 forever.
@@ -2006,6 +2252,14 @@ func _update_telegraph_visual(delta: float) -> void:
 			if animated_sprite != null:
 				var swell: float = _base_sprite_scale * (1.0 + 0.22 * fuse_pulse)
 				animated_sprite.scale = Vector2.ONE * swell
+		elif special_action_code == SPECIAL_SCREAM:
+			# Inhale swell: violet pulse, chest filling before the cry.
+			var inhale: float = clampf(_windup_time / SCREAM_WINDUP, 0.0, 1.0)
+			modulate = _base_modulate.lerp(Color(1.15, 0.75, 2.1),
+					0.30 + 0.55 * inhale)
+			if animated_sprite != null:
+				var swell: float = _base_sprite_scale * (1.0 + 0.26 * inhale)
+				animated_sprite.scale = Vector2.ONE * swell
 		elif special_action_code == SPECIAL_LUNGE_WINDUP:
 			# Crouch squash before the leap, orange flash.
 			modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25),
@@ -2020,6 +2274,11 @@ func _update_telegraph_visual(delta: float) -> void:
 				var swell: float = _base_sprite_scale * (1.0 + 0.16 * pulse)
 				animated_sprite.scale = Vector2.ONE * swell
 		return
+	elif is_frenzied:
+		# Violet frenzy pulse: this zombie was woken by a scream.
+		var frenzy_pulse: float = 0.5 + 0.5 * sin(_frenzy_visual_time * 12.0)
+		modulate = _base_modulate.lerp(Color(1.25, 0.82, 1.95),
+				0.45 + 0.35 * frenzy_pulse)
 	else:
 		modulate = _base_modulate
 	if animated_sprite != null and not is_equal_approx(animated_sprite.scale.x, _base_sprite_scale):
@@ -2076,7 +2335,8 @@ func _update_animation(moving: bool) -> void:
 	# otherwise the feet slide against the ground.
 	animated_sprite.speed_scale = 1.0 if is_attacking else \
 			(1.45 if is_runner else (0.9 if is_spitter else \
-			(1.35 if is_boss and boss_enraged else 1.0)))
+			(1.35 if is_boss and boss_enraged else \
+					(1.35 if is_frenzied else 1.0))))
 	if is_attacking and is_boss:
 		# Bat and stone throw have their own sheets, timed to the
 		# windup clocks; during recovery the action code clears, so

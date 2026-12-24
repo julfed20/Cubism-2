@@ -16,6 +16,31 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite screamer, second elite behaviour 2026-12-24 (hourly sprint,
+  backlog #2, roadmap volume layer): a violet, bigger zombie with
+  sound arcs over its head, from classic wave 8 (every 9th spawn
+  slot, cap 1+wave/10 max 2; BR wave 2 one). With at least two pack
+  zombies inside 340 px and the hero within 480 it plants and
+  inhales for 0.9 s -- the ring on the ground is the exact frenzy
+  radius -- then screams (synthesized screamer_scream.wav, violet
+  wave rings): every zombie in the ring (boss excluded, itself
+  excluded) goes frenzied for 3.5 s, +45% speed, full alert, violet
+  pulse (is_frenzied replicates for clients; scream wave + sound
+  RPC). Alone it never screams. Counterplay is priority: kill it,
+  melee-shove it or echo-stun it during the inhale and the pack
+  stays calm; 7 s cooldown between screams, staggered behind other
+  telegraphs. Context tip "Screamer zombie! Kill it before it wakes
+  the pack!" RU/EN/SAH, elite_event screamer screamed/interrupted
+  (ANALYTICS.md). tests/elite_screamer_test.gd in run_all (cadence/
+  caps, ring = frenzy radius, in-ring frenzied / outside calm /
+  self unbuffed, frenzy expires, lonely never screams, kill and
+  shove interrupt); run_all ALL TESTS PASS. Screenshots
+  hidden_files/elite-screamer/screenshots/ (inhale ring, scream,
+  frenzied pack 2400x1080; first shots caught it too dark, tint
+  lightened), harness tools/elite_screamer_shot. Not published yet;
+  ships in the next morning build + devlog ("kill the screamer
+  first"). Remainder in Next #2.
+
 - Perk card icons 2026-12-24 (hourly sprint, backlog #1 remainder):
   cards were colour + tag + text only, so under the online 20 s
   deadline a player had to read three descriptions to tell them
@@ -1617,10 +1642,10 @@ next game.
    icons done 2026-12-24 (see Completed); maybe a second pool wave
    once combinations prove out. Do not add flat
    +damage perks -- combinations carry the run.
-2. [Volume: situations, not content] Elite exploder done 2026-12-24
+2. [Volume: situations, not content] Elite exploder + screamer done 2026-12-24
    (see Completed). Remainder, one at a time, each built for a
-   clippable moment: more elite behaviours (shieldbearer shielding
-   others, screamer calling a swarm), random match events (eclipse,
+   clippable moment: more elite behaviours (shieldbearer guarding
+   the pack), random match events (eclipse,
    unstable portals, a loot caravan), and secrets (e.g. a hidden
    boss triggered by opening every chest before a set wave). Enemy
    variety means new behaviour and combinations, not just more HP.

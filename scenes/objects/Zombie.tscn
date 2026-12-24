@@ -41,6 +41,9 @@ properties/9/replication_mode = 2
 properties/10/path = NodePath(".:is_spitter")
 properties/10/spawn = true
 properties/10/replication_mode = 2
+properties/11/path = NodePath(".:is_frenzied")
+properties/11/spawn = true
+properties/11/replication_mode = 2
 
 [node name="Zombie" type="CharacterBody2D" unique_id=401401954]
 collision_layer = 4
