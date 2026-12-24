@@ -52,6 +52,34 @@ func _run() -> void:
 			"tutorial: joystick hole must sit on the left, got %s"
 			% str(overlay.get("hole_rect")))
 
+	# Spotlight shape (owner 2026-12-24: the hero cut-out was a
+	# sharp bright SQUARE): both holes are round ellipses with a
+	# feathered edge -- bright centre, fully dim corners, a soft
+	# ramp between, and overlapping holes never bite each other.
+	overlay.set("dim_alpha", 0.74)
+	overlay.call("set_hole", Rect2(400, 300, 200, 200), false)
+	overlay.set("hole2_rect", Rect2(900, 300, 240, 240))
+	var alpha_at := func(pos: Vector2) -> float:
+		return float(overlay.call("spotlight_alpha_at", pos))
+	_check(alpha_at.call(Vector2(500, 400)) < 0.01,
+			"spotlight: main hole centre must be bright")
+	_check(alpha_at.call(Vector2(1020, 420)) < 0.01,
+			"spotlight: second hole centre must be bright")
+	_check(alpha_at.call(Vector2(400, 300)) > 0.70,
+			"spotlight: main hole corner must be dim, not a square")
+	_check(alpha_at.call(Vector2(900, 300)) > 0.70,
+			"spotlight: second hole corner must be dim, not a square")
+	var feather_mid: float = alpha_at.call(Vector2(500 + 104 + 15, 400))
+	_check(feather_mid > 0.05 and feather_mid < 0.70,
+			"spotlight: edge must feather, got %f" % feather_mid)
+	_check(alpha_at.call(Vector2(700, 400)) > 0.70,
+			"spotlight: far from both holes must be full dim")
+	overlay.set("hole2_rect", Rect2(520, 300, 240, 240))
+	_check(alpha_at.call(Vector2(560, 400)) < 0.01,
+			"spotlight: overlapping holes must stay bright between")
+	overlay.set("hole2_rect", Rect2())
+	hud.call("_refresh_tutorial_step")
+
 	# A bare touch is not enough: the joystick must really drag.
 	var joystick: Control = hud.get_node("HUDRoot/VirtualJoystick")
 	joystick.set("value", Vector2.RIGHT)

@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Round soft tutorial spotlight 2026-12-24 (owner, on the medkit
+  swap screenshot: «почему там в затемненном экране какой-то вырез
+  квадратный?»): the dim was rect subtraction plus corner
+  polygons for the MAIN hole only, so the second hole (hero,
+  medkit lesson) stayed a sharp bright square, and it was still
+  shown on the use phase where the targets are the medkit slot
+  and the heal button. The dim is now one shader quad
+  (scripts/tutorial_dim.gdshader): two elliptical holes with a
+  30 px feathered edge, overlapping holes never bite each other,
+  half-off-screen holes clip naturally; one fullscreen quad only
+  while a lesson is visible, menu pays nothing. Medkit lesson:
+  hero spotlight only on chest/pickup phases; use phase lights
+  the medkit slot + heal button with an arrow slot -> heal (slot
+  alone on desktop). Ellipse ring hugs the hole instead of a
+  circle of its larger side. spotlight_tutorial_test now checks
+  the shape (bright centres, dim corners, feather ramp, overlap);
+  screenshots hidden_files/tutorial-spotlight-round/screenshots/
+  + tools/screenshots/spotlight-round.jpg, harness
+  tools/spotlight_round_shot (phase=pickup|use). Not published
+  yet; ships in the next morning build.
 - Medkit lesson full-inventory swap 2026-12-24 (owner playtest
   video, HP 77->59->51, all 9 slots full, chest medkit un-pickable):
   ONLY while the medkit lesson explicitly sends the hero for the

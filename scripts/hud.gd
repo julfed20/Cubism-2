@@ -1942,6 +1942,8 @@ func start_tutorial(_after_death: bool = false,
 	_tutorial_overlay.dim_alpha = 0.74
 	_tutorial_overlay.move_guide_active = false
 	_tutorial_overlay.target_marker_active = false
+	_tutorial_overlay.hole2_rect = Rect2()
+	_tutorial_overlay.arrow_from = Vector2.ZERO
 	_tutorial_skip_button.visible = true
 	# Above every other HUD plate/button: the dim must cover them all
 	# except the spotlight hole.
@@ -2123,11 +2125,16 @@ func _update_medkit_lesson() -> void:
 	var canvas := get_viewport().get_canvas_transform()
 	var hero_screen: Vector2 = canvas * player.global_position
 	var origin: Vector2 = _tutorial_overlay.global_position
-	# Hero stays lit under the dim.
-	var hero_hole := Rect2(hero_screen - Vector2(120, 120),
-			Vector2(240, 240))
-	hero_hole.position -= origin
-	_tutorial_overlay.hole2_rect = hero_hole
+	if _medkit_phase in ["chest", "pickup"]:
+		# Hero stays lit under the dim while running for the
+		# medkit (round soft spotlight; it used to be a sharp
+		# bright square -- owner 2026-12-24). The dashed path is
+		# the guide here, no arrow.
+		var hero_hole := Rect2(hero_screen - Vector2(120, 120),
+				Vector2(240, 240))
+		hero_hole.position -= origin
+		_tutorial_overlay.hole2_rect = hero_hole
+		_tutorial_overlay.arrow_from = Vector2.ZERO
 	if _medkit_phase == "chest":
 		_set_text(_tutorial_title,
 				tr("Low health! Follow the path — a medkit is in that chest!"))
@@ -2188,6 +2195,9 @@ func _update_medkit_lesson() -> void:
 			tr("Tap the medkit, then the heal button!"))
 	_tutorial_overlay.path_active = false
 	_tutorial_overlay.target_marker_active = false
+	# The targets now are the medkit slot and the heal button, not
+	# the hero: both stay lit, an arrow shows the order (slot ->
+	# heal). No bright window around the hero on this phase.
 	if slot < slot_panels.size():
 		var panel: Panel = slot_panels[slot]
 		var pulse: float = 0.5 + 0.5 * sin(
@@ -2197,7 +2207,18 @@ func _update_medkit_lesson() -> void:
 		panel.scale = Vector2.ONE * (1.12 + pulse * 0.10)
 		var slot_hole: Rect2 = panel.get_global_rect().grow(18.0)
 		slot_hole.position -= origin
-		_tutorial_overlay.set_hole(slot_hole, false)
+		if action_button.visible:
+			var heal_hole: Rect2 = \
+					action_button.get_global_rect().grow(18.0)
+			heal_hole.position -= origin
+			_tutorial_overlay.hole2_rect = slot_hole
+			_tutorial_overlay.arrow_from = slot_hole.get_center()
+			_tutorial_overlay.set_hole(heal_hole, false)
+		else:
+			# Desktop: no heal button, the slot alone is the target.
+			_tutorial_overlay.hole2_rect = Rect2()
+			_tutorial_overlay.arrow_from = Vector2.ZERO
+			_tutorial_overlay.set_hole(slot_hole, false)
 	action_button.modulate = Color(1.35, 1.35, 1.35)
 
 
@@ -2252,6 +2273,7 @@ func _begin_context_tip(tip_id: String, action: String,
 	_tutorial_overlay.dim_alpha = 0.45
 	_tutorial_overlay.move_guide_active = false
 	_tutorial_overlay.target_marker_active = false
+	_tutorial_overlay.hole2_rect = Rect2()
 	_tutorial_skip_button.visible = false
 	hud_root.move_child(_tutorial_overlay, -1)
 	if action == "reload":
