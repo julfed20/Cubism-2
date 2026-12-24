@@ -58,14 +58,14 @@ jobs:
       - name: Export Web
         run: |
           mkdir -p build/web
-          godot --headless --path . --export-release "Web" build/web/index.html
+          godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee /tmp/web.log || { tail -15 /tmp/web.log | while IFS= read -r l; do echo "::error::web: $l"; done; exit 1; }
           test -f build/web/index.html
           (cd build/web && zip -r ../Cubism2-web.zip .)
 
       - name: Export Windows
         run: |
           mkdir -p build/windows
-          godot --headless --path . --export-release "Windows Desktop" build/windows/Cubism2.exe
+          godot --headless --path . --export-release "Windows Desktop" build/windows/Cubism2.exe 2>&1 | tee /tmp/win.log || { tail -15 /tmp/win.log | while IFS= read -r l; do echo "::error::win: $l"; done; exit 1; }
           test -f build/windows/Cubism2.exe
           test -f build/windows/Cubism2.pck
           (cd build/windows && zip -r ../Cubism2-windows.zip .)
@@ -96,7 +96,7 @@ jobs:
       - name: Export Android debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/Cubism2.apk
+          godot --headless --path . --export-debug "Android" build/Cubism2.apk 2>&1 | tee /tmp/apk.log || { tail -20 /tmp/apk.log | while IFS= read -r l; do echo "::error::apk: $l"; done; exit 1; }
           test -f build/Cubism2.apk
 
       - name: Upload artifacts
