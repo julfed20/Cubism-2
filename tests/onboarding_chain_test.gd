@@ -170,14 +170,25 @@ func _run() -> void:
 	_check(GameState.current_mode == "classic"
 			and GameState.current_level == 1,
 			"chain: tutorial completion arms a Classic run")
-	var tut_panel: Node = tut_game.get_node("UI/DeathPanel")
-	# The fade fires after a short beat; free the game before it so
-	# the test scene is not replaced. Destination is what matters:
-	# Classic, not the menu.
+	# Seamless (owner playtest): the tutorial scene itself becomes
+	# the classic run -- same scene instance, no fade/reload, wave 1
+	# armed in place and fresh chests around the hero.
 	await process_frame
-	_check(str(tut_panel.call("fade_destination")) == "classic",
-			"chain: tutorial fades into Classic, not the menu, got %s"
-			% str(tut_panel.call("fade_destination")))
+	_check(is_instance_valid(tut_game) and tut_game.is_inside_tree(),
+			"chain: tutorial scene stays alive, no scene change")
+	_check(not bool(tut_game.get("tutorial_active"))
+			and not bool(tut_game.get("match_finished")),
+			"chain: tutorial hands over to a live classic run")
+	_check(int(tut_game.get("wave_number")) == 1
+			and int(tut_game.get("_wave_pending_spawns")) > 0,
+			"chain: wave 1 armed in the same scene, pending %s"
+			% str(tut_game.get("_wave_pending_spawns")))
+	var grad_chests: int = 0
+	for node: Node in tut_game.get_node("MapContainer/Entities").get_children():
+		if node is GameChest and str(node.get("chest_id")).begins_with("chest_grad_"):
+			grad_chests += 1
+	_check(grad_chests >= 1,
+			"chain: fresh graduation chests spawned, got %d" % grad_chests)
 	tut_game.queue_free()
 	await process_frame
 

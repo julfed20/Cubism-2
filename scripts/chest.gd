@@ -5,6 +5,9 @@ class_name GameChest
 @export var chest_id: String = ""
 
 var opened: bool = false
+## Medkit lesson (owner 2026-12-24): when set, this chest is
+## guaranteed to contain the item (100%), on top of normal loot.
+var forced_loot_id: String = ""
 var _open_requested: bool = false
 var _request_generation: int = 0
 # A client request can be silently dropped by the host (its copy of
@@ -110,6 +113,8 @@ func _spawn_loot() -> void:
 		loot.append(_pick_random_loot())
 	if randf() < ARMOR_CHANCE:
 		loot.append(pick_armor_id(randi() % 100))
+	if not forced_loot_id.is_empty() and forced_loot_id not in loot:
+		loot.append(forced_loot_id)
 	loot.shuffle()
 	for index in loot.size():
 		var item_id := loot[index]

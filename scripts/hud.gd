@@ -116,6 +116,14 @@ var _tip_target_world: Vector2 = Vector2.ZERO
 var _tip_reach_radius: float = 0.0
 var _tip_moving: bool = false
 var _tip_move_text: String = ""
+## Guided medkit lesson (owner 2026-12-24): low HP teaches healing
+## by doing -- lit medkit slot, or a guaranteed-medkit chest with a
+## dashed path + edge arrow under a dimmed spotlight, until used.
+var _medkit_lesson_active: bool = false
+var _medkit_phase: String = ""
+var _medkit_target: Node2D
+var _medkit_start_hp: float = 0.0
+var _caravan_guide_active: bool = false
 ## Drag a slot out of the bar to drop the item (owner 2026-12-24:
 ## drag only, no drop button). Press still just selects; the drag
 ## starts after a real move so taps keep working as before.
@@ -655,6 +663,8 @@ func _process(_delta: float) -> void:
 	_update_zone_warning(game)
 	_update_opening_action(game)
 	_update_tutorial()
+	_update_medkit_lesson()
+	_update_caravan_guide(game)
 	if debug_panel.visible:
 		_debug_update_timer -= _delta
 		if _debug_update_timer <= 0.0:
@@ -1520,6 +1530,8 @@ func finish_tutorial(skipped: bool = false) -> void:
 	_tutorial_overlay.visible = false
 	_tutorial_overlay.move_guide_active = false
 	_tutorial_overlay.target_marker_active = false
+	_tutorial_overlay.path_active = false
+	_tutorial_overlay.hole2_rect = Rect2()
 	dash_button.modulate = Color.WHITE
 	reload_button.modulate = Color.WHITE
 	GameState.mark_tutorial_done()
@@ -1580,6 +1592,192 @@ func show_move_tip(tip_id: String, text: String, moving_text: String,
 	_tutorial_overlay.target_marker_active = true
 	_update_move_tip()
 	return true
+
+
+## --- Guided medkit lesson + caravan guide (owner 2026-12-24) ---
+
+func _medkit_slot_index() -> int:
+	if not is_instance_valid(player):
+		return -1
+	for i: int in range(player.inventory.max_slots):
+		if str(player.inventory.get_slot(i).get("id", "")) == "medkit":
+			return i
+	return -1
+
+
+func show_medkit_lesson() -> bool:
+	if _medkit_lesson_active or _tutorial_step >= 0 or _tip_id != "" \
+			or GameState.context_tip_done("medkit_lesson") \
+			or not is_instance_valid(player):
+		return false
+	_medkit_lesson_active = true
+	_medkit_start_hp = player.hp
+	_medkit_target = null
+	if _medkit_slot_index() >= 0:
+		_medkit_phase = "use"
+	else:
+		_medkit_phase = "chest"
+		var game: Node = _game_node()
+		var best: GameChest = null
+		var best_dist: float = INF
+		if game != null:
+			for node: Node in game.get_node("MapContainer/Entities").get_children():
+				if node is GameChest and not (node as GameChest).opened:
+					var dist: float = player.global_position.distance_to(
+							(node as GameChest).global_position)
+					if dist < best_dist:
+						best_dist = dist
+						best = node as GameChest
+		if best != null:
+			best.forced_loot_id = "medkit"
+			_medkit_target = best
+		elif game != null and game.has_method("spawn_medkit_lesson_chest"):
+			_medkit_target = game.call("spawn_medkit_lesson_chest", player)
+		if _medkit_target == null:
+			_medkit_lesson_active = false
+			return false
+	_tutorial_overlay.visible = true
+	_tutorial_overlay.dim_alpha = 0.55
+	_tutorial_skip_button.visible = false
+	_tutorial_title.visible = true
+	hud_root.move_child(_tutorial_overlay, -1)
+	_update_medkit_lesson()
+	return true
+
+
+func _finish_medkit_lesson() -> void:
+	_medkit_lesson_active = false
+	_medkit_phase = ""
+	_medkit_target = null
+	GameState.mark_context_tip_done("medkit_lesson")
+	GameState.mark_context_tip_done("low_hp")
+	Analytics.track("ftue_step", {"step": "medkit"})
+	_tutorial_overlay.visible = false
+	_tutorial_overlay.path_active = false
+	_tutorial_overlay.target_marker_active = false
+	_tutorial_overlay.hole2_rect = Rect2()
+	_on_inventory_changed()
+
+
+func _update_medkit_lesson() -> void:
+	if not _medkit_lesson_active or not is_instance_valid(player):
+		return
+	if player.hp > _medkit_start_hp + 1.0:
+		_finish_medkit_lesson()
+		return
+	var canvas := get_viewport().get_canvas_transform()
+	var hero_screen: Vector2 = canvas * player.global_position
+	var origin: Vector2 = _tutorial_overlay.global_position
+	# Hero stays lit under the dim.
+	var hero_hole := Rect2(hero_screen - Vector2(120, 120),
+			Vector2(240, 240))
+	hero_hole.position -= origin
+	_tutorial_overlay.hole2_rect = hero_hole
+	if _medkit_phase == "chest":
+		_set_text(_tutorial_title,
+				tr("Low health! Follow the path — a medkit is in that chest!"))
+		if not is_instance_valid(_medkit_target) \
+				or (_medkit_target is GameChest \
+				and (_medkit_target as GameChest).opened):
+			_medkit_phase = "pickup"
+			_medkit_target = null
+			return
+		var target_screen: Vector2 = canvas * _medkit_target.global_position
+		var hole := Rect2(target_screen - Vector2(110, 110),
+				Vector2(220, 220))
+		hole.position -= origin
+		_tutorial_overlay.set_hole(hole, false)
+		_tutorial_overlay.target_marker_active = true
+		_tutorial_overlay.target_center = target_screen - origin
+		_tutorial_overlay.path_active = true
+		_tutorial_overlay.path_from = hero_screen - origin
+		_tutorial_overlay.path_to = target_screen - origin
+		_tutorial_overlay.path_color = Color(0.45, 0.95, 0.45)
+		_tutorial_overlay.path_badge = "✚"
+		return
+	if _medkit_phase == "pickup":
+		if _medkit_slot_index() >= 0:
+			_medkit_phase = "use"
+			return
+		_set_text(_tutorial_title, tr("Take the medkit!"))
+		if not is_instance_valid(_medkit_target):
+			var game: Node = _game_node()
+			if game != null:
+				for node: Node in game.get_node("MapContainer/Entities").get_children():
+					if node is GamePickup \
+							and (node as GamePickup).item_id == "medkit":
+						_medkit_target = node as GamePickup
+						break
+		if is_instance_valid(_medkit_target):
+			var pickup_screen: Vector2 = canvas * _medkit_target.global_position
+			var pickup_hole := Rect2(pickup_screen - Vector2(100, 100),
+					Vector2(200, 200))
+			pickup_hole.position -= origin
+			_tutorial_overlay.set_hole(pickup_hole, false)
+			_tutorial_overlay.target_marker_active = true
+			_tutorial_overlay.target_center = pickup_screen - origin
+			_tutorial_overlay.path_active = true
+			_tutorial_overlay.path_from = hero_screen - origin
+			_tutorial_overlay.path_to = pickup_screen - origin
+			_tutorial_overlay.path_color = Color(0.45, 0.95, 0.45)
+			_tutorial_overlay.path_badge = "✚"
+		return
+	# Use phase: the medkit slot itself lights up and pulses.
+	var slot: int = _medkit_slot_index()
+	if slot < 0:
+		# Dropped it / lost it: back to finding one.
+		_medkit_phase = "pickup"
+		_medkit_target = null
+		return
+	_set_text(_tutorial_title,
+			tr("Tap the medkit, then the heal button!"))
+	_tutorial_overlay.path_active = false
+	_tutorial_overlay.target_marker_active = false
+	if slot < slot_panels.size():
+		var panel: Panel = slot_panels[slot]
+		var pulse: float = 0.5 + 0.5 * sin(
+				float(Time.get_ticks_msec()) / 1000.0 * 6.0)
+		panel.modulate = Color(1.0 + pulse * 0.7, 1.0 + pulse * 0.7,
+				1.0)
+		panel.scale = Vector2.ONE * (1.12 + pulse * 0.10)
+		var slot_hole: Rect2 = panel.get_global_rect().grow(18.0)
+		slot_hole.position -= origin
+		_tutorial_overlay.set_hole(slot_hole, false)
+	action_button.modulate = Color(1.35, 1.35, 1.35)
+
+
+## Golden caravan guide: dashed gold path + edge arrow with a coin
+## badge, no dim -- the player always knows where it runs.
+func _update_caravan_guide(game: Node) -> void:
+	var caravan: Node2D = null
+	if game != null and game.has_method("caravan_node") \
+			and _tutorial_step < 0 and _tip_id == "" \
+			and not _medkit_lesson_active \
+			and is_instance_valid(player) and not player.is_airborne:
+		caravan = game.call("caravan_node")
+	if caravan == null:
+		if _caravan_guide_active:
+			_caravan_guide_active = false
+			_tutorial_overlay.path_active = false
+			_tutorial_overlay.visible = false
+			_tutorial_title.visible = true
+		return
+	_caravan_guide_active = true
+	_tutorial_overlay.visible = true
+	_tutorial_overlay.dim_alpha = 0.0
+	_tutorial_overlay.hole_rect = Rect2()
+	_tutorial_overlay.hole2_rect = Rect2()
+	_tutorial_overlay.target_marker_active = false
+	_tutorial_title.visible = false
+	_tutorial_skip_button.visible = false
+	hud_root.move_child(_tutorial_overlay, -1)
+	var canvas := get_viewport().get_canvas_transform()
+	var origin: Vector2 = _tutorial_overlay.global_position
+	_tutorial_overlay.path_active = true
+	_tutorial_overlay.path_from = canvas * player.global_position - origin
+	_tutorial_overlay.path_to = canvas * caravan.global_position - origin
+	_tutorial_overlay.path_color = Color(1.0, 0.82, 0.25)
+	_tutorial_overlay.path_badge = "●"
 
 
 func _begin_context_tip(tip_id: String, action: String,
@@ -1703,6 +1901,8 @@ func _finish_context_tip(mark_done: bool = true) -> void:
 	_tutorial_overlay.visible = false
 	_tutorial_overlay.move_guide_active = false
 	_tutorial_overlay.target_marker_active = false
+	_tutorial_overlay.path_active = false
+	_tutorial_overlay.hole2_rect = Rect2()
 	dash_button.modulate = Color.WHITE
 	reload_button.modulate = Color.WHITE
 	_apply_control_mode()
@@ -1786,6 +1986,27 @@ func _update_tutorial() -> void:
 	_refresh_tutorial_step()
 
 
+## Firearm slot for the aim lesson: if the hero selected a medkit
+## or bomb instead of a gun, the gun slot lights up (owner spec,
+## same treatment as the medkit) so he sees what to tap.
+func _firearm_slot_index() -> int:
+	if not is_instance_valid(player):
+		return -1
+	for wanted: String in ["rifle", "smg", "shotgun", "pistol"]:
+		for i: int in range(player.inventory.max_slots):
+			if str(player.inventory.get_slot(i).get("id", "")) == wanted:
+				return i
+	return -1
+
+
+func _selected_is_firearm() -> bool:
+	if not is_instance_valid(player):
+		return false
+	var selected: Dictionary = player.inventory.get_selected()
+	return str(selected.get("id", "")) \
+			in ["pistol", "smg", "shotgun", "rifle"]
+
+
 func _tutorial_step_text(step: String) -> String:
 	var mobile: bool = SettingsManager.mobile_controls_enabled()
 	match step:
@@ -1795,6 +2016,9 @@ func _tutorial_step_text(step: String) -> String:
 		"explore":
 			return tr("Walk around and explore the map!")
 		"aim":
+			if _tutorial_safe_tasks and not _selected_is_firearm() \
+					and _firearm_slot_index() >= 0:
+				return tr("Tap the gun in your panel!")
 			return tr("An enemy! Aim and shoot it!") if _tutorial_safe_tasks \
 					else tr("Aim! Tap the target to shoot!")
 		"dash":
@@ -1827,6 +2051,10 @@ func _tutorial_hole(step: String) -> Rect2:
 					viewport_size.y * 0.55)
 			return Rect2(hero - Vector2(115, 115), Vector2(230, 230))
 		"aim":
+			if _tutorial_safe_tasks and not _selected_is_firearm():
+				var gun_slot: int = _firearm_slot_index()
+				if gun_slot >= 0 and gun_slot < slot_panels.size():
+					return slot_panels[gun_slot].get_global_rect().grow(18.0)
 			var target := Vector2(viewport_size.x * 0.70,
 					viewport_size.y * 0.42)
 			if _tutorial_safe_tasks:
@@ -1856,6 +2084,18 @@ func _refresh_tutorial_step() -> void:
 			else Color.WHITE
 	reload_button.modulate = Color(1.45, 1.45, 1.45) \
 			if step == "reload" else Color.WHITE
+	if step == "aim" and _tutorial_safe_tasks \
+			and not _selected_is_firearm():
+		var gun_slot: int = _firearm_slot_index()
+		if gun_slot >= 0 and gun_slot < slot_panels.size():
+			var pulse: float = 0.5 + 0.5 * sin(
+					float(Time.get_ticks_msec()) / 1000.0 * 6.0)
+			slot_panels[gun_slot].modulate = Color(
+					1.0 + pulse * 0.7, 1.0 + pulse * 0.7, 1.0)
+			slot_panels[gun_slot].pivot_offset = \
+					slot_panels[gun_slot].size * 0.5
+			slot_panels[gun_slot].scale = Vector2.ONE \
+					* (1.08 + pulse * 0.06)
 	_set_text(_tutorial_title, "%d/%d  %s" % [_tutorial_step + 1,
 			TUTORIAL_STEPS.size(), _tutorial_step_text(step)])
 	# Hole/arrow are computed in viewport coords; the overlay lives

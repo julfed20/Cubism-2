@@ -11,7 +11,17 @@ const SNAPSHOT_INTERVAL: float = 0.033
 # design consult (claude-opus-5-5 via Ocean API).
 const ATTACK_WINDUP: float = 0.35
 const ATTACK_STRIKE_TOLERANCE: float = 14.0
-const AGGRO_RADIUS: float = 950.0
+const AGGRO_RADIUS: float = 620.0
+## Perception (owner 2026-12-24): monsters do not magically know
+## where the hero is. Sight radius by type; beyond it they hunt the
+## last-known spot (spy report / gunfire / screamer) and search.
+const SIGHT_RADIUS: float = 620.0
+const SPY_SIGHT_RADIUS: float = 820.0
+const BOSS_SIGHT_RADIUS: float = 880.0
+const KNOWN_POSITION_SECONDS: float = 7.0
+const SPY_SIGNAL_SECONDS: float = 1.4
+const SPY_REPORT_COOLDOWN: float = 8.0
+const SPY_KEEP_DISTANCE: float = 360.0
 const RUNNER_TINT := Color(1.4, 0.72, 0.42)
 const NAV_TARGET_REFRESH_INTERVAL: float = 0.15
 const PLAYER_TARGET_REFRESH_INTERVAL: float = 0.2
@@ -852,6 +862,31 @@ var is_shieldbearer: bool = false
 ## coins that never attacks -- it flees the nearest hero, drops a coin
 ## trail, and escapes after CARAVAN_ESCAPE_SECONDS if not caught.
 var is_caravan: bool = false
+## Spy scout: finds the hero, keeps its distance and reports his
+## position to the horde after a visible signal delay. Kill it
+## before the signal lands and the horde never learns.
+var is_spy: bool = false
+## Radio operators (owner 2026-12-24): a scout operator searches
+## for the hero; a horde operator stays in the centre of the pack.
+## Reports relay operator -> nearest operator -> horde operator ->
+## nearby ordinary zombies over the radio.
+var is_spy_scout: bool = false
+var _scream_cooldown_chain: float = 0.0
+var _pending_scream_timer: float = -1.0
+var _pending_scream_hero_pos: Vector2 = Vector2.ZERO
+var _chain_goal: Vector2 = Vector2.ZERO
+var _chain_timer: float = 0.0
+var _radio_relay_timer: float = -1.0
+var _radio_relay_pos: Vector2 = Vector2.ZERO
+var _radio_visited: Array = []
+var _spy_mark: Label
+var _known_hero_pos: Vector2 = Vector2.ZERO
+var _known_hero_timer: float = 0.0
+var _search_goal: Vector2 = Vector2.ZERO
+var _search_timer: float = 0.0
+var _home_pos: Vector2 = Vector2.ZERO
+var _spy_signal_timer: float = -1.0
+var _spy_cooldown: float = 0.0
 var _caravan_mark: CaravanMark
 var _caravan_sack: Sprite2D
 var _caravan_timer: float = CARAVAN_ESCAPE_SECONDS
@@ -1008,6 +1043,8 @@ func _ready() -> void:
 		_apply_shieldbearer_look()
 	elif is_caravan:
 		_apply_caravan_look()
+	elif is_spy:
+		_apply_spy_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
 		# Hat painted into the winter zombie sheets, frame by frame.
 		animated_sprite.sprite_frames = _winter_zombie_frames("zombie")
@@ -1015,6 +1052,8 @@ func _ready() -> void:
 	# the same physics frame.
 	_grid_decision_timer = randf() * GRID_DECISION_INTERVAL
 	_grid_repath_timer = randf() * GRID_REPATH_INTERVAL
+	_home_pos = global_position
+	_search_timer = randf_range(1.5, 3.5)
 	if network_position == Vector2.ZERO:
 		network_position = global_position
 	_last_network_health = float(health.get("current_health"))
@@ -1046,6 +1085,8 @@ func _physics_process(delta: float) -> void:
 	_tick_frenzy(delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
+	_tick_scream_chain(delta)
+	_tick_radio_relay(delta)
 	if is_caravan and _tick_caravan(delta):
 		return
 	if _lunge_timer > 0.0:
@@ -1078,6 +1119,8 @@ func _process(delta: float) -> void:
 		_apply_shieldbearer_look()
 	if is_caravan and _caravan_mark == null:
 		_apply_caravan_look()
+	if is_spy and _spy_mark == null:
+		_apply_spy_look()
 	if is_shieldbearer:
 		_update_shield_visual(delta)
 	if is_frenzied or eclipse_active:
@@ -1261,17 +1304,68 @@ func _process_authoritative_ai() -> void:
 		is_attacking = false
 		_move_toward_position(lure.global_position, 12.0)
 		return
+	var delta: float = get_physics_process_delta_time()
+	_known_hero_timer = maxf(0.0, _known_hero_timer - delta)
+	_spy_cooldown = maxf(0.0, _spy_cooldown - delta)
 	if _player_target_refresh_timer <= 0.0 or not _is_current_target_valid():
-		var aggro_limit: float = INF if (hunts_always or _alerted) else AGGRO_RADIUS
-		_current_target = _find_nearest_alive_player(aggro_limit)
-		if _current_target != null and not _alerted:
-			_alert()
+		# Sight only: no omniscient homing across the map.
+		var sight: float = SPY_SIGHT_RADIUS if is_spy else \
+				(BOSS_SIGHT_RADIUS if is_boss else SIGHT_RADIUS)
+		_current_target = _find_nearest_alive_player(sight)
+		if _current_target != null:
+			learn_hero_position(_current_target.global_position)
+			if not _alerted:
+				_alert()
+				_scream_hero_spotted(_current_target.global_position)
 		_player_target_refresh_timer = PLAYER_TARGET_REFRESH_INTERVAL
 	var target: GamePlayer = _current_target
+	if target != null and is_spy:
+		_tick_spy(target, delta)
 	if target == null:
-		velocity = Vector2.ZERO
-		navigation_agent.velocity = Vector2.ZERO
-		_update_animation(false)
+		# No eyes on the hero: hunt the last-known spot, sit in the
+		# adaptive ambush, or search/wander. Never rush the real pos.
+		if ambush_state == 2 or ambush_state == 3:
+			velocity = Vector2.ZERO
+			navigation_agent.velocity = Vector2.ZERO
+			_update_animation(false)
+			if ambush_state == 2:
+				var near: GamePlayer = _find_nearest_alive_player(
+						AMBUSH_TRIGGER_RANGE)
+				if near != null:
+					_begin_ambush_reveal()
+			return
+		if is_adaptive and has_adaptive_goal and not is_boss \
+				and global_position.distance_to(adaptive_goal) > 90.0:
+			_move_toward_position(adaptive_goal, 60.0)
+			return
+		if ambush_state == 1 and has_adaptive_goal \
+				and global_position.distance_to(adaptive_goal) <= 90.0:
+			ambush_state = 2
+			_ambush_wait_timer = AMBUSH_MAX_WAIT
+			velocity = Vector2.ZERO
+			navigation_agent.velocity = Vector2.ZERO
+			_update_animation(false)
+			return
+		if _chain_timer > 0.0:
+			# Caterpillar: head to the zombie that screamed, not
+			# straight at the hero you have not seen.
+			_chain_timer = maxf(0.0, _chain_timer - delta)
+			if global_position.distance_to(_chain_goal) > 60.0:
+				_move_toward_position(_chain_goal, 50.0)
+				return
+		if is_spy and not is_spy_scout and _known_hero_timer <= 0.0:
+			# Horde operator: stay in the centre of the pack so the
+			# crowd shields it, instead of wandering the edge.
+			var center: Vector2 = _pack_center()
+			if center != Vector2.ZERO \
+					and global_position.distance_to(center) > 70.0:
+				_move_toward_position(center, 40.0)
+				return
+			velocity = Vector2.ZERO
+			navigation_agent.velocity = Vector2.ZERO
+			_update_animation(false)
+			return
+		_tick_search(delta)
 		return
 	var offset: Vector2 = target.global_position - global_position
 	if ambush_state == 2:
@@ -1286,6 +1380,16 @@ func _process_authoritative_ai() -> void:
 		velocity = Vector2.ZERO
 		navigation_agent.velocity = Vector2.ZERO
 		_update_animation(false)
+		return
+	if is_spy:
+		# Scout, not a fighter: keep distance, signal, flee if chased.
+		if offset.length() < SPY_KEEP_DISTANCE:
+			_move_toward_position(global_position
+					- offset.normalized() * 320.0, 12.0)
+		else:
+			velocity = Vector2.ZERO
+			navigation_agent.velocity = Vector2.ZERO
+			_update_animation(false)
 		return
 	if is_boss and _can_attack:
 		if offset.length() <= BOSS_BAT_RANGE:
@@ -1847,6 +1951,184 @@ func _on_safe_velocity_computed(safe_velocity: Vector2) -> void:
 	velocity = safe_velocity
 	move_and_slide()
 	network_position = global_position
+
+
+## --- Scream chain + radio relay (owner 2026-12-24) ---
+
+const SCREAM_CHAIN_RADIUS: float = 430.0
+const SCREAM_CHAIN_DELAY: float = 0.55
+
+
+## First sight: scream. Neighbours in earshot hear, head toward
+## THIS zombie (caterpillar line), then scream onward after a
+## delay. Visible ring + "!" so the player can read and break it.
+func _scream_hero_spotted(hero_pos: Vector2) -> void:
+	if is_caravan or is_boss or _scream_cooldown_chain > 0.0:
+		return
+	_scream_cooldown_chain = 6.0
+	_spawn_scream_wave(global_position)
+	UISoundManager.play_ui_sound("weapon_swing.wav")
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead or other.is_caravan or other.is_boss:
+			continue
+		if other.global_position.distance_to(global_position) \
+				<= SCREAM_CHAIN_RADIUS:
+			other.hear_scream(global_position, hero_pos)
+
+
+func hear_scream(from_pos: Vector2, hero_pos: Vector2) -> void:
+	if dead or is_caravan:
+		return
+	learn_hero_position(hero_pos)
+	_chain_goal = from_pos
+	_chain_timer = 5.0
+	if not _alerted:
+		_alert()
+	# Scout operator heard it: radio the direction to the horde.
+	if is_spy and is_spy_scout and _spy_cooldown <= 0.0 \
+			and _spy_signal_timer < 0.0:
+		_spy_signal_timer = SPY_SIGNAL_SECONDS
+		_show_alert_label()
+	if _scream_cooldown_chain <= 0.0 and _pending_scream_timer < 0.0:
+		_pending_scream_timer = SCREAM_CHAIN_DELAY
+		_pending_scream_hero_pos = hero_pos
+
+
+func _tick_scream_chain(delta: float) -> void:
+	_scream_cooldown_chain = maxf(0.0, _scream_cooldown_chain - delta)
+	if _pending_scream_timer < 0.0:
+		return
+	_pending_scream_timer -= delta
+	if _pending_scream_timer <= 0.0:
+		_pending_scream_timer = -1.0
+		_scream_hero_spotted(_pending_scream_hero_pos)
+
+
+## Radio relay hop: signal badge shows, then forward to the next
+## operator (game picks nearest unvisited) or broadcast to pack.
+func receive_radio_report(hero_pos: Vector2, visited: Array) -> void:
+	if dead:
+		return
+	learn_hero_position(hero_pos)
+	_show_alert_label()
+	_radio_relay_pos = hero_pos
+	_radio_visited = visited.duplicate()
+	_radio_relay_timer = 0.5
+
+
+func _tick_radio_relay(delta: float) -> void:
+	if _radio_relay_timer < 0.0:
+		return
+	_radio_relay_timer -= delta
+	if _radio_relay_timer > 0.0:
+		return
+	_radio_relay_timer = -1.0
+	var game: Node = get_tree().current_scene
+	if game != null and game.has_method("relay_radio_report"):
+		game.call("relay_radio_report", self, _radio_relay_pos,
+				_radio_visited)
+
+
+func _pack_center() -> Vector2:
+	var sum := Vector2.ZERO
+	var count: int = 0
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead or other.is_caravan or other.is_spy:
+			continue
+		if other.global_position.distance_to(global_position) <= 760.0:
+			sum += other.global_position
+			count += 1
+	return sum / float(count) if count > 0 else Vector2.ZERO
+
+
+## A reported/heard hero position: hunt this spot, then search
+## around it. It is a memory, not a homing lock -- it expires.
+func learn_hero_position(at: Vector2) -> void:
+	_known_hero_pos = at
+	_known_hero_timer = KNOWN_POSITION_SECONDS
+	_search_timer = 0.0
+
+
+func knows_hero_position() -> bool:
+	return _known_hero_timer > 0.0
+
+
+## Search behaviour without contact: go to the last-known spot,
+## then sweep widening points around it; with no knowledge at all,
+## wander around home ground (adaptive zombies prefer their goal,
+## handled by the caller). Pressure comes from spies, gunfire and
+## search coverage -- not from knowing the hero's real position.
+func _tick_search(delta: float) -> void:
+	_search_timer -= delta
+	if _known_hero_timer > 0.0:
+		if global_position.distance_to(_known_hero_pos) > 70.0:
+			_move_toward_position(_known_hero_pos, 50.0)
+			return
+		if _search_timer <= 0.0:
+			_search_timer = randf_range(2.0, 3.5)
+			var angle: float = randf() * TAU
+			_search_goal = _known_hero_pos \
+					+ Vector2.from_angle(angle) * randf_range(180.0, 420.0)
+		_move_toward_position(_search_goal, 50.0)
+		return
+	if _search_goal == Vector2.ZERO and _search_timer > 0.0:
+		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
+		_update_animation(false)
+		return
+	if _search_timer <= 0.0 \
+			or global_position.distance_to(_search_goal) <= 60.0:
+		_search_timer = randf_range(3.0, 5.0)
+		var wander_angle: float = randf() * TAU
+		_search_goal = _home_pos \
+				+ Vector2.from_angle(wander_angle) * randf_range(150.0, 520.0)
+	_move_toward_position(_search_goal, 50.0)
+
+
+## Spy signal: seeing the hero starts a visible 1.4 s signal
+## (pulsing eye + "!"); only when it completes does the horde learn
+## the position. Death before that = no report.
+func _tick_spy(target: GamePlayer, delta: float) -> void:
+	if _spy_cooldown > 0.0:
+		return
+	if _spy_signal_timer < 0.0:
+		_spy_signal_timer = SPY_SIGNAL_SECONDS
+		_show_alert_label()
+		UISoundManager.play_ui_sound("weapon_swing.wav")
+		return
+	_spy_signal_timer -= delta
+	if _spy_signal_timer > 0.0:
+		return
+	_spy_signal_timer = -1.0
+	_spy_cooldown = SPY_REPORT_COOLDOWN
+	var game: Node = get_tree().current_scene
+	if game != null and game.has_method("relay_radio_report"):
+		game.call("relay_radio_report", self, target.global_position, [zombie_id])
+
+
+func _apply_spy_look() -> void:
+	_base_modulate = Color(0.55, 1.25, 1.15)
+	modulate = _base_modulate
+	if _spy_mark != null:
+		return
+	_spy_mark = Label.new()
+	_spy_mark.name = "SpyMark"
+	_spy_mark.text = "((◉))"
+	_spy_mark.add_theme_font_size_override("font_size", 36)
+	_spy_mark.add_theme_color_override("font_color",
+			Color(0.35, 0.95, 0.95))
+	_spy_mark.add_theme_color_override("font_outline_color",
+			Color(0.02, 0.08, 0.10))
+	_spy_mark.add_theme_constant_override("outline_size", 10)
+	_spy_mark.z_index = 11
+	_spy_mark.position = Vector2(-62.0, -104.0)
+	add_child(_spy_mark)
 
 
 func _find_nearest_alive_player(max_distance: float = INF) -> GamePlayer:
@@ -2504,6 +2786,8 @@ func _release_scream() -> void:
 			continue
 		if other.global_position.distance_to(global_position) <= SCREAM_RADIUS:
 			other.apply_frenzy(FRENZY_SECONDS)
+			if _known_hero_timer > 0.0:
+				other.learn_hero_position(_known_hero_pos)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2513,7 +2797,11 @@ func sync_scream_wave(at: Vector2) -> void:
 
 
 func _spawn_scream_wave(at: Vector2) -> void:
-	var parent: Node = get_parent()
+	# Visual only: parent to the game scene, never the map (map
+	# node budgets count placed objects).
+	var parent: Node = get_tree().current_scene
+	if parent == null:
+		parent = get_parent()
 	if parent == null:
 		return
 	var wave := ScreamWave.new()

@@ -55,6 +55,32 @@ Rules agreed with the owner (2026-12-22):
   boss zone death, real BR match tick); run_all ALL TESTS PASS
   (one flake on first run, green on rerun). Not published yet;
   ships in the next morning build.
+- Owner playtest feedback, seven points 2026-12-24: (1) tutorial
+  no longer fades/reloads into Classic -- the same scene becomes
+  the classic run, wave 1 armed in place, two fresh graduation
+  chests around the hero; (2) medkit lesson: inventory medkit
+  lights up, otherwise a chest is guaranteed (100%) to hold one
+  and a dimmed spotlight + animated dashed path + edge arrow lead
+  chest -> pickup -> use; (3) loot caravan guide: gold dashed
+  path + coin badge + edge arrow, no dim in combat, online
+  snapshot no longer culls the caravan; (4) zombie perception:
+  no map-wide homing, sight 620 (boss 880), gunfire heard 1100,
+  last-known memory 7s, search/wander/ambush without contact,
+  adaptive prediction only for zombies that see the hero;
+  (5) aim lesson highlights the firearm slot when another item
+  is selected; (6) two radio-operator zombies per wave from
+  wave 2 -- scout searches, horde operator stays in the pack
+  centre, reports relay operator -> nearest operator -> horde
+  operator -> pack, kill one to break the chain, teal ((o)) mark;
+  (7) scream chain: first sight screams (ring + "!"), neighbours
+  within 430 head to the screamer and scream onward after 0.55s,
+  caterpillar line instead of homing. RU/EN/SAH texts.
+  tests/perception_spy_medkit_test.gd in run_all, onboarding
+  chain test updated to seamless. Screenshots
+  hidden_files/feedback-4points/ (seamless, medkit_chest,
+  medkit_slot, caravan, radio, weapon; 2400x1080, checked),
+  harness tools/feedback_shot. Not published; next morning build.
+
 - Secret boss, the Chest Keeper 2026-12-24 (hourly sprint,
   backlog #2 secrets + #3 secret collection): opening EVERY chest
   on the map by wave 6 of a classic run (Island 4, Desert 8; never

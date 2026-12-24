@@ -24,6 +24,18 @@ var guide_radius: float = 92.0
 var guide_direction: Vector2 = Vector2.RIGHT
 var target_marker_active: bool = false
 var target_center: Vector2 = Vector2.ZERO
+## Guided path (owner 2026-12-24): animated dashed line from the
+## hero to a goal (medkit chest / golden caravan). The goal may be
+## off-screen: the line then ends in a big arrow + badge clamped to
+## the screen edge, so the player always knows which way to run.
+var path_active: bool = false
+var path_from: Vector2 = Vector2.ZERO
+var path_to: Vector2 = Vector2.ZERO
+var path_color: Color = Color(0.45, 0.95, 0.45)
+var path_badge: String = ""
+## Second spotlight hole (hero stays bright while the goal hole is
+## lit too during the medkit lesson).
+var hole2_rect: Rect2 = Rect2()
 
 const DIM_COLOR := Color(0.01, 0.02, 0.05, 0.74)
 const RING_COLOR := Color(1.0, 0.82, 0.25)
@@ -71,17 +83,38 @@ func _draw() -> void:
 			_draw_target_marker(pulse)
 		if move_guide_active:
 			_draw_move_guide(pulse)
+		if path_active:
+			_draw_guided_path(pulse)
 		return
 	var hole := hole_rect.intersection(Rect2(origin, view))
-	# Dim everything except the hole: four rects around it.
-	draw_rect(Rect2(origin.x, origin.y, view.x,
-			hole.position.y - origin.y), dim)
-	draw_rect(Rect2(origin.x, hole.end.y, view.x,
-			origin.y + view.y - hole.end.y), dim)
-	draw_rect(Rect2(origin.x, hole.position.y,
-			hole.position.x - origin.x, hole.size.y), dim)
-	draw_rect(Rect2(hole.end.x, hole.position.y,
-			origin.x + view.x - hole.end.x, hole.size.y), dim)
+	# Dim everything except the hole(s): subtract hole rects from the
+	# screen rect (rect splitting), so hero + goal can both stay lit.
+	var dim_rects: Array[Rect2] = [Rect2(origin, view)]
+	for cut: Rect2 in [hole, hole2_rect.intersection(Rect2(origin, view))]:
+		if cut.size.x <= 0.0 or cut.size.y <= 0.0:
+			continue
+		var next_rects: Array[Rect2] = []
+		for rect: Rect2 in dim_rects:
+			var inter := rect.intersection(cut)
+			if inter.size.x <= 0.0 or inter.size.y <= 0.0:
+				next_rects.append(rect)
+				continue
+			if inter.position.y > rect.position.y:
+				next_rects.append(Rect2(rect.position,
+						Vector2(rect.size.x, inter.position.y - rect.position.y)))
+			if inter.end.y < rect.end.y:
+				next_rects.append(Rect2(Vector2(rect.position.x, inter.end.y),
+						Vector2(rect.size.x, rect.end.y - inter.end.y)))
+			if inter.position.x > rect.position.x:
+				next_rects.append(Rect2(Vector2(rect.position.x, inter.position.y),
+						Vector2(inter.position.x - rect.position.x, inter.size.y)))
+			if inter.end.x < rect.end.x:
+				next_rects.append(Rect2(Vector2(inter.end.x, inter.position.y),
+						Vector2(rect.end.x - inter.end.x, inter.size.y)))
+		dim_rects = next_rects
+	for rect: Rect2 in dim_rects:
+		if rect.size.x > 0.0 and rect.size.y > 0.0:
+			draw_rect(rect, dim)
 	# Round the bright hole into an ellipse: dim its four corners.
 	var radii := Vector2(hole.size.x, hole.size.y) * 0.5
 	for quadrant: int in 4:
@@ -112,6 +145,8 @@ func _draw() -> void:
 		_draw_target_marker(pulse)
 	if move_guide_active:
 		_draw_move_guide(pulse)
+	if path_active:
+		_draw_guided_path(pulse)
 
 
 func _draw_crosshair(pulse: float) -> void:
@@ -209,3 +244,53 @@ func _draw_target_marker(pulse: float) -> void:
 	var bounce: float = pulse * 12.0
 	var tip: Vector2 = target_center + Vector2(0.0, -78.0 - bounce)
 	_draw_arrow_between(tip + Vector2(0.0, -52.0), tip, 12.0)
+
+
+## Animated dashed guide line hero -> goal. Dashes march toward the
+## goal; off-screen goals clamp to the edge with a big arrow and a
+## badge (medkit cross / coin), never leaving the player guessing.
+func _draw_guided_path(pulse: float) -> void:
+	var view: Vector2 = get_viewport_rect().size
+	var origin: Vector2 = -global_position
+	var margin: float = 96.0
+	var bounds := Rect2(origin + Vector2(margin, margin),
+			view - Vector2(margin, margin) * 2.0)
+	var to: Vector2 = path_to
+	var offscreen: bool = not bounds.has_point(to)
+	if offscreen:
+		to = Vector2(clampf(to.x, bounds.position.x, bounds.end.x),
+				clampf(to.y, bounds.position.y, bounds.end.y))
+	var direction: Vector2 = (to - path_from).normalized()
+	if direction == Vector2.ZERO:
+		return
+	var total: float = path_from.distance_to(to)
+	var dash: float = 34.0
+	var gap: float = 24.0
+	var phase: float = fmod(float(Time.get_ticks_msec()) / 1000.0 * 160.0,
+			dash + gap)
+	var travelled: float = -phase
+	while travelled < total - 70.0:
+		var a: Vector2 = path_from + direction * maxf(travelled, 0.0)
+		var b: Vector2 = path_from + direction \
+				* minf(travelled + dash, total - 64.0)
+		if travelled + dash > 0.0:
+			draw_line(a, b, Color(0.02, 0.04, 0.08, 0.55), 13.0, true)
+			draw_line(a, b, path_color, 8.0, true)
+		travelled += dash + gap
+	# Big arrow head at the (possibly edge-clamped) goal.
+	var tip: Vector2 = to - direction * (6.0 - pulse * 10.0)
+	_draw_arrow_between(tip - direction * 58.0, tip, 16.0)
+	if not path_badge.is_empty():
+		var badge_at: Vector2 = to - direction * 92.0 \
+				+ direction.orthogonal() * 0.0
+		draw_circle(badge_at, 40.0 + pulse * 4.0,
+				Color(0.05, 0.10, 0.16, 0.92))
+		draw_arc(badge_at, 40.0 + pulse * 4.0, 0.0, TAU, 48,
+				path_color, 6.0, true)
+		var font: Font = get_theme_default_font()
+		if font != null:
+			var text_size: Vector2 = font.get_string_size(path_badge,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 44)
+			draw_string(font, badge_at - Vector2(text_size.x * 0.5,
+						-text_size.y * 0.32), path_badge,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 44, path_color)

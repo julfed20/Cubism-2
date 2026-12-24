@@ -204,6 +204,7 @@ var eclipse_time_left: float = 0.0
 var _eclipse_modulate: CanvasModulate = null
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
+var _spy_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
 var _pending_portal_transfers: Dictionary = {}
 # In-run perks (scripts/perks.gd): host/single drafts 1-of-3 offers at
@@ -753,34 +754,143 @@ func tutorial_enemy_screen_position() -> Vector2:
 			* _tutorial_enemy.global_position
 
 
-## Owner 2026-12-24: after losing the ring and finishing the safe
-## tutorial, the newcomer plays Classic immediately -- no menu in
-## between. No victory ceremony either: a smooth fade straight
-## into the classic run, menu earned after that run as usual.
+## Owner 2026-12-24 (revised after playtest): the tutorial scene
+## itself BECOMES the classic run -- no fade, no scene reload, no
+## teleport to another mode. The hero keeps his place, inventory and
+## the chests around him; fresh chests drop nearby and wave 1 starts
+## growing in the very same scene, so learning flows natively into
+## playing. Menu is earned after this run as usual.
 func complete_tutorial() -> void:
-	if tutorial_active and not match_finished:
-		tutorial_active = false
-		match_finished = true
-		Analytics.track("match_end", {
-			"won": true,
-			"reason": Analytics.slugify("Tutorial complete"),
-			"mode": "classic",
-			"map": NetworkManager.map_name.to_lower(),
-			"wave": wave_number,
-			"kills": zombies_defeated,
-			"duration_s": int(match_elapsed),
-			"opening": false,
-			"tutorial": true,
-		})
-		GameState.arm_classic_after_tutorial()
-		var death_panel: Node = get_node_or_null("UI/DeathPanel")
-		if death_panel != null and death_panel.has_method(
-				"fade_to_classic"):
-			death_panel.call("fade_to_classic")
-		else:
-			get_tree().change_scene_to_file.call_deferred(
-					"res://scenes/Game.tscn")
+	if not tutorial_active or match_finished:
+		return
+	tutorial_active = false
+	tutorial_task = ""
+	Analytics.track("match_end", {
+		"won": true,
+		"reason": Analytics.slugify("Tutorial complete"),
+		"mode": "classic",
+		"map": NetworkManager.map_name.to_lower(),
+		"wave": wave_number,
+		"kills": zombies_defeated,
+		"duration_s": int(match_elapsed),
+		"opening": false,
+		"tutorial": true,
+	})
+	GameState.arm_classic_after_tutorial()
+	var player: GamePlayer = _find_player(1)
+	if player != null:
+		# The safe-place invulnerability ends; a short grace shield
+		# covers the first real wave arriving.
+		player.grant_landing_shield(3.0)
+		_spawn_tutorial_graduation_chests(player)
+	# Wave 1 in this scene: quota/spawns armed exactly like a fresh
+	# classic run, intermission gives a breath before zombies come.
+	wave_number = 1
+	_runners_this_wave = 0
+	_spitters_this_wave = 0
+	_exploders_this_wave = 0
+	_screamers_this_wave = 0
+	_shieldbearers_this_wave = 0
+	_wave_kill_quota = wave_kill_quota(1, 0)
+	_wave_kills_baseline = zombies_defeated
+	_wave_pending_spawns = wave_size(1)
+	_wave_spawn_timer = 0.0
+	_wave_intermission_timer = 2.5
+	match_status = "Wave %d!" % wave_number
+	_track_match_start()
 
+
+## Fresh chests around the graduating hero (owner: "spawn new
+## chests"): the tutorial map may already be looted, the classic
+## run starting here must not begin empty.
+func _spawn_tutorial_graduation_chests(player: GamePlayer) -> void:
+	var placed: int = 0
+	for i: int in 8:
+		if placed >= 2:
+			break
+		var angle: float = TAU * float(i) / 8.0 + 0.4
+		var at: Vector2 = player.global_position \
+				+ Vector2.from_angle(angle) * 520.0
+		if not _is_spawn_point_clear(at):
+			continue
+		var chest_id: String = "chest_grad_%d" % placed
+		entities.add_child(_spawn_chest(
+				{"id": chest_id, "position": at}), true)
+		placed += 1
+	_chests_total += placed
+
+
+## Medkit lesson chest: guaranteed medkit inside, placed a real
+## walk away so the dashed guide path has somewhere to lead.
+func spawn_medkit_lesson_chest(player: GamePlayer) -> GameChest:
+	for i: int in 12:
+		var angle: float = TAU * float(i) / 12.0 + 0.3
+		var at: Vector2 = player.global_position \
+				+ Vector2.from_angle(angle) * 760.0
+		if _is_spawn_point_clear(at):
+			var chest := _spawn_chest(
+					{"id": "chest_medkit_lesson", "position": at}) as GameChest
+			chest.forced_loot_id = "medkit"
+			entities.add_child(chest, true)
+			_chests_total += 1
+			return chest
+	return null
+
+
+## Live caravan node for the HUD guide arrow (null when none).
+func caravan_node() -> GameZombie:
+	for node: Node in entities.get_children():
+		if node is GameZombie and (node as GameZombie).is_caravan \
+				and not (node as GameZombie).dead:
+			return node as GameZombie
+	return null
+
+
+## Horde knowledge (owner 2026-12-24): monsters do NOT magically
+## know where the hero is. A spy that spots him, or loud gunfire,
+## reports a position; zombies then hunt that last-known spot and
+## search around it. Kill the spy before its signal and the horde
+## never learns.
+func report_hero_position(at: Vector2, radius: float = INF) -> void:
+	for node: Node in entities.get_children():
+		if node is GameZombie and not (node as GameZombie).dead \
+				and not (node as GameZombie).is_caravan:
+			var zombie := node as GameZombie
+			if zombie.global_position.distance_to(at) <= radius:
+				zombie.learn_hero_position(at)
+
+
+## Radio network: scout -> nearest operator -> horde operator ->
+## nearby ordinary zombies. Each hop is a visible signal delay on
+## the receiving operator, so killing one breaks the chain.
+func relay_radio_report(from_zombie: GameZombie, at: Vector2,
+		visited: Array) -> void:
+	var next_op: GameZombie = null
+	var best_dist: float = INF
+	for node: Node in entities.get_children():
+		if node is GameZombie and node != from_zombie:
+			var zombie := node as GameZombie
+			if zombie.dead or not zombie.is_spy \
+					or zombie.zombie_id in visited:
+				continue
+			var dist: float = zombie.global_position.distance_to(
+					from_zombie.global_position)
+			if dist < best_dist:
+				best_dist = dist
+				next_op = zombie
+	if next_op != null:
+		var next_visited: Array = visited.duplicate()
+		next_visited.append(next_op.zombie_id)
+		next_op.receive_radio_report(at, next_visited)
+	else:
+		# Last operator reached: broadcast to the pack around it.
+		report_hero_position(at, 950.0)
+
+
+## Gunfire is loud: shots tell zombies within earshot where the
+## hero roughly is (last-known spot, not a homing lock).
+func on_hero_gunshot(at: Vector2) -> void:
+	report_hero_position(at, 1100.0)
 
 func _process(delta: float) -> void:
 	_tick_eclipse(delta)
@@ -901,10 +1011,10 @@ func _tick_context_tips() -> void:
 		if hud.call("show_context_tip", "reload_empty",
 				tr("Magazine empty! RELOAD!"), Rect2(), "reload"):
 			return
-	if player.hp < 30.0:
-		if hud.call("show_context_tip", "low_hp",
-				tr("Low health! Find a medkit or open a chest!"),
-				Rect2(), ""):
+	if player.hp < 35.0 and hud.has_method("show_medkit_lesson"):
+		# Guided medkit lesson: lit inventory slot, or a guaranteed
+		# medkit chest with a dashed path + edge arrow (owner spec).
+		if hud.call("show_medkit_lesson"):
 			return
 	if is_battle_royale_mode():
 		# Teach the earned third perk before it can fire, once ever.
@@ -1956,7 +2066,8 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_exploder: bool = false, is_screamer: bool = false,
 		is_shieldbearer: bool = false,
 		is_caravan: bool = false,
-		is_secret_boss: bool = false) -> GameZombie:
+		is_secret_boss: bool = false,
+		is_spy: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -1976,6 +2087,8 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_caravan = is_caravan
 	zombie.is_secret_boss = is_secret_boss
 	zombie.eclipse_active = eclipse_time_left > 0.0
+	zombie.is_spy = is_spy
+	zombie.is_spy_scout = is_spy and zombie_id.ends_with("_2")
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
 	zombie.hunts_always = true
@@ -2045,6 +2158,12 @@ func _spawn_wave_zombie() -> void:
 		speed = shieldbearer_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
 		match_status = "Shield zombie! Flank it!"
+	var is_spy: bool = wave_zombie_is_spy(wave_number, spawn_index,
+			is_runner or is_spitter or is_exploder or is_screamer
+			or is_shieldbearer)
+	if is_spy and not _spy_hint_shown:
+		_spy_hint_shown = true
+		match_status = "Radio zombie! Kill it before it reports you!"
 	var zombie: GameZombie = _arm_adaptive_zombie(_make_wave_zombie(
 			zombie_id, at, hp, speed, is_runner, damage, false,
 			is_spitter, is_exploder, is_screamer, is_shieldbearer))
@@ -2052,7 +2171,8 @@ func _spawn_wave_zombie() -> void:
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
-				false, is_spitter, is_exploder, is_screamer, is_shieldbearer)
+				false, is_spitter, is_exploder, is_screamer, is_shieldbearer,
+				false, false, is_spy)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2062,7 +2182,8 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_exploder: bool = false, is_screamer: bool = false,
 		is_shieldbearer: bool = false,
 		is_caravan: bool = false,
-		is_secret_boss: bool = false) -> void:
+		is_secret_boss: bool = false,
+		is_spy: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
@@ -2078,6 +2199,21 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 ## clears -- it is a chase moment, never a blocker. Classic waves
 ## 4/7/13/16... (never a boss wave), Battle Royale wave 2. Pure
 ## cadence/stats, unit-tested.
+## Spy zombie cadence: from wave 2, one plain slot per wave is a
+## scout that reports the hero to the horde. Pure, unit-tested.
+static func wave_zombie_is_spy(wave: int, spawn_index: int,
+		is_special: bool) -> bool:
+	if is_special or wave < 2:
+		return false
+	# Two radio operators: slot 2 scouts for the hero, slot 5 stays
+	# in the centre of the horde and relays to the pack.
+	return spawn_index == 2 or spawn_index == 5
+
+
+static func wave_zombie_is_spy_scout(spawn_index: int) -> bool:
+	return spawn_index == 2
+
+
 static func wave_has_caravan(wave: int, battle_royale: bool) -> bool:
 	if battle_royale:
 		return wave == 2
@@ -2536,7 +2672,9 @@ func _broadcast_snapshot() -> void:
 				visible_players[player_key] = players_state[player_key]
 		for zombie: GameZombie in zombies:
 			var zombie_key: String = str(zombie.get_instance_id())
-			if viewer.global_position.distance_squared_to(zombie.global_position) < max_sync_distance_squared:
+			# Caravan exempt from the cull: the guide arrow must
+			# point at its real position from across the map.
+			if zombie.is_caravan or viewer.global_position.distance_squared_to(zombie.global_position) < max_sync_distance_squared:
 				visible_zombies[zombie_key] = zombies_state[zombie_key]
 		_receive_snapshot.rpc_id(peer_id, {
 			"tick": tick,
@@ -3101,7 +3239,7 @@ func client_game_ready() -> void:
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_") or (node as GameZombie).zombie_id.begins_with("secret_boss_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_screamer, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_screamer, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss, wave_zombie.is_spy)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))
@@ -3260,6 +3398,7 @@ func request_shoot(direction: Vector2) -> void:
 
 
 func spawn_local_bullet(origin: Vector2, direction: Vector2, weapon: Dictionary) -> void:
+	on_hero_gunshot(origin)
 	var owner_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
 	_spawn_projectile(owner_id, origin, direction, weapon)
 	if str(weapon.get("weapon_type", "")) == "shotgun":
@@ -3272,6 +3411,7 @@ func spawn_network_bullet(direction: Vector2, owner_id: int) -> void:
 
 
 func _spawn_weapon_projectiles(shooter: GamePlayer, owner_id: int, direction: Vector2, weapon: Dictionary) -> void:
+	on_hero_gunshot(shooter.global_position)
 	shooter.weapon_pivot.rotation = direction.angle()
 	var muzzle: Vector2 = shooter.get_muzzle_position(direction)
 	if str(weapon.get("weapon_type", "")) == "shotgun":
