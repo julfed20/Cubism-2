@@ -435,6 +435,18 @@ func is_position_outside_zone(world_position: Vector2) -> bool:
 		and world_position.distance_to(zone_center) > zone_radius
 
 
+## Point pulled inside the circle keeping its direction, with a
+## safety margin from the edge. Zombies steer to this instead of
+## chasing a hero (or a lure / ambush bush) out of the zone.
+static func zone_safe_point(point: Vector2, center: Vector2,
+		radius: float, margin: float = 70.0) -> Vector2:
+	var offset: Vector2 = point - center
+	var limit: float = maxf(radius - margin, 0.0)
+	if offset.length() <= limit or offset.length_squared() < 0.01:
+		return point
+	return center + offset.normalized() * limit
+
+
 ## Starting zone radius for a map with the given half-diagonal. Small
 ## maps keep the original 0.72 factor capped at 1400 (Island unchanged);
 ## a huge map (City, half-diagonal ~3965) must not scale linearly or
@@ -1078,6 +1090,15 @@ func _tick_match_rules(delta: float) -> void:
 					if not player.is_airborne \
 							and player.global_position.distance_to(zone_center) > zone_radius:
 						player.take_damage(tick_damage, zone_center, 0.0)
+			# Fair zone (owner playtest 2026-12-24): zombies outside
+			# the circle burn on the same tick and ramp as heroes --
+			# boss and elites included. A zone kill pays no coins.
+			for zombie_node: Node in get_tree().get_nodes_in_group("enemy"):
+				if zombie_node is GameZombie:
+					var zombie := zombie_node as GameZombie
+					if not zombie.dead and zombie.hp > 0.0 \
+							and zombie.global_position.distance_to(zone_center) > zone_radius:
+						zombie.take_zone_damage(tick_damage, zone_center)
 		if has_node("MatchOverlay"):
 			$MatchOverlay.configure(zone_center, zone_radius, true)
 		_tick_br_event_perks()
