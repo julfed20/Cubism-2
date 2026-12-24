@@ -193,6 +193,7 @@ var _last_bot_pos: Vector2 = Vector2.INF
 var _stuck_ticks: int = 0
 var _unstuck_until_msec: int = 0
 var _unstuck_dir: Vector2 = Vector2.RIGHT
+var _unstuck_side: float = 1.0
 
 
 func _combat_tick(game: Node, player: GamePlayer) -> void:
@@ -209,7 +210,7 @@ func _combat_tick(game: Node, player: GamePlayer) -> void:
 	var enemy: Node2D = null
 	var nearest: Node2D = _nearest_enemy(player)
 	if nearest != null and nearest.global_position.distance_to(
-			player.global_position) < 190.0:
+			player.global_position) < 115.0:
 		# Something is about to bite: shoot that, not the focus.
 		enemy = nearest
 		_focus = enemy
@@ -245,7 +246,7 @@ func _combat_tick(game: Node, player: GamePlayer) -> void:
 		game.call("buy_supply_authoritative", 1, "ammo", weapon_id)
 	# Only fire at a range where bullets reliably connect; running
 	# dry at a distant ring is how a careless player dies.
-	if to_enemy.length() <= 430.0:
+	if to_enemy.length() <= 350.0:
 		player.shoot()
 	# Flee the centroid of everything close, not just the target:
 	# in a ring, backing away from one zombie walks into another.
@@ -279,8 +280,11 @@ func _combat_tick(game: Node, player: GamePlayer) -> void:
 	_last_bot_pos = player.global_position
 	if _stuck_ticks > 45:
 		_stuck_ticks = 0
-		_unstuck_dir = stick.normalized().orthogonal()
-		_unstuck_until_msec = Time.get_ticks_msec() + 700
+		_unstuck_side = -_unstuck_side
+		_unstuck_dir = stick.normalized().orthogonal() * _unstuck_side
+		_unstuck_until_msec = Time.get_ticks_msec() + 1200
+		if player.dash_ready():
+			player.try_dash(_unstuck_dir)
 	if Time.get_ticks_msec() < _unstuck_until_msec:
 		_set_joystick(game, _unstuck_dir)
 
@@ -378,7 +382,9 @@ func _scenario_ring_win() -> void:
 		print("QA_DEBUG ring inventory=", player.inventory.make_snapshot(),
 				" magazine=", player.magazine, " pos=", player.global_position)
 	var won: bool = await _fight_until(game, player,
-			func() -> bool: return bool(game.get("match_finished")), 90.0)
+			func() -> bool: return (bool(game.get("match_finished"))
+				or bool(game.get("tutorial_active"))), 90.0)
+	won = won and bool(game.get("match_finished"))
 	Engine.time_scale = 1.0
 	_check("ring:win_by_shooting", won and player.hp > 0.0,
 			"defeated=%s hp=%.0f->%.0f weapon=%s magazine=%s" % [
@@ -511,9 +517,17 @@ func _medkit_lesson_full_inventory(game: Node, player: GamePlayer,
 	# medkit while the inventory is full -- pickup must not softlock.
 	GameState.context_tips_done.erase("medkit_lesson")
 	player.set("_shield_timer", 0.0)
+	# Wound through the health component like real damage: the
+	# medkit-swap gate reads health.current_health, not player.hp.
 	player.hp = 35.0
+	if is_instance_valid(player.health):
+		player.health.set("current_health", 35.0)
 	# Fill every slot; keep the gun, add junk incl. ammo for guns the
-	# hero does not own. No medkit anywhere.
+	# hero does not own. No medkit anywhere: drop any the hero
+	# already carries from earlier loot first.
+	for i: int in range(player.inventory.max_slots):
+		if str(player.inventory.get_slot(i).get("id", "")) == "medkit":
+			player.inventory.remove_from_slot(i, 9999)
 	var junk: Array[String] = ["ammo_rifle", "ammo_shotgun", "tar_bomb",
 			"pulse_beacon", "noise_lure", "sentry_tower", "miner_helmet",
 			"bulletproof_vest", "ammo_pistol"]
@@ -551,7 +565,10 @@ func _medkit_lesson_full_inventory(game: Node, player: GamePlayer,
 		for node: Node in game.get_node("MapContainer/Entities").get_children():
 			if str(node.get("item_id")) == "medkit":
 				ground_medkit = node as Node2D
-	_check("medkit:dropped_on_ground", ground_medkit != null, "")
+	# The hero stands next to the chest, so the medkit may already
+	# be picked up (full-inventory swap) before this check runs.
+	_check("medkit:dropped_on_ground",
+			ground_medkit != null or player.item_count("medkit") > 0, "")
 	if ground_medkit != null:
 		player.global_position = ground_medkit.global_position
 		await _wait(1.2)

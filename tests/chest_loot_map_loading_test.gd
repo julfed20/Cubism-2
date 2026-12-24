@@ -70,7 +70,7 @@ func _run() -> void:
 	for trial in 60:
 		fake.spawned.clear()
 		var chest: GameChest = chest_scene.instantiate() as GameChest
-		chest.position = Vector2(500, 500)
+		chest.position = Vector2(50000, 50000)
 		arena.add_child(chest)
 		chest._open()
 		_check(chest.opened, "chest did not open")
@@ -81,7 +81,7 @@ func _run() -> void:
 		for drop: Dictionary in fake.spawned:
 			var drop_id := str(drop["id"])
 			_check(int(drop["amount"]) >= 1, "chest drop amount < 1: " + drop_id)
-			_check((drop["position"] as Vector2).distance_to(Vector2(500, 500)) <= 59.0,
+			_check((drop["position"] as Vector2).distance_to(Vector2(50000, 50000)) <= 59.0,
 				"chest loot landed too far away: " + drop_id)
 			if drop_id in GameChest.WEAPON_IDS:
 				weapons += 1
@@ -96,11 +96,17 @@ func _run() -> void:
 		"armor dropped in %d/60 chests, expected roughly 45%%" % armor_drops)
 
 	# A dropped client request must expire instead of hanging forever.
+	# Far from (500, 500): earlier tests leak a GamePlayer standing
+	# exactly there (dash/hero_animation/last_stand never free their
+	# arena), and expiry re-asks while a hero stands on the chest --
+	# by design -- so a leaked hero kept _open_requested true forever
+	# and this check flaked in full run_all runs under load.
+	var far := Vector2(50000, 50000)
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn").instantiate() as GamePlayer
-	player.position = Vector2(-2000, -2000)
+	player.position = far + Vector2(-2000, -2000)
 	arena.add_child(player)
 	var client_chest: GameChest = chest_scene.instantiate() as GameChest
-	client_chest.position = Vector2(500, 500)
+	client_chest.position = far
 	client_chest.chest_id = "ChestTest"
 	client_chest.open_request_timeout = 0.15
 	arena.add_child(client_chest)
@@ -115,6 +121,16 @@ func _run() -> void:
 	client_chest._on_body_entered(player)
 	_check(client_chest._open_requested,
 		"client chest could not re-request after expiry")
+	# Standing on the chest, expiry re-asks on its own instead of
+	# giving up: the generation advances and the request stays live.
+	player.position = far
+	await physics_frame
+	await physics_frame
+	var generation_before: int = client_chest._request_generation
+	await create_timer(0.4).timeout
+	_check(client_chest._request_generation > generation_before
+			and client_chest._open_requested,
+		"client chest did not re-ask while the hero stood on it")
 	client_chest.server_opened()
 	_check(client_chest.opened and not client_chest._open_requested,
 		"server_opened did not settle the client chest")
@@ -150,5 +166,12 @@ func _run() -> void:
 		_check(player_spawns >= 1, "map %d has no player spawn" % index)
 		map.queue_free()
 		await physics_frame
+
+	# Do not leak this test's nodes into later tests in the same
+	# process: a leaked hero/chest at a shared coordinate is exactly
+	# what made this test flake (see the client-chest section).
+	arena.queue_free()
+	fake.queue_free()
+	await process_frame
 
 	quit(0 if failures == 0 else 1)

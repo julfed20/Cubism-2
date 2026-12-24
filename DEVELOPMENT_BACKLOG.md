@@ -28,10 +28,25 @@ Rules agreed with the owner (2026-12-22):
   1.0.39), and candy-button entrance never starts invisible (alpha
   floor 0.65, tween runs under pause) after Settings rendered
   nearly invisible on the QA menu screenshot. Regression checks in
-  tests/main_menu_test.gd. Known flake: chest_loot_map_loading_test
-  intermittently fails "unanswered client chest request never
-  expired" in full-suite runs (passes standalone/reruns) -- still
-  to root-cause.
+  tests/main_menu_test.gd. Chest-loot flake root-caused and fixed
+  2026-12-24 22:36 rotation block: dash/hero_animation/last_stand
+  tests leak a GamePlayer standing at (500, 500), exactly where
+  chest_loot_map_loading_test put its client chest; expiry re-asks
+  while a hero stands on the chest (by design), so the leaked hero
+  kept _open_requested true and the expiry check failed depending
+  on physics timing (probe: generation 1->3, request never seen
+  expired). The chest test now runs at far unique coordinates,
+  asserts the standing re-ask explicitly, and frees its own arena
+  instead of leaking into later tests. Full QA bot gate then ran
+  on main 1.0.44: 42 pass / 4 fail, all four bot-side, fixed in
+  the harness -- combat focus no longer switches to every zombie
+  within 190 px (damage spread, magazines dry, bot died in the
+  ring and fought the tutorial for the 90 s timeout), fire range
+  430 -> 350, unstuck alternates side and dashes, ring scenario
+  stops on death->tutorial conversion, medkit setup removes
+  carried medkits and wounds through the health component (the
+  swap gate reads health.current_health). Gate green after:
+  run_all ALL PASS (83), QA bot 50/50 PASS headless.
 - Round soft tutorial spotlight 2026-12-24 (owner, on the medkit
   swap screenshot: «почему там в затемненном экране какой-то вырез
   квадратный?»): the dim was rect subtraction plus corner
