@@ -3129,6 +3129,13 @@ static func supply_drop_coins(wave: int) -> int:
 	return 40 + wave * 2
 
 
+## First to the Crate secret: claim within the gold window after
+## landing. Pure, unit-tested.
+static func supply_secret_reached(seconds_since_landing: float) -> bool:
+	return seconds_since_landing >= 0.0 \
+			and seconds_since_landing <= GameSupplyDrop.SECRET_WINDOW_SECONDS
+
+
 func _start_supply_drop() -> void:
 	if NetworkManager.is_client:
 		return
@@ -3211,6 +3218,8 @@ func _tick_supply_drop(_delta: float) -> void:
 
 func _claim_supply_drop(player: GamePlayer) -> void:
 	var at: Vector2 = _supply_drop.global_position
+	var seconds_since_landing: float = _supply_drop.age() \
+			- GameSupplyDrop.FALL_SECONDS
 	hide_supply_drop()
 	if NetworkManager.is_host:
 		hide_supply_drop.rpc()
@@ -3229,6 +3238,8 @@ func _claim_supply_drop(player: GamePlayer) -> void:
 			"outcome": "caught", "wave": wave_number,
 			"mode": "classic",
 			"map": NetworkManager.map_name.to_lower()})
+	if supply_secret_reached(seconds_since_landing):
+		_note_first_to_crate()
 
 
 ## Earthquake (roadmap layer 2, sixth random match event): waves
@@ -3629,6 +3640,22 @@ func note_burrower_whacked() -> void:
 		return
 	var first_time: bool = GameState.mark_secret_found("mole_whacker")
 	Analytics.track("match_event", {"event": "secret_mole_whacker",
+			"outcome": "found", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
+
+
+## Tenth secret, First to the Crate: grab the supply crate inside
+## its gold 6-second window after landing.
+func _note_first_to_crate() -> void:
+	if is_battle_royale_mode() or GameState.secret_found("first_to_crate"):
+		return
+	var first_time: bool = GameState.mark_secret_found("first_to_crate")
+	Analytics.track("match_event", {"event": "secret_first_to_crate",
 			"outcome": "found", "wave": wave_number,
 			"mode": "classic",
 			"map": NetworkManager.map_name.to_lower(),

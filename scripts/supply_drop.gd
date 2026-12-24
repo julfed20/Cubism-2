@@ -9,6 +9,9 @@ class_name GameSupplyDrop
 
 const FALL_SECONDS: float = 4.0
 const FALL_HEIGHT: float = 440.0
+## Tenth secret window: claim within this many seconds of landing
+## (First to the Crate). The gold ring below shows it closing.
+const SECRET_WINDOW_SECONDS: float = 6.0
 
 var wait_seconds: float = 35.0
 var landed: bool = false
@@ -49,6 +52,14 @@ func _draw() -> void:
 	draw_rect(Rect2(-26.0, -520.0, 52.0, 520.0),
 			Color(0.45, 1.0, 0.65, 0.10 + 0.05 * pulse))
 	if landed:
+		# Gold secret-window ring: grab the crate while it lasts.
+		var secret_left: float = clampf(
+				(FALL_SECONDS + SECRET_WINDOW_SECONDS - _age)
+				/ SECRET_WINDOW_SECONDS, 0.0, 1.0)
+		if secret_left > 0.0:
+			draw_arc(Vector2.ZERO, 124.0, -PI / 2.0,
+					-PI / 2.0 + TAU * secret_left, 64,
+					Color(1.0, 0.78, 0.15, 0.55 + 0.45 * pulse), 14.0)
 		# Shrinking timer arc: when it closes, the crate is gone.
 		var left: float = clampf(time_left() / wait_seconds, 0.0, 1.0)
 		draw_arc(Vector2.ZERO, 104.0, -PI / 2.0,

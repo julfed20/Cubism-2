@@ -48,6 +48,19 @@ func _run() -> void:
 			"wave 11 crate should pay 62 coins")
 	_check(game_script.supply_drop_coins(38) > game_script.supply_drop_coins(11),
 			"later crates should pay more")
+	# First to the Crate secret window: 6 s after landing, not before.
+	_check(not game_script.supply_secret_reached(-0.1),
+			"mid-fall claim must not reach the secret")
+	_check(game_script.supply_secret_reached(0.0),
+			"instant claim must reach the secret")
+	_check(game_script.supply_secret_reached(6.0),
+			"claim at the window edge must reach the secret")
+	_check(not game_script.supply_secret_reached(6.1),
+			"late claim must not reach the secret")
+	var game_source: String = FileAccess.get_file_as_string(
+			"res://scripts/game.gd")
+	_check(game_source.contains("\"secret_first_to_crate\""),
+			"secret_first_to_crate analytics event missing")
 
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
@@ -88,8 +101,12 @@ func _run() -> void:
 		game.call("_tick_supply_drop", 0.1)
 		_check(game.get("_supply_drop") != null,
 				"crate claimed before landing")
-		# Landed + hero on it: claim pays out pickups.
+		# Landed + hero on it inside the gold window: claim pays
+		# out pickups and finds the First to the Crate secret.
 		crate.set("landed", true)
+		crate.set("_age", 6.0)
+		var saved_secrets: Dictionary = GameState.secrets_found.duplicate()
+		GameState.secrets_found.erase("first_to_crate")
 		var pickups_before: int = 0
 		for node: Node in entities.get_children():
 			if node is GamePickup:
@@ -97,8 +114,11 @@ func _run() -> void:
 		game.call("_tick_supply_drop", 0.1)
 		_check(game.get("_supply_drop") == null,
 				"landed crate was not claimed")
-		_check(str(game.get("match_status")).begins_with("Supply crate opened!"),
-				"claim not announced")
+		_check(GameState.secret_found("first_to_crate"),
+				"fast claim must find the First to the Crate secret")
+		_check(str(game.get("match_status")) == "NEW SECRET FOUND!",
+				"secret claim not announced")
+		GameState.secrets_found = saved_secrets
 		await create_timer(0.3).timeout
 		var pickups_after: int = 0
 		var medkits: int = 0

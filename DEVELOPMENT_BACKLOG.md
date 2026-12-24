@@ -16,6 +16,23 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- First to the Crate secret 2026-12-25 (rotation lane cubism2,
+  backlog #2, roadmap volume layer): tenth secret on the supply
+  drop, the one event that had none -- claim the crate within
+  6 s of landing. The landed crate now wears a pulsing gold
+  ring that closes over exactly that window (clients see it
+  too, same crate visual), so the race reads at a glance and
+  the shelf hint ("A falling crate rewards the fastest
+  feet...") teaches without spoiling. Host claim path checks
+  seconds since landing (supply_secret_reached, pure);
+  contracts shelf now ten cards (narrowed to fit 1366);
+  name/found/hint RU/EN/SAH, analytics match_event
+  secret_first_to_crate (ANALYTICS.md). Regression checks in
+  tests/supply_drop_event_test.gd (window edges, real-scene
+  fast claim finds the secret) and secrets_shelf_test.gd
+  (catalog of ten, 10/10). Screenshot harness
+  tools/first_to_crate_shot. Not published yet; ships in the
+  next morning build. Phone / two-peer online not checked.
 - Elite burrower + ninth secret 2026-12-25 (rotation lane cubism2,
   backlog #2, roadmap volume layer): a brown claw-marked zombie
   (classic wave 11+, slot %17==8, cap 1-2; BR wave 2 one;
