@@ -2,9 +2,10 @@ extends Control
 ## Death / defeat / victory screen: the big title over the open game
 ## view, HUD hidden, respawn countdown under it. Dying in the ring
 ## test means newcomer: countdown, then the safe task tutorial.
-## Victory (ring won) smoothly fades to the menu on its own;
-## tutorial done fades straight into a Classic run instead (owner
-## 2026-12-24: let them play, no menu in between). Defeat exits on
+## Victory (ring won) smoothly fades to the menu on its own.
+## Losing the ring and finishing the tutorial never change the
+## scene at all (owner 2026-12-24): the same scene becomes the
+## tutorial, then the classic run. Defeat exits on
 ## any tap/click/key after a short grace period, so the fire tap
 ## held at death cannot exit by accident.
 
@@ -101,23 +102,6 @@ func show_victory(_reason: String = "") -> void:
 	tween.tween_callback(_fade_to_menu)
 
 
-## Tutorial done: same wordless fade, but into Classic, not the
-## menu (owner 2026-12-24).
-func fade_to_classic() -> void:
-	_fade_destination = "classic"
-	_active = false
-	_defeat = true
-	_victory = true
-	_defeat_elapsed = 0.0
-	visible = true
-	title_label.visible = false
-	_subtitle_label.visible = false
-	_set_hud_hidden(true)
-	var tween: Tween = create_tween()
-	tween.tween_interval(0.35)
-	tween.tween_callback(_fade_to_classic)
-
-
 func fade_destination() -> String:
 	return _fade_destination
 
@@ -172,10 +156,6 @@ func _fade_to_menu() -> void:
 	_fade_to_scene("menu", "res://scenes/MainMenu.tscn", true)
 
 
-func _fade_to_classic() -> void:
-	_fade_to_scene("classic", "res://scenes/Game.tscn", false)
-
-
 func _fade_to_scene(destination: String, scene: String,
 		leave: bool) -> void:
 	if _fade.visible:
@@ -219,6 +199,17 @@ func _process(delta: float) -> void:
 		if _to_tutorial:
 			_to_tutorial = false
 			_active = false
+			# Same scene becomes the tutorial (owner playtest
+			# 2026-12-24): no reload, no teleport. The scene
+			# change below is only a fallback if the game node
+			# cannot convert in place.
+			var game: Node = get_node_or_null("../..")
+			if game != null and game.has_method(
+					"begin_tutorial_after_ring_death") \
+					and bool(game.call(
+						"begin_tutorial_after_ring_death")):
+				hide_panel()
+				return
 			GameState.advance_onboarding(false)
 			GameState.arm_tutorial_launch()
 			GameState.current_mode = "classic"

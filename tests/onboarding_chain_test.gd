@@ -157,6 +157,9 @@ func _run() -> void:
 	_check(str(tut_hud.call("tutorial_step_name")) == "aim",
 			"chain: tap does not earn the shooting task")
 	var enemy: Node = tut_game.get("_tutorial_enemy")
+	var tut_player: Node2D = tut_game.call("_find_player", 1)
+	var tut_hero_at: Vector2 = tut_player.global_position
+	var scene_before: Node = get_root().get_tree().current_scene
 	enemy.call("take_damage", 999.0, enemy.get("global_position"), 0.0)
 	tut_hud.call("_update_tutorial")
 	# Dash/reload are taught later in context, not dumped here:
@@ -176,6 +179,19 @@ func _run() -> void:
 	await process_frame
 	_check(is_instance_valid(tut_game) and tut_game.is_inside_tree(),
 			"chain: tutorial scene stays alive, no scene change")
+	_check(get_root().get_tree().current_scene == scene_before,
+			"chain: current_scene untouched by graduation")
+	_check(tut_player.global_position.distance_to(tut_hero_at) < 1.0,
+			"chain: hero not teleported by graduation, moved %s"
+			% str(tut_player.global_position - tut_hero_at))
+	var tut_panel: Node = tut_game.get_node("UI/DeathPanel")
+	_check(not tut_panel.get_node("MenuFade").visible
+			and str(tut_panel.call("fade_destination")) == "menu",
+			"chain: no fade armed on graduation")
+	_check(int(tut_game.call("lives_left", 1)) == 3
+			and int(tut_game.get("zombies_defeated")) == 0
+			and float(tut_game.get("match_elapsed")) < 5.0,
+			"chain: classic run starts fresh in place (lives/kills/clock)")
 	_check(not bool(tut_game.get("tutorial_active"))
 			and not bool(tut_game.get("match_finished")),
 			"chain: tutorial hands over to a live classic run")
@@ -190,6 +206,62 @@ func _run() -> void:
 	_check(grad_chests >= 1,
 			"chain: fresh graduation chests spawned, got %d" % grad_chests)
 	tut_game.queue_free()
+	await process_frame
+
+	# One scene for the whole chain (owner playtest 2026-12-24):
+	# die in the ring -> countdown -> the SAME scene becomes the
+	# tutorial -> finish it -> the SAME scene is the classic run.
+	# No fade, no reload, no teleport at either transition.
+	GameState.onboarding_stage = GameState.STAGE_RING
+	GameState._launch_stage = GameState.STAGE_RING
+	GameState._onboarding_advanced = false
+	GameState._instant_action_pending = true
+	GameState.tutorial_done = false
+	var chain_game: Node = load("res://scenes/Game.tscn").instantiate()
+	get_root().add_child(chain_game)
+	await process_frame
+	await process_frame
+	_check(bool(chain_game.get("opening_action_active")),
+			"chain: one-scene ring staged")
+	var chain_player: Node2D = chain_game.call("_find_player", 1)
+	var chain_hero_at: Vector2 = chain_player.global_position
+	var chain_scene: Node = get_root().get_tree().current_scene
+	var chain_panel: Node = chain_game.get_node("UI/DeathPanel")
+	chain_player.visible = false
+	chain_panel.call("show_death", 5.0)
+	chain_panel.set("_timer", 0.01)
+	for i: int in 30:
+		await process_frame
+		if bool(chain_game.get("tutorial_active")):
+			break
+	_check(bool(chain_game.get("tutorial_active"))
+			and not bool(chain_game.get("opening_action_active")),
+			"chain: ring death turns the same scene into the tutorial")
+	_check(is_instance_valid(chain_game) and chain_game.is_inside_tree()
+			and get_root().get_tree().current_scene == chain_scene,
+			"chain: no scene change on ring death")
+	_check(chain_player.visible
+			and chain_player.global_position.distance_to(chain_hero_at) < 1.0,
+			"chain: hero gets up where he fell, moved %s"
+			% str(chain_player.global_position - chain_hero_at))
+	var chain_hud: Node = chain_game.get_node("HUD")
+	await process_frame
+	await process_frame
+	_check(bool(chain_hud.call("is_tutorial_active"))
+			and str(chain_hud.call("tutorial_step_name")) == "move",
+			"chain: tutorial lessons start in the ring scene")
+	_check(not chain_panel.get_node("MenuFade").visible,
+			"chain: no fade on ring death either")
+	chain_hud.call("finish_tutorial", false)
+	await process_frame
+	_check(not bool(chain_game.get("tutorial_active"))
+			and int(chain_game.get("wave_number")) == 1
+			and int(chain_game.get("_wave_pending_spawns")) > 0,
+			"chain: same scene is now the classic run, wave 1")
+	_check(get_root().get_tree().current_scene == chain_scene
+			and chain_player.global_position.distance_to(chain_hero_at) < 1.0,
+			"chain: still one scene, hero never teleported")
+	chain_game.queue_free()
 	await process_frame
 
 	GameState.onboarding_stage = previous_stage

@@ -55,10 +55,14 @@ Rules agreed with the owner (2026-12-22):
   boss zone death, real BR match tick); run_all ALL TESTS PASS
   (one flake on first run, green on rerun). Not published yet;
   ships in the next morning build.
-- Owner playtest feedback, seven points 2026-12-24: (1) tutorial
-  no longer fades/reloads into Classic -- the same scene becomes
-  the classic run, wave 1 armed in place, two fresh graduation
-  chests around the hero; (2) medkit lesson: inventory medkit
+- Owner playtest feedback, seven points 2026-12-24: (1) one scene
+  for the whole onboarding chain -- losing the ring no longer
+  reloads into a tutorial scene and finishing the tutorial no
+  longer fades/reloads into Classic; the same scene becomes the
+  tutorial (hero gets up where he fell) and then the classic run,
+  wave 1 armed in place, clock/kills/lives reset, two fresh
+  graduation chests around the hero, no fade/scene change/teleport
+  at either transition (dead fade_to_classic path removed); (2) medkit lesson: inventory medkit
   lights up, otherwise a chest is guaranteed (100%) to hold one
   and a dimmed spotlight + animated dashed path + edge arrow lead
   chest -> pickup -> use; (3) loot caravan guide: gold dashed
@@ -75,11 +79,16 @@ Rules agreed with the owner (2026-12-22):
   (7) scream chain: first sight screams (ring + "!"), neighbours
   within 430 head to the screamer and scream onward after 0.55s,
   caterpillar line instead of homing. RU/EN/SAH texts.
-  tests/perception_spy_medkit_test.gd in run_all, onboarding
-  chain test updated to seamless. Screenshots
-  hidden_files/feedback-4points/ (seamless, medkit_chest,
-  medkit_slot, caravan, radio, weapon; 2400x1080, checked),
-  harness tools/feedback_shot. Not published; next morning build.
+  tests/perception_spy_medkit_test.gd in run_all; onboarding
+  chain test guards the one-scene chain (current_scene untouched,
+  hero position unchanged, no fade armed, wave 1 + chests in
+  place). Screenshots hidden_files/feedback-4points/ (seamless,
+  seamless-tutorial-classic-2400x1080, medkit_chest, medkit_slot,
+  caravan, radio, weapon; 2400x1080, checked), harness
+  tools/feedback_shot. Rebased onto eclipse/BR-zone main and
+  pushed to julfed20/Cubism-2 main 2026-12-24 after the owner's
+  repeat playtest video; run_all ALL TESTS PASS. Not published
+  yet; ships in the next morning build.
 
 - Secret boss, the Chest Keeper 2026-12-24 (hourly sprint,
   backlog #2 secrets + #3 secret collection): opening EVERY chest

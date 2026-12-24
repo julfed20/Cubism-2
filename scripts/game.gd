@@ -706,6 +706,7 @@ func is_opening_action() -> bool:
 
 func _stage_safe_tutorial(player: GamePlayer) -> void:
 	tutorial_active = true
+	wave_number = 1
 	_disable_portals()
 	# Safe place: no waves, no ambient zombies, hero cannot die.
 	_wave_pending_spawns = 0
@@ -754,6 +755,39 @@ func tutorial_enemy_screen_position() -> Vector2:
 			* _tutorial_enemy.global_position
 
 
+## Owner 2026-12-24 playtest: losing the ring must NOT reload
+## into another scene either -- the same scene becomes the safe
+## tutorial. The hero gets up where he fell, the ring horde is
+## cleared, lives/clock/kills reset for the run that follows, and
+## the task lessons start in place. No fade, no scene change, no
+## teleport. Returns false only if there is nothing to convert.
+func begin_tutorial_after_ring_death() -> bool:
+	if not opening_action_active or tutorial_active \
+			or match_finished or not NetworkManager.is_single:
+		return false
+	var player: GamePlayer = _find_player(1)
+	if player == null:
+		return false
+	opening_action_active = false
+	GameState.advance_onboarding(false)
+	GameState.arm_tutorial_launch()
+	# Staging happens here, in this scene, so consume the one-shot
+	# flag instead of leaving it armed for a later scene load.
+	GameState.consume_tutorial()
+	GameState.current_mode = "classic"
+	GameState.current_level = 1
+	_lives_by_player[1] = CLASSIC_START_LIVES
+	match_elapsed = 0.0
+	zombies_defeated = 0
+	_kills_since_ammo_drop = 0
+	# Get up exactly where he fell; the tutorial staging then
+	# replaces the respawn shield with its safe-place shield.
+	player.restore_respawn_state(player.global_position)
+	_stage_safe_tutorial(player)
+	_track_match_start()
+	return true
+
+
 ## Owner 2026-12-24 (revised after playtest): the tutorial scene
 ## itself BECOMES the classic run -- no fade, no scene reload, no
 ## teleport to another mode. The hero keeps his place, inventory and
@@ -777,6 +811,13 @@ func complete_tutorial() -> void:
 		"tutorial": true,
 	})
 	GameState.arm_classic_after_tutorial()
+	# The classic run starts fresh here: clock, kills and lives
+	# reset exactly like a newly loaded classic scene would, while
+	# the hero, his inventory and the map around him stay put.
+	match_elapsed = 0.0
+	zombies_defeated = 0
+	_kills_since_ammo_drop = 0
+	_lives_by_player[1] = CLASSIC_START_LIVES
 	var player: GamePlayer = _find_player(1)
 	if player != null:
 		# The safe-place invulnerability ends; a short grace shield
