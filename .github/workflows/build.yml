@@ -1,8 +1,11 @@
 name: Build Cubism 2 (Web / Android debug / Windows)
 
 # Automatic builds on every push to main, plus a manual button.
-# Every push also publishes a GitHub Release tagged v<version>-<short sha>
-# with the Web/Windows/Android files.
+# Every push first bumps the game patch version by one (owner rule
+# 2026-12-24: version grows with every update, not once a day), commits
+# it back with [skip ci] so the bump itself does not retrigger, then
+# builds and publishes a GitHub Release tagged v<new version>-<short sha>
+# with the Web/Windows/Android files and change notes/screenshots.
 # Debug APK only: release signing needs the owner's keystore secrets
 # (see release.yml, manual) and is intentionally not set up here.
 
@@ -16,7 +19,8 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # Serialize runs: each push must bump the version exactly once, in order.
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -25,6 +29,30 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bump game version (every push to main)
+        if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git checkout -B ci-main origin/main
+            NEW_VERSION=$(python3 tools/bump_version.py)
+            git add project.godot export_presets.cfg
+            git commit -m "Bump version to ${NEW_VERSION} [skip ci]"
+            if git push origin HEAD:main; then
+              echo "VERSION=${NEW_VERSION}" >> "$GITHUB_ENV"
+              echo "::warning::version-bumped ${NEW_VERSION}"
+              exit 0
+            fi
+            echo "push race on attempt ${attempt}, retrying from fresh main"
+            sleep $((attempt * 5))
+          done
+          echo "could not push version bump after 5 attempts"
+          exit 1
 
       - name: Setup Godot 4.7.2 + export templates
         uses: chickensoft-games/setup-godot@v2
@@ -125,11 +153,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(grep -oP 'config/version="\K[^"]+' project.godot)
+          VERSION=${VERSION:-$(grep -oP 'config/version="\K[^"]+' project.godot)}
           SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
           TAG="v${VERSION}-${SHORT_SHA}"
-          NOTES="Automatic build from commit ${SHORT_SHA} (push to main).
+          CHANGELOG=$(git log -1 --format='%s%n%n%b' "$GITHUB_SHA" 2>/dev/null || echo "commit ${SHORT_SHA}")
+          SHOTS=""
+          for img in $(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" 2>/dev/null | grep -iE '\.(png|jpg|jpeg|gif)$' | head -6); do
+            SHOTS="${SHOTS}
+          ![${img}](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/${img})"
+          done
+          NOTES="Cubism 2 v${VERSION} — automatic build from commit ${SHORT_SHA} (push to main).
 
+          ## What changed
+          ${CHANGELOG}
+          ${SHOTS}
+
+          ## Files
           - Cubism2-web.zip — Web build (index.html at archive root)
           - Cubism2-windows.zip — Windows build (exe + pck)
           - Cubism2.apk — Android APK, DEBUG-signed: it will not install over a release-signed build. Release signing stays manual (see release.yml)."
