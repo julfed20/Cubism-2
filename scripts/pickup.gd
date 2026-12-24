@@ -9,6 +9,12 @@ class_name GamePickup
 ## carpet the map with junk); spawn_pickup fills a per-item default
 ## when the caller passes 0 -- weapons/armor live longest.
 @export var lifetime_seconds: float = 0.0
+## Anti-cycle guard for the medkit swap drop: for this long the
+## thrown item cannot be re-collected or magnet-pulled, so it
+## cannot bounce straight back into the slot the medkit just took.
+## After the delay (and once the hero steps onto it) it picks up
+## normally again.
+var pickup_delay_seconds: float = 0.0
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var pickup_audio: AudioStreamPlayer2D = $PickupAudio
@@ -162,7 +168,8 @@ func _physics_process(delta: float) -> void:
 			set_deferred("monitoring", true)
 			$CollisionShape2D.set_deferred("disabled", false)
 		return
-	if _collected or not _is_magnet_pullable() or NetworkManager.is_client:
+	if _collected or _age < pickup_delay_seconds \
+			or not _is_magnet_pullable() or NetworkManager.is_client:
 		# Clients only watch: the host moves the coin and its position
 		# replicates on change, so every peer sees the same flight.
 		return
@@ -260,7 +267,9 @@ func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if flying or _collected or _request_pending or not body.is_in_group("player") or not body is GamePlayer:
+	if flying or _collected or _request_pending \
+			or _age < pickup_delay_seconds \
+			or not body.is_in_group("player") or not body is GamePlayer:
 		return
 	var player: GamePlayer = body as GamePlayer
 	if not player.is_local:

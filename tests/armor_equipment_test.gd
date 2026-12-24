@@ -20,7 +20,8 @@ class Arena extends "res://scripts/game.gd":
 
 	func spawn_pickup(item_id: String, _amount: int, _p_position: Vector2,
 			_throw_velocity: Vector2 = Vector2.ZERO,
-			_p_pickup_id: String = "", _lifetime: float = 0.0) -> GamePickup:
+			_p_pickup_id: String = "", _lifetime: float = 0.0,
+			_pickup_delay: float = 0.0) -> GamePickup:
 		dropped_ids.append(item_id)
 		return null
 

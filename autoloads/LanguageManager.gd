@@ -13,6 +13,7 @@ var _http_request: HTTPRequest
 
 const TRANSLATIONS: Dictionary = {
 	"ru": {
+		"Medkit first! On the ground nearby: %s": "Аптечка важнее! Рядом на земле: %s",
 		"Daily challenge": "Вызов дня",
 		"SECRETS FOUND: %d / %d": "СЕКРЕТОВ НАЙДЕНО: %d / %d",
 		"DARK HUNTER": "ОХОТНИК В ТЕМНОТЕ",
@@ -76,6 +77,7 @@ const TRANSLATIONS: Dictionary = {
 		"Field Shop": "Полевой магазин", "Spend match coins now — or save them for permanent upgrades": "Трать монеты матча сейчас — или сохрани их на постоянные улучшения", "Back to battle!": "В бой!", "Zombies drop ammo and coins — the boss drops a whole supply!": "Зомби роняют патроны и монеты — а босс роняет целое снабжение!", "For: %s\nReloads right away": "Для: %s\nСразу перезаряжает", "Ammo: %d": "Патронов: %d", "Heals +%d HP": "Лечит +%d HP", "Owned: %d": "Есть: %d", "Blast zone + slowing resin": "Зона взрыва + замедляющая смола", "Stuns zombies around you": "Оглушает зомби вокруг", "Not enough coins": "Не хватает монет", "FULL": "ПОЛНО", "BUY • %d": "КУПИТЬ • %d", "Buying…": "Покупаем…", "Bought!": "Куплено!", "Could not buy — check coins and free space": "Не получилось купить — проверь монеты и место", "Medkit": "Аптечка", "Wave %d cleared — supply dropped!": "Волна %d отбита — снабжение сброшено!",
 	},
 	"sah": {
+		"Medkit first! On the ground nearby: %s": "Аптечка бастакы! Аттыгар сытар: %s",
 		"Daily challenge": "Күннээҕи сорук",
 		"SECRETS FOUND: %d / %d": "БУЛУЛЛУБУТ СЕКРЕТ: %d / %d",
 		"DARK HUNTER": "ХАРАҤАҔА БУЛЧУТ",

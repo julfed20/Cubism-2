@@ -4217,7 +4217,7 @@ func sync_bomb_explosion(p_position: Vector2, blast_radius: float,
 		explosion_id, start_age, start_age < GameBombExplosion.ANIMATION_SECONDS)
 
 
-func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_velocity: Vector2 = Vector2.ZERO, p_pickup_id: String = "", lifetime: float = 0.0) -> GamePickup:
+func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_velocity: Vector2 = Vector2.ZERO, p_pickup_id: String = "", lifetime: float = 0.0, pickup_delay: float = 0.0) -> GamePickup:
 	if NetworkManager.is_client:
 		return null
 	if lifetime <= 0.0:
@@ -4231,7 +4231,8 @@ func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_veloc
 		"amount": amount,
 		"position": p_position,
 		"throw_velocity": throw_velocity,
-		"lifetime": lifetime
+		"lifetime": lifetime,
+		"pickup_delay": pickup_delay
 	}
 	_next_pickup_id += 1
 	if NetworkManager.is_single:
@@ -4264,6 +4265,8 @@ func _spawn_pickup(data: Variant) -> Node:
 	var pickup_velocity: Vector2 = pickup_data.get("throw_velocity", Vector2.ZERO)
 	pickup.global_position = pickup_position
 	pickup.throw_velocity = pickup_velocity
+	pickup.pickup_delay_seconds = maxf(0.0,
+			float(pickup_data.get("pickup_delay", 0.0)))
 	pickup.lifetime_seconds = maxf(0.0, float(pickup_data.get("lifetime", 0.0)))
 	if pickup.lifetime_seconds <= 0.0:
 		# Replicated death drops arrive through here without a
@@ -4335,16 +4338,32 @@ func collect_pickup_authoritative(pickup_id: String, player_id: int) -> void:
 		return
 	if player.collect_item(pickup.item_id, pickup.amount):
 		if not NetworkManager.is_single:
-			confirm_pickup.rpc(pickup_id, player_id, player.inventory.make_snapshot(), player.coins)
+			# A full-inventory medkit swap happened on the host:
+			# tell the owning client which slot now holds the
+			# medkit (select it) and what was thrown out (toast).
+			# The dropped item itself arrives via the drop RPC and
+			# the inventory via this snapshot + replication.
+			var swap: Dictionary = player.last_medkit_swap
+			confirm_pickup.rpc(pickup_id, player_id,
+					player.inventory.make_snapshot(), player.coins,
+					int(swap.get("medkit_slot", -1)),
+					str(swap.get("dropped_id", "")))
 		pickup.server_collected()
 
 
 @rpc("authority", "call_remote", "reliable")
-func confirm_pickup(pickup_id: String, player_id: int, snapshot: Array, coin_total: int) -> void:
+func confirm_pickup(pickup_id: String, player_id: int, snapshot: Array, coin_total: int, medkit_slot: int = -1, dropped_id: String = "") -> void:
 	var player: GamePlayer = _find_player(player_id)
 	if player != null and player_id == NetworkManager.get_local_player_id():
-		player.inventory.apply_snapshot(snapshot, player.current_weapon_slot)
+		player.inventory.apply_snapshot(snapshot,
+				medkit_slot if medkit_slot >= 0
+				else player.current_weapon_slot)
 		player.coins = coin_total
+		if medkit_slot >= 0:
+			player.select_inventory_slot(medkit_slot)
+			var hud: Node = get_node_or_null("HUD")
+			if hud != null and hud.has_method("show_medkit_swap"):
+				hud.call("show_medkit_swap", dropped_id)
 	var pickup: GamePickup = _find_pickup(pickup_id)
 	if pickup != null:
 		pickup.play_collected()

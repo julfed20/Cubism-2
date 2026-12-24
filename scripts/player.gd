@@ -13,6 +13,18 @@ const WEAPON_IDS: Array[String] = ["pistol", "smg", "shotgun", "rifle"]
 # steel set never turns the hero into a tank.
 const ARMOR_SLOTS: Array[String] = ["head", "chest"]
 const MAX_ARMOR_REDUCTION: float = 0.45
+# Medkit anti-softlock (owner playtest + correction 2026-12-24):
+# ONLY while the tutorial lesson explicitly sends the hero to pick
+# up a medkit may the game throw the least-needed item out of a
+# full inventory onto the ground and take the medkit, selected and
+# ready. In every other case -- normal Classic/BR/online matches,
+# the low-HP tip, other tutorial steps -- the player's inventory
+# is never touched; the medkit stays on the ground and the player
+# decides what to drop. The hero must also actually be wounded
+# (at or below 80% HP) for the swap.
+const MEDKIT_SWAP_HP_RATIO: float = 0.8
+const MEDKIT_SWAP_DROP_FORCE: float = 560.0
+const MEDKIT_SWAP_PICKUP_DELAY: float = 1.5
 const MELEE_WEAPON_IDS: Array[String] = []
 const SNAPSHOT_INTERVAL: float = 0.033
 # 140 px: still outranges the zombie strike (72), no longer a 200 px
@@ -108,6 +120,11 @@ var current_weapon: Dictionary = {}
 var magazine: Dictionary = {}
 var ammo_reserve: Dictionary = {}
 var coins: int = 0
+# Last full-inventory medkit swap this hero made (host/single):
+# {dropped_id, dropped_amount, medkit_slot}. game.gd reads it after
+# collect_item to tell the owning client (confirm_pickup) which
+# slot to select and what to toast; empty when no swap happened.
+var last_medkit_swap: Dictionary = {}
 # Permanent coin-shop upgrades (levels 0..5), applied to every copy of
 # this hero: locally from GameState, on the host/other clients via
 # game.report_upgrades/sync_upgrades so max HP and damage agree online.
@@ -958,12 +975,31 @@ func select_inventory_slot(index: int) -> void:
 	_update_weapon_sprite()
 
 
+## The Game scene this hero lives in. current_scene is it in the
+## real game, but can lag in harnesses/scene swaps, so walk up
+## the tree (Entities -> MapContainer -> Game) as a fallback.
+func _game_node() -> Node:
+	var scene_root: Node = get_tree().current_scene
+	if scene_root != null and scene_root.has_method("spawn_pickup"):
+		return scene_root
+	var node: Node = get_parent()
+	while node != null:
+		if node.has_method("spawn_pickup"):
+			return node
+		node = node.get_parent()
+	return scene_root
+
+
 ## Drag a slot out of the inventory bar to throw the whole stack
 ## onto the ground beside the hero (owner 2026-12-24: drag only,
 ## no drop button). Host/single authoritative; clients ask the
 ## host, which re-reads the slot, so a stale drag cannot dupe.
 ## The dropped item expires like all ground loot.
-func drop_inventory_slot(slot_index: int) -> bool:
+func drop_inventory_slot(slot_index: int,
+		force: float = 280.0, pickup_delay: float = 0.8) -> bool:
+	# Default pickup delay: the stack lands beside the hero, still
+	# overlapping him -- without it the drop instantly re-collects
+	# into the slot it just freed.
 	if _dead or hp <= 0.0 or is_airborne:
 		return false
 	if NetworkManager.is_client:
@@ -975,7 +1011,7 @@ func drop_inventory_slot(slot_index: int) -> bool:
 	var amount: int = int(item.get("amount", 0))
 	if item_id.is_empty() or amount <= 0 or item_id == "coin":
 		return false
-	var game: Node = get_tree().current_scene
+	var game: Node = _game_node()
 	if game == null or not game.has_method("spawn_pickup"):
 		return false
 	if is_armor_equipped(item_id):
@@ -987,14 +1023,14 @@ func drop_inventory_slot(slot_index: int) -> bool:
 	var direction: Vector2 = _get_aim_direction()
 	if direction.length_squared() <= 0.001:
 		direction = Vector2.RIGHT
-	var force: float = 280.0
 	var drop_id: String = "Drop_%d_%d_%d" % [
 		get_multiplayer_authority(), Time.get_ticks_msec(), slot_index]
 	game.call("spawn_pickup", item_id, amount, global_position,
-			direction.normalized() * force, drop_id)
+			direction.normalized() * force, drop_id, 0.0, pickup_delay)
 	if not NetworkManager.is_single:
 		spawn_dropped_pickup.rpc(item_id, global_position,
-				direction.normalized(), force, amount, drop_id)
+				direction.normalized(), force, amount, drop_id,
+				pickup_delay)
 	# The owner's inventory follows via network_inventory replication.
 	if is_local:
 		UISoundManager.play_ui_sound("click.wav")
@@ -1255,7 +1291,183 @@ func collect_item(item_id: String, amount: int = 1) -> bool:
 		var ammo_id: String = "ammo_%s" % item_id
 		var bundle: int = maxi(1, int(ItemDB.get_item(ammo_id).get("bundle", 1)))
 		return inventory.add_item(ammo_id, bundle)
+	if item_id == "medkit":
+		last_medkit_swap = {}
+		if inventory.add_item(item_id, amount):
+			return true
+		# Full inventory: only during the medkit lesson step does
+		# the game swap the least-needed item onto the ground for
+		# the medkit instead of the pickup silently failing
+		# (owner playtest 2026-12-24).
+		return _collect_medkit_full_inventory(amount)
 	return inventory.add_item(item_id, amount)
+
+
+## Is the tutorial lesson right now telling THIS hero to pick up
+## a medkit? The lesson lives in the local HUD, so only the local
+## hero can qualify -- a remote client's inventory is never
+## touched by the host, and online/normal matches have no such
+## lesson step at all.
+func _hud_node() -> Node:
+	var scene_root: Node = get_tree().current_scene
+	var hud: Node = scene_root.get_node_or_null("HUD") \
+			if scene_root != null else null
+	if hud == null:
+		# current_scene can lag behind the real game scene
+		# (harnesses, scene swaps); the HUD registers itself.
+		hud = get_tree().get_first_node_in_group("hud")
+	return hud
+
+
+func _medkit_pickup_lesson_active() -> bool:
+	if not is_local:
+		return false
+	var hud: Node = _hud_node()
+	return hud != null and hud.has_method(
+			"medkit_pickup_lesson_active") \
+			and bool(hud.call("medkit_pickup_lesson_active"))
+
+
+## Full-inventory medkit swap, medkit-lesson step only (see above;
+## clients ask the host through the normal pickup request, so the
+## drop can never duplicate). The thrown item lands beside the
+## hero with a short pickup delay and can be taken back after the
+## medkit is used.
+func _collect_medkit_full_inventory(amount: int) -> bool:
+	if NetworkManager.is_client or _dead or hp <= 0.0 or is_airborne:
+		return false
+	if not _medkit_pickup_lesson_active():
+		return false
+	var current_hp: float = hp
+	var full_hp: float = max_hp
+	if is_instance_valid(health):
+		current_hp = float(health.get("current_health"))
+		full_hp = float(health.get("max_health"))
+	if full_hp <= 0.0 or current_hp > full_hp * MEDKIT_SWAP_HP_RATIO:
+		return false
+	var medkit_data: Dictionary = ItemDB.get_item("medkit")
+	if amount > maxi(1, int(medkit_data.get("max_stack", 1))):
+		return false
+	var candidate: int = medkit_swap_candidate_slot()
+	if candidate < 0:
+		return false
+	var dropped: Dictionary = inventory.get_slot(candidate)
+	var dropped_id: String = str(dropped.get("id", ""))
+	var dropped_amount: int = int(dropped.get("amount", 0))
+	if dropped_id.is_empty() or dropped_amount <= 0:
+		return false
+	# Throw the least-needed stack out first (it stays on the
+	# ground, never deleted), then the medkit takes the freed slot.
+	if not drop_inventory_slot(candidate, MEDKIT_SWAP_DROP_FORCE,
+			MEDKIT_SWAP_PICKUP_DELAY):
+		return false
+	if not inventory.add_item("medkit", amount):
+		# Cannot happen (a slot just freed and amount fits a stack),
+		# but never lose the medkit silently if data changes.
+		push_warning("Medkit swap: add failed after dropping %s"
+				% dropped_id)
+		return false
+	var medkit_slot: int = candidate
+	if str(inventory.get_slot(medkit_slot).get("id", "")) != "medkit":
+		medkit_slot = -1
+		for index: int in range(inventory.max_slots):
+			if str(inventory.get_slot(index).get("id", "")) == "medkit":
+				medkit_slot = index
+				break
+	if medkit_slot >= 0:
+		select_inventory_slot(medkit_slot)
+	last_medkit_swap = {
+		"dropped_id": dropped_id,
+		"dropped_amount": dropped_amount,
+		"medkit_slot": medkit_slot,
+	}
+	if is_local:
+		var hud: Node = _hud_node()
+		if hud != null and hud.has_method("show_medkit_swap"):
+			hud.call("show_medkit_swap", dropped_id)
+	return true
+
+
+## Which slot the game throws out for a medkit, least-needed first:
+## 0 ammo for a weapon the hero does not own ("100% useless"),
+## 1 weaker armor piece while a stronger one of that slot is worn,
+## 2 least valuable consumable/placeable stack,
+## 3 ammo for an owned weapon (non-selected gun, smallest pile),
+## 4 unequipped armor, 5 weakest spare weapon.
+## Never: the selected slot, the gun in hand, worn armor, medkits,
+## coins, or the only/last weapon. -1 when nothing may go.
+func medkit_swap_candidate_slot() -> int:
+	var owned: Dictionary = {}
+	var weapon_count: int = 0
+	for slot: Dictionary in inventory.slots:
+		var owned_id: String = str(slot.get("id", ""))
+		if not owned_id.is_empty():
+			owned[owned_id] = true
+		if _is_weapon_id(owned_id):
+			weapon_count += 1
+	var selected_id: String = str(
+			inventory.get_selected().get("id", ""))
+	var consumable_value: Dictionary = {
+		"noise_lure": 15.0, "tar_bomb": 80.0,
+		"pulse_beacon": 90.0, "sentry_tower": 120.0}
+	var weapon_value: Dictionary = {
+		"pistol": 10.0, "smg": 20.0, "shotgun": 30.0, "rifle": 40.0}
+	var best_slot: int = -1
+	var best_tier: int = 99
+	var best_score: float = INF
+	for index: int in range(inventory.max_slots):
+		if index == inventory.selected_slot \
+				or index == current_weapon_slot:
+			continue
+		var slot: Dictionary = inventory.get_slot(index)
+		var item_id: String = str(slot.get("id", ""))
+		var amount: int = int(slot.get("amount", 0))
+		if item_id.is_empty() or amount <= 0 \
+				or item_id in ["medkit", "coin"]:
+			continue
+		if is_armor_equipped(item_id):
+			continue
+		var data: Dictionary = ItemDB.get_item(item_id)
+		var type_name: String = str(data.get("type", ""))
+		var tier: int = -1
+		var score: float = 0.0
+		if type_name == "ammo":
+			var ammo_for: String = str(data.get("ammo_for", ""))
+			var bundle: float = maxf(1.0,
+					float(data.get("bundle", 1)))
+			score = float(amount) / bundle
+			if owned.has(ammo_for):
+				tier = 3
+				if ammo_for == selected_id:
+					score += 100.0
+			else:
+				tier = 0
+		elif _is_armor_id(item_id):
+			var worn_id: String = str(equipped_armor.get(
+					armor_slot_of(item_id), ""))
+			score = armor_defense_of(item_id)
+			if not worn_id.is_empty() and worn_id != item_id \
+					and armor_defense_of(worn_id) >= score:
+				tier = 1
+			else:
+				tier = 4
+		elif _is_weapon_id(item_id):
+			if weapon_count <= 1:
+				continue
+			tier = 5
+			score = float(weapon_value.get(item_id, 50.0))
+		else:
+			# Consumable / throwable / placeable / anything else
+			# usable: the cheapest stack goes first.
+			tier = 2
+			score = float(consumable_value.get(item_id, 50.0)) \
+					* float(amount)
+		if tier < best_tier or (tier == best_tier
+				and score < best_score):
+			best_slot = index
+			best_tier = tier
+			best_score = score
+	return best_slot
 
 
 func get_selected_action_info() -> Dictionary:
@@ -2440,7 +2652,8 @@ func spawn_dropped_pickup(
 	direction: Vector2,
 	force: float,
 	amount: int = 1,
-	pickup_id: String = ""
+	pickup_id: String = "",
+	pickup_delay: float = 0.0
 ) -> void:
 	var game: Node = get_tree().current_scene
 	if game == null:
@@ -2468,6 +2681,7 @@ func spawn_dropped_pickup(
 		pickup.item_id = item_id
 		pickup.amount = amount
 		pickup.global_position = p_position
+		pickup.pickup_delay_seconds = maxf(0.0, pickup_delay)
 		pickup.start_flight(direction.normalized() * force)
 
 

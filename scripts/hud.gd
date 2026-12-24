@@ -180,6 +180,9 @@ var _perk_timer_label: Label
 var _perk_time_left: float = 0.0
 var _perk_last_second: int = -1
 var _perk_signal_game: Node
+var _medkit_swap_panel: Panel
+var _medkit_swap_label: Label
+var _medkit_swap_tween: Tween
 var _low_hp_vignette: TextureRect
 var _low_hp_label: Label
 var _zone_warning_label: Label
@@ -193,10 +196,12 @@ const LOW_HP_THRESHOLD: float = 0.3
 
 
 func _ready() -> void:
+	add_to_group("hud")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_low_hp_warning()
 	_build_armor_panel()
 	_build_boss_panel()
+	_build_medkit_swap_toast()
 	_build_zone_warning()
 	_build_pause_overlay()
 	_build_pause_button()
@@ -413,6 +418,95 @@ func _update_boss_panel(game: Node) -> void:
 			if bool(state.get("secret", false))
 			else tr("ZOMBIE BOSS")) + (" 🔥" if enraged else ""))
 	boss_panel.modulate = Color(1.25, 0.85, 0.8) if enraged else Color.WHITE
+
+
+## "Medkit first! X is on the ground nearby" -- the full-inventory
+## swap must read as the game helping, not as an item vanishing:
+## big green candy plate above the slots, pop-in, a few seconds,
+## and the freshly selected medkit slot pulses with it.
+func _build_medkit_swap_toast() -> void:
+	_medkit_swap_panel = Panel.new()
+	_medkit_swap_panel.name = "MedkitSwapToast"
+	_medkit_swap_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_medkit_swap_panel.add_theme_stylebox_override("panel",
+			_make_panel_style(Color(0.055, 0.20, 0.10, 0.95),
+					Color(0.439, 0.827, 0.322, 1.0), 4))
+	_medkit_swap_label = Label.new()
+	_medkit_swap_label.name = "MedkitSwapLabel"
+	_medkit_swap_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_medkit_swap_label.offset_left = 20.0
+	_medkit_swap_label.offset_right = -20.0
+	_medkit_swap_label.horizontal_alignment = \
+			HORIZONTAL_ALIGNMENT_CENTER
+	_medkit_swap_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_medkit_swap_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_medkit_swap_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_medkit_swap_label.add_theme_font_size_override("font_size", 32)
+	_medkit_swap_label.add_theme_color_override("font_color",
+			Color(0.85, 1.0, 0.80))
+	_medkit_swap_label.add_theme_color_override(
+			"font_outline_color", Color(0.02, 0.08, 0.03))
+	_medkit_swap_label.add_theme_constant_override("outline_size", 8)
+	_medkit_swap_panel.add_child(_medkit_swap_label)
+	_add_gloss(_medkit_swap_panel, 16.0)
+	_medkit_swap_panel.move_child(_medkit_swap_label, -1)
+	_medkit_swap_panel.visible = false
+	hud_root.add_child(_medkit_swap_panel)
+
+
+func show_medkit_swap(dropped_id: String) -> void:
+	if _medkit_swap_panel == null or dropped_id.is_empty():
+		return
+	var dropped_name: String = tr(str(
+			ItemDB.get_item(dropped_id).get("name", dropped_id)))
+	_medkit_swap_label.text = tr(
+			"Medkit first! On the ground nearby: %s") % dropped_name
+	_layout_hud()
+	# Above the lesson dim: the toast is the explanation, it must
+	# not be muted by the spotlight overlay.
+	hud_root.move_child(_medkit_swap_panel, -1)
+	_medkit_swap_panel.visible = true
+	_medkit_swap_panel.modulate = Color.WHITE
+	_medkit_swap_panel.scale = Vector2.ONE * 0.82
+	UISoundManager.play_ui_sound("click.wav")
+	if _medkit_swap_tween != null and _medkit_swap_tween.is_valid():
+		_medkit_swap_tween.kill()
+	_medkit_swap_tween = create_tween().bind_node(_medkit_swap_panel)
+	_hud_tweens.append(_medkit_swap_tween)
+	_medkit_swap_tween.tween_property(_medkit_swap_panel, "scale",
+			Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK) \
+			.set_ease(Tween.EASE_OUT)
+	_medkit_swap_tween.tween_interval(2.6)
+	_medkit_swap_tween.tween_property(_medkit_swap_panel,
+			"modulate:a", 0.0, 0.4)
+	_medkit_swap_tween.tween_callback(
+			Callable(self, "_hide_medkit_swap_toast"))
+	# The medkit slot itself pops so the eye lands on the heal
+	# button's new item, not only on the toast.
+	if is_instance_valid(player) and player.inventory != null:
+		var slot_index: int = player.inventory.selected_slot
+		if slot_index >= 0 and slot_index < slot_panels.size() \
+				and str(player.inventory.get_slot(slot_index)
+						.get("id", "")) == "medkit":
+			var panel: Panel = slot_panels[slot_index]
+			panel.pivot_offset = panel.size * 0.5
+			panel.scale = Vector2.ONE * 1.34
+			panel.modulate = Color(1.35, 1.5, 1.2)
+			var slot_tween: Tween = create_tween().bind_node(panel)
+			_hud_tweens.append(slot_tween)
+			slot_tween.set_parallel(true)
+			slot_tween.tween_property(panel, "scale",
+					Vector2.ONE * 1.08, 0.45) \
+					.set_trans(Tween.TRANS_BACK) \
+					.set_ease(Tween.EASE_OUT)
+			slot_tween.tween_property(panel, "modulate",
+					Color.WHITE, 0.45)
+
+
+func _hide_medkit_swap_toast() -> void:
+	if _medkit_swap_panel != null:
+		_medkit_swap_panel.visible = false
+		_medkit_swap_panel.modulate = Color.WHITE
 
 
 func _update_armor_panel() -> void:
@@ -639,6 +733,23 @@ func _layout_hud() -> void:
 	selected_item_label.anchor_right = 0.0
 	selected_item_label.offset_left = slots_center - 320.0
 	selected_item_label.offset_right = slots_center + 320.0
+	if _medkit_swap_panel != null:
+		# Above the slot row and its caption, clear of the
+		# joystick (left) and the action cluster (right).
+		var toast_width: float = minf(920.0,
+				maxf(320.0, viewport_size.x - 32.0))
+		_medkit_swap_panel.anchor_left = 0.0
+		_medkit_swap_panel.anchor_right = 0.0
+		_medkit_swap_panel.anchor_top = 1.0
+		_medkit_swap_panel.anchor_bottom = 1.0
+		_medkit_swap_panel.offset_left = slots_center \
+				- toast_width * 0.5
+		_medkit_swap_panel.offset_right = slots_center \
+				+ toast_width * 0.5
+		_medkit_swap_panel.offset_top = -248.0
+		_medkit_swap_panel.offset_bottom = -164.0
+		_medkit_swap_panel.pivot_offset = Vector2(
+				toast_width * 0.5, 42.0)
 
 
 ## Safe-area insets (notch / punch-hole camera / rounded corners): HUD
@@ -1937,6 +2048,16 @@ func _medkit_slot_index() -> int:
 		if str(player.inventory.get_slot(i).get("id", "")) == "medkit":
 			return i
 	return -1
+
+
+## True only while the lesson is explicitly sending the hero for a
+## medkit (to the chest, or "Take the medkit!"). This is the ONLY
+## state where the game may throw an item out of a full inventory
+## to make room for the medkit (owner correction 2026-12-24: in
+## every other case the player's inventory is never touched).
+func medkit_pickup_lesson_active() -> bool:
+	return _medkit_lesson_active \
+			and _medkit_phase in ["chest", "pickup"]
 
 
 func show_medkit_lesson() -> bool:

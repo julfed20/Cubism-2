@@ -16,6 +16,30 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Medkit lesson full-inventory swap 2026-12-24 (owner playtest
+  video, HP 77->59->51, all 9 slots full, chest medkit un-pickable):
+  ONLY while the medkit lesson explicitly sends the hero for the
+  medkit (chest/pickup phase, owner correction the same evening)
+  and the hero is wounded (<=80% HP) does the game throw the
+  least-needed item onto the ground beside him -- ammo for a
+  weapon he does not own first, then weaker armor under a stronger
+  worn piece, then the cheapest consumable/placeable stack, owned
+  ammo and spare weapons last; never the selected slot, gun in
+  hand, worn armor, medkits or the only weapon -- and take the
+  medkit selected and ready, with a big RU/EN/SAH toast naming
+  what lies nearby. The thrown item stays on the ground with a
+  1.5 s pickup delay (no magnet/instant re-pickup cycle) and can
+  be taken back after healing. Outside that lesson step (normal
+  Classic/BR/online, low-HP tip, other tutorial steps, full HP)
+  the inventory is never touched. Host/single authoritative;
+  confirm_pickup carries the medkit slot + dropped id to the
+  owning client. tests/medkit_full_inventory_test.gd in run_all
+  (lesson swap, no-lesson/other-step/use-phase refusals, cheapest
+  consumable, weaker armor, full HP, stack pickup, re-pickup
+  after healing); screenshot hidden_files/medkit-full-inventory/
+  screenshots/ + tools/screenshots/medkit-swap.jpg, harness
+  tools/medkit_swap_shot. Not published yet; ships in the next
+  morning build.
 - Secrets shelf + second secret, Dark Hunter 2026-12-24 (rotation
   sprint, backlog #3 remainder + #2 secrets): the contracts screen
   now carries a compact secrets shelf -- "SECRETS FOUND: n / 2",
