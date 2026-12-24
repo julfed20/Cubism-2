@@ -47,7 +47,7 @@ jobs:
           for attempt in 1 2; do
             echo "=== run_all attempt $attempt ==="
             if godot --headless --path . res://tests/run_all.tscn 2>&1 | tee /tmp/run_all.log; then
-              grep -E "ALL TESTS" /tmp/run_all.log && exit 0
+              grep -E "ALL TESTS" /tmp/run_all.log && { echo "::warning::tests-ok"; exit 0; }
             fi
             grep -E "FAIL|failures: [1-9]|ERROR|SCRIPT ERROR" /tmp/run_all.log | tail -20 | while IFS= read -r line; do echo "::error::$line"; done || true
             tail -5 /tmp/run_all.log | while IFS= read -r line; do echo "::error::tail: $line"; done
@@ -61,6 +61,7 @@ jobs:
           godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee /tmp/web.log || { tail -15 /tmp/web.log | while IFS= read -r l; do echo "::error::web: $l"; done; exit 1; }
           test -f build/web/index.html
           (cd build/web && zip -r ../Cubism2-web.zip .)
+          echo "::warning::web-ok $(du -h build/Cubism2-web.zip | cut -f1)"
 
       - name: Export Windows
         run: |
@@ -69,6 +70,7 @@ jobs:
           test -f build/windows/Cubism2.exe
           test -f build/windows/Cubism2.pck
           (cd build/windows && zip -r ../Cubism2-windows.zip .)
+          echo "::warning::windows-ok $(du -h build/Cubism2-windows.zip | cut -f1)"
 
       - name: Configure Android SDK + debug keystore
         run: |
@@ -92,12 +94,14 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           EOF
+          echo "::warning::android-config-ok sdk=$ANDROID_HOME java=$JAVA_HOME"
 
       - name: Export Android debug APK
         run: |
           mkdir -p build
           godot --headless --path . --export-debug "Android" build/Cubism2.apk 2>&1 | tee /tmp/apk.log || { tail -20 /tmp/apk.log | while IFS= read -r l; do echo "::error::apk: $l"; done; exit 1; }
           test -f build/Cubism2.apk
+          echo "::warning::apk-ok $(du -h build/Cubism2.apk | cut -f1)"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
