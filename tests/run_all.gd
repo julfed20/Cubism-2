@@ -77,6 +77,7 @@ const TESTS: Array[String] = [
 	"res://tests/elite_shieldbearer_test.gd",
 	"res://tests/loot_caravan_test.gd",
 	"res://tests/secret_boss_test.gd",
+	"res://tests/secrets_shelf_test.gd",
 	"res://tests/aim_telegraphs_test.gd",
 	"res://tests/adaptive_horde_test.gd",
 	"res://tests/loot_lifetime_test.gd",

@@ -14,6 +14,12 @@ var _http_request: HTTPRequest
 const TRANSLATIONS: Dictionary = {
 	"ru": {
 		"Daily challenge": "Вызов дня",
+		"SECRETS FOUND: %d / %d": "СЕКРЕТОВ НАЙДЕНО: %d / %d",
+		"DARK HUNTER": "ОХОТНИК В ТЕМНОТЕ",
+		"You opened every chest early — and it woke up!": "Ты открыл все сундуки рано — и оно проснулось!",
+		"Greedy hands wake something golden…": "Жадные руки будят что-то золотое…",
+		"15 kills inside one eclipse. The dark is yours!": "15 убийств за одно затмение. Темнота — твоя!",
+		"The dark wave hides a hunter…": "Тёмная волна прячет охотника…",
 		"Swift Horde": "Быстрая орда",
 		"Rich Run": "Богатый забег",
 		"Dash Fury": "Ярость рывка",
@@ -71,6 +77,12 @@ const TRANSLATIONS: Dictionary = {
 	},
 	"sah": {
 		"Daily challenge": "Күннээҕи сорук",
+		"SECRETS FOUND: %d / %d": "БУЛУЛЛУБУТ СЕКРЕТ: %d / %d",
+		"DARK HUNTER": "ХАРАҤАҔА БУЛЧУТ",
+		"You opened every chest early — and it woke up!": "Бары сундугу эрдэ арыйбытыҥ — кини уһугунна!",
+		"Greedy hands wake something golden…": "Ымсыы илии көмүс туох эрэ уһугуннарар…",
+		"15 kills inside one eclipse. The dark is yours!": "Биир хараарыыга 15 кыайыы. Хараҥа — эйиэнэ!",
+		"The dark wave hides a hunter…": "Хараҥа долгун булчуту кистиир…",
 		"Swift Horde": "Түргэн үөр",
 		"Rich Run": "Баай сүүрүү",
 		"Dash Fury": "Түргэн ыстаныы",

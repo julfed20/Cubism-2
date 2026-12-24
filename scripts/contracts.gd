@@ -7,6 +7,21 @@ const DESCRIPTIONS: Dictionary = {
 	"play_matches": "Complete matches in any mode.",
 	"win_matches": "Win matches to earn rewards.",
 }
+## Secrets shelf (roadmap layer 3): found secrets shine gold with
+## their story; locked ones stay a silhouette with a teasing hint,
+## so the collection itself pulls the player into one more run.
+const SECRETS: Dictionary = {
+	"chest_keeper": {
+		"name": "CHEST KEEPER",
+		"found": "You opened every chest early — and it woke up!",
+		"hint": "Greedy hands wake something golden…",
+	},
+	"dark_hunter": {
+		"name": "DARK HUNTER",
+		"found": "15 kills inside one eclipse. The dark is yours!",
+		"hint": "The dark wave hides a hunter…",
+	},
+}
 
 @onready var cards: HBoxContainer = %Cards
 @onready var coins_label: Label = %Coins
@@ -26,6 +41,7 @@ func _ready() -> void:
 	local_theme.set_constant("outline_size", "Label", 4)
 	theme = local_theme
 	_style_button($Margin/Content/Header/Back, Color(0.325, 0.773, 0.875))
+	_build_secrets_shelf()
 	_build_cards()
 	GameState.contracts_changed.connect(_refresh)
 	_refresh()
@@ -69,6 +85,58 @@ func _label(value: String, font_size: int, color: Color = Color.WHITE) -> Label:
 	return label
 
 
+func _build_secrets_shelf() -> void:
+	var content: VBoxContainer = $Margin/Content
+	var old: Node = content.get_node_or_null("SecretsShelf")
+	if old != null:
+		content.remove_child(old)
+		old.queue_free()
+	# One compact row: the contract cards above keep their claim
+	# buttons on screen at phone height, no scrolling to claim.
+	var shelf := PanelContainer.new()
+	shelf.name = "SecretsShelf"
+	var shelf_box := _box(Color(0.10, 0.16, 0.28))
+	shelf_box.content_margin_top = 8.0
+	shelf_box.content_margin_bottom = 8.0
+	shelf.add_theme_stylebox_override("panel", shelf_box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	shelf.add_child(row)
+	var title := _label(tr("SECRETS FOUND: %d / %d") % [
+			GameState.secrets_found_count(), GameState.SECRET_IDS.size()],
+			28, GOLD)
+	title.custom_minimum_size.x = 250
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(title)
+	for secret_id: String in GameState.SECRET_IDS:
+		row.add_child(_secret_card(secret_id))
+	content.add_child(shelf)
+	content.move_child(shelf, reset_label.get_index())
+
+
+func _secret_card(secret_id: String) -> PanelContainer:
+	var info: Dictionary = SECRETS.get(secret_id, {})
+	var found: bool = GameState.secret_found(secret_id)
+	var panel := PanelContainer.new()
+	panel.name = "Secret_" + secret_id
+	panel.custom_minimum_size = Vector2(300, 0)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var card_box := _box(
+			Color(0.55, 0.40, 0.10) if found else Color(0.16, 0.20, 0.30))
+	card_box.content_margin_top = 6.0
+	card_box.content_margin_bottom = 6.0
+	panel.add_theme_stylebox_override("panel", card_box)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	panel.add_child(column)
+	column.add_child(_label(
+			tr(str(info.get("name", "SECRET"))) if found else "???",
+			28, GOLD if found else Color(0.62, 0.70, 0.82)))
+	column.add_child(_label(tr(str(info.get(
+			"found" if found else "hint", ""))), 24))
+	return panel
+
+
 func _build_cards() -> void:
 	for child: Node in cards.get_children():
 		cards.remove_child(child)
@@ -91,10 +159,13 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	panel.name = id
 	panel.custom_minimum_size = Vector2(300, 0)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", _box(accent.darkened(0.36)))
+	var card_box := _box(accent.darkened(0.36))
+	card_box.content_margin_top = 8.0
+	card_box.content_margin_bottom = 8.0
+	panel.add_theme_stylebox_override("panel", card_box)
 	cards.add_child(panel)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 8)
+	content.add_theme_constant_override("separation", 4)
 	panel.add_child(content)
 	if is_daily:
 		# Reward rides the kicker line: the daily card has two big
@@ -115,7 +186,7 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	var progress_text := _label("", 26)
 	content.add_child(progress_text)
 	var progress := ProgressBar.new()
-	progress.custom_minimum_size.y = 24
+	progress.custom_minimum_size.y = 18
 	progress.show_percentage = false
 	var background := _box(INK, 10)
 	background.content_margin_top = 0.0
@@ -240,6 +311,7 @@ func _update_reset() -> void:
 
 
 func _on_language_changed(_language_code: String) -> void:
+	_build_secrets_shelf()
 	_build_cards()
 	_update_reset()
 

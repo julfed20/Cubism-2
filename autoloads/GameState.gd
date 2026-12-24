@@ -58,6 +58,9 @@ var tutorial_done: bool = false
 var context_tips_done: Dictionary = {}
 ## Secret collection (roadmap layers 2+3): discoveries that persist
 ## between sessions, e.g. "chest_keeper" for waking the hidden boss.
+## SECRET_IDS is the shelf order on the contracts screen; add new
+## secrets here when they ship so the shelf count stays honest.
+const SECRET_IDS: Array[String] = ["chest_keeper", "dark_hunter"]
 var secrets_found: Dictionary = {}
 var onboarding_stage: int = STAGE_RING
 ## Adaptive horde memory (owner idea 2026-12-24): per-map habit data
@@ -251,6 +254,15 @@ func mark_context_tip_done(tip_id: String) -> void:
 
 func secret_found(secret_id: String) -> bool:
 	return bool(secrets_found.get(secret_id, false))
+
+
+## How many shelf secrets are found (unknown legacy ids do not count).
+func secrets_found_count() -> int:
+	var count: int = 0
+	for secret_id: String in SECRET_IDS:
+		if secret_found(secret_id):
+			count += 1
+	return count
 
 
 ## Records a discovery once; returns true only the first time, so

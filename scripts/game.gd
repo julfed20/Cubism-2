@@ -200,7 +200,11 @@ var _secret_boss_spawned: bool = false
 ## so the dark wave is a risk the hero wants to farm, not hide from.
 ## Host/single owns the timer; clients mirror it via match state.
 const ECLIPSE_SECONDS: float = 40.0
+## Second secret, Dark Hunter: this many hero kills inside ONE
+## eclipse joins the secret collection (shelf hint only teases it).
+const ECLIPSE_SECRET_KILLS: int = 15
 var eclipse_time_left: float = 0.0
+var _eclipse_kills: int = 0
 var _eclipse_modulate: CanvasModulate = null
 ## Unstable portals (roadmap layer 2, third random match event):
 ## classic waves 8/17/26... the portals crackle magenta and stay
@@ -2382,9 +2386,36 @@ static func eclipse_coin_total(total: int, eclipse_active: bool) -> int:
 	return total * 2 if eclipse_active else total
 
 
+## Dark Hunter secret threshold. Pure, unit-tested.
+static func eclipse_secret_reached(kills_in_eclipse: int) -> bool:
+	return kills_in_eclipse >= ECLIPSE_SECRET_KILLS
+
+
+## Host/single kill credit during an eclipse feeds the Dark Hunter
+## secret; the discovery lands in the collection the moment the
+## threshold is crossed, mid-darkness, with the usual celebration.
+func _note_eclipse_kill() -> void:
+	if eclipse_time_left <= 0.0 or is_battle_royale_mode():
+		return
+	_eclipse_kills += 1
+	if not eclipse_secret_reached(_eclipse_kills) \
+			or GameState.secret_found("dark_hunter"):
+		return
+	var first_time: bool = GameState.mark_secret_found("dark_hunter")
+	Analytics.track("match_event", {"event": "secret_dark_hunter",
+			"outcome": "found", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
+
+
 func _start_eclipse() -> void:
 	if eclipse_time_left > 0.0:
 		return
+	_eclipse_kills = 0
 	eclipse_time_left = ECLIPSE_SECONDS
 	_apply_eclipse_visual()
 	match_status = "Eclipse! Double coins!"
@@ -4657,6 +4688,7 @@ func on_zombie_killed(attacker_id: int, at: Vector2, is_boss: bool,
 	if killer == null:
 		return
 	killer.on_perk_kill(is_boss)
+	_note_eclipse_kill()
 	_perk_kills_by_player[attacker_id] = \
 			int(_perk_kills_by_player.get(attacker_id, 0)) + 1
 	if is_battle_royale_mode():

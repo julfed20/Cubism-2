@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Secrets shelf + second secret, Dark Hunter 2026-12-24 (rotation
+  sprint, backlog #3 remainder + #2 secrets): the contracts screen
+  now carries a compact secrets shelf -- "SECRETS FOUND: n / 2",
+  found secrets shine gold with their story, locked ones stay a
+  ??? silhouette with a teasing hint (no name spoiler), RU/EN/SAH.
+  Second secret shipped with it so the shelf is honest: Dark Hunter
+  -- 15 hero kills inside ONE eclipse (counter resets per eclipse,
+  host/single kill credit, never BR) joins the persistent
+  collection mid-darkness with NEW SECRET FOUND + jingle, analytics
+  match_event secret_dark_hunter found (+first_time, ANALYTICS.md).
+  GameState.SECRET_IDS is the shelf catalog. Contracts layout
+  compacted (separations/margins/progress bar) so claim buttons
+  stay on screen at phone height with the shelf -- verified on
+  2400x1080 screenshots after two rounds of button clipping.
+  tests/secrets_shelf_test.gd in run_all (threshold 14/15, catalog,
+  count ignores legacy ids, shelf found/locked/full states);
+  screenshots hidden_files/secrets-shelf/screenshots/ +
+  tools/screenshots/secrets-shelf.jpg, harness
+  tools/secrets_shelf_shot. Not published yet; ships in the next
+  morning build.
 - Tutorial HUD reveal + auto-reload 2026-12-24 (owner playtest):
   during the tutorial the interface itself now appears gradually,
   smoothly animated (fade + back-ease pop, staggered), only as each
@@ -1968,7 +1988,8 @@ next game.
    see which moments players actually reach and survive.
 3. [Return tomorrow, remainder] Daily challenge slice and secret
    collection tracking done 2026-12-24 (see Completed). Remainder:
-   a secrets shelf in the menu once there are 2-3 secrets; a streak
+   secrets shelf + second secret done 2026-12-24 (see Completed);
+   a streak
    counter / cosmetic reward if daily_run analytics show players
    returning for it; more mutators only when the five prove out
    (dash-only damage and double boss are the named candidates).

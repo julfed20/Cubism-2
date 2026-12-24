@@ -28,7 +28,7 @@ deletes the unsent queue). Keep this file and the whitelist in sync.
 | `ftue_step` | tutorial step done / tutorial ends | `step` (`move`/`explore`/`aim`/`dash`/`reload`/`done`/`skipped`), `duration_s` |
 | `daily_run` | daily-challenge run ends | `mutator` (slug), `wave`, `target_wave`, `reached` |
 | `elite_event` | elite zombie resolves its moment (exploder detonates/defused, screamer screams/interrupted, shieldbearer shield shattered) | `elite` (slug), `outcome` (`exploded`/`defused`/`screamed`/`interrupted`/`shield_broken`) |
-| `match_event` | random match event / secret starts / resolves (loot caravan chase, eclipse dark wave, unstable portals, secret Chest Keeper boss) | `event` (slug: `loot_caravan`/`eclipse`/`unstable_portals`/`secret_boss`), `outcome` (`started`/`caught`/`escaped`/`ended`/`defeated`), `wave`, `mode`, `map`, `first_time` (secret only) |
+| `match_event` | random match event / secret starts / resolves (loot caravan chase, eclipse dark wave, unstable portals, secret Chest Keeper boss, secret Dark Hunter) | `event` (slug: `loot_caravan`/`eclipse`/`unstable_portals`/`secret_boss`/`secret_dark_hunter`), `outcome` (`started`/`caught`/`escaped`/`ended`/`defeated`/`found`), `wave`, `mode`, `map`, `first_time` (secret only) |
 
 `first_time` is true exactly once per install for that milestone
 (first real match, first shop visit, first upgrade bought), so FTUE
