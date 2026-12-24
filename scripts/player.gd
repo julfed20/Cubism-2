@@ -47,6 +47,7 @@ const MELEE_STRIKE_END_FRACTION: float = 0.62
 const WORLD_COLLISION_MASK: int = 1
 const CAMERA_SHAKE_DURATION: float = 0.12
 const AimMarkerScript: GDScript = preload("res://scripts/aim_marker.gd")
+const ThrowPreviewScript: GDScript = preload("res://scripts/throw_preview.gd")
 # Dash: a short burst to break out of a zombie ring. Brief i-frames make
 # it a real dodge, the cooldown keeps it from replacing walking.
 const DASH_DURATION: float = 0.18
@@ -167,6 +168,9 @@ var _tap_fire_held: bool = false
 # while aim assist is locked onto an enemy. Never replicated.
 var _aim_marker: Node2D
 var _aim_lock_target: Node2D
+# Local throw aim preview (tar bomb / noise lure): arc + landing ring
+# while the throwable is selected. Never replicated.
+var _throw_preview: Node2D
 
 var _fire_timer: float = 0.0
 var _camera_base_offset: Vector2 = Vector2.ZERO
@@ -278,6 +282,9 @@ func _ready() -> void:
 		_aim_marker = AimMarkerScript.new() as Node2D
 		_aim_marker.name = "AimMarker"
 		add_child(_aim_marker)
+		_throw_preview = ThrowPreviewScript.new() as Node2D
+		_throw_preview.name = "ThrowPreview"
+		add_child(_throw_preview)
 		var joystick := get_tree().get_first_node_in_group("virtual_joystick") as ScreenJoystick
 		if joystick != null:
 			joystick.aim_position_changed.connect(_on_aim_position_changed)
@@ -772,6 +779,7 @@ func _process(delta: float) -> void:
 		_apply_replicated_health()
 	if is_local:
 		_update_aim_lock()
+		_update_throw_preview()
 		var aim: Vector2 = _get_aim_world_position() - global_position
 		if aim.length_squared() > 0.001:
 			weapon_pivot.rotation = aim.angle()
@@ -1304,6 +1312,37 @@ func _resin_speed_multiplier() -> float:
 	for value: Variant in _resin_slows.values():
 		multiplier = minf(multiplier, float(value))
 	return multiplier
+
+
+## While a throwable is selected, show where it will land: the game
+## computes the landing with the throw's own math, so the preview
+## ring is the blast ring. Hidden for every other selection.
+func _update_throw_preview() -> void:
+	if _throw_preview == null:
+		return
+	var item: Dictionary = inventory.get_selected()
+	var item_id: String = str(item.get("id", ""))
+	if _dead or is_airborne or hp <= 0.0 \
+			or item_id not in ["tar_bomb", "noise_lure"] \
+			or int(item.get("amount", 0)) <= 0:
+		_throw_preview.call("hide_preview")
+		return
+	var game: Node = get_tree().current_scene
+	if game == null or not game.has_method("throw_preview_for"):
+		# Harness/test scenes wrap the game node; walk up to find it.
+		game = get_parent()
+		while game != null and not game.has_method("throw_preview_for"):
+			game = game.get_parent()
+	if game == null:
+		_throw_preview.call("hide_preview")
+		return
+	var preview: Dictionary = game.call("throw_preview_for", self,
+			item_id, _get_aim_direction())
+	if preview.is_empty():
+		_throw_preview.call("hide_preview")
+		return
+	_throw_preview.call("show_preview", global_position,
+			preview["landing"], float(preview["radius"]))
 
 
 func _get_aim_direction() -> Vector2:

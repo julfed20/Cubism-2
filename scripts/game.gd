@@ -3087,6 +3087,25 @@ func _throw_landing_position(player: GamePlayer, direction: Vector2, throw_range
 	return landing
 
 
+## Aim preview data for a selected throwable: the SAME landing math
+## the throw itself uses, so the ring the hero aims with is the ring
+## that explodes. Tar bomb ring = blast radius; noise lure ring is a
+## landing marker only (its attraction radius would cover the screen).
+func throw_preview_for(player: GamePlayer, item_id: String,
+		direction: Vector2) -> Dictionary:
+	if player == null or not direction.is_finite() \
+			or not player.global_position.is_finite():
+		return {}
+	var item_data: Dictionary = ItemDB.get_item(item_id)
+	if item_data.is_empty():
+		return {}
+	var landing: Vector2 = _throw_landing_position(player, direction,
+			float(item_data.get("throw_range", 260.0)))
+	var radius: float = float(item_data.get("blast_radius", 46.0)) \
+			if item_id == "tar_bomb" else 46.0
+	return {"landing": landing, "radius": radius}
+
+
 func throw_noise_lure(player: GamePlayer, direction: Vector2, slot_index: int) -> void:
 	if not NetworkManager.is_single and not NetworkManager.is_host:
 		return
@@ -3151,7 +3170,8 @@ func throw_resin_bomb(player: GamePlayer, direction: Vector2, slot_index: int) -
 	if not direction.is_finite() or not player.global_position.is_finite():
 		return
 	var start_position: Vector2 = player.global_position
-	var landing: Vector2 = _throw_landing_position(player, direction, float(item_data.get("throw_range", 260.0)))
+	# Same call the aim preview makes: preview ring == blast ring.
+	var landing: Vector2 = throw_preview_for(player, "tar_bomb", direction)["landing"]
 	if not player.inventory.remove_item("tar_bomb", 1):
 		return
 	UISoundManager.play_ui_sound("shoot_shotgun.wav")

@@ -45,6 +45,21 @@ Rules agreed with the owner (2026-12-22):
   onboarding_chain_test updated; run_all ALL TESTS PASS.
   Screenshots hidden_files/gradual-tutorial/ (move/explore/aim
   2400x1080). Not published yet; ships in the next morning build.
+- Ranged-attack telegraphs audit 2026-12-24 (owner voice, support
+  mode): tar bomb (and noise lure) now show an aim preview while
+  selected -- dotted flight arc + landing ring whose radius IS the
+  blast radius, computed by the throw's own landing math
+  (game.throw_preview_for, wall-shortened too). Boss stone throw
+  telegraphs arc + exact 88 px landing ring during the whole windup
+  (enrage fan shows all three rings; boss_enraged now replicates),
+  boss bat shows its exact strike ring. Already telegraphed and
+  left as-is: spitter aim line + puddle ring, runner lunge lane,
+  exploder fuse ring, screamer inhale ring, shieldbearer cone,
+  player tap-aim marker. No gunner zombie exists; sentry tower is
+  friendly fire support, no warning needed. aim_telegraphs_test
+  guards preview==landing and boss telegraph state; shots in
+  goals/cubism-2-10/hidden_files/aim-telegraphs/. Not published
+  yet; ships in the next morning build.
 
 - Classic right after the tutorial 2026-12-24 (owner voice,
   support mode): losing the ring and finishing the safe tutorial
