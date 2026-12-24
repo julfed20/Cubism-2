@@ -198,6 +198,7 @@ var _burrowers_this_wave: int = 0
 var _leapers_this_wave: int = 0
 var _hookers_this_wave: int = 0
 var _blinkers_this_wave: int = 0
+var _thieves_this_wave: int = 0
 ## Split families awaiting their minis (family-reunion secret):
 ## family_id -> {deadline_msec, remaining}. Host/single only.
 var _split_families: Dictionary = {}
@@ -230,6 +231,29 @@ const UNSTABLE_PORTALS_SECONDS: float = 45.0
 const UNSTABLE_EXIT_MIN: float = 260.0
 const UNSTABLE_EXIT_MAX: float = 520.0
 var unstable_portals_time_left: float = 0.0
+## Thief stole: status line so the hero knows why his coins
+## dropped and that the chase is on.
+func note_thief_stole(amount: int) -> void:
+	if not match_finished:
+		match_status = tr("Thief stole %d coins! Catch it!") % amount
+
+
+## Sixteenth secret, Caught the Thief: kill the thief inside
+## the short window after it snatched your coins.
+func note_thief_caught() -> void:
+	if is_battle_royale_mode() or GameState.secret_found("caught_thief"):
+		return
+	var first_time: bool = GameState.mark_secret_found("caught_thief")
+	Analytics.track("match_event", {"event": "secret_caught_thief",
+			"outcome": "found", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
+
+
 ## Twelfth secret, Sudden Guest: this many hero kills landed
 ## within PORTAL_SECRET_WINDOW seconds after exiting a portal,
 ## inside ONE unstable-portals event (each exit re-arms the
@@ -801,6 +825,7 @@ func _stage_instant_action(player: GamePlayer) -> void:
 	_leapers_this_wave = 0
 	_hookers_this_wave = 0
 	_blinkers_this_wave = 0
+	_thieves_this_wave = 0
 	if player.inventory.add_item("smg"):
 		for slot: int in player.inventory.max_slots:
 			if str(player.inventory.get_slot(slot).get("id", "")) == "smg":
@@ -971,6 +996,7 @@ func complete_tutorial() -> void:
 	_leapers_this_wave = 0
 	_hookers_this_wave = 0
 	_blinkers_this_wave = 0
+	_thieves_this_wave = 0
 	_wave_kill_quota = wave_kill_quota(1, 0)
 	_wave_kills_baseline = zombies_defeated
 	_wave_pending_spawns = wave_size(1)
@@ -1206,6 +1232,11 @@ func _tick_context_tips() -> void:
 			if hud.call("show_context_tip", "blinker_ring",
 					tr("Blinker zombie! It appears behind you — dash out of the ring!"),
 					Rect2(), "dash"):
+				return
+		elif zombie.is_thief and dist < 760.0:
+			if hud.call("show_context_tip", "thief_chase",
+					tr("Thief zombie! It steals your coins — chase it down!"),
+					Rect2(), ""):
 				return
 		elif zombie.is_splitter and dist < 620.0:
 			if hud.call("show_context_tip", "splitter_pop",
@@ -2132,6 +2163,29 @@ static func blinker_speed(base_speed: float) -> float:
 	return base_speed * 0.95
 
 
+## Elite thief (roadmap layer 2): from classic wave 15 every
+## 31st spawn slot (offset clear of the other elite slots),
+## capped per wave; Battle Royale fields one in wave 2. Pure,
+## unit-tested.
+static func wave_zombie_is_thief(wave: int, spawn_index: int,
+		thieves_this_wave: int, battle_royale: bool) -> bool:
+	if spawn_index % 31 != 17:
+		return false
+	if battle_royale:
+		return wave == 2 and thieves_this_wave < 1
+	if wave < 15:
+		return false
+	return thieves_this_wave < mini(1 + wave / 28, 2)
+
+
+static func thief_hp(base_hp: float) -> float:
+	return base_hp * 1.10
+
+
+static func thief_speed(base_speed: float) -> float:
+	return base_speed * 1.05
+
+
 ## Split minis: frail and quick, bite softer than the wave zombie.
 ## Speed caps under the hero's 200 so the scatter stays escapable.
 static func split_mini_hp(base_hp: float) -> float:
@@ -2301,6 +2355,7 @@ func _tick_waves(delta: float) -> void:
 			_leapers_this_wave = 0
 			_hookers_this_wave = 0
 			_blinkers_this_wave = 0
+			_thieves_this_wave = 0
 			_wave_kill_quota = wave_kill_quota(wave_number, 0)
 			_wave_kills_baseline = zombies_defeated
 			_wave_pending_spawns = wave_size(wave_number)
@@ -2494,7 +2549,8 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_burrower: bool = false,
 		is_leaper: bool = false,
 		is_hooker: bool = false,
-		is_blinker: bool = false) -> GameZombie:
+		is_blinker: bool = false,
+		is_thief: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -2521,6 +2577,7 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_leaper = is_leaper
 	zombie.is_hooker = is_hooker
 	zombie.is_blinker = is_blinker
+	zombie.is_thief = is_thief
 	zombie.eclipse_active = eclipse_time_left > 0.0
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
@@ -2664,18 +2721,32 @@ func _spawn_wave_zombie() -> void:
 		speed = blinker_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
 		match_status = "Blinker zombie! Watch your back!"
+	var is_thief: bool = not is_runner and not is_spitter \
+			and not is_exploder and not is_shieldbearer \
+			and not is_splitter and not is_charger \
+			and not is_mender and not is_burrower \
+			and not is_leaper and not is_hooker \
+			and not is_blinker \
+			and wave_zombie_is_thief(wave_number, spawn_index,
+					_thieves_this_wave, is_battle_royale_mode())
+	if is_thief:
+		_thieves_this_wave += 1
+		hp = thief_hp(hp)
+		speed = thief_speed(wave_zombie_speed(wave_number)) \
+				* randf_range(0.95, 1.05)
+		match_status = "Thief zombie! Guard your coins!"
 	var zombie: GameZombie = _arm_adaptive_zombie(_make_wave_zombie(
 			zombie_id, at, hp, speed, is_runner, damage, false,
 			is_spitter, is_exploder, is_shieldbearer, false, false,
 			is_splitter, false, "", is_charger, is_mender,
-			is_burrower, is_leaper, is_hooker, is_blinker))
+			is_burrower, is_leaper, is_hooker, is_blinker, is_thief))
 	entities.add_child(zombie, true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
 				false, is_spitter, is_exploder, is_shieldbearer,
 				false, false, is_splitter, false, "", is_charger, is_mender,
-				is_burrower, is_leaper, is_hooker, is_blinker)
+				is_burrower, is_leaper, is_hooker, is_blinker, is_thief)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2694,14 +2765,15 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_burrower: bool = false,
 		is_leaper: bool = false,
 		is_hooker: bool = false,
-		is_blinker: bool = false) -> void:
+		is_blinker: bool = false,
+		is_thief: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
 			is_runner, damage, is_boss, is_spitter, is_exploder,
 			is_shieldbearer, is_caravan, is_secret_boss, is_splitter,
 			is_split_mini, split_family_id, is_charger, is_mender,
-			is_burrower, is_leaper, is_hooker, is_blinker), true)
+			is_burrower, is_leaper, is_hooker, is_blinker, is_thief), true)
 
 
 ## Elite splitter burst (host/single): three minis pop out of the
@@ -3788,7 +3860,7 @@ func _apply_wind_push(delta: float) -> void:
 			var elite: bool = zombie.is_exploder \
 					or zombie.is_shieldbearer \
 					or zombie.is_splitter or zombie.is_charger or zombie.is_mender \
-					or zombie.is_burrower or zombie.is_leaper or zombie.is_hooker or zombie.is_blinker
+					or zombie.is_burrower or zombie.is_leaper or zombie.is_hooker or zombie.is_blinker or zombie.is_thief
 			zombie.knockback_velocity = _wind_dir \
 					* wind_push_speed(false, zombie.is_boss, elite)
 	_wind_hero_push_timer -= delta
@@ -4857,7 +4929,7 @@ func client_game_ready() -> void:
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_") or (node as GameZombie).zombie_id.begins_with("secret_boss_") or (node as GameZombie).zombie_id.begins_with("split_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss, wave_zombie.is_splitter, wave_zombie.is_split_mini, wave_zombie.split_family_id, wave_zombie.is_charger, wave_zombie.is_mender, wave_zombie.is_burrower, wave_zombie.is_leaper, wave_zombie.is_hooker, wave_zombie.is_blinker)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss, wave_zombie.is_splitter, wave_zombie.is_split_mini, wave_zombie.split_family_id, wave_zombie.is_charger, wave_zombie.is_mender, wave_zombie.is_burrower, wave_zombie.is_leaper, wave_zombie.is_hooker, wave_zombie.is_blinker, wave_zombie.is_thief)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))

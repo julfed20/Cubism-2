@@ -16,6 +16,33 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite thief + sixteenth secret Caught the Thief 2026-12-25
+  (rotation lane cubism2, backlog #2): an olive zombie with a
+  gold coin mark (classic wave 15+, slot %31==17, cap 1-2;
+  BR wave 2 one; HP x1.10, speed x1.05) that snatches up to
+  25 match coins off the hero instead of biting (never banked
+  coins, never more than he carries; empty pockets = normal
+  bite) and bolts for 6 s at 182 with the loot sack showing,
+  flee heading bent toward the arena centre like the caravan.
+  Kill it in the chase and the stolen coins drop back on top
+  of the elite bonus; let the clock run out and it keeps them
+  and hunts again. Echo stun plants it mid-flee. Sixteenth
+  secret Caught the Thief: kill within 5 s of the snatch;
+  shelf now sixteen cards. Host owns steal/flee, clients see
+  ring/coin/sack via replicated special-action state and the
+  spawn/late-join flag; tip/status RU/EN/SAH, synthesized
+  snatch/escape sounds (tools/generate_thief_assets.py),
+  analytics elite_event thief stole/caught/escaped +
+  secret_caught_thief. tests/elite_thief_test.gd in run_all
+  (cadence/caps/stats, snatch 25 of 40 with no bite, flee
+  gains distance, echo plants it, fast catch secret + coins
+  drop back, escape keeps coins, empty pockets no flee);
+  run_all ALL PASS (94). Screenshots
+  hidden_files/thief-elite/screenshots/ +
+  tools/screenshots/thief-*.jpg, harness tools/thief_shot
+  (status translation + coin-mark height fixed from frames).
+  Not published yet; ships in the next morning build. Phone /
+  two-peer online not checked.
 - Elite blinker + fifteenth secret Doorstep 2026-12-25
   (rotation lane cubism2, backlog #2): a magenta zombie
   (classic wave 14+, slot %29==13, cap 1-2; BR wave 2 one;

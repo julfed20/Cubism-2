@@ -195,6 +195,20 @@ const BLINK_PACK_DAMAGE: float = 35.0
 const BLINK_COOLDOWN: float = 7.5
 const BLINK_RECOVERY: float = 0.85
 const BLINK_SECRET_WINDOW_MSEC: int = 1400
+## Elite thief (roadmap layer 2): an olive zombie with a gold
+## coin mark that does not bite first -- it snatches match coins
+## off the hero and runs. Chase it down before the flee clock
+## ends and the stolen coins drop back with interest; let it
+## slip away and it keeps them, then comes back for more.
+## Killing it inside the short window after the snatch earns
+## the sixteenth secret. Boss and caravan never steal.
+const SPECIAL_THIEF_FLEE: int = 18
+const THIEF_TINT := Color(0.62, 0.92, 0.38)
+const THIEF_STEAL_MAX: int = 25
+const THIEF_FLEE_SECONDS: float = 6.0
+const THIEF_FLEE_SPEED: float = 182.0
+const THIEF_COOLDOWN: float = 9.0
+const THIEF_SECRET_WINDOW_MSEC: int = 5000
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -790,6 +804,42 @@ class BlinkerMark:
 					Color(1.0, 0.55, 0.90, 0.95), 6.0, true)
 
 
+## Gold ring + coin over the thief so the one that robs you
+## reads before it ever reaches your pocket. The coin spins
+## faster while it flees with your money.
+class ThiefMark:
+	extends Node2D
+	var _time: float = 0.0
+	var fleeing: bool = false
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(1.0, 0.80, 0.25,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * (9.0 if fleeing else 5.0)) * 4.0
+		var spin: float = absf(cos(_time * (10.0 if fleeing else 4.0)))
+		var coin_r: float = 15.0
+		var coin := PackedVector2Array()
+		for i: int in 25:
+			var a: float = TAU * float(i) / 24.0
+			coin.append(Vector2(cos(a) * coin_r * maxf(spin, 0.18),
+					-64.0 + bob + sin(a) * coin_r))
+		draw_colored_polygon(coin, Color(1.0, 0.82, 0.28, 0.98))
+		draw_polyline(coin, Color(0.72, 0.50, 0.10, 0.98), 4.0, true)
+		if spin > 0.45:
+			draw_line(Vector2(0, -74.0 + bob), Vector2(0, -54.0 + bob),
+					Color(0.72, 0.50, 0.10, 0.95), 4.0, true)
+
+
 ## Acid drip from the mouth so the spitter reads as a different
 ## zombie at a glance, on top of its acid-green tint.
 class SpitterMark:
@@ -1285,6 +1335,13 @@ var is_blinker: bool = false
 var _blinker_mark: BlinkerMark
 var _blink_cooldown: float = 3.0
 var _blink_appeared_msec: int = -1000000
+var is_thief: bool = false
+var _thief_mark: ThiefMark
+var _thief_sack: Sprite2D
+var _steal_cooldown: float = 2.0
+var stolen_coins: int = 0
+var _flee_timer: float = 0.0
+var _steal_msec: int = -1000000
 var _charge_cooldown: float = 1.2
 var _charge_timer: float = 0.0
 var _charge_direction: Vector2 = Vector2.ZERO
@@ -1466,6 +1523,8 @@ func _ready() -> void:
 		_apply_hooker_look()
 	elif is_blinker:
 		_apply_blinker_look()
+	elif is_thief:
+		_apply_thief_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1509,10 +1568,14 @@ func _physics_process(delta: float) -> void:
 	_leap_cooldown = maxf(0.0, _leap_cooldown - delta)
 	_hook_cooldown = maxf(0.0, _hook_cooldown - delta)
 	_blink_cooldown = maxf(0.0, _blink_cooldown - delta)
+	_steal_cooldown = maxf(0.0, _steal_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
 	if is_caravan and _tick_caravan(delta):
+		return
+	if _flee_timer > 0.0:
+		_process_thief_flee(delta)
 		return
 	if _burrow_timer > 0.0:
 		_process_burrow(delta)
@@ -1565,6 +1628,14 @@ func _process(delta: float) -> void:
 		_apply_hooker_look()
 	if is_blinker and _blinker_mark == null:
 		_apply_blinker_look()
+	if is_thief and _thief_mark == null:
+		_apply_thief_look()
+	if _thief_mark != null:
+		_thief_mark.fleeing = special_action_code == SPECIAL_THIEF_FLEE
+		_thief_mark.visible = not dead
+	if _thief_sack != null:
+		_thief_sack.visible = special_action_code == SPECIAL_THIEF_FLEE \
+				and not dead
 	# Underground the sprite is gone and only the mound shows;
 	# derived from replicated state so clients match the host.
 	var underground: bool = special_action_code == SPECIAL_BURROW_EMERGE \
@@ -1927,7 +1998,11 @@ func _process_authoritative_ai() -> void:
 	if distance <= attack_range:
 		velocity = Vector2.ZERO
 		if _can_attack:
-			_attack(target)
+			if is_thief and _steal_cooldown <= 0.0 \
+					and target.coins > 0:
+				_thief_steal_attack(target)
+			else:
+				_attack(target)
 		_update_animation(false)
 		return
 	if is_adaptive and has_adaptive_goal and not is_boss \
@@ -2722,6 +2797,16 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		var game4: Node = _find_game()
 		if game4 != null and game4.has_method("note_blinker_doorstep"):
 			game4.call("note_blinker_doorstep")
+	if is_thief and stolen_coins > 0:
+		# Caught: the stolen coins drop back (bonus below), and a
+		# fast catch inside the window earns the secret.
+		Analytics.track("elite_event", {"elite": "thief",
+				"outcome": "caught"})
+		if Time.get_ticks_msec() - _steal_msec \
+				<= THIEF_SECRET_WINDOW_MSEC:
+			var game5: Node = _find_game()
+			if game5 != null and game5.has_method("note_thief_caught"):
+				game5.call("note_thief_caught")
 	if is_exploder and special_action_code == SPECIAL_FUSE and not _exploded:
 		# Killed with the fuse lit: defused by damage.
 		Analytics.track("elite_event", {"elite": "exploder",
@@ -2741,13 +2826,13 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker else (4 if is_runner else 0))), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief else (4 if is_runner else 0))) + stolen_coins, is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position,
 				CARAVAN_ESCAPE_SECONDS - _caravan_timer)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker else (6 if is_spitter else (4 if is_runner else 0))))
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -2803,6 +2888,10 @@ func _die() -> void:
 		_hooker_mark.visible = false
 	if _blinker_mark != null:
 		_blinker_mark.visible = false
+	if _thief_mark != null:
+		_thief_mark.visible = false
+	if _thief_sack != null:
+		_thief_sack.visible = false
 	_leap_timer = 0.0
 	_burrow_timer = 0.0
 	collision_mask = 1 | 2
@@ -3718,7 +3807,7 @@ func _leap_land() -> void:
 					or other.is_shieldbearer \
 					or other.is_splitter or other.is_charger \
 					or other.is_mender or other.is_burrower \
-					or other.is_leaper or other.is_hooker or other.is_blinker:
+					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief:
 				dmg *= 0.5
 			other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "leaper",
@@ -3949,7 +4038,7 @@ func _blinker_blink_attack(target: GamePlayer) -> void:
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower \
 						or other.is_leaper or other.is_hooker \
-						or other.is_blinker:
+						or other.is_blinker or other.is_thief:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "blinker",
@@ -3958,6 +4047,133 @@ func _blinker_blink_attack(target: GamePlayer) -> void:
 	if is_instance_valid(self) and not dead:
 		_can_attack = true
 		is_attacking = false
+
+
+func _apply_thief_look() -> void:
+	if _thief_mark != null:
+		return
+	_base_modulate = THIEF_TINT
+	_base_sprite_scale = 1.02
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.15
+	_thief_mark = ThiefMark.new()
+	_thief_mark.name = "ThiefMark"
+	add_child(_thief_mark)
+	_thief_sack = Sprite2D.new()
+	_thief_sack.name = "ThiefSack"
+	_thief_sack.texture = load(CARAVAN_SACK_TEXTURE) as Texture2D
+	_thief_sack.scale = Vector2.ONE * 0.40
+	_thief_sack.position = Vector2(32.0, 0.0)
+	_thief_sack.rotation = 0.18
+	_thief_sack.z_index = 2
+	_thief_sack.visible = false
+	add_child(_thief_sack)
+
+
+## Thief attack: instead of a bite it snatches match coins off
+## the hero (never banked coins, never more than he carries)
+## and bolts. The flee clock is the chase: kill it before it
+## runs out and the coins drop back; let it slip away and it
+## keeps them, then hunts again after the cooldown.
+func _thief_steal_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	facing_left = target.global_position.x < global_position.x
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	await get_tree().create_timer(ATTACK_WINDUP).timeout
+	is_winding_up = false
+	if not is_instance_valid(self) or dead:
+		return
+	if not _windup_interrupted and not is_echo_stunned() \
+			and is_instance_valid(target) and target.hp > 0.0 \
+			and not target.is_airborne and not target.is_hidden \
+			and target.coins > 0 \
+			and global_position.distance_to(target.global_position) \
+				<= attack_range + ATTACK_STRIKE_TOLERANCE:
+		var snatched: int = mini(THIEF_STEAL_MAX, target.coins)
+		target.coins -= snatched
+		stolen_coins += snatched
+		_steal_msec = Time.get_ticks_msec()
+		_flee_timer = THIEF_FLEE_SECONDS
+		_steal_cooldown = THIEF_COOLDOWN
+		special_action_code = SPECIAL_THIEF_FLEE
+		telegraph_direction = (global_position \
+				- target.global_position).normalized()
+		if telegraph_direction == Vector2.ZERO:
+			telegraph_direction = Vector2.RIGHT
+		telegraph_length = float(snatched)
+		UISoundManager.play_ui_sound("thief_snatch.wav")
+		Analytics.track("elite_event", {"elite": "thief",
+				"outcome": "stole"})
+		var game: Node = _find_game()
+		if game != null and game.has_method("note_thief_stole"):
+			game.call("note_thief_stole", snatched)
+	else:
+		_steal_cooldown = maxf(_steal_cooldown, 1.5)
+	await get_tree().create_timer(0.25).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+## Flee movement, host/single physics: straight away from the
+## nearest hero, bent toward the arena centre like the caravan
+## so the chase loops instead of pinning on a border. Faster
+## than its hunting speed, still slower than the hero -- the
+## catch is about cutting the corner, not raw pace. Echo stun
+## plants it: a free catch window. Clock out: it keeps the
+## coins and turns hunter again.
+func _process_thief_flee(delta: float) -> void:
+	_flee_timer -= delta
+	if _flee_timer <= 0.0:
+		_flee_timer = 0.0
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		if stolen_coins > 0:
+			Analytics.track("elite_event", {"elite": "thief",
+					"outcome": "escaped"})
+			UISoundManager.play_ui_sound("thief_escape.wav")
+		stolen_coins = 0
+		velocity = Vector2.ZERO
+		_update_animation(false)
+		return
+	if is_echo_stunned():
+		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
+		_update_animation(false)
+		return
+	var hero: GamePlayer = _find_nearest_alive_player(INF)
+	if hero == null:
+		velocity = Vector2.ZERO
+		_update_animation(false)
+		return
+	var centre: Vector2 = global_position
+	var game: Node = _find_game()
+	if game != null and "zone_center" in game:
+		centre = game.get("zone_center")
+	var heading: Vector2 = caravan_flee_direction(
+			global_position, hero.global_position, centre)
+	telegraph_direction = heading
+	if _thief_sack != null:
+		_thief_sack.position = Vector2(
+				-32.0 if heading.x > 0.0 else 32.0, 0.0)
+		_thief_sack.rotation = -0.18 if heading.x > 0.0 else 0.18
+	# Direct velocity at flee speed (the steering helper moves
+	# at hunting speed); slide keeps it out of walls.
+	velocity = heading * THIEF_FLEE_SPEED \
+			* _resin_speed_multiplier() + knockback_velocity
+	if absf(heading.x) > 0.05:
+		facing_left = heading.x < 0.0
+	_ai_moving = true
+	move_and_slide()
+	network_position = global_position
+	_update_animation(true)
 
 
 ## Burrower attack: dive (shove/echo interrupt), the mound hunts
@@ -4066,7 +4282,7 @@ func _burrower_burrow_attack(target: GamePlayer) -> void:
 						or other.is_shieldbearer \
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower or other.is_leaper \
-					or other.is_hooker or other.is_blinker:
+					or other.is_hooker or other.is_blinker or other.is_thief:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "burrower",

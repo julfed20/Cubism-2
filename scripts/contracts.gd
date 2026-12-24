@@ -86,6 +86,11 @@ const SECRETS: Dictionary = {
 		"found": "You killed the blinker right as it appeared. Welcome!",
 		"hint": "Something appears behind heroes…",
 	},
+	"caught_thief": {
+		"name": "CAUGHT THE THIEF",
+		"found": "You caught the thief right after the snatch. Your coins!",
+		"hint": "Something runs off with your coins…",
+	},
 }
 
 @onready var cards: HBoxContainer = %Cards
