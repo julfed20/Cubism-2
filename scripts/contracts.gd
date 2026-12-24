@@ -96,6 +96,11 @@ const SECRETS: Dictionary = {
 		"found": "One planter bomb killed 5 of its own pack. Baited perfectly!",
 		"hint": "A ticking ring can turn on its own pack…",
 	},
+	"ice_statues": {
+		"name": "ICE STATUES",
+		"found": "You shattered 4 frozen zombies from one frost nova!",
+		"hint": "A frost ring can freeze its own pack…",
+	},
 }
 
 @onready var cards: HBoxContainer = %Cards

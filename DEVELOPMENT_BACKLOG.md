@@ -16,6 +16,34 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite freezer + eighteenth secret Ice Statues 2026-12-25
+  (rotation lane cubism2, backlog #2): an ice-blue zombie with a
+  snowflake mark (classic wave 17+, slot %41==23, cap 1-2; BR
+  wave 2 one; HP x1.15, speed x0.90) that channels a frost ring
+  (exact 250 radius) around itself for 0.85 s and novas: the
+  hero inside is slowed x0.5 for 2.2 s, its own pack inside
+  freezes into statues for 2.4 s (boss/elites thaw twice as
+  fast, caravan exempt, underground/blink-gone untouched) that
+  take x1.5 shatter damage. Bait the ring into the horde, step
+  out, shatter four statues inside the nova window for the
+  eighteenth secret; shelf now eighteen cards. Shove/echo
+  interrupt the channel; freezing cancels windups/charges/leaps.
+  Host owns channel/nova/freeze, clients see the ring via
+  replicated telegraph state, the ice shell via show_frost RPC
+  and the spawn/late-join flag; tip/status RU/EN/SAH,
+  synthesized channel/nova/shatter sounds
+  (tools/generate_freezer_assets.py), analytics elite_event
+  freezer interrupted/hero_slowed/pack_frozen/dodged +
+  secret_ice_statues. tests/elite_freezer_test.gd in run_all
+  (cadence/caps/stats, nova slows hero and freezes pack only
+  inside the ring, shatter x1.5 + secret, echo interrupt freezes
+  nothing, leaving the ring dodges); run_all ALL PASS (96).
+  Screenshots hidden_files/freezer-elite/screenshots/ +
+  tools/screenshots/freezer-*.jpg, harness tools/freezer_shot
+  (snowflake outline + nova framing fixed from frames). Not
+  published yet; ships in the next morning build. Phone /
+  two-peer online not checked.
+
 - Elite planter + seventeenth secret Friendly Fire 2026-12-25
   (rotation lane cubism2, backlog #2): a crimson zombie with a
   bomb mark (classic wave 16+, slot %37==19, cap 1-2; BR wave 2

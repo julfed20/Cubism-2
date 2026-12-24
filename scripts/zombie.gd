@@ -230,6 +230,25 @@ const PLANT_PACK_DAMAGE: float = 90.0
 const PLANT_SECRET_PACK_KILLS: int = 5
 const PLANT_COOLDOWN: float = 7.0
 const PLANT_RECOVERY: float = 0.6
+## Elite freezer (roadmap layer 2): an ice-blue zombie with a
+## snowflake mark that channels a frost ring around itself and
+## novas: the hero inside is slowed hard, its own pack inside
+## freezes into statues that take shatter damage. Bait the ring
+## into the horde, step out, and shoot the statues -- four
+## shattered before they thaw earn the eighteenth secret.
+## Shove/echo interrupt the channel. Boss and caravan never
+## freeze solid (boss/elites thaw twice as fast, caravan exempt).
+const SPECIAL_FROST_CHANNEL: int = 20
+const FREEZER_TINT := Color(0.55, 1.35, 1.65)
+const FROST_TRIGGER_RANGE: float = 440.0
+const FROST_CHANNEL: float = 0.85
+const FROST_RADIUS: float = 250.0
+const FROST_PACK_SECONDS: float = 2.4
+const FROST_HERO_SLOW: float = 0.5
+const FROST_HERO_SECONDS: float = 2.2
+const FROST_SHATTER_MULT: float = 1.5
+const FROST_COOLDOWN: float = 8.0
+const FROST_RECOVERY: float = 0.6
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -641,6 +660,27 @@ class AttackTelegraph:
 					Color(1.0, 0.40, 0.25, 0.70 + 0.30 * pulse), 7.0, true)
 			draw_arc(Vector2(length, 0), 150.0 * (0.30 + 0.55 * pulse),
 					0.0, TAU, 56, Color(1.0, 0.80, 0.40, 0.85), 5.0, true)
+		elif kind == 20:
+			# Freezer channel: the ice ring IS the nova radius,
+			# centred on the freezer; snowflake spokes spin faster
+			# as the channel closes, so leaving it is the read.
+			draw_circle(Vector2.ZERO, length,
+					Color(0.45, 0.85, 1.0, 0.10 + 0.07 * pulse))
+			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
+					Color(0.55, 0.92, 1.0, 0.70 + 0.30 * pulse), 7.0, true)
+			draw_arc(Vector2.ZERO, length * (0.25 + 0.65 * pulse),
+					0.0, TAU, 56, Color(0.85, 0.98, 1.0, 0.85), 5.0, true)
+			for k: int in 6:
+				var a: float = _time * 2.6 + TAU * float(k) / 6.0
+				var dir := Vector2(cos(a), sin(a))
+				draw_line(dir * length * 0.55, dir * length * 0.92,
+						Color(0.80, 0.96, 1.0, 0.75), 6.0, true)
+				var tip: Vector2 = dir * length * 0.92
+				var side := Vector2(-dir.y, dir.x)
+				draw_line(tip, tip - dir * 34.0 + side * 20.0,
+						Color(0.80, 0.96, 1.0, 0.75), 5.0, true)
+				draw_line(tip, tip - dir * 34.0 - side * 20.0,
+						Color(0.80, 0.96, 1.0, 0.75), 5.0, true)
 		elif kind == 9:
 			# Mender channel: green ring IS the heal radius.
 			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
@@ -913,6 +953,74 @@ class PlanterMark:
 				Color(1.0, 0.80, 0.30, 0.95))
 
 
+## Ice ring + snowflake over the freezer so the one that freezes
+## the whole street reads before it ever channels.
+class FreezerMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(0.55, 0.92, 1.0,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * 5.0) * 4.0
+		var c := Vector2(0, -74.0 + bob)
+		for k: int in 6:
+			var a: float = _time * 1.8 + TAU * float(k) / 6.0
+			var dir := Vector2(cos(a), sin(a))
+			draw_line(c - dir * 21.0, c + dir * 21.0,
+					Color(0.05, 0.30, 0.55, 0.95), 10.0, true)
+			draw_line(c - dir * 20.0, c + dir * 20.0,
+					Color(0.85, 0.97, 1.0, 0.98), 6.0, true)
+			var side := Vector2(-dir.y, dir.x)
+			draw_line(c + dir * 20.0,
+					c + dir * 9.0 + side * 8.0,
+					Color(0.85, 0.97, 1.0, 0.98), 5.0, true)
+			draw_line(c + dir * 20.0,
+					c + dir * 9.0 - side * 8.0,
+					Color(0.85, 0.97, 1.0, 0.98), 5.0, true)
+		draw_circle(c, 6.0, Color(0.55, 0.92, 1.0, 0.98))
+
+
+## Ice shell over a frozen zombie: a translucent block with
+## cracks, so a statue reads as frozen (and shatter-weak) at a
+## glance on host and clients alike.
+class FrostShell:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 4
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 9.0)
+		var block := PackedVector2Array([
+			Vector2(-34, 38), Vector2(-40, -30), Vector2(-18, -58),
+			Vector2(16, -64), Vector2(38, -34), Vector2(34, 38)])
+		draw_colored_polygon(block,
+				Color(0.62, 0.90, 1.0, 0.34 + 0.10 * pulse))
+		draw_polyline(block + PackedVector2Array([block[0]]),
+				Color(0.85, 0.97, 1.0, 0.95), 5.0, true)
+		draw_line(Vector2(-18, -58), Vector2(-4, -18),
+				Color(0.92, 0.99, 1.0, 0.9), 4.0, true)
+		draw_line(Vector2(-4, -18), Vector2(14, -40),
+				Color(0.92, 0.99, 1.0, 0.9), 4.0, true)
+		draw_line(Vector2(-4, -18), Vector2(2, 22),
+				Color(0.92, 0.99, 1.0, 0.9), 4.0, true)
+		draw_line(Vector2(-30, 6), Vector2(-4, -2),
+				Color(0.92, 0.99, 1.0, 0.8), 4.0, true)
+
+
 ## Expanding blast ring left where a planter bomb went off.
 class BlastFlash:
 	extends Node2D
@@ -1017,7 +1125,7 @@ class PlanterBomb:
 							or other.is_mender or other.is_burrower \
 							or other.is_leaper or other.is_hooker \
 							or other.is_blinker or other.is_thief \
-							or other.is_planter:
+							or other.is_planter or other.is_freezer:
 						dmg *= 0.5
 					other.take_damage(dmg, global_position, 420.0)
 					if other.dead:
@@ -1545,6 +1653,14 @@ var _steal_msec: int = -1000000
 var is_planter: bool = false
 var _planter_mark: PlanterMark
 var _plant_cooldown: float = 3.2
+var is_freezer: bool = false
+var _freezer_mark: FreezerMark
+var _frost_cooldown: float = 3.4
+## Frozen solid by a freezer nova: seconds left as a statue.
+## Host ticks the authoritative timer; clients mirror it for
+## the ice shell through show_frost.
+var _frost_timer: float = 0.0
+var _frost_shell: FrostShell
 var _charge_cooldown: float = 1.2
 var _charge_timer: float = 0.0
 var _charge_direction: Vector2 = Vector2.ZERO
@@ -1730,6 +1846,8 @@ func _ready() -> void:
 		_apply_thief_look()
 	elif is_planter:
 		_apply_planter_look()
+	elif is_freezer:
+		_apply_freezer_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1775,10 +1893,16 @@ func _physics_process(delta: float) -> void:
 	_blink_cooldown = maxf(0.0, _blink_cooldown - delta)
 	_steal_cooldown = maxf(0.0, _steal_cooldown - delta)
 	_plant_cooldown = maxf(0.0, _plant_cooldown - delta)
+	_frost_cooldown = maxf(0.0, _frost_cooldown - delta)
+	_tick_frost(delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
 	if is_caravan and _tick_caravan(delta):
+		return
+	if _frost_timer > 0.0:
+		# Frozen statue: no hunting, no fleeing, no biting.
+		velocity = Vector2.ZERO
 		return
 	if _flee_timer > 0.0:
 		_process_thief_flee(delta)
@@ -1840,6 +1964,16 @@ func _process(delta: float) -> void:
 		_apply_planter_look()
 	if _planter_mark != null:
 		_planter_mark.visible = not dead
+	if is_freezer and _freezer_mark == null:
+		_apply_freezer_look()
+	if _freezer_mark != null:
+		_freezer_mark.visible = not dead
+	if _frost_timer > 0.0 and _frost_shell == null:
+		_frost_shell = FrostShell.new()
+		_frost_shell.name = "FrostShell"
+		add_child(_frost_shell)
+	if _frost_shell != null:
+		_frost_shell.visible = _frost_timer > 0.0 and not dead
 	if _thief_mark != null:
 		_thief_mark.fleeing = special_action_code == SPECIAL_THIEF_FLEE
 		_thief_mark.visible = not dead
@@ -1879,6 +2013,7 @@ func _process(delta: float) -> void:
 		# Clients mirror the stun timer for the visual only; the host
 		# ticks the authoritative one in _physics_process.
 		_tick_echo_stun(delta)
+		_tick_frost(delta)
 		_process_hurt(delta)
 	if not NetworkManager.is_client:
 		return
@@ -1989,6 +2124,61 @@ func show_echo_stun(duration: float) -> void:
 	_show_echo_stun_label()
 
 
+func is_frozen() -> bool:
+	return _frost_timer > 0.0
+
+
+## Freezer nova caught this zombie: freeze it into a statue and
+## cancel a windup already in flight. Host/single only; clients
+## get the shell through show_frost. Returns true when applied.
+func apply_frost(duration: float) -> bool:
+	if not NetworkManager.is_single and not NetworkManager.is_host:
+		return false
+	if dead or hp <= 0.0 or is_caravan or not is_finite(duration) \
+			or duration <= 0.0:
+		return false
+	# Boss and elites thaw twice as fast: a breath, not a statue
+	# gallery of the whole elite line.
+	var elite: bool = is_boss or is_exploder or is_shieldbearer \
+			or is_splitter or is_charger or is_mender or is_burrower \
+			or is_leaper or is_hooker or is_blinker or is_thief \
+			or is_planter or is_freezer
+	var effective: float = duration * (0.5 if elite else 1.0)
+	_frost_timer = maxf(_frost_timer, effective)
+	if is_winding_up:
+		_windup_interrupted = true
+	if _charge_timer > 0.0:
+		_charge_timer = 0.0
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+	if _lunge_timer > 0.0:
+		_lunge_timer = 0.0
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+	if _leap_timer > 0.0:
+		_leap_timer = 0.0
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		collision_mask = 1 | 2
+	velocity = Vector2.ZERO
+	if NetworkManager.is_host:
+		show_frost.rpc(effective)
+	return true
+
+
+@rpc("authority", "call_local", "reliable")
+func show_frost(duration: float) -> void:
+	if dead or not is_finite(duration) or duration <= 0.0:
+		return
+	_frost_timer = maxf(_frost_timer, duration)
+
+
+func _tick_frost(delta: float) -> void:
+	if _frost_timer > 0.0:
+		_frost_timer = maxf(0.0, _frost_timer - delta)
+
+
 func _show_echo_stun_label() -> void:
 	if is_instance_valid(_echo_stun_label):
 		return
@@ -2039,6 +2229,11 @@ func set_trajectory(pos: Vector2, vel: Vector2) -> void:
 
 func _process_authoritative_ai() -> void:
 	if not NetworkManager.is_single and not NetworkManager.is_host:
+		return
+	if _frost_timer > 0.0:
+		velocity = Vector2.ZERO
+		navigation_agent.velocity = Vector2.ZERO
+		_update_animation(false)
 		return
 	if is_echo_stunned():
 		# Scrambled by the Echo Beacon: no hunting, no biting, planted
@@ -2209,6 +2404,14 @@ func _process_authoritative_ai() -> void:
 			_update_animation(false)
 			return
 		_plant_cooldown = 0.3
+	if is_freezer and _can_attack and _frost_cooldown <= 0.0 \
+				and distance <= FROST_TRIGGER_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_freezer_frost_attack(target)
+			_update_animation(false)
+			return
+		_frost_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -2888,6 +3091,9 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 	_invuln_timer = 0.03
 	if not _alerted and not _taking_zone_damage:
 		_alert()
+	if _frost_timer > 0.0:
+		# Shatter: a frozen statue is brittle.
+		amount *= FROST_SHATTER_MULT
 	if shield_blocks_hit(source_pos, knockback_force):
 		# Frontal bullet: the shield eats it and cracks. Overflow
 		# past the shield's last integrity passes into the zombie.
@@ -2994,6 +3200,11 @@ func _find_game() -> Node:
 func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	if dead:
 		return
+	if _frost_timer > 0.0 and not is_caravan and not is_boss:
+		var game_frost: Node = _find_game()
+		if game_frost != null and game_frost.has_method(
+					"note_frozen_shattered"):
+			game_frost.call("note_frozen_shattered")
 	if is_mender and special_action_code == SPECIAL_MEND:
 		var game0: Node = _find_game()
 		if game0 != null and game0.has_method("note_mender_silenced"):
@@ -3045,13 +3256,13 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter else (4 if is_runner else 0))) + stolen_coins, is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer else (4 if is_runner else 0))) + stolen_coins, is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position,
 				CARAVAN_ESCAPE_SECONDS - _caravan_timer)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -3113,6 +3324,12 @@ func _die() -> void:
 		_thief_sack.visible = false
 	if _planter_mark != null:
 		_planter_mark.visible = false
+	if _freezer_mark != null:
+		_freezer_mark.visible = false
+	if _frost_shell != null:
+		_frost_shell.visible = false
+	if _frost_timer > 0.0:
+		UISoundManager.play_ui_sound("freezer_shatter.wav")
 	_leap_timer = 0.0
 	_burrow_timer = 0.0
 	collision_mask = 1 | 2
@@ -3521,7 +3738,8 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_HOOK_REEL \
 			or special_action_code == SPECIAL_BLINK_CHANNEL \
 			or special_action_code == SPECIAL_BLINK_GONE \
-			or special_action_code == SPECIAL_PLANT_CHANNEL
+			or special_action_code == SPECIAL_PLANT_CHANNEL \
+			or special_action_code == SPECIAL_FROST_CHANNEL
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -4029,7 +4247,7 @@ func _leap_land() -> void:
 					or other.is_shieldbearer \
 					or other.is_splitter or other.is_charger \
 					or other.is_mender or other.is_burrower \
-					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter:
+					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer:
 				dmg *= 0.5
 			other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "leaper",
@@ -4260,7 +4478,7 @@ func _blinker_blink_attack(target: GamePlayer) -> void:
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower \
 						or other.is_leaper or other.is_hooker \
-						or other.is_blinker or other.is_thief or other.is_planter:
+						or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "blinker",
@@ -4467,6 +4685,111 @@ func _planter_plant_attack(target: GamePlayer) -> void:
 		is_attacking = false
 
 
+func _apply_freezer_look() -> void:
+	if _freezer_mark != null:
+		return
+	_base_modulate = FREEZER_TINT
+	_base_sprite_scale = 1.08
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.0
+	_freezer_mark = FreezerMark.new()
+	_freezer_mark.name = "FreezerMark"
+	add_child(_freezer_mark)
+
+
+## Freezer attack: channel the frost ring around itself, then
+## nova -- hero inside is slowed hard, its own pack inside
+## freezes into brittle statues. Bait the ring into the horde,
+## step out, shatter four statues for the eighteenth secret.
+## Shove/echo interrupt the channel.
+func _freezer_frost_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_FROST_CHANNEL
+	telegraph_direction = (target.global_position
+			- global_position).normalized()
+	if telegraph_direction == Vector2.ZERO:
+		telegraph_direction = Vector2.RIGHT
+	telegraph_length = FROST_RADIUS
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("freezer_channel.wav")
+	await get_tree().create_timer(FROST_CHANNEL).timeout
+	is_winding_up = false
+	if not is_instance_valid(self):
+		return
+	if dead or _windup_interrupted or is_echo_stunned() \
+			or _frost_timer > 0.0:
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		_frost_cooldown = maxf(_frost_cooldown, 2.0)
+		Analytics.track("elite_event", {"elite": "freezer",
+				"outcome": "interrupted"})
+		await get_tree().create_timer(0.25).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	_frost_cooldown = FROST_COOLDOWN
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	UISoundManager.play_ui_sound("freezer_nova.wav")
+	var game: Node = _find_game()
+	if game != null and game.has_method("note_frost_nova"):
+		game.call("note_frost_nova")
+	var hero_slowed: bool = false
+	for node: Node in get_tree().get_nodes_in_group("player"):
+		if not node is GamePlayer:
+			continue
+		var hero := node as GamePlayer
+		if not hero.visible or hero.is_hidden or hero.is_airborne \
+				or hero.hp <= 0.0:
+			continue
+		if hero.global_position.distance_to(global_position) \
+				<= FROST_RADIUS:
+			hero_slowed = true
+			var source_id: int = get_instance_id()
+			hero.add_resin_slow(source_id, FROST_HERO_SLOW)
+			var thaw: SceneTreeTimer = get_tree().create_timer(
+					FROST_HERO_SECONDS)
+			thaw.timeout.connect(func() -> void:
+				if is_instance_valid(hero):
+					hero.remove_resin_slow(source_id))
+	var pack_frozen: int = 0
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead or other.is_caravan:
+			continue
+		# Underground / between places: the nova finds no body.
+		if other.special_action_code == SPECIAL_BLINK_GONE:
+			continue
+		if other.special_action_code == SPECIAL_BURROW_EMERGE \
+				or (other.special_action_code == SPECIAL_BURROW
+						and other.telegraph_length > 0.0):
+			continue
+		if other.global_position.distance_to(global_position) \
+				<= FROST_RADIUS:
+			if other.apply_frost(FROST_PACK_SECONDS):
+				pack_frozen += 1
+	Analytics.track("elite_event", {"elite": "freezer",
+			"outcome": "hero_slowed" if hero_slowed
+				else ("pack_frozen" if pack_frozen > 0
+						else "dodged")})
+	await get_tree().create_timer(FROST_RECOVERY).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
 ## Burrower attack: dive (shove/echo interrupt), the mound hunts
 ## the hero underground where it cannot be shot, a shaking ring
 ## telegraphs the exact eruption radius, then it bursts out --
@@ -4573,7 +4896,7 @@ func _burrower_burrow_attack(target: GamePlayer) -> void:
 						or other.is_shieldbearer \
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower or other.is_leaper \
-					or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter:
+					or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "burrower",
@@ -4894,6 +5217,15 @@ func _update_telegraph_visual(delta: float) -> void:
 				animated_sprite.scale = _base_sprite_scale \
 						* Vector2(1.0 - 0.10 * pulse,
 							1.0 + 0.16 * pulse)
+		elif special_action_code == SPECIAL_FROST_CHANNEL:
+			# Frost gathering: pale-blue swell, shivering scale.
+			var shiver: float = 0.5 + 0.5 * sin(_windup_time * 38.0)
+			modulate = _base_modulate.lerp(Color(0.75, 1.9, 2.2),
+					0.35 + 0.45 * pulse)
+			if animated_sprite != null:
+				animated_sprite.scale = _base_sprite_scale \
+						* Vector2(1.0 + 0.08 * shiver,
+								1.0 + 0.12 * pulse)
 		elif special_action_code == SPECIAL_LUNGE_WINDUP:
 			# Crouch squash before the leap, orange flash.
 			modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25),
