@@ -60,7 +60,8 @@ var context_tips_done: Dictionary = {}
 ## between sessions, e.g. "chest_keeper" for waking the hidden boss.
 ## SECRET_IDS is the shelf order on the contracts screen; add new
 ## secrets here when they ship so the shelf count stays honest.
-const SECRET_IDS: Array[String] = ["chest_keeper", "dark_hunter"]
+const SECRET_IDS: Array[String] = ["chest_keeper", "dark_hunter",
+		"thunder_lord"]
 var secrets_found: Dictionary = {}
 var onboarding_stage: int = STAGE_RING
 ## Adaptive horde memory (owner idea 2026-12-24): per-map habit data

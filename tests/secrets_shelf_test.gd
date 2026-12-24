@@ -1,7 +1,8 @@
 extends SceneTree
 # godot --headless --path . res://tests/run_all.tscn (autoloads required)
-# Regression: second secret (Dark Hunter, 15 kills in one eclipse)
-# + secrets shelf on the contracts screen (roadmap layer 3).
+# Regression: secrets shelf on the contracts screen (roadmap
+# layer 3) -- Dark Hunter (15 kills in one eclipse) and Thunder
+# Lord (10 lightning kills in one storm) join the Chest Keeper.
 
 var failures: int = 0
 
@@ -39,9 +40,10 @@ func _run() -> void:
 	_check(game_script.eclipse_secret_reached(40),
 			"past-threshold eclipse kills must stay reached")
 
-	# Catalog: both shipped secrets are on the shelf, in order.
-	_check(GameState.SECRET_IDS == ["chest_keeper", "dark_hunter"],
-			"secret shelf catalog must list both shipped secrets")
+	# Catalog: all shipped secrets are on the shelf, in order.
+	_check(GameState.SECRET_IDS == ["chest_keeper", "dark_hunter",
+			"thunder_lord"],
+			"secret shelf catalog must list all shipped secrets")
 
 	# Count only counts shelf secrets, not unknown legacy ids.
 	var saved: Dictionary = GameState.secrets_found.duplicate()
@@ -60,17 +62,19 @@ func _run() -> void:
 	_check(shelf != null, "contracts screen must show the secrets shelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
-		_check(text.contains("1 / 2"),
+		_check(text.contains("1 / 3"),
 				"shelf must show the found count")
 		_check(text.contains("???"),
 				"locked secret must stay a ??? silhouette")
-		_check(not text.contains("DARK HUNTER"),
-				"locked secret name must not be spoiled")
+		_check(not text.contains("DARK HUNTER")
+				and not text.contains("THUNDER LORD"),
+				"locked secret names must not be spoiled")
 	screen.queue_free()
 	await process_frame
 
-	# Both found: names show, no silhouette left.
-	GameState.secrets_found = {"chest_keeper": true, "dark_hunter": true}
+	# All found: names show, no silhouette left.
+	GameState.secrets_found = {"chest_keeper": true,
+			"dark_hunter": true, "thunder_lord": true}
 	screen = scene.instantiate()
 	root.add_child(screen)
 	await process_frame
@@ -78,7 +82,7 @@ func _run() -> void:
 	shelf = screen.get_node_or_null("Margin/Content/SecretsShelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
-		_check(text.contains("2 / 2"), "full shelf must show 2 / 2")
+		_check(text.contains("3 / 3"), "full shelf must show 3 / 3")
 		_check(not text.contains("???"),
 				"full shelf must have no locked silhouette")
 	screen.queue_free()

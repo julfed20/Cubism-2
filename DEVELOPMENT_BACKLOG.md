@@ -16,6 +16,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Storm event + third secret 2026-12-24 (roadmap layer 2,
+  fourth random match event): classic waves 14/23/32/41/59...
+  (never boss/caravan/eclipse/portal waves, never BR) a
+  thunderstorm rolls in for 40 s -- grey-blue light, rain
+  streaks, distant thunder -- and every 2.4 s lightning
+  telegraphs a gold ring near the action (shrinking inner ring
+  counts down), then strikes: normal zombies inside die
+  outright (damage scales with wave HP), elites/boss take a
+  chunk, the caravan is exempt, heroes inside take 18 through
+  the normal damage path (armor/shield/dash i-frames apply).
+  The horde chases the hero, so the play is bait-and-step-out.
+  Kill credit to the nearest hero. Third secret Thunder Lord:
+  10 lightning kills in one storm, on the contracts shelf
+  (3 secrets now). Host owns timer/strikes, clients mirror the
+  timer via match state and see telegraphs by RPC; analytics
+  match_event storm/secret_thunder_lord; RU/EN/SAH strings;
+  synthesized thunder/storm sounds + rain streak texture
+  (tools/generate_storm_assets.py). tests/storm_event_test.gd
+  in run_all (cadence disjointness vs all events, damage,
+  secret threshold, real-scene strike kills/hero damage/secret
+  celebration/timer end); screenshots hidden_files/storm-event/
+  + tools/screenshots/storm-*.jpg, harness tools/storm_shot.
+  Not published yet; ships in the next morning build.
 - QA bot gate merged + menu fixes 2026-12-24 (owner: «сам тестируй
   игру, находи баги, а не я»): tools/qa_bot_playtest.gd/.tscn plays
   the real player path (ring -> tutorial incl. full-inventory medkit
@@ -2091,8 +2114,9 @@ next game.
 2. [Volume: situations, not content] Elite exploder +
    shieldbearer + loot caravan event + secret Chest Keeper boss
    done 2026-12-24 (see Completed). Remainder, one at a time, each
-   built for a clippable moment: more random match events (eclipse done
-   2026-12-24; unstable portals next), and more secrets on the same collection.
+   built for a clippable moment: more random match events (eclipse,
+   unstable portals and storm done 2026-12-24), and more secrets on
+   the same collection (three shipped).
    Enemy
    variety means new behaviour and combinations, not just more HP.
    Analytics event per situation (elite_event started) so we can

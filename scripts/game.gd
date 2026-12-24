@@ -18,6 +18,7 @@ const RESIN_PATCH_SCENE: PackedScene = preload("res://scenes/objects/ResinPatch.
 const PULSE_BEACON_SCENE: PackedScene = preload("res://scenes/objects/PulseBeacon.tscn")
 const THROWN_ITEM_VISUAL_SCENE: PackedScene = preload("res://scenes/objects/ThrownItemVisual.tscn")
 const BOMB_EXPLOSION_SCRIPT: GDScript = preload("res://scripts/bomb_explosion.gd")
+const STORM_STRIKE_SCRIPT: GDScript = preload("res://scripts/storm_strike.gd")
 const ZOMBIE_SCENE: PackedScene = preload("res://scenes/objects/Zombie.tscn")
 
 @export var map_scene: PackedScene = preload("res://scenes/maps/Island.tscn")
@@ -216,6 +217,27 @@ const UNSTABLE_PORTALS_SECONDS: float = 45.0
 const UNSTABLE_EXIT_MIN: float = 260.0
 const UNSTABLE_EXIT_MAX: float = 520.0
 var unstable_portals_time_left: float = 0.0
+## Storm (roadmap layer 2, fourth random match event): classic
+## waves 14/23/32... a thunderstorm rolls over the map for
+## STORM_SECONDS -- lightning telegraphs a ring, then strikes:
+## zombies inside die, heroes inside take STORM_HERO_DAMAGE. The
+## horde chases the hero, so the play is to bait the ring, step
+## out, and let the sky do the killing. Host/single owns the
+## timer and the strikes; clients mirror the timer via match
+## state and watch telegraphs through an RPC.
+const STORM_SECONDS: float = 40.0
+const STORM_STRIKE_INTERVAL: float = 2.4
+const STORM_TELEGRAPH_SECONDS: float = 0.9
+const STORM_RADIUS: float = 150.0
+const STORM_HERO_DAMAGE: float = 18.0
+## Third secret, Thunder Lord: this many lightning kills inside
+## ONE storm joins the secret collection (shelf hint teases it).
+const STORM_SECRET_KILLS: int = 10
+var storm_time_left: float = 0.0
+var _storm_kills: int = 0
+var _storm_strike_timer: float = 0.0
+var _storm_modulate: CanvasModulate = null
+var _storm_rain: CPUParticles2D = null
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
@@ -938,6 +960,7 @@ func on_hero_gunshot(at: Vector2) -> void:
 func _process(delta: float) -> void:
 	_tick_eclipse(delta)
 	_tick_unstable_portals(delta)
+	_tick_storm(delta)
 	_tick_perk_deadlines(delta)
 	# One FPS sample a second (first 2 s skipped: scene-load hitch is
 	# load time, not match performance). Cheap enough for any phone.
@@ -985,6 +1008,11 @@ func _tick_context_tips() -> void:
 	if unstable_portals_time_left > 0.0:
 		if hud.call("show_context_tip", "unstable_portals",
 				tr("Portals are unstable! They stay open — but exits throw you aside!"),
+				Rect2(), ""):
+			return
+	if storm_time_left > 0.0:
+		if hud.call("show_context_tip", "storm",
+				tr("Lightning rings strike in a blink — step out, let the horde stay!"),
 				Rect2(), ""):
 			return
 	if eclipse_time_left > 0.0:
@@ -1221,7 +1249,7 @@ func _tick_match_rules(delta: float) -> void:
 		if _state_sync_timer >= 0.2:
 			_state_sync_timer = 0.0
 			if NetworkManager.is_host:
-				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left)
+				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left)
 		return
 	match_elapsed += delta
 	_tick_waves(delta)
@@ -1291,7 +1319,7 @@ func _tick_match_rules(delta: float) -> void:
 	if _state_sync_timer >= 0.2:
 		_state_sync_timer = 0.0
 		if NetworkManager.is_host:
-			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left)
+			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left)
 
 
 func _remaining_enemies() -> int:
@@ -1945,6 +1973,9 @@ func _tick_waves(delta: float) -> void:
 			if wave_has_unstable_portals(wave_number, is_battle_royale_mode()) \
 					and not opening_action_active and not tutorial_active:
 				_start_unstable_portals()
+			if wave_has_storm(wave_number, is_battle_royale_mode()) \
+					and not opening_action_active and not tutorial_active:
+				_start_storm()
 		return
 	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
 	var boss_alive: bool = _boss_alive()
@@ -1973,6 +2004,8 @@ func _tick_waves(delta: float) -> void:
 			_end_eclipse()
 		if unstable_portals_time_left > 0.0:
 			_end_unstable_portals()
+		if storm_time_left > 0.0:
+			_end_storm()
 		_wave_intermission_timer = WAVE_INTERMISSION
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 		if not is_battle_royale_mode():
@@ -2438,6 +2471,233 @@ func _apply_unstable_portals() -> void:
 		sync_portal_states.rpc(_portal_states())
 
 
+## Storm (roadmap layer 2, fourth random match event): waves
+## 14/23/32/41/59... -- never boss (%5), caravan (%3==1), eclipse
+## (%6==0) or unstable-portal (%9==8) waves, never BR. For
+## STORM_SECONDS lightning telegraphs a ring every
+## STORM_STRIKE_INTERVAL seconds near the action, then strikes:
+## normal zombies inside die outright, elites and the boss take a
+## chunk, heroes inside take STORM_HERO_DAMAGE (shield/dash
+## i-frames still save them). Bait the ring onto the horde chasing
+## you, step out, watch the sky work. Pure cadence/damage math,
+## unit-tested.
+static func wave_has_storm(wave: int, battle_royale: bool) -> bool:
+	if battle_royale:
+		return false
+	return wave >= 14 and wave % 9 == 5 and wave % 5 != 0
+
+
+## Lightning damage to zombies scales with the wave so a strike
+## always fells a normal zombie of that wave, while elites and
+## the boss only lose a chunk. Pure, unit-tested.
+static func storm_zombie_damage(wave: int) -> float:
+	return wave_zombie_hp(wave) * 1.05
+
+
+## Thunder Lord secret threshold. Pure, unit-tested.
+static func storm_secret_reached(kills_in_storm: int) -> bool:
+	return kills_in_storm >= STORM_SECRET_KILLS
+
+
+func _start_storm() -> void:
+	if storm_time_left > 0.0:
+		return
+	_storm_kills = 0
+	_storm_strike_timer = 1.2
+	storm_time_left = STORM_SECONDS
+	_apply_storm_visual()
+	match_status = "Storm! Lightning — lure the horde into the rings!"
+	UISoundManager.play_ui_sound("storm_start.wav")
+	Analytics.track("match_event", {"event": "storm",
+			"outcome": "started", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+func _end_storm() -> void:
+	if storm_time_left <= 0.0:
+		return
+	storm_time_left = 0.0
+	_apply_storm_visual()
+	if not match_finished:
+		match_status = "The storm passed!"
+	Analytics.track("match_event", {"event": "storm",
+			"outcome": "ended", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+## Every peer ticks its own copy down (host state sync corrects
+## clients 5x/s); only host/single schedules strikes and announces
+## the end, so damage and analytics fire once.
+func _tick_storm(delta: float) -> void:
+	if storm_time_left <= 0.0:
+		return
+	storm_time_left = maxf(0.0, storm_time_left - delta)
+	if _storm_rain != null:
+		var camera: Camera2D = get_viewport().get_camera_2d()
+		if camera != null:
+			_storm_rain.global_position = camera.global_position \
+					+ Vector2(0.0, -620.0)
+	if storm_time_left <= 0.0:
+		if NetworkManager.is_client:
+			_apply_storm_visual()
+		else:
+			storm_time_left = 0.001
+			_end_storm()
+		return
+	if NetworkManager.is_client or match_finished:
+		return
+	_storm_strike_timer -= delta
+	if _storm_strike_timer <= 0.0:
+		_storm_strike_timer = STORM_STRIKE_INTERVAL
+		_schedule_lightning_strike()
+
+
+## Grey-blue storm light + rain streaks over the world layer; the
+## HUD sits on its own CanvasLayer and stays readable.
+func _apply_storm_visual() -> void:
+	var active: bool = storm_time_left > 0.0
+	if _storm_modulate == null:
+		_storm_modulate = CanvasModulate.new()
+		_storm_modulate.name = "StormModulate"
+		add_child(_storm_modulate)
+	_storm_modulate.color = Color(0.68, 0.74, 0.88) if active \
+			else Color.WHITE
+	if active and _storm_rain == null:
+		_storm_rain = CPUParticles2D.new()
+		_storm_rain.name = "StormRain"
+		_storm_rain.z_index = 11
+		_storm_rain.amount = 320
+		_storm_rain.texture = preload(
+				"res://sprites/effects/rain_streak.png")
+		_storm_rain.lifetime = 0.75
+		_storm_rain.local_coords = false
+		_storm_rain.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		_storm_rain.emission_rect_extents = Vector2(1150.0, 30.0)
+		_storm_rain.direction = Vector2(-0.22, 1.0)
+		_storm_rain.spread = 4.0
+		_storm_rain.initial_velocity_min = 1350.0
+		_storm_rain.initial_velocity_max = 1650.0
+		_storm_rain.scale_amount_min = 0.8
+		_storm_rain.scale_amount_max = 1.3
+		_storm_rain.color = Color(0.85, 0.92, 1.0, 0.75)
+		add_child(_storm_rain)
+	elif not active and _storm_rain != null:
+		_storm_rain.queue_free()
+		_storm_rain = null
+
+
+## Pick where the next bolt lands: usually around a living hero
+## (the horde chasing him is the real target), sometimes straight
+## onto a zombie pack near a hero. Never dead-centre on the hero:
+## the ring is a threat to dodge, not a guaranteed hit.
+func _lightning_target() -> Vector2:
+	var heroes: Array = _alive_players()
+	if heroes.is_empty():
+		return Vector2.ZERO
+	var hero: GamePlayer = heroes[randi() % heroes.size()]
+	if randf() < 0.45:
+		var pack: Array[Vector2] = []
+		for node: Node in entities.get_children():
+			if node is GameZombie and not (node as GameZombie).dead \
+					and not (node as GameZombie).is_caravan \
+					and hero.global_position.distance_to(
+							(node as GameZombie).global_position) <= 950.0:
+				pack.append((node as GameZombie).global_position)
+		if not pack.is_empty():
+			return pack[randi() % pack.size()] \
+					+ Vector2(randf_range(-60.0, 60.0),
+							randf_range(-60.0, 60.0))
+	var angle: float = randf() * TAU
+	return hero.global_position \
+			+ Vector2.RIGHT.rotated(angle) * randf_range(130.0, 430.0)
+
+
+## Host/single: telegraph the ring everywhere, damage on landing.
+func _schedule_lightning_strike() -> void:
+	var at: Vector2 = _lightning_target()
+	if at == Vector2.ZERO:
+		return
+	_spawn_storm_telegraph(at)
+	if NetworkManager.is_host:
+		show_storm_telegraph.rpc(at, STORM_TELEGRAPH_SECONDS)
+
+
+func _spawn_storm_telegraph(at: Vector2) -> GameStormStrike:
+	var strike := STORM_STRIKE_SCRIPT.new() as GameStormStrike
+	strike.global_position = at
+	strike.configure(STORM_RADIUS, STORM_TELEGRAPH_SECONDS)
+	entities.add_child(strike)
+	if not NetworkManager.is_client:
+		strike.struck.connect(_apply_lightning_strike)
+	return strike
+
+
+@rpc("authority", "call_remote", "reliable")
+func show_storm_telegraph(at: Vector2, telegraph_seconds: float) -> void:
+	if not NetworkManager.is_client:
+		return
+	var strike := STORM_STRIKE_SCRIPT.new() as GameStormStrike
+	strike.global_position = at
+	strike.configure(STORM_RADIUS, telegraph_seconds)
+	entities.add_child(strike)
+
+
+## Host/single, the bolt lands: zombies inside die (the caravan
+## is exempt -- lightning must not hand out free loot), heroes
+## inside take STORM_HERO_DAMAGE through the normal damage path
+## (armor, shield and dash i-frames all apply). Kill credit goes
+## to the nearest hero: he baited the ring there.
+func _apply_lightning_strike(at: Vector2) -> void:
+	if NetworkManager.is_client:
+		return
+	var nearest: GamePlayer = null
+	var nearest_dist: float = INF
+	for player: GamePlayer in _alive_players():
+		var dist: float = player.global_position.distance_to(at)
+		if dist < nearest_dist:
+			nearest_dist = dist
+			nearest = player
+	var damage: float = storm_zombie_damage(wave_number)
+	for node: Node in entities.get_children():
+		if node is GameZombie and not (node as GameZombie).dead:
+			var zombie := node as GameZombie
+			if zombie.is_caravan:
+				continue
+			if zombie.global_position.distance_to(at) > STORM_RADIUS:
+				continue
+			if nearest != null:
+				zombie.last_attacker_id = int(nearest.peer_id)
+			zombie.take_damage(damage, at, 380.0)
+			if zombie.dead:
+				_note_storm_kill()
+	for player: GamePlayer in _alive_players():
+		if player.global_position.distance_to(at) <= STORM_RADIUS:
+			player.take_damage(STORM_HERO_DAMAGE, at, 300.0)
+
+
+## Lightning kills feed the Thunder Lord secret; the discovery
+## lands in the collection the moment the threshold is crossed,
+## mid-storm, with the usual celebration.
+func _note_storm_kill() -> void:
+	if storm_time_left <= 0.0 or is_battle_royale_mode():
+		return
+	_storm_kills += 1
+	if not storm_secret_reached(_storm_kills) \
+			or GameState.secret_found("thunder_lord"):
+		return
+	var first_time: bool = GameState.mark_secret_found("thunder_lord")
+	Analytics.track("match_event", {"event": "secret_thunder_lord",
+			"outcome": "found", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
+
+
 ## Scrambled exit: random safe ground in the ring around the exit
 ## end, preferring spots away from zombies; the plain exit is the
 ## last resort so a teleport never fails or lands in a wall.
@@ -2693,7 +2953,7 @@ func get_portal_hud_state() -> Dictionary:
 func receive_match_state(time_left: float, radius: float, status: String, finished: bool,
 		winner_id: int = -1, wave: int = 1, defeated: int = 0,
 		lives: Dictionary = {}, eclipse_left: float = 0.0,
-		unstable_left: float = 0.0) -> void:
+		unstable_left: float = 0.0, storm_left: float = 0.0) -> void:
 	# Classic sends survival time in the time slot; BR sends time left.
 	if is_battle_royale_mode():
 		match_time_left = time_left
@@ -2717,6 +2977,11 @@ func receive_match_state(time_left: float, radius: float, status: String, finish
 		_apply_unstable_portals()
 	else:
 		unstable_portals_time_left = unstable_left
+	if (storm_left > 0.0) != (storm_time_left > 0.0):
+		storm_time_left = storm_left
+		_apply_storm_visual()
+	else:
+		storm_time_left = storm_left
 	if finished:
 		_bank_match_coins()
 	if finished and winner_id > 0:

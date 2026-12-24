@@ -21,6 +21,11 @@ const SECRETS: Dictionary = {
 		"found": "15 kills inside one eclipse. The dark is yours!",
 		"hint": "The dark wave hides a hunter…",
 	},
+	"thunder_lord": {
+		"name": "THUNDER LORD",
+		"found": "10 zombies struck by lightning in one storm. The sky fights for you!",
+		"hint": "The storm wave rewards a brave bait…",
+	},
 }
 
 @onready var cards: HBoxContainer = %Cards
