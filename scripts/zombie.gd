@@ -113,6 +113,30 @@ const MEND_RADIUS: float = 300.0
 const MEND_WINDUP: float = 1.1
 const MEND_COOLDOWN: float = 6.0
 const MEND_HEAL_FRACTION: float = 0.35
+## Elite burrower (roadmap layer 2): a brown zombie that dives
+## underground and the dirt mound hunts the hero, then it erupts
+## inside an exact ring -- dash out of the ring, or wound it
+## before the dive and finish it right after it surfaces (ninth
+## secret). Underground it cannot be shot; the echo beacon
+## flushes it out harmless and stunned. Its eruption also
+## shoves its own pack, so baiting the mound into the horde
+## scatters them. Boss and caravan never burrow.
+const SPECIAL_BURROW: int = 10
+const SPECIAL_BURROW_EMERGE: int = 11
+const BURROWER_TINT := Color(1.38, 0.96, 0.52)
+const BURROW_MIN_RANGE: float = 300.0
+const BURROW_MAX_RANGE: float = 620.0
+const BURROW_DIVE_TIME: float = 0.45
+const BURROW_TRAVEL_TIME: float = 2.0
+const BURROW_SPEED: float = 315.0
+const BURROW_TURN_RATE: float = 1.7
+const BURROW_EMERGE_WINDUP: float = 0.55
+const BURROW_EMERGE_RADIUS: float = 132.0
+const BURROW_HERO_DAMAGE_MULT: float = 1.4
+const BURROW_PACK_DAMAGE: float = 40.0
+const BURROW_COOLDOWN: float = 7.0
+const BURROW_RECOVERY: float = 0.8
+const BURROW_SECRET_WINDOW_MSEC: int = 1500
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -391,6 +415,43 @@ class AttackTelegraph:
 						Vector2(chev_x - 22.0, 34.0)]),
 						Color(0.98, 0.72, 0.30, 0.85), 8.0, true)
 				chev_x += 64.0
+		elif kind == 10 or kind == 11:
+			# Burrower mound: the ring IS the eruption radius and
+			# travels with the mound; kind 11 is the final shake
+			# before it erupts, so the ring burns hotter.
+			var hot: float = 1.0 if kind == 11 else 0.55
+			draw_circle(Vector2.ZERO, length,
+					Color(0.85, 0.45, 0.18, (0.08 + 0.10 * hot)
+					+ 0.06 * pulse))
+			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
+					Color(0.95, 0.55, 0.22,
+					(0.45 + 0.45 * hot) + 0.10 * pulse), 7.0, true)
+			draw_arc(Vector2.ZERO, length * (0.30 + 0.55 * pulse),
+					0.0, TAU, 56, Color(0.98, 0.78, 0.38, 0.85),
+					5.0, true)
+			# The mound itself: a shaking dirt dome with cracks.
+			var shake: float = (2.0 + 5.0 * hot) \
+					* sin(_time * (18.0 + 22.0 * hot))
+			var dome := PackedVector2Array()
+			for i: int in 25:
+				var a: float = PI * float(i) / 24.0
+				dome.append(Vector2(shake + cos(a) * 58.0,
+						34.0 - sin(a) * 40.0))
+			dome.append(Vector2(shake - 58.0, 40.0))
+			dome.append(Vector2(shake + 58.0, 40.0))
+			draw_colored_polygon(dome, Color(0.42, 0.29, 0.16, 0.96))
+			draw_polyline(dome + PackedVector2Array([dome[0]]),
+					Color(0.20, 0.13, 0.07, 0.95), 5.0, true)
+			for k: int in 4:
+				var cx: float = shake - 36.0 + 24.0 * float(k)
+				draw_line(Vector2(cx, 30.0),
+						Vector2(cx + 10.0, 6.0 + 6.0 * float(k % 2)),
+						Color(0.16, 0.10, 0.05, 0.9), 5.0, true)
+			for k: int in 6:
+				var da: float = _time * 6.0 + TAU * float(k) / 6.0
+				draw_circle(Vector2(shake + cos(da) * 66.0,
+						30.0 + sin(da) * 12.0), 5.0,
+						Color(0.55, 0.38, 0.20, 0.9))
 		elif kind == 9:
 			# Mender channel: green ring IS the heal radius.
 			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
@@ -482,6 +543,32 @@ class MenderMark:
 				Color(0.25, 0.95, 0.45, 0.95))
 		draw_arc(Vector2(0, 30), 46.0, 0, TAU, 40,
 				Color(0.35, 1.0, 0.50, 0.55), 5.0, true)
+
+## Dirt ring + claw slashes over the burrower so the one that
+## dives under your feet reads before it ever digs.
+class BurrowerMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(0.85, 0.55, 0.24,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * 5.0) * 4.0
+		for k: int in 3:
+			var cx: float = -26.0 + 26.0 * float(k)
+			draw_line(Vector2(cx - 8.0, -90.0 + bob),
+					Vector2(cx + 6.0, -62.0 + bob),
+					Color(0.98, 0.72, 0.34, 0.95), 7.0, true)
 
 ## Acid drip from the mouth so the spitter reads as a different
 ## zombie at a glance, on top of its acid-green tint.
@@ -940,6 +1027,13 @@ var _charger_mark: ChargerMark
 var is_mender: bool = false
 var _mender_mark: MenderMark
 var _mend_cooldown: float = 2.0
+var is_burrower: bool = false
+var _burrower_mark: BurrowerMark
+var _burrow_cooldown: float = 2.4
+var _burrow_timer: float = 0.0
+var _burrow_direction: Vector2 = Vector2.RIGHT
+var _burrow_flushed: bool = false
+var _burrow_emerged_msec: int = -1000000
 var _charge_cooldown: float = 1.2
 var _charge_timer: float = 0.0
 var _charge_direction: Vector2 = Vector2.ZERO
@@ -1113,6 +1207,8 @@ func _ready() -> void:
 		_apply_charger_look()
 	elif is_mender:
 		_apply_mender_look()
+	elif is_burrower:
+		_apply_burrower_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1152,10 +1248,14 @@ func _physics_process(delta: float) -> void:
 	_lunge_cooldown = maxf(0.0, _lunge_cooldown - delta)
 	_charge_cooldown = maxf(0.0, _charge_cooldown - delta)
 	_mend_cooldown = maxf(0.0, _mend_cooldown - delta)
+	_burrow_cooldown = maxf(0.0, _burrow_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
 	if is_caravan and _tick_caravan(delta):
+		return
+	if _burrow_timer > 0.0:
+		_process_burrow(delta)
 		return
 	if _charge_timer > 0.0:
 		_process_charge_run(delta)
@@ -1194,6 +1294,17 @@ func _process(delta: float) -> void:
 		_apply_charger_look()
 	if is_mender and _mender_mark == null:
 		_apply_mender_look()
+	if is_burrower and _burrower_mark == null:
+		_apply_burrower_look()
+	# Underground the sprite is gone and only the mound shows;
+	# derived from replicated state so clients match the host.
+	var underground: bool = special_action_code == SPECIAL_BURROW_EMERGE \
+			or (special_action_code == SPECIAL_BURROW \
+			and telegraph_length > 0.0)
+	if animated_sprite != null:
+		animated_sprite.visible = not underground or dead
+	if _burrower_mark != null:
+		_burrower_mark.visible = not underground and not dead
 	if is_shieldbearer:
 		_update_shield_visual(delta)
 	if eclipse_active:
@@ -1285,6 +1396,12 @@ func apply_echo_stun(duration: float) -> bool:
 		_lunge_timer = 0.0
 		special_action_code = SPECIAL_NONE
 		telegraph_direction = Vector2.ZERO
+	if _burrow_timer > 0.0 \
+			or special_action_code == SPECIAL_BURROW_EMERGE:
+		# The pulse flushes the burrower out: it surfaces where
+		# it is, harmless and stunned, instead of erupting.
+		_burrow_flushed = true
+		_burrow_timer = minf(_burrow_timer, 0.01)
 	velocity = Vector2.ZERO
 	if NetworkManager.is_host:
 		show_echo_stun.rpc(effective)
@@ -1477,6 +1594,15 @@ func _process_authoritative_ai() -> void:
 		_mender_mend_attack()
 		_update_animation(false)
 		return
+	if is_burrower and _can_attack and _burrow_cooldown <= 0.0 \
+			and distance >= BURROW_MIN_RANGE \
+			and distance <= BURROW_MAX_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_burrower_burrow_attack(target)
+			_update_animation(false)
+			return
+		_burrow_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -2125,6 +2251,12 @@ func take_zone_damage(amount: float, zone_center: Vector2) -> void:
 
 
 func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> void:
+	if not _taking_zone_damage and (special_action_code \
+			== SPECIAL_BURROW_EMERGE or (special_action_code \
+			== SPECIAL_BURROW and telegraph_length > 0.0)):
+		# Underground: bullets and shoves hit dirt. The BR zone
+		# still burns it -- hiding under the ring is no shelter.
+		return
 	if ambush_state == 2:
 		# Shot in the bush: no free ambush after being spotted.
 		_begin_ambush_reveal()
@@ -2251,6 +2383,11 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		var game0: Node = _find_game()
 		if game0 != null and game0.has_method("note_mender_silenced"):
 			game0.call("note_mender_silenced")
+	if is_burrower and Time.get_ticks_msec() - _burrow_emerged_msec \
+			<= BURROW_SECRET_WINDOW_MSEC:
+		var game1: Node = _find_game()
+		if game1 != null and game1.has_method("note_burrower_whacked"):
+			game1.call("note_burrower_whacked")
 	if is_exploder and special_action_code == SPECIAL_FUSE and not _exploded:
 		# Killed with the fuse lit: defused by damage.
 		Analytics.track("elite_event", {"elite": "exploder",
@@ -2270,12 +2407,12 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender else (4 if is_runner else 0))), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower else (4 if is_runner else 0))), is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender else (6 if is_spitter else (4 if is_runner else 0))))
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -2323,6 +2460,12 @@ func _die() -> void:
 		_charger_mark.visible = false
 	if _mender_mark != null:
 		_mender_mark.visible = false
+	if _burrower_mark != null:
+		_burrower_mark.visible = false
+	_burrow_timer = 0.0
+	collision_mask = 1 | 2
+	if animated_sprite != null:
+		animated_sprite.visible = true
 	_charge_timer = 0.0
 	if is_splitter:
 		# Every peer hears the pop: _die runs host, single and
@@ -2716,7 +2859,9 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_SPIT_WINDUP \
 			or special_action_code == SPECIAL_FUSE \
 			or special_action_code == SPECIAL_CHARGE_WINDUP \
-			or special_action_code == SPECIAL_MEND
+			or special_action_code == SPECIAL_MEND \
+			or special_action_code == SPECIAL_BURROW \
+			or special_action_code == SPECIAL_BURROW_EMERGE
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -3033,7 +3178,8 @@ func _process_charge_run(delta: float) -> void:
 			var dmg: float = CHARGE_TRAMPLE_DAMAGE
 			if other.is_boss or other.is_exploder \
 					or other.is_shieldbearer or other.is_splitter \
-					or other.is_charger or other.is_mender:
+					or other.is_charger or other.is_mender \
+					or other.is_burrower:
 				dmg *= 0.5
 			var side: float = signf(_charge_direction.orthogonal().dot(
 					other.global_position - global_position))
@@ -3068,6 +3214,166 @@ func _apply_mender_look() -> void:
 	_mender_mark = MenderMark.new()
 	_mender_mark.name = "MenderMark"
 	add_child(_mender_mark)
+
+
+func _apply_burrower_look() -> void:
+	if _burrower_mark != null:
+		return
+	_base_modulate = BURROWER_TINT
+	_base_sprite_scale = 1.12
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 0.95
+	_burrower_mark = BurrowerMark.new()
+	_burrower_mark.name = "BurrowerMark"
+	add_child(_burrower_mark)
+
+
+## Burrower attack: dive (shove/echo interrupt), the mound hunts
+## the hero underground where it cannot be shot, a shaking ring
+## telegraphs the exact eruption radius, then it bursts out --
+## hero inside takes a heavy hit, its own pack gets shoved.
+func _burrower_burrow_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_BURROW
+	telegraph_direction = Vector2.RIGHT
+	telegraph_length = 0.0
+	_burrow_flushed = false
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("burrow_dive.wav")
+	await get_tree().create_timer(BURROW_DIVE_TIME).timeout
+	is_winding_up = false
+	if not is_instance_valid(self):
+		return
+	if dead or _windup_interrupted or is_echo_stunned():
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		modulate = _base_modulate
+		_burrow_cooldown = maxf(_burrow_cooldown, 2.0)
+		await get_tree().create_timer(0.25).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	# Underground: only the mound and its ring show.
+	telegraph_length = BURROW_EMERGE_RADIUS
+	_burrow_direction = (target.global_position
+			- global_position).normalized()
+	if _burrow_direction == Vector2.ZERO:
+		_burrow_direction = Vector2.RIGHT
+	_burrow_timer = BURROW_TRAVEL_TIME
+	collision_mask = 0
+	while _burrow_timer > 0.0 and is_instance_valid(self) and not dead:
+		await get_tree().create_timer(0.05).timeout
+	if not is_instance_valid(self):
+		return
+	_burrow_timer = 0.0
+	if dead:
+		return
+	# Final shake: stationary, ring is the exact danger area.
+	special_action_code = SPECIAL_BURROW_EMERGE
+	is_winding_up = true
+	_windup_time = 0.0
+	UISoundManager.play_ui_sound("burrow_rumble.wav")
+	await get_tree().create_timer(BURROW_EMERGE_WINDUP).timeout
+	is_winding_up = false
+	if not is_instance_valid(self) or dead:
+		return
+	# Eruption.
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	collision_mask = 1 | 2
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.visible = true
+		animated_sprite.scale = _base_sprite_scale \
+				* Vector2(1.25, 0.75)
+		var pop: Tween = animated_sprite.create_tween()
+		pop.tween_property(animated_sprite, "scale",
+				Vector2.ONE * _base_sprite_scale, 0.22) \
+				.set_trans(Tween.TRANS_BACK) \
+				.set_ease(Tween.EASE_OUT)
+	_burrow_emerged_msec = Time.get_ticks_msec()
+	_burrow_cooldown = BURROW_COOLDOWN
+	UISoundManager.play_ui_sound("burrow_emerge.wav")
+	var parent: Node = get_parent()
+	if parent != null:
+		var crater := BossCrater.new()
+		parent.add_child(crater)
+		crater.global_position = global_position
+	var outcome: String = "flushed" if _burrow_flushed else "dodged"
+	if not _burrow_flushed:
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			if not hero.visible or hero.is_hidden or hero.is_airborne \
+					or hero.hp <= 0.0:
+				continue
+			if hero.global_position.distance_to(global_position) \
+					<= BURROW_EMERGE_RADIUS:
+				outcome = "emerged"
+				hero.take_contact_damage(
+						attack_damage * BURROW_HERO_DAMAGE_MULT,
+						global_position, 420.0)
+		for node: Node in get_tree().get_nodes_in_group("enemy"):
+			if node == self or not node is GameZombie:
+				continue
+			var other := node as GameZombie
+			if other.dead or other.is_caravan:
+				continue
+			if other.global_position.distance_to(global_position) \
+					<= BURROW_EMERGE_RADIUS:
+				var dmg: float = BURROW_PACK_DAMAGE
+				if other.is_boss or other.is_exploder \
+						or other.is_shieldbearer \
+						or other.is_splitter or other.is_charger \
+						or other.is_mender or other.is_burrower:
+					dmg *= 0.5
+				other.take_damage(dmg, global_position, 380.0)
+	Analytics.track("elite_event", {"elite": "burrower",
+			"outcome": outcome})
+	await get_tree().create_timer(BURROW_RECOVERY).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+## Underground travel, host/single physics: the mound steers
+## toward the nearest hero with a limited turn rate, faster
+## than he runs -- a straight sprint gets caught, a sharp turn
+## or a dash breaks the ring. Walls do not stop dirt.
+func _process_burrow(delta: float) -> void:
+	knockback_velocity = Vector2.ZERO
+	var hero: GamePlayer = _find_nearest_alive_player()
+	if hero != null:
+		if global_position.distance_to(hero.global_position) <= 60.0:
+			# Arrived under his feet: stop and shake -- the ring
+			# plus BURROW_EMERGE_WINDUP is his dash window.
+			_burrow_timer = 0.0
+			velocity = Vector2.ZERO
+			network_position = global_position
+			return
+		var desired: Vector2 = (hero.global_position
+				- global_position).normalized()
+		if desired != Vector2.ZERO:
+			var turn: float = clampf(
+					_burrow_direction.angle_to(desired),
+					-BURROW_TURN_RATE * delta,
+					BURROW_TURN_RATE * delta)
+			_burrow_direction = _burrow_direction.rotated(turn)
+	facing_left = _burrow_direction.x < 0.0
+	velocity = _burrow_direction * BURROW_SPEED
+	move_and_slide()
+	network_position = global_position
+	_burrow_timer = maxf(0.0, _burrow_timer - delta)
 
 
 ## Wounded pack inside the mend ring (boss/caravan never mend).
@@ -3298,6 +3604,16 @@ func _update_telegraph_visual(delta: float) -> void:
 			if animated_sprite != null:
 				var swell: float = _base_sprite_scale * (1.0 + 0.22 * fuse_pulse)
 				animated_sprite.scale = Vector2.ONE * swell
+		elif special_action_code == SPECIAL_BURROW:
+			# Diving: squash down and fade into the dirt.
+			var sink: float = clampf(_windup_time / BURROW_DIVE_TIME,
+					0.0, 1.0)
+			modulate = Color(_base_modulate.r, _base_modulate.g,
+					_base_modulate.b, 1.0 - 0.75 * sink)
+			if animated_sprite != null:
+				animated_sprite.scale = _base_sprite_scale \
+						* Vector2(1.0 + 0.25 * sink,
+						1.0 - 0.55 * sink)
 		elif special_action_code == SPECIAL_MEND:
 			modulate = _base_modulate.lerp(Color(0.55, 2.2, 0.85),
 					0.35 + 0.45 * pulse)

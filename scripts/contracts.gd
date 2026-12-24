@@ -46,6 +46,11 @@ const SECRETS: Dictionary = {
 		"found": "You killed the mender mid-heal. No second chances!",
 		"hint": "A green cross channels over the wounded…",
 	},
+	"mole_whacker": {
+		"name": "MOLE WHACKER",
+		"found": "You whacked the burrower right as it erupted!",
+		"hint": "Something digs under your feet…",
+	},
 	"wind_rider": {
 		"name": "WIND RIDER",
 		"found": "8 kills while the gust was blowing. Ride the storm!",
@@ -135,7 +140,7 @@ func _build_secrets_shelf() -> void:
 	var title := _label(tr("SECRETS FOUND: %d / %d") % [
 			GameState.secrets_found_count(), GameState.SECRET_IDS.size()],
 			28, GOLD)
-	title.custom_minimum_size.x = 120
+	title.custom_minimum_size.x = 100
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(title)
 	for secret_id: String in GameState.SECRET_IDS:
@@ -149,9 +154,9 @@ func _secret_card(secret_id: String) -> PanelContainer:
 	var found: bool = GameState.secret_found(secret_id)
 	var panel := PanelContainer.new()
 	panel.name = "Secret_" + secret_id
-	# Eight secrets share the row with the title at 1366 logical
-	# width: 120 + 8x132 + separations fits.
-	panel.custom_minimum_size = Vector2(132, 0)
+	# Nine secrets share the row with the title at 1366 logical
+	# width: 100 + 9x118 + separations fits.
+	panel.custom_minimum_size = Vector2(118, 0)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var card_box := _box(
 			Color(0.55, 0.40, 0.10) if found else Color(0.16, 0.20, 0.30))

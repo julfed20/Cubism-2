@@ -16,6 +16,36 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite burrower + ninth secret 2026-12-25 (rotation lane cubism2,
+  backlog #2, roadmap volume layer): a brown claw-marked zombie
+  (classic wave 11+, slot %17==8, cap 1-2; BR wave 2 one;
+  HP x1.10, speed x0.95) that dives underground -- the dirt
+  mound with its exact eruption ring hunts the hero at 315
+  with a limited turn rate, stops under his feet and shakes
+  0.55 s, then erupts: hero in the ring takes 1.4x bite with
+  knockback, its own pack is shoved for 40 (elites/boss half,
+  caravan exempt), so baiting the mound into the horde
+  scatters them. Underground it cannot be shot (BR zone still
+  burns it); shove/echo-stun interrupt the dive, the echo
+  beacon flushes it out harmless and stunned. Ninth secret
+  Mole Whacker: kill it within 1.5 s of erupting -- wound it
+  before the dive, finish it on exit; contracts shelf now
+  nine cards (narrowed to fit 1366). Host owns the burrow,
+  clients see mound/ring via replicated special-action state
+  and the burrower flag in spawn/late-join sync; tip + status
+  RU/EN/SAH, synthesized sounds
+  (tools/generate_burrower_assets.py), analytics elite_event
+  burrower emerged/dodged/flushed + match_event
+  secret_mole_whacker (ANALYTICS.md).
+  tests/elite_burrower_test.gd in run_all (cadence/caps/stats,
+  underground invulnerable + sprite hidden, mound hunts hero,
+  eruption hits hero and pack, kill-on-eruption secret, echo
+  flush harmless); run_all ALL PASS (91). Screenshots
+  hidden_files/burrower-elite/screenshots/ +
+  tools/screenshots/burrower-*.jpg, harness tools/burrower_shot
+  (status shortened after first frame caught truncation).
+  Not published yet; ships in the next morning build. Phone /
+  two-peer online not checked.
 - Elite mender + eighth secret 2026-12-25 (rotation lane cubism2,
   backlog #2, roadmap volume layer): a pale zombie with a green
   cross (classic wave 10+, slot %13==6, cap 1-2; BR wave 2 one;
