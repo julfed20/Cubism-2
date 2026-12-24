@@ -86,7 +86,7 @@ jobs:
             -keystore ~/.local/share/godot/keystores/debug.keystore \
             -storepass android -alias androiddebugkey -keypass android \
             -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+            -dname "CN=Android Debug,O=Android,C=US" > /tmp/keytool.log 2>&1 || { cat /tmp/keytool.log | while IFS= read -r l; do echo "::error::keytool: $l"; done; ls -la "$JAVA_HOME/bin/keytool" 2>&1 | while IFS= read -r l; do echo "::error::ls: $l"; done; exit 1; }
           cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
           [gd_resource type="EditorSettings" format=3]
 
