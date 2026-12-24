@@ -188,6 +188,10 @@ var _runners_this_wave: int = 0
 var _spitters_this_wave: int = 0
 var _exploders_this_wave: int = 0
 var _shieldbearers_this_wave: int = 0
+var _splitters_this_wave: int = 0
+## Split families awaiting their minis (family-reunion secret):
+## family_id -> {deadline_msec, remaining}. Host/single only.
+var _split_families: Dictionary = {}
 var _boss_spawned_wave: int = 0
 ## Secret boss (roadmap layer 2): opening every chest on the map
 ## early in a classic run wakes the Chest Keeper. Host/single counts.
@@ -722,6 +726,7 @@ func _stage_instant_action(player: GamePlayer) -> void:
 	_spitters_this_wave = 0
 	_exploders_this_wave = 0
 	_shieldbearers_this_wave = 0
+	_splitters_this_wave = 0
 	if player.inventory.add_item("smg"):
 		for slot: int in player.inventory.max_slots:
 			if str(player.inventory.get_slot(slot).get("id", "")) == "smg":
@@ -885,6 +890,7 @@ func complete_tutorial() -> void:
 	_spitters_this_wave = 0
 	_exploders_this_wave = 0
 	_shieldbearers_this_wave = 0
+	_splitters_this_wave = 0
 	_wave_kill_quota = wave_kill_quota(1, 0)
 	_wave_kills_baseline = zombies_defeated
 	_wave_pending_spawns = wave_size(1)
@@ -1057,6 +1063,11 @@ func _tick_context_tips() -> void:
 			if hud.call("show_context_tip", "shield_flank",
 					tr("Shield zombie! Flank it — dash behind the shield!"),
 					Rect2(), "dash"):
+				return
+		elif zombie.is_splitter and dist < 620.0:
+			if hud.call("show_context_tip", "splitter_pop",
+					tr("Splitter zombie! Kill it from afar — it bursts into minis!"),
+					Rect2(), ""):
 				return
 		elif zombie.is_caravan and dist < 760.0:
 			if hud.call("show_context_tip", "caravan_chase",
@@ -1809,6 +1820,50 @@ static func shieldbearer_speed(base_speed: float) -> float:
 	return base_speed * 0.88
 
 
+## Elite splitter (roadmap layer 2): from classic wave 8 every 9th
+## spawn slot (offset clear of runner/spitter/exploder/shield
+## slots), capped per wave; Battle Royale fields one in wave 2 so
+## the pop is learned before the final wave squeezes the zone.
+## Pure, unit-tested.
+static func wave_zombie_is_splitter(wave: int, spawn_index: int,
+		splitters_this_wave: int, battle_royale: bool) -> bool:
+	if spawn_index % 9 != 7:
+		return false
+	if battle_royale:
+		return wave == 2 and splitters_this_wave < 1
+	if wave < 8:
+		return false
+	return splitters_this_wave < mini(1 + wave / 14, 2)
+
+
+static func splitter_hp(base_hp: float) -> float:
+	return base_hp * 1.35
+
+
+static func splitter_speed(base_speed: float) -> float:
+	return base_speed * 0.85
+
+
+## Split minis: frail and quick, bite softer than the wave zombie.
+## Speed caps under the hero's 200 so the scatter stays escapable.
+static func split_mini_hp(base_hp: float) -> float:
+	return base_hp * 0.35
+
+
+static func split_mini_speed(base_speed: float) -> float:
+	return minf(base_speed * 1.3, 175.0)
+
+
+## Fourth secret, Family Reunion: the splitter and all its minis
+## dead within this window of the split. Pure, unit-tested.
+const SPLIT_SECRET_WINDOW_MSEC: int = 6000
+
+
+static func split_secret_reached(elapsed_msec: int) -> bool:
+	return elapsed_msec >= 0 \
+			and elapsed_msec <= SPLIT_SECRET_WINDOW_MSEC
+
+
 ## Zombie boss cadence: every 5th classic wave (5, 10, 15...) and
 ## the Battle Royale final wave. Pure, unit-tested.
 static func wave_has_boss(wave: int, battle_royale: bool) -> bool:
@@ -1951,6 +2006,7 @@ func _tick_waves(delta: float) -> void:
 			_spitters_this_wave = 0
 			_exploders_this_wave = 0
 			_shieldbearers_this_wave = 0
+			_splitters_this_wave = 0
 			_wave_kill_quota = wave_kill_quota(wave_number, 0)
 			_wave_kills_baseline = zombies_defeated
 			_wave_pending_spawns = wave_size(wave_number)
@@ -2122,7 +2178,10 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_exploder: bool = false,
 		is_shieldbearer: bool = false,
 		is_caravan: bool = false,
-		is_secret_boss: bool = false) -> GameZombie:
+		is_secret_boss: bool = false,
+		is_splitter: bool = false,
+		is_split_mini: bool = false,
+		split_family_id: String = "") -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -2140,6 +2199,9 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_shieldbearer = is_shieldbearer
 	zombie.is_caravan = is_caravan
 	zombie.is_secret_boss = is_secret_boss
+	zombie.is_splitter = is_splitter
+	zombie.is_split_mini = is_split_mini
+	zombie.split_family_id = split_family_id
 	zombie.eclipse_active = eclipse_time_left > 0.0
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
@@ -2201,15 +2263,26 @@ func _spawn_wave_zombie() -> void:
 		speed = shieldbearer_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
 		match_status = "Shield zombie! Flank it!"
+	var is_splitter: bool = not is_runner and not is_spitter \
+			and not is_exploder and not is_shieldbearer \
+			and wave_zombie_is_splitter(wave_number, spawn_index,
+					_splitters_this_wave, is_battle_royale_mode())
+	if is_splitter:
+		_splitters_this_wave += 1
+		hp = splitter_hp(hp)
+		speed = splitter_speed(wave_zombie_speed(wave_number)) \
+				* randf_range(0.95, 1.05)
+		match_status = "Splitter zombie! It bursts into minis!"
 	var zombie: GameZombie = _arm_adaptive_zombie(_make_wave_zombie(
 			zombie_id, at, hp, speed, is_runner, damage, false,
-			is_spitter, is_exploder, is_shieldbearer))
+			is_spitter, is_exploder, is_shieldbearer, false, false,
+			is_splitter))
 	entities.add_child(zombie, true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
 				false, is_spitter, is_exploder, is_shieldbearer,
-				false, false)
+				false, false, is_splitter)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2219,12 +2292,99 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_exploder: bool = false,
 		is_shieldbearer: bool = false,
 		is_caravan: bool = false,
-		is_secret_boss: bool = false) -> void:
+		is_secret_boss: bool = false,
+		is_splitter: bool = false,
+		is_split_mini: bool = false,
+		split_family_id: String = "") -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
 			is_runner, damage, is_boss, is_spitter, is_exploder,
-			is_shieldbearer, is_caravan, is_secret_boss), true)
+			is_shieldbearer, is_caravan, is_secret_boss, is_splitter,
+			is_split_mini, split_family_id), true)
+
+
+## Elite splitter burst (host/single): three minis pop out of the
+## corpse in a ring, knocked outward so they scatter instead of
+## stacking inside the hero. The wave quota grows by the mini
+## count, so the wave cannot clear over live minis; their kills
+## count toward the quota like any zombie. Clients receive each
+## mini through sync_wave_zombie and hear the pop from _die.
+func spawn_split_minis(parent: GameZombie) -> void:
+	if NetworkManager.is_client or parent == null:
+		return
+	var family_id: String = parent.zombie_id
+	_split_families[family_id] = {
+		"deadline_msec": Time.get_ticks_msec()
+				+ SPLIT_SECRET_WINDOW_MSEC,
+		"remaining": GameZombie.SPLIT_MINI_COUNT,
+	}
+	if _wave_kill_quota > 0:
+		_wave_kill_quota += GameZombie.SPLIT_MINI_COUNT
+	Analytics.track("elite_event", {"elite": "splitter",
+			"outcome": "split"})
+	var base_angle: float = randf() * TAU
+	for i: int in GameZombie.SPLIT_MINI_COUNT:
+		var dir: Vector2 = Vector2.RIGHT.rotated(base_angle
+				+ TAU * float(i) / float(GameZombie.SPLIT_MINI_COUNT))
+		var at: Vector2 = parent.global_position + dir * 44.0
+		var mini_id: String = "split_%s_%d" % [family_id, i]
+		if _find_zombie(mini_id) != null:
+			continue
+		var hp: float = split_mini_hp(wave_zombie_hp(wave_number))
+		var speed: float = split_mini_speed(
+				wave_zombie_speed(wave_number)) \
+				* randf_range(0.95, 1.05)
+		var damage: float = wave_zombie_damage(wave_number) * 0.6
+		var mini: GameZombie = _make_wave_zombie(mini_id, at, hp,
+				speed, false, damage, false, false, false, false,
+				false, false, false, true, family_id)
+		mini.knockback_velocity = dir * GameZombie.SPLIT_POP_SPEED
+		mini.hold_seconds = 0.35
+		entities.add_child(mini, true)
+		if NetworkManager.is_host:
+			_configure_synchronizers_for_entity(_find_zombie(mini_id))
+			sync_wave_zombie.rpc(mini_id, at, hp, speed, false,
+					damage, false, false, false, false, false,
+					false, false, true, family_id)
+
+
+## A mini died: count the family down. Clearing the whole family
+## inside the window earns the Family Reunion secret, celebrated
+## on the spot like the other secrets. now_msec is injectable for
+## tests; -1 reads the real clock.
+func note_split_mini_killed(family_id: String, attacker_id: int,
+		now_msec: int = -1) -> void:
+	if NetworkManager.is_client or family_id.is_empty() \
+			or not _split_families.has(family_id):
+		return
+	var family: Dictionary = _split_families[family_id]
+	var remaining: int = int(family.get("remaining", 0)) - 1
+	if remaining > 0:
+		family["remaining"] = remaining
+		_split_families[family_id] = family
+		return
+	_split_families.erase(family_id)
+	var now: int = Time.get_ticks_msec() if now_msec < 0 else now_msec
+	var elapsed: int = now - (int(family.get("deadline_msec", 0))
+			- SPLIT_SECRET_WINDOW_MSEC)
+	var in_window: bool = split_secret_reached(elapsed)
+	Analytics.track("elite_event", {"elite": "splitter",
+			"outcome": "family_cleared" if in_window
+					else "family_scattered"})
+	if not in_window or attacker_id <= 0 \
+			or GameState.secret_found("family_reunion"):
+		return
+	var first_time: bool = GameState.mark_secret_found("family_reunion")
+	Analytics.track("match_event", {"event": "secret_family_reunion",
+			"outcome": "found", "wave": wave_number,
+			"mode": "battle_royale" if is_battle_royale_mode()
+					else "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
 
 
 ## Loot caravan (roadmap layer 2, first random match event): a golden
@@ -3611,9 +3771,9 @@ func client_game_ready() -> void:
 				# resurrect loot that is about to expire.
 				"lifetime": pickup.remaining_seconds()
 			})
-		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_") or (node as GameZombie).zombie_id.begins_with("secret_boss_")):
+		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_") or (node as GameZombie).zombie_id.begins_with("secret_boss_") or (node as GameZombie).zombie_id.begins_with("split_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss, wave_zombie.is_splitter, wave_zombie.is_split_mini, wave_zombie.split_family_id)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))

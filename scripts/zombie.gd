@@ -102,6 +102,18 @@ const SHIELD_TEXTURES: Array[String] = [
 	"res://sprites/zombie/shield_1.png",
 	"res://sprites/zombie/shield_2.png",
 ]
+## Elite splitter (roadmap layer 2): a bloated violet zombie that
+## bursts into SPLIT_MINI_COUNT fast minis when it dies, so killing
+## it point-blank trades one slow problem for three quick ones.
+## Counterplay is range and area damage: shoot it from afar, let
+## the pop happen away from you, then AoE/perk/storm the minis as
+## they scatter. The three orbiting dots on its ground ring count
+## the minis inside before it ever dies. Zone death dissolves it
+## whole -- no split, no free minis in the ring.
+const SPLITTER_TINT := Color(1.28, 0.58, 1.52)
+const SPLIT_MINI_COUNT: int = 3
+const SPLIT_MINI_SCALE: float = 0.62
+const SPLIT_POP_SPEED: float = 340.0
 const EXPLODER_TINT := Color(1.58, 0.36, 0.32)
 const CARAVAN_TINT := Color(1.70, 1.35, 0.35)
 const CARAVAN_ESCAPE_SECONDS: float = 28.0
@@ -538,6 +550,53 @@ class ShieldMark:
 						Color(1.0, 0.85, 0.45, spark_timer * 5.0), 4.0, true)
 
 
+## Violet ring under a splitter (or its mini): three dots orbit
+## the ring, one per mini waiting inside, so the burst is promised
+## on the ground before the zombie ever dies. Minis get the same
+## ring smaller, with no dots -- nothing left inside them.
+class SplitterMark:
+	extends Node2D
+	var mini: bool = false
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 6.5)
+		var radius: float = 30.0 if mini else 50.0
+		var ground_y: float = 16.0 if mini else 30.0
+		var points := PackedVector2Array()
+		for i: int in 28:
+			var a: float = TAU * float(i) / 28.0
+			points.append(Vector2(cos(a) * radius,
+					ground_y + sin(a) * radius * 0.28))
+		draw_colored_polygon(points, Color(0.09, 0.04, 0.13, 0.30))
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * (radius + 2.0 + pulse * 5.0),
+					ground_y + sin(a) * (radius * 0.28 + pulse * 2.0)))
+		draw_polyline(ring, Color(0.78, 0.42, 1.0, 0.50 + 0.35 * pulse),
+				5.0, true)
+		if mini:
+			return
+		for i: int in GameZombie.SPLIT_MINI_COUNT:
+			var a: float = _time * 2.6 + TAU * float(i) \
+					/ float(GameZombie.SPLIT_MINI_COUNT)
+			var at := Vector2(cos(a) * (radius - 6.0),
+					ground_y + sin(a) * (radius * 0.28 - 2.0))
+			draw_circle(at, 7.0, Color(0.72, 0.38, 0.98, 0.95))
+			draw_arc(at, 7.0, 0.0, TAU, 16,
+					Color(0.30, 0.12, 0.48, 0.95), 2.5, true)
+			draw_circle(at + Vector2(-2.0, -2.0), 2.2,
+					Color(0.95, 0.85, 1.0, 0.9))
+
+
 ## Acid glob spat by the spitter: fast, swept collision so it cannot
 ## tunnel through the hero, walls block it, and wherever it splats
 ## it leaves an acid puddle. Damage is host/single only; clients
@@ -764,6 +823,15 @@ var is_secret_boss: bool = false
 var is_exploder: bool = false
 var _exploder_mark: ExploderMark
 var is_shieldbearer: bool = false
+## Elite splitter + its minis. split_family_id ties a mini to the
+## splitter it burst from ("" for everyone else); the game uses it
+## for the family-reunion secret. Minis never split again.
+var is_splitter: bool = false
+var is_split_mini: bool = false
+var split_family_id: String = ""
+var _splitter_mark: SplitterMark
+var _split_birth_timer: float = 0.0
+var _split_visual_time: float = 0.0
 ## Loot caravan (random match event): a golden zombie with a sack of
 ## coins that never attacks -- it flees the nearest hero, drops a coin
 ## trail, and escapes after CARAVAN_ESCAPE_SECONDS if not caught.
@@ -922,6 +990,8 @@ func _ready() -> void:
 		_apply_exploder_look()
 	elif is_shieldbearer:
 		_apply_shieldbearer_look()
+	elif is_splitter or is_split_mini:
+		_apply_splitter_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -992,6 +1062,8 @@ func _process(delta: float) -> void:
 		_apply_shieldbearer_look()
 	if is_caravan and _caravan_mark == null:
 		_apply_caravan_look()
+	if (is_splitter or is_split_mini) and _splitter_mark == null:
+		_apply_splitter_look()
 	if is_shieldbearer:
 		_update_shield_visual(delta)
 	if eclipse_active:
@@ -2045,17 +2117,27 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer else (4 if is_runner else 0))), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter else (4 if is_runner else 0))), is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer else (6 if is_spitter else (4 if is_runner else 0))))
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
 		game.call("on_zombie_killed", last_attacker_id, global_position,
 				is_boss, is_echo_stunned())
+	# Splitter burst (host/single authoritative; clients receive the
+	# minis through sync_wave_zombie). A mini's death feeds the
+	# family-reunion secret clock the split started.
+	if is_splitter and game != null \
+			and game.has_method("spawn_split_minis"):
+		game.call("spawn_split_minis", self)
+	elif is_split_mini and game != null \
+			and game.has_method("note_split_mini_killed"):
+		game.call("note_split_mini_killed", split_family_id,
+				last_attacker_id)
 	if NetworkManager.is_single:
 		_die()
 	else:
@@ -2082,6 +2164,12 @@ func _die() -> void:
 		_boss_shadow.visible = false
 	if _shield_mark != null:
 		_shield_mark.visible = false
+	if _splitter_mark != null:
+		_splitter_mark.visible = false
+	if is_splitter:
+		# Every peer hears the pop: _die runs host, single and
+		# clients (die_network is call_local).
+		UISoundManager.play_ui_sound("splitter_pop.wav")
 	if _shield_sprite != null:
 		_shield_sprite.visible = false
 	if _caravan_mark != null:
@@ -2660,6 +2748,25 @@ func _update_shield_visual(delta: float) -> void:
 			if _shield_flash_timer > 0.0 else Color.WHITE
 
 
+func _apply_splitter_look() -> void:
+	if _splitter_mark != null:
+		return
+	_base_modulate = SPLITTER_TINT
+	_base_sprite_scale = SPLIT_MINI_SCALE if is_split_mini else 1.24
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.35 if is_split_mini else 0.9
+	if is_split_mini:
+		# Born in a pop: scale in over a blink instead of appearing
+		# full-size inside the hero's face (see visual branch).
+		_split_birth_timer = 0.28
+	_splitter_mark = SplitterMark.new()
+	_splitter_mark.name = "SplitterMark"
+	_splitter_mark.mini = is_split_mini
+	add_child(_splitter_mark)
+
+
 func _apply_caravan_look() -> void:
 	if _caravan_mark != null:
 		return
@@ -2846,6 +2953,35 @@ func _update_telegraph_visual(delta: float) -> void:
 			animated_sprite.scale = Vector2.ONE * _base_sprite_scale \
 					* (1.0 + 0.18 * reveal_pulse)
 		return
+	elif _split_birth_timer > 0.0:
+		# Mini popping out of the splitter: grow from a third of its
+		# size with a squash overshoot, so the burst reads as birth,
+		# not a teleport.
+		_split_birth_timer = maxf(0.0, _split_birth_timer - delta)
+		var born: float = 1.0 - _split_birth_timer / 0.28
+		var grow: float = lerpf(0.35, 1.12, born) \
+				if born < 0.75 else lerpf(1.12, 1.0, (born - 0.75) / 0.25)
+		modulate = _base_modulate
+		if animated_sprite != null:
+			animated_sprite.scale = _base_sprite_scale * grow \
+					* Vector2(1.0 + 0.15 * (1.0 - born),
+							1.0 - 0.12 * (1.0 - born))
+		return
+	elif is_splitter:
+		# Bloated breathing: the belly full of minis swells and
+		# settles, faster as it takes damage.
+		_split_visual_time += delta
+		var hurt_ratio: float = 1.0 - clampf(hp / maxf(max_hp, 1.0),
+				0.0, 1.0)
+		var breath: float = 0.5 + 0.5 * sin(_split_visual_time
+				* (5.0 + 6.0 * hurt_ratio))
+		modulate = _base_modulate.lerp(Color(1.65, 0.75, 2.0),
+				0.18 + 0.30 * hurt_ratio * breath)
+		if animated_sprite != null:
+			animated_sprite.scale = _base_sprite_scale \
+					* Vector2(1.0 + 0.07 * breath,
+							1.0 - 0.05 * breath)
+		return
 	elif eclipse_active and not is_caravan:
 		# Amber eclipse glow: readable in the dark, reads as "faster".
 		var eclipse_pulse: float = 0.5 + 0.5 * sin(_eclipse_visual_time * 6.0)
@@ -2907,7 +3043,8 @@ func _update_animation(moving: bool) -> void:
 	# otherwise the feet slide against the ground.
 	animated_sprite.speed_scale = 1.0 if is_attacking else \
 			(1.45 if is_runner else (0.9 if is_spitter else \
-			(1.35 if is_boss and boss_enraged else 1.0)))
+			(1.5 if is_split_mini else (0.85 if is_splitter else \
+			(1.35 if is_boss and boss_enraged else 1.0)))))
 	if is_attacking and is_boss:
 		# Bat and stone throw have their own sheets, timed to the
 		# windup clocks; during recovery the action code clears, so

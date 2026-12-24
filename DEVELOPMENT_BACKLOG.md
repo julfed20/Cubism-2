@@ -16,6 +16,30 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite splitter + fourth secret 2026-12-25 (roadmap layer 2,
+  third elite behaviour): a bloated violet zombie (classic wave
+  8+, slot %9==7, cap 1-2; Battle Royale wave 2, one; HP x1.35,
+  speed x0.85, bonus coins like other elites) that bursts into
+  three fast minis when it dies (mini HP x0.35 of wave base,
+  speed x1.3 capped 175, damage x0.6, scale 0.62, pop-out
+  scatter + birth scale-in), so point-blank kills trade one slow
+  problem for three quick ones -- kill it at range, AoE/perk/
+  storm the scatter. Three orbiting dots on its ground ring
+  count the minis inside; belly breathing quickens as it takes
+  damage; first-meeting tip teaches the range counterplay. Wave
+  quota grows by the mini count so a wave cannot clear over live
+  minis; zone death dissolves it whole (no split). Host spawns
+  minis, clients get them via sync_wave_zombie (+ late-join),
+  every peer hears the synthesized splitter_pop. Fourth secret
+  Family Reunion: splitter + all three minis dead within 6 s of
+  the split; contracts shelf now four cards (narrowed to fit).
+  Analytics elite_event splitter split/family_cleared/
+  family_scattered + match_event secret_family_reunion;
+  RU/EN/SAH strings. tests/elite_splitter_test.gd in run_all
+  (cadence/caps/stats, burst, quota, late vs in-window secret,
+  zone no-split); screenshots hidden_files/splitter-elite/ +
+  tools/screenshots/splitter-*.jpg, harness tools/splitter_shot.
+  Not published yet; ships in the next morning build.
 - Storm event + third secret 2026-12-24 (roadmap layer 2,
   fourth random match event): classic waves 14/23/32/41/59...
   (never boss/caravan/eclipse/portal waves, never BR) a
@@ -2113,10 +2137,11 @@ next game.
    +damage perks -- combinations carry the run.
 2. [Volume: situations, not content] Elite exploder +
    shieldbearer + loot caravan event + secret Chest Keeper boss
-   done 2026-12-24 (see Completed). Remainder, one at a time, each
-   built for a clippable moment: more random match events (eclipse,
-   unstable portals and storm done 2026-12-24), and more secrets on
-   the same collection (three shipped).
+   done 2026-12-24 (see Completed); elite splitter + fourth
+   secret done 2026-12-25 (see Completed). Remainder, one at a
+   time, each built for a clippable moment: more random match
+   events (eclipse, unstable portals and storm done 2026-12-24),
+   and more secrets on the same collection (four shipped).
    Enemy
    variety means new behaviour and combinations, not just more HP.
    Analytics event per situation (elite_event started) so we can

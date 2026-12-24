@@ -27,8 +27,8 @@ deletes the unsent queue). Keep this file and the whitelist in sync.
 | `perk_chosen` | perk picked | `wave`, `mode`, `perk`, `auto` (online deadline auto-pick) |
 | `ftue_step` | tutorial step done / tutorial ends | `step` (`move`/`explore`/`aim`/`dash`/`reload`/`done`/`skipped`), `duration_s` |
 | `daily_run` | daily-challenge run ends | `mutator` (slug), `wave`, `target_wave`, `reached` |
-| `elite_event` | elite zombie resolves its moment (exploder detonates/defused, shieldbearer shield shattered) | `elite` (slug), `outcome` (`exploded`/`defused`/`shield_broken`) |
-| `match_event` | random match event / secret starts / resolves (loot caravan chase, eclipse dark wave, unstable portals, storm lightning wave, secret Chest Keeper boss, secret Dark Hunter, secret Thunder Lord) | `event` (slug: `loot_caravan`/`eclipse`/`unstable_portals`/`storm`/`secret_boss`/`secret_dark_hunter`/`secret_thunder_lord`), `outcome` (`started`/`caught`/`escaped`/`ended`/`defeated`/`found`), `wave`, `mode`, `map`, `first_time` (secret only) |
+| `elite_event` | elite zombie resolves its moment (exploder detonates/defused, shieldbearer shield shattered, splitter bursts / family cleared or scattered) | `elite` (slug), `outcome` (`exploded`/`defused`/`shield_broken`/`split`/`family_cleared`/`family_scattered`) |
+| `match_event` | random match event / secret starts / resolves (loot caravan chase, eclipse dark wave, unstable portals, storm lightning wave, secret Chest Keeper boss, secret Dark Hunter, secret Thunder Lord, secret Family Reunion) | `event` (slug: `loot_caravan`/`eclipse`/`unstable_portals`/`storm`/`secret_boss`/`secret_dark_hunter`/`secret_thunder_lord`/`secret_family_reunion`), `outcome` (`started`/`caught`/`escaped`/`ended`/`defeated`/`found`), `wave`, `mode`, `map`, `first_time` (secret only) |
 
 `first_time` is true exactly once per install for that milestone
 (first real match, first shop visit, first upgrade bought), so FTUE
