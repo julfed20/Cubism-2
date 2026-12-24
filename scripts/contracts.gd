@@ -81,6 +81,11 @@ const SECRETS: Dictionary = {
 		"found": "You caught the loot caravan within 10 seconds. Golden hands!",
 		"hint": "A golden runner rewards the fastest chase…",
 	},
+	"doorstep": {
+		"name": "DOORSTEP",
+		"found": "You killed the blinker right as it appeared. Welcome!",
+		"hint": "Something appears behind heroes…",
+	},
 }
 
 @onready var cards: HBoxContainer = %Cards

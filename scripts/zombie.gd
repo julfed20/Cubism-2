@@ -173,6 +173,28 @@ const HOOK_REEL_SPEED: float = 360.0
 const HOOK_REEL_STOP: float = 120.0
 const HOOK_COOLDOWN: float = 7.0
 const HOOK_RECOVERY: float = 0.7
+## Elite blinker (roadmap layer 2): a magenta zombie that channels
+## a portal ring behind the hero, vanishes, and appears inside it
+## with a slam -- the first elite that attacks your back, so the
+## counterplay is watching the ring, not the zombie: dash out of
+## it, aim at it and kill the blinker the moment it appears
+## (fifteenth secret), or shove/echo interrupt the channel. The
+## slam also shoves its own pack, so baiting the ring into the
+## horde scatters them. Boss and caravan never blink.
+const SPECIAL_BLINK_CHANNEL: int = 16
+const SPECIAL_BLINK_GONE: int = 17
+const BLINKER_TINT := Color(1.60, 0.55, 1.10)
+const BLINK_MIN_RANGE: float = 360.0
+const BLINK_MAX_RANGE: float = 680.0
+const BLINK_CHANNEL: float = 0.75
+const BLINK_GONE_TIME: float = 0.28
+const BLINK_RADIUS: float = 96.0
+const BLINK_BEHIND: float = 84.0
+const BLINK_HERO_DAMAGE_MULT: float = 1.25
+const BLINK_PACK_DAMAGE: float = 35.0
+const BLINK_COOLDOWN: float = 7.5
+const BLINK_RECOVERY: float = 0.85
+const BLINK_SECRET_WINDOW_MSEC: int = 1400
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -537,6 +559,35 @@ class AttackTelegraph:
 						Color(0.55, 0.70, 1.0, 0.65 + 0.35 * pulse), 7.0, true)
 				draw_arc(Vector2(length, 0), 76.0 * (0.30 + 0.55 * pulse),
 						0.0, TAU, 40, Color(0.80, 0.88, 1.0, 0.85), 5.0, true)
+		elif kind == 16 or kind == 17:
+			# Blinker: dotted portal trail to the exact appear ring
+			# behind the hero; kind 17 is the gone beat, ring burns
+			# hottest while the body is nowhere.
+			var hot: float = 1.0 if kind == 17 else 0.55
+			for i: int in range(1, 10):
+				var t: float = float(i) / 10.0
+				var point := Vector2(length * t,
+						-sin(t * PI) * 46.0)
+				draw_circle(point, 7.0, Color(0.30, 0.05, 0.22, 0.85))
+				draw_circle(point, 4.5,
+						Color(1.0, 0.45, 0.85, 0.45 + 0.55 * t))
+			draw_circle(Vector2(length, 0), 96.0,
+					Color(0.95, 0.35, 0.80,
+						(0.08 + 0.10 * hot) + 0.06 * pulse))
+			draw_arc(Vector2(length, 0), 96.0, 0.0, TAU, 56,
+					Color(1.0, 0.45, 0.85,
+						(0.45 + 0.45 * hot) + 0.10 * pulse), 7.0, true)
+			draw_arc(Vector2(length, 0),
+					96.0 * (0.30 + 0.55 * pulse), 0.0, TAU, 48,
+					Color(1.0, 0.80, 0.95, 0.85), 5.0, true)
+			# Portal swirl standing in the ring.
+			for k: int in 3:
+				var swirl_r: float = 26.0 + 16.0 * float(k)
+				var start_a: float = _time * 6.0 + float(k) * 2.1
+				draw_arc(Vector2(length, -34.0), swirl_r, start_a,
+						start_a + PI * 1.25, 28,
+						Color(1.0, 0.55, 0.90, 0.55 + 0.35 * hot),
+						6.0, true)
 		elif kind == 9:
 			# Mender channel: green ring IS the heal radius.
 			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
@@ -709,6 +760,34 @@ class HookerMark:
 				Color(0.85, 0.90, 1.0, 0.98), 8.0, true)
 		draw_line(Vector2(15, -74 + bob), Vector2(25, -90 + bob),
 				Color(0.85, 0.90, 1.0, 0.98), 7.0, true)
+
+
+## Magenta ring + portal swirl over the blinker so the one that
+## appears behind you reads before it ever channels.
+class BlinkerMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(1.0, 0.45, 0.85,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * 5.0) * 4.0
+		for k: int in 3:
+			var swirl_r: float = 12.0 + 9.0 * float(k)
+			var start_a: float = _time * 6.0 + float(k) * 2.1
+			draw_arc(Vector2(0, -82.0 + bob), swirl_r, start_a,
+					start_a + PI * 1.25, 24,
+					Color(1.0, 0.55, 0.90, 0.95), 6.0, true)
 
 
 ## Acid drip from the mouth so the spitter reads as a different
@@ -1202,6 +1281,10 @@ var _leap_air_time: float = 0.0
 var is_hooker: bool = false
 var _hooker_mark: HookerMark
 var _hook_cooldown: float = 2.8
+var is_blinker: bool = false
+var _blinker_mark: BlinkerMark
+var _blink_cooldown: float = 3.0
+var _blink_appeared_msec: int = -1000000
 var _charge_cooldown: float = 1.2
 var _charge_timer: float = 0.0
 var _charge_direction: Vector2 = Vector2.ZERO
@@ -1381,6 +1464,8 @@ func _ready() -> void:
 		_apply_leaper_look()
 	elif is_hooker:
 		_apply_hooker_look()
+	elif is_blinker:
+		_apply_blinker_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1423,6 +1508,7 @@ func _physics_process(delta: float) -> void:
 	_burrow_cooldown = maxf(0.0, _burrow_cooldown - delta)
 	_leap_cooldown = maxf(0.0, _leap_cooldown - delta)
 	_hook_cooldown = maxf(0.0, _hook_cooldown - delta)
+	_blink_cooldown = maxf(0.0, _blink_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
@@ -1477,15 +1563,23 @@ func _process(delta: float) -> void:
 		_apply_leaper_look()
 	if is_hooker and _hooker_mark == null:
 		_apply_hooker_look()
+	if is_blinker and _blinker_mark == null:
+		_apply_blinker_look()
 	# Underground the sprite is gone and only the mound shows;
 	# derived from replicated state so clients match the host.
 	var underground: bool = special_action_code == SPECIAL_BURROW_EMERGE \
 			or (special_action_code == SPECIAL_BURROW \
 			and telegraph_length > 0.0)
+	# Blinker gone beat: body is nowhere, only the ring shows;
+	# derived from replicated state so clients match the host.
+	var blink_gone: bool = special_action_code == SPECIAL_BLINK_GONE
 	if animated_sprite != null:
-		animated_sprite.visible = not underground or dead
+		animated_sprite.visible = (not underground \
+				and not blink_gone) or dead
 	if _burrower_mark != null:
 		_burrower_mark.visible = not underground and not dead
+	if _blinker_mark != null:
+		_blinker_mark.visible = not blink_gone and not dead
 	if is_shieldbearer:
 		_update_shield_visual(delta)
 	if eclipse_active:
@@ -1586,6 +1680,10 @@ func apply_echo_stun(duration: float) -> bool:
 		collision_mask = 1 | 2
 	if special_action_code == SPECIAL_HOOK_REEL:
 		# The pulse snaps the chain: the hero goes free.
+		_windup_interrupted = true
+	if special_action_code == SPECIAL_BLINK_GONE:
+		# The pulse catches the blinker between places: it still
+		# appears in the ring, but the slam is cancelled.
 		_windup_interrupted = true
 	if _burrow_timer > 0.0 \
 			or special_action_code == SPECIAL_BURROW_EMERGE:
@@ -1812,6 +1910,15 @@ func _process_authoritative_ai() -> void:
 			_update_animation(false)
 			return
 		_hook_cooldown = 0.3
+	if is_blinker and _can_attack and _blink_cooldown <= 0.0 \
+			and distance >= BLINK_MIN_RANGE \
+			and distance <= BLINK_MAX_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_blinker_blink_attack(target)
+			_update_animation(false)
+			return
+		_blink_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -2460,6 +2567,11 @@ func take_zone_damage(amount: float, zone_center: Vector2) -> void:
 
 
 func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> void:
+	if not _taking_zone_damage and special_action_code \
+			== SPECIAL_BLINK_GONE:
+		# Between places: bullets and shoves hit empty air. The
+		# BR zone still burns it -- the ring is no shelter.
+		return
 	if not _taking_zone_damage and (special_action_code \
 			== SPECIAL_BURROW_EMERGE or (special_action_code \
 			== SPECIAL_BURROW and telegraph_length > 0.0)):
@@ -2605,6 +2717,11 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		var game3: Node = _find_game()
 		if game3 != null and game3.has_method("note_hooker_cut"):
 			game3.call("note_hooker_cut")
+	if is_blinker and Time.get_ticks_msec() - _blink_appeared_msec \
+			<= BLINK_SECRET_WINDOW_MSEC:
+		var game4: Node = _find_game()
+		if game4 != null and game4.has_method("note_blinker_doorstep"):
+			game4.call("note_blinker_doorstep")
 	if is_exploder and special_action_code == SPECIAL_FUSE and not _exploded:
 		# Killed with the fuse lit: defused by damage.
 		Analytics.track("elite_event", {"elite": "exploder",
@@ -2624,13 +2741,13 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker else (4 if is_runner else 0))), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker else (4 if is_runner else 0))), is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position,
 				CARAVAN_ESCAPE_SECONDS - _caravan_timer)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker else (6 if is_spitter else (4 if is_runner else 0))))
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -2682,6 +2799,10 @@ func _die() -> void:
 		_burrower_mark.visible = false
 	if _leaper_mark != null:
 		_leaper_mark.visible = false
+	if _hooker_mark != null:
+		_hooker_mark.visible = false
+	if _blinker_mark != null:
+		_blinker_mark.visible = false
 	_leap_timer = 0.0
 	_burrow_timer = 0.0
 	collision_mask = 1 | 2
@@ -3087,7 +3208,9 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_LEAP_WINDUP \
 			or special_action_code == SPECIAL_LEAP_AIR \
 			or special_action_code == SPECIAL_HOOK_WINDUP \
-			or special_action_code == SPECIAL_HOOK_REEL
+			or special_action_code == SPECIAL_HOOK_REEL \
+			or special_action_code == SPECIAL_BLINK_CHANNEL \
+			or special_action_code == SPECIAL_BLINK_GONE
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -3104,7 +3227,9 @@ func _update_attack_telegraph(delta: float) -> void:
 		_telegraph.rotation = telegraph_direction.angle()
 	if (special_action_code == SPECIAL_LUNGE_LEAP \
 			or special_action_code == SPECIAL_CHARGE_RUN \
-			or special_action_code == SPECIAL_LEAP_AIR) and not dead:
+			or special_action_code == SPECIAL_LEAP_AIR \
+			or special_action_code == SPECIAL_BLINK_CHANNEL) \
+			and not dead:
 		_leap_ghost_timer -= delta
 		if _leap_ghost_timer <= 0.0:
 			_leap_ghost_timer = 0.03
@@ -3126,7 +3251,9 @@ func _spawn_leap_ghost() -> void:
 	ghost.global_position = global_position
 	ghost.scale = animated_sprite.scale
 	ghost.z_index = 1
-	ghost.modulate = Color(0.875, 0.545, 0.325, 0.45)
+	ghost.modulate = Color(1.0, 0.45, 0.85, 0.45) \
+		if special_action_code == SPECIAL_BLINK_CHANNEL \
+		else Color(0.875, 0.545, 0.325, 0.45)
 	parent.add_child(ghost)
 	var tween: Tween = ghost.create_tween()
 	tween.tween_property(ghost, "modulate:a", 0.0, 0.22)
@@ -3591,7 +3718,7 @@ func _leap_land() -> void:
 					or other.is_shieldbearer \
 					or other.is_splitter or other.is_charger \
 					or other.is_mender or other.is_burrower \
-					or other.is_leaper or other.is_hooker:
+					or other.is_leaper or other.is_hooker or other.is_blinker:
 				dmg *= 0.5
 			other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "leaper",
@@ -3692,6 +3819,142 @@ func _hooker_hook_attack(target: GamePlayer) -> void:
 	telegraph_direction = Vector2.ZERO
 	telegraph_length = 0.0
 	await get_tree().create_timer(HOOK_RECOVERY).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+
+func _apply_blinker_look() -> void:
+	if _blinker_mark != null:
+		return
+	_base_modulate = BLINKER_TINT
+	_base_sprite_scale = 1.10
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.05
+	_blinker_mark = BlinkerMark.new()
+	_blinker_mark.name = "BlinkerMark"
+	add_child(_blinker_mark)
+
+
+## Blinker attack: channel a portal ring behind the predicted
+## hero spot, vanish, appear inside it with a slam. Watch the
+## ring, not the zombie: dash out, bait it into the pack, or
+## kill it right as it appears for the fifteenth secret.
+## Shove/echo interrupt the channel; echo in the gone beat
+## cancels the slam but it still appears.
+func _blinker_blink_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_BLINK_CHANNEL
+	var predicted: Vector2 = _predicted_target_position(target,
+			BLINK_CHANNEL * 0.5)
+	var behind_dir: Vector2 = predicted - global_position
+	if behind_dir.length_squared() < 1.0:
+		behind_dir = Vector2.RIGHT
+	var aim: Vector2 = _zone_clamped_point(
+			predicted + behind_dir.normalized() * BLINK_BEHIND)
+	telegraph_direction = (aim - global_position).normalized()
+	if telegraph_direction == Vector2.ZERO:
+		telegraph_direction = Vector2.RIGHT
+	telegraph_length = global_position.distance_to(aim)
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("blink_channel.wav")
+	await get_tree().create_timer(BLINK_CHANNEL).timeout
+	is_winding_up = false
+	if not is_instance_valid(self):
+		return
+	if dead or _windup_interrupted or is_echo_stunned():
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		modulate = _base_modulate
+		_blink_cooldown = maxf(_blink_cooldown, 2.0)
+		await get_tree().create_timer(0.25).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	_blink_cooldown = BLINK_COOLDOWN
+	# Gone beat: body nowhere, ring burns at the destination;
+	# clients hide the sprite from the replicated code and their
+	# position lerp crosses while it is invisible.
+	special_action_code = SPECIAL_BLINK_GONE
+	collision_mask = 0
+	velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	UISoundManager.play_ui_sound("blink_vanish.wav")
+	await get_tree().create_timer(BLINK_GONE_TIME).timeout
+	if not is_instance_valid(self):
+		return
+	collision_mask = 1 | 2
+	if dead:
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		return
+	var slam_cancelled: bool = _windup_interrupted \
+			or is_echo_stunned()
+	global_position = aim
+	network_position = global_position
+	_blink_appeared_msec = Time.get_ticks_msec()
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	modulate = _base_modulate
+	if is_instance_valid(target):
+		facing_left = target.global_position.x < global_position.x
+	if animated_sprite != null:
+		animated_sprite.visible = true
+		animated_sprite.scale = _base_sprite_scale \
+				* Vector2(1.30, 0.72)
+		var pop: Tween = animated_sprite.create_tween()
+		pop.tween_property(animated_sprite, "scale",
+				Vector2.ONE * _base_sprite_scale, 0.22) \
+				.set_trans(Tween.TRANS_BACK) \
+				.set_ease(Tween.EASE_OUT)
+	UISoundManager.play_ui_sound("blink_pop.wav")
+	var outcome: String = "dodged"
+	if not slam_cancelled:
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			if not hero.visible or hero.is_hidden \
+					or hero.is_airborne or hero.hp <= 0.0:
+				continue
+			if hero.global_position.distance_to(global_position) \
+					<= BLINK_RADIUS:
+				outcome = "landed"
+				hero.take_contact_damage(
+						attack_damage * BLINK_HERO_DAMAGE_MULT,
+						global_position, 420.0)
+		for node: Node in get_tree().get_nodes_in_group("enemy"):
+			if node == self or not node is GameZombie:
+				continue
+			var other := node as GameZombie
+			if other.dead or other.is_caravan:
+				continue
+			if other.global_position.distance_to(global_position) \
+					<= BLINK_RADIUS:
+				var dmg: float = BLINK_PACK_DAMAGE
+				if other.is_boss or other.is_exploder \
+						or other.is_shieldbearer \
+						or other.is_splitter or other.is_charger \
+						or other.is_mender or other.is_burrower \
+						or other.is_leaper or other.is_hooker \
+						or other.is_blinker:
+					dmg *= 0.5
+				other.take_damage(dmg, global_position, 380.0)
+	Analytics.track("elite_event", {"elite": "blinker",
+			"outcome": outcome})
+	await get_tree().create_timer(BLINK_RECOVERY).timeout
 	if is_instance_valid(self) and not dead:
 		_can_attack = true
 		is_attacking = false
@@ -3803,7 +4066,7 @@ func _burrower_burrow_attack(target: GamePlayer) -> void:
 						or other.is_shieldbearer \
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower or other.is_leaper \
-					or other.is_hooker:
+					or other.is_hooker or other.is_blinker:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "burrower",
@@ -4113,6 +4376,17 @@ func _update_telegraph_visual(delta: float) -> void:
 				animated_sprite.scale = _base_sprite_scale \
 						* Vector2(1.0 + 0.14 * pulse,
 								1.0 - 0.10 * pulse)
+		elif special_action_code == SPECIAL_BLINK_CHANNEL:
+			# Flickering out of phase: magenta flash, alpha strobes
+			# harder as the portal ring closes.
+			var flicker: float = 0.5 + 0.5 * sin(_windup_time * 40.0)
+			modulate = _base_modulate.lerp(Color(2.0, 0.55, 1.70),
+					0.40 + 0.45 * pulse)
+			modulate.a = 0.45 + 0.55 * flicker
+			if animated_sprite != null:
+				animated_sprite.scale = _base_sprite_scale \
+						* Vector2(1.0 - 0.10 * pulse,
+							1.0 + 0.16 * pulse)
 		elif special_action_code == SPECIAL_LUNGE_WINDUP:
 			# Crouch squash before the leap, orange flash.
 			modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25),

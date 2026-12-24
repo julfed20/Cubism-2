@@ -16,6 +16,31 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite blinker + fifteenth secret Doorstep 2026-12-25
+  (rotation lane cubism2, backlog #2): a magenta zombie
+  (classic wave 14+, slot %29==13, cap 1-2; BR wave 2 one;
+  HP x1.15, speed x0.95) that channels a portal ring behind
+  the predicted hero spot, vanishes for a beat (unshootable,
+  sprite hidden from replicated state on clients too), and
+  appears inside the ring with a slam -- hero inside takes
+  1.25x bite with knockback, its own pack is shoved for 35
+  (elites/boss half, caravan exempt), so baiting the ring
+  into the horde scatters them. First elite that attacks
+  your back: watch the ring, not the zombie -- dash out,
+  aim at the ring, shove/echo interrupt the channel, echo
+  in the gone beat cancels the slam. Killing it within
+  1.4 s of appearing earns the secret; shelf now fifteen
+  cards. Tip/status/name/found/hint RU/EN/SAH, synthesized
+  sounds, analytics elite_event blinker landed/dodged +
+  secret_doorstep. New tests/elite_blinker_test.gd (slot,
+  channel/gone/appear, gone invulnerability, slam, secret,
+  dodge, echo interrupt); run_all ALL PASS. Screenshots
+  hidden_files/blinker-elite/screenshots/ +
+  tools/screenshots/blinker-*.jpg, secrets-shelf-fifteen.jpg,
+  harness tools/blinker_shot. Not published yet; ships in
+  the next morning build. Phone / two-peer online not
+  checked.
+
 - Golden Catch secret + balanced secrets shelf 2026-12-25
   (rotation lane cubism2, backlog #2, roadmap volume layer):
   fourteenth secret on the loot caravan, the one event that had
