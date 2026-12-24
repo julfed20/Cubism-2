@@ -222,6 +222,12 @@ func mark_context_tip_done(tip_id: String) -> void:
 	_save_progress()
 
 
+## Peek without consuming: staged onboarding (ring/tutorial) keeps its
+## fixed clearing spawn; only a normal Classic run spawns at random.
+func has_pending_onboarding() -> bool:
+	return _instant_action_pending or _tutorial_pending
+
+
 func consume_instant_action() -> bool:
 	var pending: bool = _instant_action_pending
 	_instant_action_pending = false

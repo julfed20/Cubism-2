@@ -57,12 +57,27 @@ func _run() -> void:
 		_cleanup(game, previous_mode, previous_level)
 		return
 
-	# Classic spawn spreads around the clearing on clear ground.
+	# Classic spawn is a random safe place on the map (owner
+	# 2026-12-24), not always the spawn clearing: repeated picks land
+	# far apart, on clear ground, away from the map zombies.
 	var spawn_base := Vector2(0, 11)
-	_check(player.global_position.distance_to(spawn_base) > 80.0,
-		"classic spawn still piles onto the spawn point: %s" % player.global_position)
-	_check(bool(game.call("_is_spawn_point_clear", player.global_position)),
-		"classic spawn is not on clear ground")
+	_check(bool(game.call("_is_spawn_area_clear", player.global_position)),
+		"classic spawn is not on clear ground: %s" % player.global_position)
+	seed(20261224)
+	var classic_spawns: Array[Vector2] = []
+	for i: int in range(12):
+		var pick: Vector2 = game.call("_spawn_position", 0)
+		classic_spawns.append(pick)
+		_check(bool(game.call("_is_spawn_area_clear", pick)),
+			"random classic spawn not clear: %s" % pick)
+		_check(float(game.call("_nearest_threat_distance", pick, player)) >= 260.0,
+			"random classic spawn too close to a zombie: %s" % pick)
+	var max_spread: float = 0.0
+	for a: Vector2 in classic_spawns:
+		for b: Vector2 in classic_spawns:
+			max_spread = maxf(max_spread, a.distance_to(b))
+	_check(max_spread > 800.0,
+		"classic spawns do not spread over the map, spread %f" % max_spread)
 
 	# BR spawn: on a ring well away from the centre, inside the zone, clear.
 	NetworkManager.game_mode = "battle_royale"
@@ -149,6 +164,24 @@ func _run() -> void:
 		"city zone centre wrong: %s" % game.zone_center)
 	_check(game.zone_start_radius > 2000.0 and game.zone_start_radius <= 2200.0,
 		"city start radius must be wide but capped: %f" % game.zone_start_radius)
+
+	# Random Classic spawns are safe on every classic map, not just
+	# Island: City streets and Desert ruins included.
+	NetworkManager.game_mode = "classic"
+	seed(777)
+	for i: int in range(8):
+		var city_pick: Vector2 = game.call("_spawn_position", 0)
+		_check(bool(game.call("_is_spawn_area_clear", city_pick)),
+			"city random spawn not clear: %s" % city_pick)
+	game.call("load_map", load("res://scenes/maps/Desert.tscn"))
+	await process_frame
+	await process_frame
+	game.call("_configure_zone_for_map")
+	seed(888)
+	for i: int in range(8):
+		var desert_pick: Vector2 = game.call("_spawn_position", 0)
+		_check(bool(game.call("_is_spawn_area_clear", desert_pick)),
+			"desert random spawn not clear: %s" % desert_pick)
 
 	_cleanup(game, previous_mode, previous_level)
 

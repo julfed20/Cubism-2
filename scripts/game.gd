@@ -2426,11 +2426,29 @@ func _nearest_threat_distance(world_position: Vector2, exclude: GamePlayer = nul
 	return nearest
 
 
-## Players used to all spawn within 96 px of one point (in BR that meant
-## an instant pile-up). Classic spreads around the spawn clearing; BR
-## spreads on a ring inside the starting zone. Candidates are validated
-## against the tilemap and kept away from players/zombies when possible.
+## Classic heroes spawn/respawn at a random safe place on the map
+## (owner 2026-12-24: not always the same point, so every run starts
+## differently). Staged onboarding (ring/tutorial) keeps the fixed
+## spawn clearing, and BR keeps its ring inside the starting zone.
+## Online the host picks the point: initial spawn rides the
+## MultiplayerSpawner data, respawn rides on_player_respawned.
+const CLASSIC_SPAWN_MIN_THREAT_DISTANCE: float = 420.0
+const CLASSIC_SPAWN_RELAXED_THREAT_DISTANCE: float = 260.0
+
+
 func _spawn_position(_peer: int) -> Vector2:
+	if is_battle_royale_mode():
+		return _ring_spawn_position()
+	if GameState.has_pending_onboarding() or opening_action_active \
+			or tutorial_active:
+		return _ring_spawn_position()
+	return _random_classic_spawn_position()
+
+
+## Ring spawn: BR inside the starting zone, staged onboarding around
+## the spawn clearing. Candidates are validated against the tilemap
+## and kept away from players/zombies when possible.
+func _ring_spawn_position() -> Vector2:
 	var spawn: Node2D = get_tree().get_first_node_in_group("player_spawn") as Node2D
 	var base: Vector2 = spawn.global_position if spawn != null else zone_center
 	var center: Vector2 = zone_center if is_battle_royale_mode() else base
@@ -2458,27 +2476,85 @@ func _spawn_position(_peer: int) -> Vector2:
 	return best
 
 
-## Respawn used to reuse the exact spawn point with no protection, so a
-## zombie camping it killed you again instantly. Pick the clear point
-## around the spawn clearing that is farthest from zombies and players;
-## the caller adds a short shield on top.
-func get_safe_respawn_position(exclude: GamePlayer = null) -> Vector2:
-	var spawn: Node2D = get_tree().get_first_node_in_group("player_spawn") as Node2D
-	var base: Vector2 = spawn.global_position if spawn != null else zone_center
-	var best: Vector2 = base
+## World rect of the playable ground layer, so random Classic spawns
+## cover the whole map (Island/City/Desert alike), not a fixed circle.
+func _map_world_rect() -> Rect2:
+	var tilemap := get_tree().get_first_node_in_group("ground_tiles") as TileMapLayer
+	if tilemap != null and tilemap.tile_set != null:
+		var rect: Rect2i = tilemap.get_used_rect()
+		if rect.get_area() > 0:
+			var half_tile: Vector2 = Vector2(tilemap.tile_set.tile_size) * 0.5
+			var min_corner: Vector2 = tilemap.to_global(
+				tilemap.map_to_local(rect.position) - half_tile)
+			var max_corner: Vector2 = tilemap.to_global(
+				tilemap.map_to_local(rect.position + rect.size - Vector2i.ONE)
+				+ half_tile)
+			return Rect2(min_corner, max_corner - min_corner)
+	return Rect2(zone_center - Vector2.ONE * zone_start_radius,
+		Vector2.ONE * zone_start_radius * 2.0)
+
+
+## The whole hero (40x40 body) must fit: clear ground under the centre
+## and the four sides, and no world collision body overlapping.
+func _is_spawn_area_clear(world_position: Vector2) -> bool:
+	for offset: Vector2 in [Vector2.ZERO, Vector2(30, 0), Vector2(-30, 0),
+			Vector2(0, 30), Vector2(0, -30)]:
+		if not _is_spawn_point_clear(world_position + offset):
+			return false
+	var shape := CircleShape2D.new()
+	shape.radius = 26.0
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = shape
+	query.transform = Transform2D(0.0, world_position)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	return get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## Random safe Classic spawn anywhere on the map: walkable ground, no
+## obstacle/water/building overlap, and a minimum distance from live
+## zombies and other heroes. The threat distance relaxes in steps so a
+## crowded late wave still finds a point; the clearing ring is the
+## last resort.
+func _random_classic_spawn_position(exclude: GamePlayer = null) -> Vector2:
+	var rect: Rect2 = _map_world_rect().grow(-90.0)
+	var safe: Array[Vector2] = []
+	var relaxed: Array[Vector2] = []
+	var best: Vector2 = Vector2.INF
 	var best_score: float = -1.0
-	for radius: float in [0.0, 130.0, 230.0]:
-		var steps: int = 1 if radius == 0.0 else 12
-		for step: int in range(steps):
-			var candidate: Vector2 = base \
-				+ Vector2.from_angle(TAU * float(step) / float(steps)) * radius
-			if not _is_spawn_point_clear(candidate):
-				continue
-			var score: float = minf(_nearest_threat_distance(candidate, exclude), 700.0)
-			if score > best_score:
-				best_score = score
-				best = candidate
-	return best
+	for attempt: int in range(160):
+		var candidate := Vector2(
+			randf_range(rect.position.x, rect.position.x + rect.size.x),
+			randf_range(rect.position.y, rect.position.y + rect.size.y))
+		if not _is_spawn_area_clear(candidate):
+			continue
+		var threat: float = _nearest_threat_distance(candidate, exclude)
+		if threat >= CLASSIC_SPAWN_MIN_THREAT_DISTANCE:
+			safe.append(candidate)
+			if safe.size() >= 12:
+				break
+		elif threat >= CLASSIC_SPAWN_RELAXED_THREAT_DISTANCE:
+			relaxed.append(candidate)
+		if threat > best_score:
+			best_score = threat
+			best = candidate
+	if not safe.is_empty():
+		return safe[randi() % safe.size()]
+	if not relaxed.is_empty():
+		return relaxed[randi() % relaxed.size()]
+	if best.is_finite():
+		return best
+	return _ring_spawn_position()
+
+
+## Classic respawn lands at a random safe place on the map (the caller
+## adds a short shield on top); BR has no respawn, but keep the old
+## clearing behaviour if it is ever asked.
+func get_safe_respawn_position(exclude: GamePlayer = null) -> Vector2:
+	if is_battle_royale_mode():
+		return _ring_spawn_position()
+	return _random_classic_spawn_position(exclude)
 
 
 func _bind_existing_local_player() -> void:

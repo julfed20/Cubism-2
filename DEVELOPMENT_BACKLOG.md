@@ -16,6 +16,21 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Random Classic spawn/respawn 2026-12-24 (owner voice, support
+  mode): the hero now starts and respawns at a random safe place
+  anywhere on the map instead of always around the spawn clearing,
+  so every run begins differently. Candidates are sampled over the
+  whole ground layer and must be walkable ground fitting the whole
+  40x40 body (no obstacle/water/building overlap, physics shape
+  check) at least 420 px from live zombies/other heroes (relaxing
+  to 260, then best available, then the old clearing ring). Staged
+  onboarding (ring/tutorial) keeps its fixed clearing spawn; BR
+  keeps its zone ring. Online the host picks the point (spawner
+  data / respawn RPC), so peers stay in sync. zone_respawn_test
+  guards spread, clearance and threat distance on Island, City and
+  Desert; run_all ALL TESTS PASS. Not published yet; ships in the
+  next morning build.
+
 - Classic right after the tutorial 2026-12-24 (owner voice,
   support mode): losing the ring and finishing the safe tutorial
   no longer fades into the menu -- the newcomer plays Classic
