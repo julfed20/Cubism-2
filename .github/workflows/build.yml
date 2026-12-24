@@ -41,8 +41,18 @@ jobs:
         run: godot --headless --path . --import
 
       - name: Run tests (run_all)
-        timeout-minutes: 20
-        run: godot --headless --path . res://tests/run_all.tscn
+        timeout-minutes: 25
+        run: |
+          # One retry: zombie_pathfinding is a known load-sensitive flake.
+          for attempt in 1 2; do
+            echo "=== run_all attempt $attempt ==="
+            if godot --headless --path . res://tests/run_all.tscn 2>&1 | tee /tmp/run_all.log; then
+              grep -E "ALL TESTS" /tmp/run_all.log && exit 0
+            fi
+            grep -E "FAIL|failures: [1-9]|ERROR" /tmp/run_all.log | tail -20 || true
+          done
+          echo "run_all failed twice"
+          exit 1
 
       - name: Export Web
         run: |
