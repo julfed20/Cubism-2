@@ -277,6 +277,26 @@ const LOB_POOL_HERO_MULT: float = 0.25
 const LOB_SECRET_PACK_KILLS: int = 5
 const LOB_COOLDOWN: float = 7.5
 const LOB_RECOVERY: float = 0.6
+## Elite shocker (roadmap layer 2): a blue-violet zombie with a
+## lightning-bolt mark that channels a storm ring around itself
+## and novas: hero inside takes a zap and is slowed, its own
+## pack inside takes chain damage and stands stunned. Bait the
+## ring into the horde, step out, and five pack kills from one
+## nova earn the twentieth secret. Shove/echo interrupt the
+## channel. Boss and caravan never shock.
+const SPECIAL_SHOCK_CHANNEL: int = 22
+const SHOCKER_TINT := Color(0.55, 0.65, 1.75)
+const SHOCK_TRIGGER_RANGE: float = 460.0
+const SHOCK_CHANNEL: float = 0.85
+const SHOCK_RADIUS: float = 270.0
+const SHOCK_HERO_DAMAGE_MULT: float = 1.1
+const SHOCK_HERO_SLOW: float = 0.6
+const SHOCK_HERO_SECONDS: float = 1.5
+const SHOCK_PACK_DAMAGE: float = 70.0
+const SHOCK_PACK_STUN: float = 1.4
+const SHOCK_SECRET_PACK_KILLS: int = 5
+const SHOCK_COOLDOWN: float = 8.0
+const SHOCK_RECOVERY: float = 0.6
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -728,6 +748,23 @@ class AttackTelegraph:
 					Color(0.62, 1.0, 0.25, 0.70 + 0.30 * pulse), 7.0, true)
 			draw_arc(Vector2(length, 0), 150.0 * (0.30 + 0.55 * pulse),
 					0.0, TAU, 56, Color(0.90, 1.0, 0.55, 0.85), 5.0, true)
+		elif kind == 22:
+			# Shocker channel: the storm ring IS the nova radius,
+			# centred on the shocker; jagged arcs crawl the rim
+			# faster as the channel closes.
+			draw_circle(Vector2.ZERO, length,
+					Color(0.45, 0.55, 1.0, 0.10 + 0.07 * pulse))
+			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
+					Color(0.60, 0.75, 1.0, 0.70 + 0.30 * pulse), 7.0, true)
+			draw_arc(Vector2.ZERO, length * (0.25 + 0.65 * pulse),
+					0.0, TAU, 56, Color(1.0, 0.95, 0.45, 0.85), 5.0, true)
+			for k: int in 8:
+				var a: float = _time * 3.4 + TAU * float(k) / 8.0
+				var p0: Vector2 = Vector2(cos(a), sin(a)) * length * 0.45
+				var p1: Vector2 = Vector2(cos(a + 0.18), sin(a + 0.18)) * length * 0.68
+				var p2: Vector2 = Vector2(cos(a - 0.10), sin(a - 0.10)) * length * 0.92
+				draw_polyline(PackedVector2Array([p0, p1, p2]),
+						Color(1.0, 0.92, 0.35, 0.90), 6.0, true)
 		elif kind == 9:
 			# Mender channel: green ring IS the heal radius.
 			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
@@ -1104,6 +1141,69 @@ class LobberMark:
 				Color(0.62, 1.0, 0.25, 0.9))
 
 
+## Bolt mark over the shocker so the storm reads at a glance.
+class ShockerMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 9.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(0.55, 0.70, 1.0,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * 6.0) * 4.0
+		var c := Vector2(0, -72.0 + bob)
+		var bolt := PackedVector2Array([
+			c + Vector2(8, -30), c + Vector2(-14, 4),
+			c + Vector2(-1, 4), c + Vector2(-9, 30),
+			c + Vector2(15, -6), c + Vector2(2, -6)])
+		draw_colored_polygon(bolt, Color(1.0, 0.88, 0.25, 0.98))
+		draw_polyline(bolt + PackedVector2Array([bolt[0]]),
+				Color(0.35, 0.20, 0.02, 0.98), 4.0, true)
+
+
+## Chain-lightning arcs of one shocker nova: a free-standing
+## visual that fades fast; the host owns damage and stun.
+class ShockArcs:
+	extends Node2D
+	var targets: Array[Vector2] = []
+	var _left: float = 0.38
+	func _ready() -> void:
+		z_index = 6
+	func _process(delta: float) -> void:
+		_left -= delta
+		if _left <= 0.0:
+			queue_free()
+			return
+		queue_redraw()
+	func _draw() -> void:
+		var alpha: float = clampf(_left / 0.38, 0.0, 1.0)
+		draw_circle(Vector2.ZERO, 46.0,
+				Color(0.65, 0.80, 1.0, 0.35 * alpha))
+		for target: Vector2 in targets:
+			var points := PackedVector2Array([Vector2(0, -40)])
+			for step: int in range(1, 6):
+				var t: float = float(step) / 6.0
+				var jitter := Vector2(
+						sin(float(step) * 12.9 + target.x) * 26.0,
+						cos(float(step) * 7.7 + target.y) * 26.0)
+				points.append(Vector2(0, -40).lerp(
+						target + Vector2(0, -34), t) + jitter)
+			points.append(target + Vector2(0, -34))
+			draw_polyline(points, Color(0.20, 0.30, 0.85, 0.85 * alpha),
+					9.0, true)
+			draw_polyline(points, Color(1.0, 0.94, 0.45, 0.98 * alpha),
+					5.0, true)
+
+
 ## The lobbed acid glob and the pool it leaves: a free-standing
 ## node, so it lands and melts on even if the lobber dies.
 ## Host/single copies splash and tick damage; client copies
@@ -1241,7 +1341,7 @@ class AcidMortar:
 						or other.is_leaper or other.is_hooker \
 						or other.is_blinker or other.is_thief \
 						or other.is_planter or other.is_freezer \
-						or other.is_lobber:
+						or other.is_lobber or other.is_shocker:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 60.0)
 				if other.dead:
@@ -1358,7 +1458,7 @@ class PlanterBomb:
 							or other.is_mender or other.is_burrower \
 							or other.is_leaper or other.is_hooker \
 							or other.is_blinker or other.is_thief \
-							or other.is_planter or other.is_freezer or other.is_lobber:
+							or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker:
 						dmg *= 0.5
 					other.take_damage(dmg, global_position, 420.0)
 					if other.dead:
@@ -1892,6 +1992,9 @@ var _frost_cooldown: float = 3.4
 var is_lobber: bool = false
 var _lobber_mark: LobberMark
 var _lob_cooldown: float = 3.6
+var is_shocker: bool = false
+var _shocker_mark: ShockerMark
+var _shock_cooldown: float = 3.8
 ## Frozen solid by a freezer nova: seconds left as a statue.
 ## Host ticks the authoritative timer; clients mirror it for
 ## the ice shell through show_frost.
@@ -2086,6 +2189,8 @@ func _ready() -> void:
 		_apply_freezer_look()
 	elif is_lobber:
 		_apply_lobber_look()
+	elif is_shocker:
+		_apply_shocker_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -2133,6 +2238,7 @@ func _physics_process(delta: float) -> void:
 	_plant_cooldown = maxf(0.0, _plant_cooldown - delta)
 	_frost_cooldown = maxf(0.0, _frost_cooldown - delta)
 	_lob_cooldown = maxf(0.0, _lob_cooldown - delta)
+	_shock_cooldown = maxf(0.0, _shock_cooldown - delta)
 	_tick_frost(delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
@@ -2211,6 +2317,10 @@ func _process(delta: float) -> void:
 		_apply_lobber_look()
 	if _lobber_mark != null:
 		_lobber_mark.visible = not dead
+	if is_shocker and _shocker_mark == null:
+		_apply_shocker_look()
+	if _shocker_mark != null:
+		_shocker_mark.visible = not dead
 	if _frost_timer > 0.0 and _frost_shell == null:
 		_frost_shell = FrostShell.new()
 		_frost_shell.name = "FrostShell"
@@ -2385,7 +2495,7 @@ func apply_frost(duration: float) -> bool:
 	var elite: bool = is_boss or is_exploder or is_shieldbearer \
 			or is_splitter or is_charger or is_mender or is_burrower \
 			or is_leaper or is_hooker or is_blinker or is_thief \
-			or is_planter or is_freezer or is_lobber
+			or is_planter or is_freezer or is_lobber or is_shocker
 	var effective: float = duration * (0.5 if elite else 1.0)
 	_frost_timer = maxf(_frost_timer, effective)
 	if is_winding_up:
@@ -2664,6 +2774,14 @@ func _process_authoritative_ai() -> void:
 			_update_animation(false)
 			return
 		_lob_cooldown = 0.3
+	if is_shocker and _can_attack and _shock_cooldown <= 0.0 \
+				and distance <= SHOCK_TRIGGER_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_shocker_shock_attack(target)
+			_update_animation(false)
+			return
+		_shock_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -3508,13 +3626,13 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber else (4 if is_runner else 0))) + stolen_coins, is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber or is_shocker else (4 if is_runner else 0))) + stolen_coins, is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position,
 				CARAVAN_ESCAPE_SECONDS - _caravan_timer)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber or is_shocker else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -3580,6 +3698,8 @@ func _die() -> void:
 		_freezer_mark.visible = false
 	if _lobber_mark != null:
 		_lobber_mark.visible = false
+	if _shocker_mark != null:
+		_shocker_mark.visible = false
 	if _frost_shell != null:
 		_frost_shell.visible = false
 	if _frost_timer > 0.0:
@@ -3994,7 +4114,8 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_BLINK_GONE \
 			or special_action_code == SPECIAL_PLANT_CHANNEL \
 			or special_action_code == SPECIAL_FROST_CHANNEL \
-			or special_action_code == SPECIAL_LOB_CHANNEL
+			or special_action_code == SPECIAL_LOB_CHANNEL \
+			or special_action_code == SPECIAL_SHOCK_CHANNEL
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -4502,7 +4623,7 @@ func _leap_land() -> void:
 					or other.is_shieldbearer \
 					or other.is_splitter or other.is_charger \
 					or other.is_mender or other.is_burrower \
-					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber:
+					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker:
 				dmg *= 0.5
 			other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "leaper",
@@ -4733,7 +4854,7 @@ func _blinker_blink_attack(target: GamePlayer) -> void:
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower \
 						or other.is_leaper or other.is_hooker \
-						or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber:
+						or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "blinker",
@@ -5116,6 +5237,149 @@ func _lobber_lob_attack(target: GamePlayer) -> void:
 		is_attacking = false
 
 
+func _apply_shocker_look() -> void:
+	if _shocker_mark != null:
+		return
+	_base_modulate = SHOCKER_TINT
+	_base_sprite_scale = 1.10
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.0
+	_shocker_mark = ShockerMark.new()
+	_shocker_mark.name = "ShockerMark"
+	add_child(_shocker_mark)
+
+
+## Shocker attack: channel the storm ring around itself, then
+## nova -- hero inside is zapped and slowed, its own pack inside
+## takes chain damage and stands stunned. Bait the ring into
+## the horde, step out, five pack kills earn the twentieth
+## secret. Shove/echo interrupt the channel.
+func _shocker_shock_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_SHOCK_CHANNEL
+	telegraph_direction = (target.global_position
+			- global_position).normalized()
+	if telegraph_direction == Vector2.ZERO:
+		telegraph_direction = Vector2.RIGHT
+	telegraph_length = SHOCK_RADIUS
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("shocker_channel.wav")
+	await get_tree().create_timer(SHOCK_CHANNEL).timeout
+	is_winding_up = false
+	if not is_instance_valid(self):
+		return
+	if dead or _windup_interrupted or is_echo_stunned() \
+			or _frost_timer > 0.0:
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		_shock_cooldown = maxf(_shock_cooldown, 2.0)
+		Analytics.track("elite_event", {"elite": "shocker",
+				"outcome": "interrupted"})
+		await get_tree().create_timer(0.25).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	_shock_cooldown = SHOCK_COOLDOWN
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	UISoundManager.play_ui_sound("shocker_nova.wav")
+	var arc_targets: Array[Vector2] = []
+	var hero_hit: bool = false
+	for node: Node in get_tree().get_nodes_in_group("player"):
+		if not node is GamePlayer:
+			continue
+		var hero := node as GamePlayer
+		if not hero.visible or hero.is_hidden or hero.is_airborne \
+				or hero.hp <= 0.0:
+			continue
+		if hero.global_position.distance_to(global_position) \
+				<= SHOCK_RADIUS:
+			hero_hit = true
+			arc_targets.append(hero.global_position - global_position)
+			hero.take_contact_damage(
+					attack_damage * SHOCK_HERO_DAMAGE_MULT,
+					global_position, 260.0)
+			var source_id: int = get_instance_id()
+			hero.add_resin_slow(source_id, SHOCK_HERO_SLOW)
+			var thaw: SceneTreeTimer = get_tree().create_timer(
+					SHOCK_HERO_SECONDS)
+			thaw.timeout.connect(func() -> void:
+				if is_instance_valid(hero):
+					hero.remove_resin_slow(source_id))
+	var pack_kills: int = 0
+	var pack_hit: int = 0
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead or other.is_caravan:
+			continue
+		if other.special_action_code == SPECIAL_BLINK_GONE:
+			continue
+		if other.special_action_code == SPECIAL_BURROW_EMERGE \
+				or (other.special_action_code == SPECIAL_BURROW
+						and other.telegraph_length > 0.0):
+			continue
+		if other.global_position.distance_to(global_position) \
+				<= SHOCK_RADIUS:
+			pack_hit += 1
+			arc_targets.append(other.global_position - global_position)
+			var dmg: float = SHOCK_PACK_DAMAGE
+			if other.is_boss or other.is_exploder \
+					or other.is_shieldbearer \
+					or other.is_splitter or other.is_charger \
+					or other.is_mender or other.is_burrower \
+					or other.is_leaper or other.is_hooker \
+					or other.is_blinker or other.is_thief \
+					or other.is_planter or other.is_freezer \
+					or other.is_lobber or other.is_shocker:
+				dmg *= 0.5
+			other.take_damage(dmg, global_position, 120.0)
+			if other.dead:
+				pack_kills += 1
+			else:
+				other.apply_echo_stun(SHOCK_PACK_STUN)
+	if not arc_targets.is_empty():
+		var arcs := ShockArcs.new()
+		arcs.name = "ShockArcs"
+		arcs.targets = arc_targets
+		add_child(arcs)
+		if NetworkManager.is_host:
+			show_shock_arcs.rpc(arc_targets)
+	if pack_kills >= SHOCK_SECRET_PACK_KILLS:
+		var game: Node = _find_game()
+		if game != null and game.has_method("note_chain_reaction"):
+			game.call("note_chain_reaction")
+	Analytics.track("elite_event", {"elite": "shocker",
+			"outcome": "hero_hit" if hero_hit
+				else ("pack_shocked" if pack_hit > 0
+						else "dodged")})
+	await get_tree().create_timer(SHOCK_RECOVERY).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+@rpc("authority", "call_remote", "reliable")
+func show_shock_arcs(targets: Array[Vector2]) -> void:
+	if dead:
+		return
+	var arcs := ShockArcs.new()
+	arcs.name = "ShockArcs"
+	arcs.targets = targets
+	add_child(arcs)
+
+
 ## Burrower attack: dive (shove/echo interrupt), the mound hunts
 ## the hero underground where it cannot be shot, a shaking ring
 ## telegraphs the exact eruption radius, then it bursts out --
@@ -5222,7 +5486,7 @@ func _burrower_burrow_attack(target: GamePlayer) -> void:
 						or other.is_shieldbearer \
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower or other.is_leaper \
-					or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber:
+					or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "burrower",

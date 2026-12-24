@@ -101,6 +101,11 @@ const SECRETS: Dictionary = {
 		"found": "You shattered 4 frozen zombies from one frost nova!",
 		"hint": "A frost ring can freeze its own pack…",
 	},
+	"chain_reaction": {
+		"name": "CHAIN REACTION",
+		"found": "One storm nova zapped 5 of its own pack. Baited perfectly!",
+		"hint": "A storm ring can zap its own pack…",
+	},
 	"acid_bath": {
 		"name": "ACID BATH",
 		"found": "One acid pool melted 5 of its own pack. Baited perfectly!",

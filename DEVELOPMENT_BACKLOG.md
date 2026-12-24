@@ -16,6 +16,33 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite shocker + twentieth secret Chain Reaction 2026-12-25
+  (rotation lane cubism2, backlog #2): a blue-violet zombie
+  with a lightning-bolt mark (classic wave 19+, slot %47==31,
+  cap 1-2; BR wave 2 one; HP x1.15, speed x0.90) that channels
+  a storm ring (exact 270 radius) around itself for 0.85 s and
+  novas: the hero inside takes 1.1x bite and is slowed x0.6
+  for 1.5 s, its own pack inside takes 70 chain damage
+  (elites/boss half, caravan exempt, underground/blink-gone
+  untouched) and stands stunned 1.4 s. Bait the ring into the
+  horde, step out -- five pack kills from one nova earn the
+  twentieth secret; shelf now twenty cards. Shove/echo
+  interrupt the channel. Host owns channel/nova, clients see
+  the ring via replicated telegraph state and the arcs via
+  show_shock_arcs RPC, spawn/late-join flag; tip/status
+  RU/EN/SAH, synthesized channel/nova sounds
+  (tools/generate_shocker_assets.py), analytics elite_event
+  shocker interrupted/hero_hit/pack_shocked/dodged +
+  secret_chain_reaction. tests/elite_shocker_test.gd in
+  run_all (cadence/caps/stats, channel telegraph, nova zap +
+  stun + secret, far pack untouched, echo interrupt novas
+  nothing, leaving the ring dodges); run_all ALL PASS (98).
+  Screenshots hidden_files/shocker-elite/screenshots/ +
+  tools/screenshots/shocker-*.jpg, harness tools/shocker_shot
+  (counter-reset indent caught by the first run_all and fixed).
+  Not published yet; ships in the next morning build. Phone /
+  two-peer online not checked.
+
 - Elite lobber + nineteenth secret Acid Bath 2026-12-25
   (rotation lane cubism2, backlog #2): an acid-chartreuse zombie
   with a droplet mark (classic wave 18+, slot %43==25, cap 1-2;
