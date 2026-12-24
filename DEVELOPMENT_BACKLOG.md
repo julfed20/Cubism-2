@@ -33,6 +33,21 @@ Rules agreed with the owner (2026-12-22):
   (catalog of ten, 10/10). Screenshot harness
   tools/first_to_crate_shot. Not published yet; ships in the
   next morning build. Phone / two-peer online not checked.
+- Elite leaper + eleventh secret 2026-12-25 (rotation lane cubism2,
+  backlog #2, roadmap volume layer): a teal zombie (classic
+  wave 12+, slot %19==9, cap 1-2; BR wave 2 one; HP x1.15,
+  speed x0.92) that crouches and telegraphs the exact landing
+  ring on the predicted hero spot, then arcs through the air
+  and slams down: hero in the ring takes 1.35x bite with
+  knockback, its own pack is shoved for 45 (elites/boss half,
+  caravan exempt), so baiting the ring into the horde scatters
+  them. Shove/echo-stun interrupt the crouch, echo drops it
+  out of the air harmless. Eleventh secret Anti-Air: kill it
+  mid-flight; shelf now 11 cards. Host owns the leap, clients
+  see the same ring via replicated state; hint RU/EN/SAH,
+  synthesized sounds, analytics elite_event leaper
+  landed/dodged + secret_anti_air. run_all ALL PASS (92).
+  Screenshots tools/screenshots/leaper-*.jpg.
 - Elite burrower + ninth secret 2026-12-25 (rotation lane cubism2,
   backlog #2, roadmap volume layer): a brown claw-marked zombie
   (classic wave 11+, slot %17==8, cap 1-2; BR wave 2 one;

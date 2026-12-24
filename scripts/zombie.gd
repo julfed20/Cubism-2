@@ -137,6 +137,25 @@ const BURROW_PACK_DAMAGE: float = 40.0
 const BURROW_COOLDOWN: float = 7.0
 const BURROW_RECOVERY: float = 0.8
 const BURROW_SECRET_WINDOW_MSEC: int = 1500
+## Elite leaper (roadmap layer 2): a teal zombie that crouches,
+## telegraphs the exact landing ring on the hero, then arcs
+## through the air and slams down -- hero inside takes a heavy
+## hit, its own pack gets shoved, so baiting the ring into the
+## horde scatters them. Shove/echo-stun interrupt the crouch;
+## killing it mid-flight earns the eleventh secret. Boss and
+## caravan never leap.
+const SPECIAL_LEAP_WINDUP: int = 12
+const SPECIAL_LEAP_AIR: int = 13
+const LEAPER_TINT := Color(0.35, 1.45, 1.35)
+const LEAP_MIN_RANGE: float = 300.0
+const LEAP_MAX_RANGE: float = 620.0
+const LEAP_WINDUP: float = 0.65
+const LEAP_FLIGHT: float = 0.60
+const LEAP_RADIUS: float = 132.0
+const LEAP_HERO_DAMAGE_MULT: float = 1.35
+const LEAP_PACK_DAMAGE: float = 45.0
+const LEAP_COOLDOWN: float = 6.5
+const LEAP_RECOVERY: float = 0.8
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -452,6 +471,27 @@ class AttackTelegraph:
 				draw_circle(Vector2(shake + cos(da) * 66.0,
 						30.0 + sin(da) * 12.0), 5.0,
 						Color(0.55, 0.38, 0.20, 0.9))
+		elif kind == 12 or kind == 13:
+			# Leaper: dotted arc to the exact landing ring; kind 13
+			# is mid-flight, the ring burns hotter as it closes in.
+			var hot: float = 1.0 if kind == 13 else 0.55
+			for i: int in range(1, 10):
+				var t: float = float(i) / 10.0
+				var point := Vector2(length * t,
+						-sin(t * PI) * 110.0)
+				draw_circle(point, 6.0,
+						Color(0.10, 0.25, 0.25, 0.85))
+				draw_circle(point, 4.0,
+						Color(0.35, 0.95, 0.90, 0.55 + 0.45 * t))
+			draw_circle(Vector2(length, 0), 132.0,
+					Color(0.20, 0.85, 0.80,
+						(0.08 + 0.10 * hot) + 0.06 * pulse))
+			draw_arc(Vector2(length, 0), 132.0, 0.0, TAU, 64,
+					Color(0.25, 0.95, 0.88,
+						(0.45 + 0.45 * hot) + 0.10 * pulse), 7.0, true)
+			draw_arc(Vector2(length, 0),
+					132.0 * (0.30 + 0.55 * pulse), 0.0, TAU, 56,
+					Color(0.65, 1.0, 0.95, 0.85), 5.0, true)
 		elif kind == 9:
 			# Mender channel: green ring IS the heal radius.
 			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
@@ -569,6 +609,34 @@ class BurrowerMark:
 			draw_line(Vector2(cx - 8.0, -90.0 + bob),
 					Vector2(cx + 6.0, -62.0 + bob),
 					Color(0.98, 0.72, 0.34, 0.95), 7.0, true)
+
+## Teal ring + up-chevrons over the leaper so the one that
+## jumps on your head reads before it ever crouches.
+class LeaperMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(0.25, 0.95, 0.88,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * 5.0) * 4.0
+		for k: int in 2:
+			var cy: float = -78.0 - 20.0 * float(k) + bob
+			draw_polyline(PackedVector2Array([
+					Vector2(-18, cy + 12), Vector2(0, cy - 8),
+					Vector2(18, cy + 12)]),
+					Color(0.35, 0.98, 0.92, 0.95), 7.0, true)
+
 
 ## Acid drip from the mouth so the spitter reads as a different
 ## zombie at a glance, on top of its acid-green tint.
@@ -1034,6 +1102,13 @@ var _burrow_timer: float = 0.0
 var _burrow_direction: Vector2 = Vector2.RIGHT
 var _burrow_flushed: bool = false
 var _burrow_emerged_msec: int = -1000000
+var is_leaper: bool = false
+var _leaper_mark: LeaperMark
+var _leap_cooldown: float = 2.6
+var _leap_timer: float = 0.0
+var _leap_from: Vector2 = Vector2.ZERO
+var _leap_to: Vector2 = Vector2.ZERO
+var _leap_air_time: float = 0.0
 var _charge_cooldown: float = 1.2
 var _charge_timer: float = 0.0
 var _charge_direction: Vector2 = Vector2.ZERO
@@ -1209,6 +1284,8 @@ func _ready() -> void:
 		_apply_mender_look()
 	elif is_burrower:
 		_apply_burrower_look()
+	elif is_leaper:
+		_apply_leaper_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1249,6 +1326,7 @@ func _physics_process(delta: float) -> void:
 	_charge_cooldown = maxf(0.0, _charge_cooldown - delta)
 	_mend_cooldown = maxf(0.0, _mend_cooldown - delta)
 	_burrow_cooldown = maxf(0.0, _burrow_cooldown - delta)
+	_leap_cooldown = maxf(0.0, _leap_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
@@ -1256,6 +1334,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if _burrow_timer > 0.0:
 		_process_burrow(delta)
+		return
+	if _leap_timer > 0.0:
+		_process_leap_air(delta)
 		return
 	if _charge_timer > 0.0:
 		_process_charge_run(delta)
@@ -1296,6 +1377,8 @@ func _process(delta: float) -> void:
 		_apply_mender_look()
 	if is_burrower and _burrower_mark == null:
 		_apply_burrower_look()
+	if is_leaper and _leaper_mark == null:
+		_apply_leaper_look()
 	# Underground the sprite is gone and only the mound shows;
 	# derived from replicated state so clients match the host.
 	var underground: bool = special_action_code == SPECIAL_BURROW_EMERGE \
@@ -1396,6 +1479,13 @@ func apply_echo_stun(duration: float) -> bool:
 		_lunge_timer = 0.0
 		special_action_code = SPECIAL_NONE
 		telegraph_direction = Vector2.ZERO
+	if _leap_timer > 0.0:
+		# The pulse also drops a leaper out of the air.
+		_leap_timer = 0.0
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		collision_mask = 1 | 2
 	if _burrow_timer > 0.0 \
 			or special_action_code == SPECIAL_BURROW_EMERGE:
 		# The pulse flushes the burrower out: it surfaces where
@@ -1603,6 +1693,15 @@ func _process_authoritative_ai() -> void:
 			_update_animation(false)
 			return
 		_burrow_cooldown = 0.3
+	if is_leaper and _can_attack and _leap_cooldown <= 0.0 \
+			and distance >= LEAP_MIN_RANGE \
+			and distance <= LEAP_MAX_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_leaper_leap_attack(target)
+			_update_animation(false)
+			return
+		_leap_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -2388,6 +2487,10 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		var game1: Node = _find_game()
 		if game1 != null and game1.has_method("note_burrower_whacked"):
 			game1.call("note_burrower_whacked")
+	if is_leaper and special_action_code == SPECIAL_LEAP_AIR:
+		var game2: Node = _find_game()
+		if game2 != null and game2.has_method("note_leaper_shot_down"):
+			game2.call("note_leaper_shot_down")
 	if is_exploder and special_action_code == SPECIAL_FUSE and not _exploded:
 		# Killed with the fuse lit: defused by damage.
 		Analytics.track("elite_event", {"elite": "exploder",
@@ -2407,12 +2510,12 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower else (4 if is_runner else 0))), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper else (4 if is_runner else 0))), is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower else (6 if is_spitter else (4 if is_runner else 0))))
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -2462,10 +2565,14 @@ func _die() -> void:
 		_mender_mark.visible = false
 	if _burrower_mark != null:
 		_burrower_mark.visible = false
+	if _leaper_mark != null:
+		_leaper_mark.visible = false
+	_leap_timer = 0.0
 	_burrow_timer = 0.0
 	collision_mask = 1 | 2
 	if animated_sprite != null:
 		animated_sprite.visible = true
+		animated_sprite.position = Vector2.ZERO
 	_charge_timer = 0.0
 	if is_splitter:
 		# Every peer hears the pop: _die runs host, single and
@@ -2861,7 +2968,9 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_CHARGE_WINDUP \
 			or special_action_code == SPECIAL_MEND \
 			or special_action_code == SPECIAL_BURROW \
-			or special_action_code == SPECIAL_BURROW_EMERGE
+			or special_action_code == SPECIAL_BURROW_EMERGE \
+			or special_action_code == SPECIAL_LEAP_WINDUP \
+			or special_action_code == SPECIAL_LEAP_AIR
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -2877,7 +2986,8 @@ func _update_attack_telegraph(delta: float) -> void:
 		_telegraph.fan = boss_kind == 6 and boss_enraged
 		_telegraph.rotation = telegraph_direction.angle()
 	if (special_action_code == SPECIAL_LUNGE_LEAP \
-			or special_action_code == SPECIAL_CHARGE_RUN) and not dead:
+			or special_action_code == SPECIAL_CHARGE_RUN \
+			or special_action_code == SPECIAL_LEAP_AIR) and not dead:
 		_leap_ghost_timer -= delta
 		if _leap_ghost_timer <= 0.0:
 			_leap_ghost_timer = 0.03
@@ -3230,6 +3340,151 @@ func _apply_burrower_look() -> void:
 	add_child(_burrower_mark)
 
 
+func _apply_leaper_look() -> void:
+	if _leaper_mark != null:
+		return
+	_base_modulate = LEAPER_TINT
+	_base_sprite_scale = 1.12
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.05
+	_leaper_mark = LeaperMark.new()
+	_leaper_mark.name = "LeaperMark"
+	add_child(_leaper_mark)
+
+
+## Leaper attack: crouch with the exact landing ring on the
+## predicted hero spot, then arc through the air and slam down.
+## Moving during the crouch or the flight both dodge the ring;
+## baiting it into the horde shoves the pack instead.
+func _leaper_leap_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_LEAP_WINDUP
+	var aim: Vector2 = _predicted_target_position(target,
+			(LEAP_WINDUP + LEAP_FLIGHT) * 0.45)
+	aim = _zone_clamped_point(aim)
+	telegraph_direction = (aim - global_position).normalized()
+	if telegraph_direction == Vector2.ZERO:
+		telegraph_direction = Vector2.RIGHT
+	telegraph_length = global_position.distance_to(aim)
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("leap_crouch.wav")
+	await get_tree().create_timer(LEAP_WINDUP).timeout
+	is_winding_up = false
+	if not is_instance_valid(self):
+		return
+	if dead or _windup_interrupted or is_echo_stunned():
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		_leap_cooldown = maxf(_leap_cooldown, 2.0)
+		await get_tree().create_timer(0.25).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	# Airborne: flies over obstacles to the locked ring.
+	special_action_code = SPECIAL_LEAP_AIR
+	_leap_from = global_position
+	_leap_to = aim
+	_leap_timer = LEAP_FLIGHT
+	_leap_air_time = 0.0
+	_leap_cooldown = LEAP_COOLDOWN
+	collision_mask = 0
+	UISoundManager.play_ui_sound("leap_jump.wav")
+	while _leap_timer > 0.0 and is_instance_valid(self) and not dead:
+		await get_tree().create_timer(0.05).timeout
+	if not is_instance_valid(self):
+		return
+	_leap_timer = 0.0
+	if dead:
+		return
+	_leap_land()
+
+
+## Leap flight, host/single physics: straight arc to the locked
+## ring; the shrinking telegraph length replicates so clients
+## watch the same ring close in.
+func _process_leap_air(delta: float) -> void:
+	knockback_velocity = Vector2.ZERO
+	_leap_timer = maxf(0.0, _leap_timer - delta)
+	var t: float = 1.0 - _leap_timer / LEAP_FLIGHT
+	global_position = _leap_from.lerp(_leap_to, clampf(t, 0.0, 1.0))
+	network_position = global_position
+	telegraph_length = global_position.distance_to(_leap_to)
+	velocity = Vector2.ZERO
+	_update_animation(false)
+
+
+## Landing slam (host/single): hero inside the ring takes a
+## heavy hit, the pack inside is shoved (elites/boss half,
+## caravan exempt), crater + dust sell the impact.
+func _leap_land() -> void:
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	collision_mask = 1 | 2
+	global_position = _leap_to
+	network_position = global_position
+	if animated_sprite != null:
+		animated_sprite.position = Vector2.ZERO
+		animated_sprite.scale = _base_sprite_scale \
+				* Vector2(1.25, 0.75)
+		var pop: Tween = animated_sprite.create_tween()
+		pop.tween_property(animated_sprite, "scale",
+				Vector2.ONE * _base_sprite_scale, 0.22) \
+				.set_trans(Tween.TRANS_BACK) \
+				.set_ease(Tween.EASE_OUT)
+	UISoundManager.play_ui_sound("leap_land.wav")
+	var parent: Node = get_parent()
+	if parent != null:
+		var crater := BossCrater.new()
+		parent.add_child(crater)
+		crater.global_position = global_position
+	var outcome: String = "dodged"
+	for node: Node in get_tree().get_nodes_in_group("player"):
+		if not node is GamePlayer:
+			continue
+		var hero := node as GamePlayer
+		if not hero.visible or hero.is_hidden or hero.is_airborne \
+				or hero.hp <= 0.0:
+			continue
+		if hero.global_position.distance_to(global_position) \
+				<= LEAP_RADIUS:
+			outcome = "landed"
+			hero.take_contact_damage(
+					attack_damage * LEAP_HERO_DAMAGE_MULT,
+					global_position, 420.0)
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead or other.is_caravan:
+			continue
+		if other.global_position.distance_to(global_position) \
+				<= LEAP_RADIUS:
+			var dmg: float = LEAP_PACK_DAMAGE
+			if other.is_boss or other.is_exploder \
+					or other.is_shieldbearer \
+					or other.is_splitter or other.is_charger \
+					or other.is_mender or other.is_burrower \
+					or other.is_leaper:
+				dmg *= 0.5
+			other.take_damage(dmg, global_position, 380.0)
+	Analytics.track("elite_event", {"elite": "leaper",
+			"outcome": outcome})
+	await get_tree().create_timer(LEAP_RECOVERY).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
 ## Burrower attack: dive (shove/echo interrupt), the mound hunts
 ## the hero underground where it cannot be shot, a shaking ring
 ## telegraphs the exact eruption radius, then it bursts out --
@@ -3335,7 +3590,7 @@ func _burrower_burrow_attack(target: GamePlayer) -> void:
 				if other.is_boss or other.is_exploder \
 						or other.is_shieldbearer \
 						or other.is_splitter or other.is_charger \
-						or other.is_mender or other.is_burrower:
+						or other.is_mender or other.is_burrower or other.is_leaper:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "burrower",
@@ -3628,6 +3883,14 @@ func _update_telegraph_visual(delta: float) -> void:
 			if animated_sprite != null:
 				animated_sprite.scale = _base_sprite_scale \
 						* Vector2(1.0 + 0.14 * paw, 1.0 - 0.18 * paw)
+		elif special_action_code == SPECIAL_LEAP_WINDUP:
+			# Deep crouch before the jump, teal flash.
+			modulate = _base_modulate.lerp(Color(0.35, 2.0, 1.9),
+					0.40 + 0.45 * pulse)
+			if animated_sprite != null:
+				animated_sprite.scale = _base_sprite_scale \
+						* Vector2(1.0 + 0.20 * pulse,
+								1.0 - 0.26 * pulse)
 		elif special_action_code == SPECIAL_LUNGE_WINDUP:
 			# Crouch squash before the leap, orange flash.
 			modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25),
@@ -3641,6 +3904,20 @@ func _update_telegraph_visual(delta: float) -> void:
 			if animated_sprite != null:
 				var swell: float = _base_sprite_scale * (1.0 + 0.16 * pulse)
 				animated_sprite.scale = Vector2.ONE * swell
+		return
+	elif special_action_code == SPECIAL_LEAP_AIR:
+		# Airborne: sprite rides the arc over its ground ring,
+		# derived from replicated state so clients match.
+		_leap_air_time += delta
+		var air_t: float = clampf(_leap_air_time / LEAP_FLIGHT,
+				0.0, 1.0)
+		modulate = _base_modulate
+		if animated_sprite != null:
+			animated_sprite.position = Vector2(0.0,
+					-sin(PI * air_t) * 110.0)
+			var lift: float = 1.0 + 0.25 * sin(PI * air_t)
+			animated_sprite.scale = _base_sprite_scale \
+					* Vector2(lift, lift)
 		return
 	elif ambush_state == 2:
 		# Hidden in the favorite bush: mostly leaves, a faint shape
@@ -3699,6 +3976,10 @@ func _update_telegraph_visual(delta: float) -> void:
 				0.55 + 0.25 * eclipse_pulse)
 	else:
 		modulate = _base_modulate
+	_leap_air_time = 0.0
+	if animated_sprite != null \
+			and animated_sprite.position != Vector2.ZERO:
+		animated_sprite.position = Vector2.ZERO
 	if animated_sprite != null and not is_equal_approx(animated_sprite.scale.x, _base_sprite_scale):
 		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
 

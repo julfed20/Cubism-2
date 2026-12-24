@@ -51,6 +51,11 @@ const SECRETS: Dictionary = {
 		"found": "You whacked the burrower right as it erupted!",
 		"hint": "Something digs under your feet…",
 	},
+	"anti_air": {
+		"name": "ANTI-AIR",
+		"found": "You shot the leaper out of the sky!",
+		"hint": "Something jumps straight at your head…",
+	},
 	"wind_rider": {
 		"name": "WIND RIDER",
 		"found": "8 kills while the gust was blowing. Ride the storm!",
@@ -159,9 +164,9 @@ func _secret_card(secret_id: String) -> PanelContainer:
 	var found: bool = GameState.secret_found(secret_id)
 	var panel := PanelContainer.new()
 	panel.name = "Secret_" + secret_id
-	# Ten secrets share the row with the title at 1366 logical
-	# width: 100 + 10x104 + separations fits.
-	panel.custom_minimum_size = Vector2(104, 0)
+	# Eleven secrets share the row with the title at 1366 logical
+	# width: 100 + 11x94 + separations fits.
+	panel.custom_minimum_size = Vector2(94, 0)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var card_box := _box(
 			Color(0.55, 0.40, 0.10) if found else Color(0.16, 0.20, 0.30))
