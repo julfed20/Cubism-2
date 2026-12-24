@@ -16,6 +16,35 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite lobber + nineteenth secret Acid Bath 2026-12-25
+  (rotation lane cubism2, backlog #2): an acid-chartreuse zombie
+  with a droplet mark (classic wave 18+, slot %43==25, cap 1-2;
+  BR wave 2 one; HP x1.20, speed x0.88) that channels a landing
+  ring (exact 150 radius) on the predicted hero spot for 0.80 s
+  and lobs an acid mortar glob along a dotted arc: the splash
+  hits the hero for 1.2x bite and its own pack for 70, and the
+  pool it leaves (4 s, tick 0.5 s) melts pack zombies inside
+  for 30 a tick (elites/boss half, caravan exempt) and heroes
+  for 0.25x bite a tick. Bait the ring into the horde, step
+  out, kite around the pool -- five pack kills from one pool
+  earn the nineteenth secret; shelf now nineteen cards.
+  Shove/echo interrupt the channel; a glob in the air lands
+  even if the lobber dies. Host owns channel/glob/pool, clients
+  see the ring via replicated telegraph state and a visual
+  mortar copy via sync_acid_mortar RPC, spawn/late-join flag;
+  tip/status RU/EN/SAH, synthesized channel/spit/splash sounds
+  (tools/generate_lobber_assets.py), analytics elite_event
+  lobber interrupted/lobbed/hero_hit/pack_melt/dodged +
+  secret_acid_bath. tests/elite_lobber_test.gd in run_all
+  (cadence/caps/stats, channel telegraph, splash + pool melt +
+  secret, far pack untouched, echo interrupt lobs nothing,
+  leaving the ring dodges); run_all ALL PASS (97).
+  Screenshots hidden_files/lobber-elite/screenshots/ +
+  tools/screenshots/lobber-*.jpg, harness tools/lobber_shot
+  (missing telegraph winding code caught by the channel frame
+  and fixed before delivery). Not published yet; ships in the
+  next morning build. Phone / two-peer online not checked.
+
 - Elite freezer + eighteenth secret Ice Statues 2026-12-25
   (rotation lane cubism2, backlog #2): an ice-blue zombie with a
   snowflake mark (classic wave 17+, slot %41==23, cap 1-2; BR

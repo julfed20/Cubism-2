@@ -249,6 +249,34 @@ const FROST_HERO_SECONDS: float = 2.2
 const FROST_SHATTER_MULT: float = 1.5
 const FROST_COOLDOWN: float = 8.0
 const FROST_RECOVERY: float = 0.6
+## Elite lobber (roadmap layer 2): an acid-chartreuse zombie
+## with a droplet mark that channels a landing ring on the
+## predicted hero spot and lobs a mortar glob of acid along a
+## high arc. The splash hurts, and the pool it leaves melts
+## whoever stands in it -- hero and its own pack alike -- so
+## baiting the ring into the horde and kiting around the pool
+## turns it into your weapon; five pack kills from one pool
+## earn the nineteenth secret. Unlike the ordinary spitter's
+## flat glob, this one is artillery: leave the ring before it
+## lands. Shove/echo interrupt the channel; a glob already in
+## the air lands even if the lobber dies. Boss and caravan
+## never lob.
+const SPECIAL_LOB_CHANNEL: int = 21
+const LOBBER_TINT := Color(0.55, 1.55, 0.30)
+const LOB_MIN_RANGE: float = 340.0
+const LOB_MAX_RANGE: float = 720.0
+const LOB_CHANNEL: float = 0.80
+const LOB_FLIGHT: float = 0.75
+const LOB_RADIUS: float = 150.0
+const LOB_SPLASH_HERO_MULT: float = 1.2
+const LOB_SPLASH_PACK_DAMAGE: float = 70.0
+const LOB_POOL_SECONDS: float = 4.0
+const LOB_POOL_TICK: float = 0.5
+const LOB_POOL_PACK_DAMAGE: float = 30.0
+const LOB_POOL_HERO_MULT: float = 0.25
+const LOB_SECRET_PACK_KILLS: int = 5
+const LOB_COOLDOWN: float = 7.5
+const LOB_RECOVERY: float = 0.6
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -681,6 +709,25 @@ class AttackTelegraph:
 						Color(0.80, 0.96, 1.0, 0.75), 5.0, true)
 				draw_line(tip, tip - dir * 34.0 - side * 20.0,
 						Color(0.80, 0.96, 1.0, 0.75), 5.0, true)
+		elif kind == 21:
+			# Lobber channel: dotted mortar arc to the exact
+			# landing ring; the ring is the pool radius, so
+			# leaving it before the glob lands is the read.
+			for i: int in range(1, 12):
+				var t: float = float(i) / 12.0
+				var point := Vector2(length * t,
+						-sin(t * PI) * 130.0)
+				var dot_radius: float = lerpf(4.5, 9.0, t)
+				draw_circle(point, dot_radius + 2.5,
+						Color(0.05, 0.18, 0.02, 0.85))
+				draw_circle(point, dot_radius,
+						Color(0.62, 1.0, 0.25, 0.55 + 0.45 * t))
+			draw_circle(Vector2(length, 0), 150.0,
+					Color(0.45, 0.95, 0.20, 0.10 + 0.07 * pulse))
+			draw_arc(Vector2(length, 0), 150.0, 0.0, TAU, 64,
+					Color(0.62, 1.0, 0.25, 0.70 + 0.30 * pulse), 7.0, true)
+			draw_arc(Vector2(length, 0), 150.0 * (0.30 + 0.55 * pulse),
+					0.0, TAU, 56, Color(0.90, 1.0, 0.55, 0.85), 5.0, true)
 		elif kind == 9:
 			# Mender channel: green ring IS the heal radius.
 			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
@@ -1021,6 +1068,192 @@ class FrostShell:
 				Color(0.92, 0.99, 1.0, 0.8), 4.0, true)
 
 
+## Acid ring + droplet over the lobber so the artillery reads
+## before it ever channels. The droplet swells and drips.
+class LobberMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(0.62, 1.0, 0.25,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * 5.0) * 4.0
+		var c := Vector2(0, -66.0 + bob)
+		var drop := PackedVector2Array([
+				c + Vector2(0, -26),
+				c + Vector2(15, 2), c + Vector2(11, 16),
+				c + Vector2(-11, 16), c + Vector2(-15, 2)])
+		draw_colored_polygon(drop, Color(0.55, 0.95, 0.20, 0.98))
+		draw_polyline(drop + PackedVector2Array([drop[0]]),
+				Color(0.08, 0.32, 0.04, 0.98), 4.0, true)
+		draw_circle(c + Vector2(-5, 6), 4.5,
+				Color(0.92, 1.0, 0.75, 0.95))
+		var drip_y: float = fmod(_time * 90.0, 34.0)
+		draw_circle(c + Vector2(0, 20.0 + drip_y),
+				3.5 * (1.0 - drip_y / 40.0),
+				Color(0.62, 1.0, 0.25, 0.9))
+
+
+## The lobbed acid glob and the pool it leaves: a free-standing
+## node, so it lands and melts on even if the lobber dies.
+## Host/single copies splash and tick damage; client copies
+## are visual only (the host owns the melt and its kills).
+## The ring IS the pool radius -- no guessing the safe edge.
+class AcidMortar:
+	extends Node2D
+	var from_offset: Vector2 = Vector2.ZERO
+	var flight_left: float = 0.75
+	var flight_total: float = 0.75
+	var pool_left: float = 4.0
+	var pool_total: float = 4.0
+	var radius: float = 150.0
+	var hero_damage: float = 12.0
+	var damaging: bool = false
+	var _time: float = 0.0
+	var _landed: bool = false
+	var _tick_left: float = 0.5
+	var _hero_hit: bool = false
+	var _pack_kills: int = 0
+	var _secret_sent: bool = false
+	func _ready() -> void:
+		z_index = -1
+	func _process(delta: float) -> void:
+		_time += delta
+		if not _landed:
+			flight_left -= delta
+			if flight_left <= 0.0:
+				_land()
+		else:
+			pool_left -= delta
+			if damaging:
+				_tick_left -= delta
+				if _tick_left <= 0.0:
+					_tick_left += GameZombie.LOB_POOL_TICK
+					_pool_tick()
+			if pool_left <= 0.0:
+				if damaging:
+					Analytics.track("elite_event",
+							{"elite": "lobber",
+							"outcome": "hero_hit" if _hero_hit
+									else ("pack_melt"
+											if _pack_kills > 0
+											else "dodged")})
+				queue_free()
+				return
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 9.0)
+		if not _landed:
+			var frac: float = clampf(
+					1.0 - flight_left / flight_total, 0.0, 1.0)
+			draw_circle(Vector2.ZERO, radius,
+					Color(0.45, 0.95, 0.20, 0.10 + 0.08 * pulse))
+			draw_arc(Vector2.ZERO, radius, 0.0, TAU, 64,
+					Color(0.62, 1.0, 0.25, 0.75 + 0.25 * pulse),
+					7.0, true)
+			draw_arc(Vector2.ZERO, radius * frac, 0.0, TAU, 56,
+					Color(0.90, 1.0, 0.55, 0.9), 5.0, true)
+			var glob: Vector2 = from_offset * (1.0 - frac) \
+					+ Vector2(0, -sin(frac * PI) * 150.0 - 30.0)
+			var r: float = lerpf(16.0, 30.0, frac)
+			draw_circle(glob, r, Color(0.55, 0.95, 0.20, 0.98))
+			draw_arc(glob, r, 0.0, TAU, 32,
+					Color(0.08, 0.32, 0.04, 0.95), 4.0, true)
+			draw_circle(glob + Vector2(-r * 0.35, -r * 0.35),
+					r * 0.28, Color(0.92, 1.0, 0.75, 0.95))
+			return
+		var fade: float = clampf(pool_left / 0.8, 0.0, 1.0)
+		draw_circle(Vector2.ZERO, radius,
+				Color(0.45, 0.95, 0.20, (0.20 + 0.06 * pulse) * fade))
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 64,
+				Color(0.62, 1.0, 0.25, 0.85 * fade), 7.0, true)
+		draw_arc(Vector2.ZERO, radius * clampf(
+				pool_left / pool_total, 0.0, 1.0), 0.0, TAU, 56,
+				Color(0.90, 1.0, 0.55, 0.85 * fade), 5.0, true)
+		for i: int in 14:
+			var seed_a: float = float(i) * 2.39996
+			var seed_r: float = radius * 0.82 * sqrt(
+					fmod(float(i) * 0.61803, 1.0))
+			var at := Vector2(cos(seed_a) * seed_r,
+					sin(seed_a) * seed_r * 0.92)
+			var bubble: float = 4.0 + 5.0 * absf(sin(
+					_time * 3.2 + float(i) * 1.7))
+			draw_arc(at, bubble, 0.0, TAU, 20,
+					Color(0.85, 1.0, 0.55, 0.75 * fade), 3.5, true)
+	func _land() -> void:
+		_landed = true
+		UISoundManager.play_ui_sound("lobber_splash.wav")
+		if not damaging:
+			return
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			if not hero.visible or hero.is_hidden \
+					or hero.is_airborne or hero.hp <= 0.0:
+				continue
+			if hero.global_position.distance_to(global_position) \
+					<= radius:
+				_hero_hit = true
+				hero.take_contact_damage(
+						hero_damage * GameZombie.LOB_SPLASH_HERO_MULT,
+						global_position, 380.0)
+		_melt_pack(GameZombie.LOB_SPLASH_PACK_DAMAGE)
+	func _pool_tick() -> void:
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			if not hero.visible or hero.is_hidden \
+					or hero.is_airborne or hero.hp <= 0.0:
+				continue
+			if hero.global_position.distance_to(global_position) \
+					<= radius:
+				_hero_hit = true
+				hero.take_contact_damage(
+						hero_damage * GameZombie.LOB_POOL_HERO_MULT,
+						global_position, 120.0)
+		_melt_pack(GameZombie.LOB_POOL_PACK_DAMAGE)
+	func _melt_pack(amount: float) -> void:
+		for node: Node in get_tree().get_nodes_in_group("enemy"):
+			if not node is GameZombie:
+				continue
+			var other := node as GameZombie
+			if other.dead or other.is_caravan:
+				continue
+			if other.global_position.distance_to(global_position) \
+					<= radius:
+				var dmg: float = amount
+				if other.is_boss or other.is_exploder \
+						or other.is_shieldbearer \
+						or other.is_splitter or other.is_charger \
+						or other.is_mender or other.is_burrower \
+						or other.is_leaper or other.is_hooker \
+						or other.is_blinker or other.is_thief \
+						or other.is_planter or other.is_freezer \
+						or other.is_lobber:
+					dmg *= 0.5
+				other.take_damage(dmg, global_position, 60.0)
+				if other.dead:
+					_pack_kills += 1
+		if _pack_kills >= GameZombie.LOB_SECRET_PACK_KILLS \
+				and not _secret_sent:
+			_secret_sent = true
+			var game: Node = get_tree().current_scene
+			if game != null and game.has_method("note_acid_bath"):
+				game.call("note_acid_bath")
+
+
 ## Expanding blast ring left where a planter bomb went off.
 class BlastFlash:
 	extends Node2D
@@ -1125,7 +1358,7 @@ class PlanterBomb:
 							or other.is_mender or other.is_burrower \
 							or other.is_leaper or other.is_hooker \
 							or other.is_blinker or other.is_thief \
-							or other.is_planter or other.is_freezer:
+							or other.is_planter or other.is_freezer or other.is_lobber:
 						dmg *= 0.5
 					other.take_damage(dmg, global_position, 420.0)
 					if other.dead:
@@ -1656,6 +1889,9 @@ var _plant_cooldown: float = 3.2
 var is_freezer: bool = false
 var _freezer_mark: FreezerMark
 var _frost_cooldown: float = 3.4
+var is_lobber: bool = false
+var _lobber_mark: LobberMark
+var _lob_cooldown: float = 3.6
 ## Frozen solid by a freezer nova: seconds left as a statue.
 ## Host ticks the authoritative timer; clients mirror it for
 ## the ice shell through show_frost.
@@ -1848,6 +2084,8 @@ func _ready() -> void:
 		_apply_planter_look()
 	elif is_freezer:
 		_apply_freezer_look()
+	elif is_lobber:
+		_apply_lobber_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1894,6 +2132,7 @@ func _physics_process(delta: float) -> void:
 	_steal_cooldown = maxf(0.0, _steal_cooldown - delta)
 	_plant_cooldown = maxf(0.0, _plant_cooldown - delta)
 	_frost_cooldown = maxf(0.0, _frost_cooldown - delta)
+	_lob_cooldown = maxf(0.0, _lob_cooldown - delta)
 	_tick_frost(delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
@@ -1968,6 +2207,10 @@ func _process(delta: float) -> void:
 		_apply_freezer_look()
 	if _freezer_mark != null:
 		_freezer_mark.visible = not dead
+	if is_lobber and _lobber_mark == null:
+		_apply_lobber_look()
+	if _lobber_mark != null:
+		_lobber_mark.visible = not dead
 	if _frost_timer > 0.0 and _frost_shell == null:
 		_frost_shell = FrostShell.new()
 		_frost_shell.name = "FrostShell"
@@ -2142,7 +2385,7 @@ func apply_frost(duration: float) -> bool:
 	var elite: bool = is_boss or is_exploder or is_shieldbearer \
 			or is_splitter or is_charger or is_mender or is_burrower \
 			or is_leaper or is_hooker or is_blinker or is_thief \
-			or is_planter or is_freezer
+			or is_planter or is_freezer or is_lobber
 	var effective: float = duration * (0.5 if elite else 1.0)
 	_frost_timer = maxf(_frost_timer, effective)
 	if is_winding_up:
@@ -2412,6 +2655,15 @@ func _process_authoritative_ai() -> void:
 			_update_animation(false)
 			return
 		_frost_cooldown = 0.3
+	if is_lobber and _can_attack and _lob_cooldown <= 0.0 \
+				and distance >= LOB_MIN_RANGE \
+				and distance <= LOB_MAX_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_lobber_lob_attack(target)
+			_update_animation(false)
+			return
+		_lob_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -3256,13 +3508,13 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer else (4 if is_runner else 0))) + stolen_coins, is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber else (4 if is_runner else 0))) + stolen_coins, is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position,
 				CARAVAN_ESCAPE_SECONDS - _caravan_timer)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -3326,6 +3578,8 @@ func _die() -> void:
 		_planter_mark.visible = false
 	if _freezer_mark != null:
 		_freezer_mark.visible = false
+	if _lobber_mark != null:
+		_lobber_mark.visible = false
 	if _frost_shell != null:
 		_frost_shell.visible = false
 	if _frost_timer > 0.0:
@@ -3739,7 +3993,8 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_BLINK_CHANNEL \
 			or special_action_code == SPECIAL_BLINK_GONE \
 			or special_action_code == SPECIAL_PLANT_CHANNEL \
-			or special_action_code == SPECIAL_FROST_CHANNEL
+			or special_action_code == SPECIAL_FROST_CHANNEL \
+			or special_action_code == SPECIAL_LOB_CHANNEL
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -4247,7 +4502,7 @@ func _leap_land() -> void:
 					or other.is_shieldbearer \
 					or other.is_splitter or other.is_charger \
 					or other.is_mender or other.is_burrower \
-					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer:
+					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber:
 				dmg *= 0.5
 			other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "leaper",
@@ -4478,7 +4733,7 @@ func _blinker_blink_attack(target: GamePlayer) -> void:
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower \
 						or other.is_leaper or other.is_hooker \
-						or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer:
+						or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "blinker",
@@ -4790,6 +5045,77 @@ func _freezer_frost_attack(target: GamePlayer) -> void:
 		is_attacking = false
 
 
+func _apply_lobber_look() -> void:
+	if _lobber_mark != null:
+		return
+	_base_modulate = LOBBER_TINT
+	_base_sprite_scale = 1.12
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.0
+	_lobber_mark = LobberMark.new()
+	_lobber_mark.name = "LobberMark"
+	add_child(_lobber_mark)
+
+
+## Lobber attack: channel the landing ring on the predicted
+## hero spot, then lob the acid glob along the arc. Dash out
+## of the ring or bait it into the horde -- the pool melts its
+## own pack, and five pack kills from one pool earn the
+## nineteenth secret. Shove/echo interrupt the channel; a glob
+## already in the air lands even if the lobber dies right after.
+func _lobber_lob_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_LOB_CHANNEL
+	var aim: Vector2 = _predicted_target_position(target,
+			LOB_CHANNEL * 0.5 + LOB_FLIGHT * 0.5)
+	aim = _zone_clamped_point(aim)
+	telegraph_direction = (aim - global_position).normalized()
+	if telegraph_direction == Vector2.ZERO:
+		telegraph_direction = Vector2.RIGHT
+	telegraph_length = global_position.distance_to(aim)
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("lobber_channel.wav")
+	await get_tree().create_timer(LOB_CHANNEL).timeout
+	is_winding_up = false
+	if not is_instance_valid(self):
+		return
+	if dead or _windup_interrupted or is_echo_stunned() \
+			or _frost_timer > 0.0:
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		_lob_cooldown = maxf(_lob_cooldown, 2.0)
+		Analytics.track("elite_event", {"elite": "lobber",
+				"outcome": "interrupted"})
+		await get_tree().create_timer(0.25).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	_lob_cooldown = LOB_COOLDOWN
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	UISoundManager.play_ui_sound("lobber_spit.wav")
+	var game: Node = _find_game()
+	if game != null and game.has_method("spawn_acid_mortar"):
+		game.call("spawn_acid_mortar", global_position, aim,
+				attack_damage)
+	Analytics.track("elite_event", {"elite": "lobber",
+			"outcome": "lobbed"})
+	await get_tree().create_timer(LOB_RECOVERY).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
 ## Burrower attack: dive (shove/echo interrupt), the mound hunts
 ## the hero underground where it cannot be shot, a shaking ring
 ## telegraphs the exact eruption radius, then it bursts out --
@@ -4896,7 +5222,7 @@ func _burrower_burrow_attack(target: GamePlayer) -> void:
 						or other.is_shieldbearer \
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower or other.is_leaper \
-					or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer:
+					or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "burrower",

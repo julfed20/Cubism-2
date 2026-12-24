@@ -101,6 +101,11 @@ const SECRETS: Dictionary = {
 		"found": "You shattered 4 frozen zombies from one frost nova!",
 		"hint": "A frost ring can freeze its own pack…",
 	},
+	"acid_bath": {
+		"name": "ACID BATH",
+		"found": "One acid pool melted 5 of its own pack. Baited perfectly!",
+		"hint": "An acid ring can melt its own pack…",
+	},
 }
 
 @onready var cards: HBoxContainer = %Cards
