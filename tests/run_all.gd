@@ -80,6 +80,7 @@ const TESTS: Array[String] = [
 	"res://tests/aim_telegraphs_test.gd",
 	"res://tests/adaptive_horde_test.gd",
 	"res://tests/loot_lifetime_test.gd",
+	"res://tests/br_zone_zombies_test.gd",
 ]
 
 var _finished_code: int = -1

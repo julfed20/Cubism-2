@@ -901,6 +901,10 @@ const AMBUSH_MAX_WAIT: float = 25.0
 var hold_seconds: float = 0.0
 var facing_left: bool = false
 var dead: bool = false
+## Killed by the Battle Royale zone, not by a hero: no coin reward
+## and no kill credit (owner fairness rule 2026-12-24).
+var died_to_zone: bool = false
+var _taking_zone_damage: bool = false
 var _can_attack: bool = true
 var knockback_velocity: Vector2 = Vector2.ZERO
 var _resin_slows: Dictionary = {}
@@ -1210,6 +1214,8 @@ func _process_authoritative_ai() -> void:
 	if is_caravan:
 		_process_caravan_ai()
 		return
+	if _seek_zone_if_outside():
+		return
 	var lure: NoiseLure = _find_noise_lure()
 	if lure != null:
 		# Stop attacking players while distracted, but retain the attack cooldown.
@@ -1340,6 +1346,14 @@ func _process_spitter_ai(target: GamePlayer, offset: Vector2,
 	var strafe_sign: float = 1.0 if absi(hash(zombie_id)) % 2 == 0 else -1.0
 	velocity = offset.normalized().orthogonal() * strafe_sign \
 			* speed * 0.45 * _resin_speed_multiplier() * frenzy_speed_multiplier()
+	var zone: Dictionary = _zone_state()
+	if not zone.is_empty():
+		var center: Vector2 = zone["center"]
+		if (global_position + velocity * 0.6).distance_to(center) \
+				> float(zone["radius"]) - 40.0:
+			velocity = (center - global_position).normalized() \
+					* speed * 0.45 * _resin_speed_multiplier() \
+					* frenzy_speed_multiplier()
 	facing_left = offset.x < 0.0
 	move_and_slide()
 	network_position = global_position
@@ -1397,6 +1411,9 @@ func _find_noise_lure() -> NoiseLure:
 
 
 func _move_toward_position(at: Vector2, stopping_distance: float) -> void:
+	# Never steer out of the Battle Royale circle: a hero, lure or
+	# ambush bush outside pulls the zombie only to the safe edge.
+	at = _zone_clamped_point(at)
 	var offset: Vector2 = at - global_position
 	if not is_equal_approx(navigation_agent.target_desired_distance, stopping_distance):
 		navigation_agent.target_desired_distance = stopping_distance
@@ -1813,6 +1830,66 @@ func _is_current_target_valid() -> bool:
 	return is_instance_valid(_current_target) and _current_target.visible and not _current_target.is_hidden and not _current_target.is_airborne and _current_target.hp > 0.0
 
 
+## Battle Royale zone state from the game node, or {} outside BR.
+## Zombies read the same circle the heroes burn outside of.
+func _zone_state() -> Dictionary:
+	var game: Node = _find_game()
+	if game == null or not game.has_method("is_position_outside_zone"):
+		return {}
+	if not bool(game.call("is_battle_royale_mode")):
+		return {}
+	return {"center": game.get("zone_center"),
+			"radius": float(game.get("zone_radius")),
+			"outside": bool(game.call("is_position_outside_zone",
+					global_position))}
+
+
+## Destination pulled inside the zone (see game.zone_safe_point);
+## unchanged outside Battle Royale.
+func _zone_clamped_point(at: Vector2) -> Vector2:
+	var zone: Dictionary = _zone_state()
+	if zone.is_empty():
+		return at
+	var center: Vector2 = zone["center"]
+	var radius: float = float(zone["radius"])
+	var offset: Vector2 = at - center
+	var limit: float = maxf(radius - 70.0, 0.0)
+	if offset.length() <= limit or offset.length_squared() < 0.01:
+		return at
+	return center + offset.normalized() * limit
+
+
+## Outside the circle: abandon the hunt / ambush and run for the
+## safe edge (boss and elites too). Returns true when steering.
+func _seek_zone_if_outside() -> bool:
+	var zone: Dictionary = _zone_state()
+	if zone.is_empty() or not bool(zone["outside"]):
+		return false
+	if ambush_state == 2 or ambush_state == 3:
+		ambush_state = 0
+	var center: Vector2 = zone["center"]
+	var radius: float = float(zone["radius"])
+	var safe: Vector2 = _zone_clamped_point(global_position)
+	if safe.distance_to(center) >= radius:
+		safe = center
+	_move_toward_position(safe, 12.0)
+	return true
+
+
+## Zone burn: same tick the heroes take. Bypasses the shield (the
+## zone is not a bullet) and pays no coins / kill credit on death.
+func take_zone_damage(amount: float, zone_center: Vector2) -> void:
+	if dead or hp <= 0.0 or amount <= 0.0:
+		return
+	if amount >= hp:
+		died_to_zone = true
+		last_attacker_id = 0
+	# Source at own feet: no knockback, no shield block facing.
+	_taking_zone_damage = true
+	take_damage(amount, global_position, 0.0)
+	_taking_zone_damage = false
+
+
 func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_force: float = 0.0) -> void:
 	if ambush_state == 2:
 		# Shot in the bush: no free ambush after being spotted.
@@ -1828,7 +1905,7 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 		return
 	_last_hit_physics_frame = physics_frame
 	_invuln_timer = 0.03
-	if not _alerted:
+	if not _alerted and not _taking_zone_damage:
 		_alert()
 	if shield_blocks_hit(source_pos, knockback_force):
 		# Frontal bullet: the shield eats it and cracks. Overflow
@@ -1947,6 +2024,16 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	# Authoritative death (host/single only; clients get die_network):
 	# the game drops the coin reward so it replicates via the spawner.
 	var game: Node = _find_game()
+	if died_to_zone:
+		# The zone got this one: honest death, wave quota counts it,
+		# but no coins, no caravan payout, no kill credit.
+		if is_boss and game != null and game.has_method("on_boss_defeated"):
+			game.call("on_boss_defeated", is_secret_boss, global_position)
+		if NetworkManager.is_single:
+			_die()
+		else:
+			die_network.rpc()
+		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
 				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_screamer or is_shieldbearer else (4 if is_runner else 0))), is_boss)
@@ -2753,6 +2840,8 @@ static func caravan_flee_direction(at: Vector2, hero: Vector2,
 
 
 func _process_caravan_ai() -> void:
+	if _seek_zone_if_outside():
+		return
 	var hero: GamePlayer = _find_nearest_alive_player(INF)
 	if hero == null:
 		velocity = Vector2.ZERO

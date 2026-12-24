@@ -16,6 +16,21 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Fair BR zone for zombies 2026-12-24 (owner playtest: zombies
+  did not die to the zone, unfair): zombies outside the circle
+  burn on the same 0.5 s tick and 2->10 HP/s ramp as heroes,
+  boss/elites/caravan included; zone damage bypasses the shield
+  and does not alert. A zone kill is honest (wave quota counts
+  it, boss defeat still reports) but pays no coins and gives no
+  kill credit (died_to_zone). Steering: a zombie caught outside
+  abandons hunt/ambush and runs to the safe edge; movement
+  destinations (hero, lure, adaptive goal, caravan flee, spitter
+  strafe) are clamped inside the circle so zombies do not chase
+  out of the zone. tests/br_zone_zombies_test.gd in run_all
+  (safe-point pull, run back inside, burn/lethal/no-coins,
+  boss zone death, real BR match tick); run_all ALL TESTS PASS
+  (one flake on first run, green on rerun). Not published yet;
+  ships in the next morning build.
 - Secret boss, the Chest Keeper 2026-12-24 (hourly sprint,
   backlog #2 secrets + #3 secret collection): opening EVERY chest
   on the map by wave 6 of a classic run (Island 4, Desert 8; never
