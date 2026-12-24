@@ -1,6 +1,8 @@
 name: Build Cubism 2 (Web / Android debug / Windows)
 
 # Automatic builds on every push to main, plus a manual button.
+# Every push also publishes a GitHub Release tagged v<version>-<short sha>
+# with the Web/Windows/Android files.
 # Debug APK only: release signing needs the owner's keystore secrets
 # (see release.yml, manual) and is intentionally not set up here.
 
@@ -10,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -117,3 +119,26 @@ jobs:
             build/Cubism2-windows.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub Release (every push to main)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -oP 'config/version="\K[^"]+' project.godot)
+          SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
+          TAG="v${VERSION}-${SHORT_SHA}"
+          NOTES="Automatic build from commit ${SHORT_SHA} (push to main).
+
+          - Cubism2-web.zip — Web build (index.html at archive root)
+          - Cubism2-windows.zip — Windows build (exe + pck)
+          - Cubism2.apk — Android APK, DEBUG-signed: it will not install over a release-signed build. Release signing stays manual (see release.yml)."
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" build/Cubism2-web.zip build/Cubism2-windows.zip build/Cubism2.apk --clobber
+          else
+            gh release create "$TAG" build/Cubism2-web.zip build/Cubism2-windows.zip build/Cubism2.apk \
+              --title "Cubism 2 v${VERSION} (${SHORT_SHA})" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA"
+          fi
+          echo "::warning::release-ok $TAG"
