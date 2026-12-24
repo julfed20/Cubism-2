@@ -16,6 +16,30 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Adaptive horde 2026-12-24 (owner voice, support mode): zombies
+  learn the hero's habits and use them to beat him -- "a recipe
+  that learns from your decisions". scripts/adaptive_horde.gd
+  remembers favorite ground (256 px heat map), the favorite bush
+  he keeps running through, habitual dash direction, 2D strafe
+  rhythm (per-axis sign flips + period, any direction), habitual
+  velocity, fight range and favorite gun; memory decays as habits
+  change and persists locally per map between runs (faded on load,
+  never sent anywhere). From wave 3 a growing minority of the wave
+  is adaptive (15% -> 45% cap): spawns near the favorite ground,
+  ambushes/cuts the route back, up to 2 zombies wait hidden in the
+  favorite bush (translucent rustle, 0.45 s reveal warning + alert
+  + sound before hunting, 25 s give-up), spitters keep a wider band
+  vs close-range brawlers, and telegraphed shots (spitter glob,
+  runner lunge, boss stone) lead toward the predicted position --
+  velocity + habitual velocity + dash lead + strafe-pattern
+  displacement, so the boss shoots where the pacing hero will be.
+  Fair: no extra speed/damage, every telegraph stays, changing
+  habits erases the advantage. One honest hint once ever
+  ("The zombies remembered your favorite places!" RU/EN/SAH).
+  Host-authoritative online, ambush state in snapshots.
+  adaptive_horde_test in run_all; ALL TESTS PASS. Not published
+  yet; ships in the next morning build.
+
 - Random Classic spawn/respawn 2026-12-24 (owner voice, support
   mode): the hero now starts and respawns at a random safe place
   anywhere on the map instead of always around the spawn clearing,

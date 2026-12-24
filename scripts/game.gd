@@ -190,6 +190,18 @@ var _perk_pending: Dictionary = {} # peer_id -> Array[String] queued milestone r
 var _perk_kills_by_player: Dictionary = {} # peer_id -> personal kills (BR event)
 var _br_event_perk_done: Dictionary = {} # peer_id -> bool, once per BR match
 var _perk_rng := RandomNumberGenerator.new()
+## Adaptive horde (owner idea 2026-12-24): zombies learn the hero's
+## habits and a growing minority of each wave acts on them -- ambush
+## at favorite ground, wait in the favorite bush, lead shots toward
+## the habitual dash. Host/single only; clients mirror the result.
+var adaptive_horde := AdaptiveHorde.new()
+var _adaptive_observe_timer: float = 0.0
+var _adaptive_save_timer: float = 20.0
+var _adaptive_credit: float = 0.0
+var _adaptive_was_dashing: bool = false
+var _adaptive_was_hidden: bool = false
+const ADAPTIVE_OBSERVE_INTERVAL: float = 0.5
+const ADAPTIVE_MAX_BUSH_AMBUSHERS: int = 2
 var _portal_effect_revisions: Dictionary = {}
 
 
@@ -542,6 +554,7 @@ func _ready() -> void:
 	_configure_spawners()
 	_start_music()
 	_select_and_load_map()
+	_load_adaptive_habits()
 	_configure_match_rules()
 	_configure_portals()
 	_capture_wave_anchors()
@@ -761,6 +774,7 @@ func _process(delta: float) -> void:
 				_fps_sample_sum += Engine.get_frames_per_second()
 				_fps_sample_count += 1
 	_tick_context_tips()
+	_tick_adaptive_horde(delta)
 	if not match_finished and (NetworkManager.is_single or NetworkManager.is_host):
 		_tick_match_rules(delta)
 	if NetworkManager.is_host:
@@ -887,6 +901,139 @@ func _tick_context_tips() -> void:
 					tr("That's it — walk to the chest!"),
 					node, node.global_position, 48.0)
 			return
+
+
+func _adaptive_map_key() -> String:
+	return NetworkManager.map_name.to_lower()
+
+
+func _load_adaptive_habits() -> void:
+	adaptive_horde.from_dict(
+			GameState.adaptive_habits_for(_adaptive_map_key()))
+
+
+func _save_adaptive_habits() -> void:
+	if NetworkManager.is_client:
+		return
+	GameState.save_adaptive_habits(_adaptive_map_key(),
+			adaptive_horde.to_dict())
+
+
+## Watch the local hero and feed the horde's memory: where he
+## stands/runs (heat map), which bush he cuts through, which way he
+## dashes, how close he fights, which gun he holds, how he moves.
+func _tick_adaptive_horde(delta: float) -> void:
+	if match_finished or opening_action_active or tutorial_active:
+		return
+	if not NetworkManager.is_single and not NetworkManager.is_host:
+		return
+	var player: GamePlayer = _find_player(1)
+	if player == null or player.hp <= 0.0 or player.is_airborne:
+		return
+	adaptive_horde.observe_strafe(player.velocity, delta)
+	var dashing: bool = player.is_dashing()
+	if dashing and not _adaptive_was_dashing \
+			and player.velocity.length() > 1.0:
+		adaptive_horde.observe_dash(player.velocity.normalized())
+	_adaptive_was_dashing = dashing
+	if player.is_hidden and not _adaptive_was_hidden:
+		var nearest_bush: Node2D = null
+		var nearest_distance: float = INF
+		for node: Node in get_tree().get_nodes_in_group("stealth_bush"):
+			if node is Node2D:
+				var dist: float = (node as Node2D).global_position \
+						.distance_to(player.global_position)
+				if dist < nearest_distance:
+					nearest_distance = dist
+					nearest_bush = node as Node2D
+		if nearest_bush != null:
+			adaptive_horde.observe_bush(nearest_bush.global_position)
+	_adaptive_was_hidden = player.is_hidden
+	_adaptive_observe_timer -= delta
+	if _adaptive_observe_timer <= 0.0:
+		_adaptive_observe_timer = ADAPTIVE_OBSERVE_INTERVAL
+		adaptive_horde.observe_position(player.global_position)
+		adaptive_horde.observe_velocity(player.velocity)
+		adaptive_horde.observe_weapon(player.equipped_weapon_id())
+		var nearest_enemy: float = INF
+		for node: Node in entities.get_children():
+			if node is GameZombie and not (node as GameZombie).dead \
+					and not (node as GameZombie).is_caravan:
+				nearest_enemy = minf(nearest_enemy,
+						node.global_position.distance_to(
+								player.global_position))
+		adaptive_horde.observe_combat_distance(nearest_enemy)
+	_adaptive_save_timer -= delta
+	if _adaptive_save_timer <= 0.0:
+		_adaptive_save_timer = 20.0
+		_save_adaptive_habits()
+
+
+## Decide whether this spawn is one of the adaptive minority, and
+## arm it with what the horde has learned. Returns the zombie.
+func _arm_adaptive_zombie(zombie: GameZombie) -> GameZombie:
+	_adaptive_credit += AdaptiveHorde.adaptive_share(wave_number)
+	if _adaptive_credit < 1.0 or not adaptive_horde.has_habits():
+		return zombie
+	_adaptive_credit -= 1.0
+	var player: GamePlayer = _find_player(1)
+	var hero_position: Vector2 = player.global_position \
+			if player != null else zombie.global_position
+	zombie.is_adaptive = true
+	zombie.adaptive_lead = adaptive_horde.dash_lead()
+	zombie.adaptive_habitual_velocity = \
+			adaptive_horde.habitual_velocity()
+	zombie.adaptive_keep_distance = adaptive_horde.fights_close()
+	zombie.adaptive_strafe = adaptive_horde.strafe_pattern()
+	var bush: Dictionary = adaptive_horde.favorite_bush()
+	var ambushers: int = 0
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node is GameZombie and (node as GameZombie).ambush_state > 0 \
+				and not (node as GameZombie).dead:
+			ambushers += 1
+	if wave_number >= 4 and not bush.is_empty() \
+			and ambushers < ADAPTIVE_MAX_BUSH_AMBUSHERS \
+			and not zombie.is_spitter and not zombie.is_boss:
+		# Owner example: the bush he always runs through -- this one
+		# walks there and waits inside it, hidden, until he comes.
+		zombie.adaptive_goal = bush["point"]
+		zombie.has_adaptive_goal = true
+		zombie.ambush_state = 1
+	elif adaptive_horde.has_favorite_zone():
+		zombie.adaptive_goal = adaptive_horde.ambush_point(hero_position)
+		zombie.has_adaptive_goal = true
+	if not GameState.context_tip_done("adaptive_horde"):
+		GameState.mark_context_tip_done("adaptive_horde")
+		match_status = "The zombies remembered your favorite places!"
+	return zombie
+
+
+## Adaptive spawns come from the anchor nearest the favorite ground
+## (still a fair distance from the hero), so the ambush is already
+## forming where he likes to be. Falls back to the normal anchor.
+func _adaptive_spawn_position() -> Vector2:
+	var zone: Dictionary = adaptive_horde.favorite_zone()
+	var bush: Dictionary = adaptive_horde.favorite_bush()
+	var focus: Vector2 = bush["point"] if not bush.is_empty() \
+			else (zone["point"] if not zone.is_empty() else Vector2.ZERO)
+	if focus == Vector2.ZERO:
+		return _wave_spawn_position()
+	var player: GamePlayer = _find_player(1)
+	var hero_position: Vector2 = player.global_position \
+			if player != null else focus
+	var anchors: Array[Vector2] = _wave_anchors.duplicate()
+	anchors.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		return a.distance_squared_to(focus) < b.distance_squared_to(focus))
+	for anchor: Vector2 in anchors:
+		if anchor.distance_to(hero_position) < 650.0:
+			continue
+		for radius: float in [0.0, 48.0, 96.0]:
+			for step: int in 8:
+				var candidate: Vector2 = anchor + Vector2.RIGHT.rotated(
+						TAU * float(step) / 8.0) * radius
+				if _is_spawn_point_clear(candidate):
+					return candidate
+	return _wave_spawn_position()
 
 
 func _tick_match_rules(delta: float) -> void:
@@ -1625,6 +1772,7 @@ func _tick_waves(delta: float) -> void:
 			# on the next launch.
 			_finish_match(true, "Ring cleared")
 			return
+		_save_adaptive_habits()
 		_wave_intermission_timer = WAVE_INTERMISSION
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 		if not is_battle_royale_mode():
@@ -1771,7 +1919,9 @@ func _spawn_wave_zombie() -> void:
 	var spawn_index: int = _next_wave_zombie_id
 	var zombie_id: String = "wave%d_%d" % [wave_number, spawn_index]
 	_next_wave_zombie_id += 1
-	var at: Vector2 = _wave_spawn_position()
+	var at: Vector2 = _adaptive_spawn_position() \
+			if AdaptiveHorde.adaptive_share(wave_number) > 0.0 \
+			and adaptive_horde.has_habits() else _wave_spawn_position()
 	var hp: float = wave_zombie_hp(wave_number)
 	var damage: float = wave_zombie_damage(wave_number)
 	# Per-zombie speed variance so a wave arrives as a ragged pack,
@@ -1825,9 +1975,10 @@ func _spawn_wave_zombie() -> void:
 		speed = shieldbearer_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
 		match_status = "Shield zombie! Flank it!"
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
-			is_runner, damage, false, is_spitter, is_exploder,
-			is_screamer, is_shieldbearer), true)
+	var zombie: GameZombie = _arm_adaptive_zombie(_make_wave_zombie(
+			zombie_id, at, hp, speed, is_runner, damage, false,
+			is_spitter, is_exploder, is_screamer, is_shieldbearer))
+	entities.add_child(zombie, true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
@@ -1935,8 +2086,15 @@ func _spawn_boss() -> void:
 	var at: Vector2 = _wave_spawn_position()
 	var hp: float = boss_hp(wave_number, is_battle_royale_mode())
 	var damage: float = boss_bat_damage(wave_number)
-	entities.add_child(_make_wave_zombie(zombie_id, at, hp, boss_speed(),
-			false, damage, true), true)
+	var boss: GameZombie = _make_wave_zombie(zombie_id, at, hp,
+			boss_speed(), false, damage, true)
+	if adaptive_horde.has_habits():
+		boss.is_adaptive = true
+		boss.adaptive_lead = adaptive_horde.dash_lead()
+		boss.adaptive_habitual_velocity = \
+				adaptive_horde.habitual_velocity()
+		boss.adaptive_strafe = adaptive_horde.strafe_pattern()
+	entities.add_child(boss, true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, boss_speed(), false,
@@ -1947,6 +2105,7 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 	if match_finished:
 		return
 	match_finished = true
+	_save_adaptive_habits()
 	match_winner_id = winner_id
 	var match_end_props: Dictionary = {
 		"won": won if winner_id <= 0 else winner_id == (1 if NetworkManager.is_single else NetworkManager.get_local_player_id()),
@@ -2147,6 +2306,7 @@ func _broadcast_snapshot() -> void:
 			"y": world_position.y,
 			"hp": zombie.hp,
 			"zombie_id": zombie.zombie_id,
+			"ambush": zombie.ambush_state,
 		}
 
 	var portal_states: Dictionary = _portal_states()
@@ -2237,6 +2397,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 			zombie.set_trajectory(trajectory_position, trajectory_velocity)
 		zombie.hp = float(zombie_state.get("hp", zombie.hp))
 		zombie.network_health = zombie.hp
+		zombie.ambush_state = int(zombie_state.get("ambush", 0))
 
 
 func _configure_spawners() -> void:

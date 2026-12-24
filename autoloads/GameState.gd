@@ -57,6 +57,11 @@ var tutorial_done: bool = false
 ## Each tip shows once ever, in any mode including online.
 var context_tips_done: Dictionary = {}
 var onboarding_stage: int = STAGE_RING
+## Adaptive horde memory (owner idea 2026-12-24): per-map habit data
+## (favorite ground/bush, dash direction, fight range, gun) the
+## zombies learn from. Stored locally only, faded between runs by
+## AdaptiveHorde.from_dict; never sent anywhere.
+var adaptive_habits: Dictionary = {}
 var _launch_registered: bool = false
 var _instant_action_pending: bool = false
 var _tutorial_pending: bool = false
@@ -120,6 +125,12 @@ func load_settings() -> void:
 		onboarding_stage = clampi(int(config.get_value(
 				"progress", "onboarding_stage", STAGE_RING)),
 				STAGE_RING, STAGE_DONE)
+		var habits_json: String = str(config.get_value(
+				"progress", "adaptive_habits", ""))
+		if not habits_json.is_empty():
+			var parsed: Variant = JSON.parse_string(habits_json)
+			if parsed is Dictionary:
+				adaptive_habits = parsed
 		contracts_last_reset_date = maxi(0, int(config.get_value("contracts", "last_reset_date", 0)))
 		daily_best_wave_today = maxi(0, int(config.get_value("daily", "best_wave_today", 0)))
 		daily_best_wave_ever = maxi(0, int(config.get_value("daily", "best_wave_ever", 0)))
@@ -208,6 +219,16 @@ func mark_tutorial_done() -> void:
 	if tutorial_done:
 		return
 	tutorial_done = true
+	_save_progress()
+
+
+func adaptive_habits_for(map_key: String) -> Dictionary:
+	var data: Variant = adaptive_habits.get(map_key, {})
+	return data if data is Dictionary else {}
+
+
+func save_adaptive_habits(map_key: String, data: Dictionary) -> void:
+	adaptive_habits[map_key] = data
 	_save_progress()
 
 
@@ -526,6 +547,8 @@ func _save_progress() -> Error:
 	config.set_value("progress", "context_tips",
 			",".join(PackedStringArray(context_tips_done.keys())))
 	config.set_value("progress", "onboarding_stage", onboarding_stage)
+	config.set_value("progress", "adaptive_habits",
+			JSON.stringify(adaptive_habits))
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
 	config.set_value("daily", "best_wave_today", daily_best_wave_today)
 	config.set_value("daily", "best_wave_ever", daily_best_wave_ever)
