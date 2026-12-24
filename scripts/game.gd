@@ -202,6 +202,17 @@ var _secret_boss_spawned: bool = false
 const ECLIPSE_SECONDS: float = 40.0
 var eclipse_time_left: float = 0.0
 var _eclipse_modulate: CanvasModulate = null
+## Unstable portals (roadmap layer 2, third random match event):
+## classic waves 8/17/26... the portals crackle magenta and stay
+## OPEN the whole event -- a free escape hatch -- but the exit is
+## scrambled: heroes are thrown to random safe ground 260-520 px
+## from the exit end instead of landing on it. Risk for speed.
+## Host/single owns the timer; clients mirror it via match state
+## and the portal-state sync carries the unstable flag.
+const UNSTABLE_PORTALS_SECONDS: float = 45.0
+const UNSTABLE_EXIT_MIN: float = 260.0
+const UNSTABLE_EXIT_MAX: float = 520.0
+var unstable_portals_time_left: float = 0.0
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
 var _spy_hint_shown: bool = false
@@ -318,16 +329,33 @@ func sync_portal_states(states: Dictionary) -> void:
 
 
 func _on_portal_player_teleported(player: GamePlayer, departure: Vector2, arrival: Vector2, pair_id: String) -> void:
+	# Unstable portals: the exit throws the hero to scrambled safe
+	# ground near the exit end (host/single decides, clients get
+	# the final arrival in the transfer RPC below).
+	var final_arrival: Vector2 = arrival
+	if unstable_portals_time_left > 0.0 and not NetworkManager.is_client:
+		final_arrival = _scrambled_portal_arrival(arrival, player)
+		if final_arrival != arrival:
+			player.global_position = final_arrival
+			player.velocity = Vector2.ZERO
+			player.knockback_velocity = Vector2.ZERO
+			player.set_trajectory(final_arrival, Vector2.ZERO)
+			player.network_position_q = Vector2i(
+				NetworkManager.quantize(final_arrival.x),
+				NetworkManager.quantize(final_arrival.y))
+			var pair: PortalPair = _portal_pairs.get(pair_id) as PortalPair
+			if pair != null:
+				pair.play_transfer_effect(arrival, final_arrival)
 	# Advance the movement epoch so old client packets cannot undo a portal transfer.
 	player.movement_revision += 1
 	if NetworkManager.is_host:
-		sync_portal_transfer.rpc(pair_id, int(player.peer_id), departure, arrival, player.movement_revision)
+		sync_portal_transfer.rpc(pair_id, int(player.peer_id), departure, final_arrival, player.movement_revision)
 	# Portal perks resolve where the teleport is authoritative.
 	if not NetworkManager.is_client:
 		player.on_portal_exit_perks()
 		if player.portal_blast_ready():
 			player.arm_portal_blast_cooldown()
-			_portal_blast(arrival, int(player.peer_id))
+			_portal_blast(final_arrival, int(player.peer_id))
 
 
 ## Blast Exit perk: portal arrival wave -- knockback + 0.6 s stun
@@ -935,6 +963,7 @@ func on_hero_gunshot(at: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	_tick_eclipse(delta)
+	_tick_unstable_portals(delta)
 	_tick_perk_deadlines(delta)
 	# One FPS sample a second (first 2 s skipped: scene-load hitch is
 	# load time, not match performance). Cheap enough for any phone.
@@ -979,6 +1008,11 @@ func _tick_context_tips() -> void:
 	var player: GamePlayer = _find_player(local_id)
 	if player == null or player.is_airborne or player.hp <= 0.0:
 		return
+	if unstable_portals_time_left > 0.0:
+		if hud.call("show_context_tip", "unstable_portals",
+				tr("Portals are unstable! They stay open — but exits throw you aside!"),
+				Rect2(), ""):
+			return
 	if eclipse_time_left > 0.0:
 		if hud.call("show_context_tip", "eclipse",
 				tr("Eclipse! Zombies are faster — but coins pay double!"),
@@ -1219,7 +1253,7 @@ func _tick_match_rules(delta: float) -> void:
 		if _state_sync_timer >= 0.2:
 			_state_sync_timer = 0.0
 			if NetworkManager.is_host:
-				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left)
+				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left)
 		return
 	match_elapsed += delta
 	_tick_waves(delta)
@@ -1289,7 +1323,7 @@ func _tick_match_rules(delta: float) -> void:
 	if _state_sync_timer >= 0.2:
 		_state_sync_timer = 0.0
 		if NetworkManager.is_host:
-			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left)
+			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left)
 
 
 func _remaining_enemies() -> int:
@@ -1965,6 +1999,9 @@ func _tick_waves(delta: float) -> void:
 			if wave_has_eclipse(wave_number, is_battle_royale_mode()) \
 					and not opening_action_active and not tutorial_active:
 				_start_eclipse()
+			if wave_has_unstable_portals(wave_number, is_battle_royale_mode()) \
+					and not opening_action_active and not tutorial_active:
+				_start_unstable_portals()
 		return
 	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
 	var boss_alive: bool = _boss_alive()
@@ -1991,6 +2028,8 @@ func _tick_waves(delta: float) -> void:
 		_save_adaptive_habits()
 		if eclipse_time_left > 0.0:
 			_end_eclipse()
+		if unstable_portals_time_left > 0.0:
+			_end_unstable_portals()
 		_wave_intermission_timer = WAVE_INTERMISSION
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 		if not is_battle_royale_mode():
@@ -2401,6 +2440,92 @@ func _apply_eclipse_visual() -> void:
 			(node as GameZombie).eclipse_active = active
 
 
+## Unstable portals (roadmap layer 2, third random match event):
+## waves 8/17/26/44... -- never boss (5/10..), caravan (%3==1) or
+## eclipse (%6==0) waves, never BR. For UNSTABLE_PORTALS_SECONDS
+## every portal pair stays open (no closed phase) but exits are
+## scrambled to safe ground UNSTABLE_EXIT_MIN..MAX px from the
+## exit end: a free escape hatch you cannot aim. Pure cadence,
+## unit-tested.
+static func wave_has_unstable_portals(wave: int, battle_royale: bool) -> bool:
+	if battle_royale:
+		return false
+	return wave >= 8 and wave % 9 == 8 and wave % 5 != 0
+
+
+func _start_unstable_portals() -> void:
+	if unstable_portals_time_left > 0.0 or _portal_pairs.is_empty():
+		return
+	unstable_portals_time_left = UNSTABLE_PORTALS_SECONDS
+	_apply_unstable_portals()
+	match_status = "Unstable portals!"
+	UISoundManager.play_ui_sound("portal_unstable.wav")
+	Analytics.track("match_event", {"event": "unstable_portals",
+			"outcome": "started", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+func _end_unstable_portals() -> void:
+	if unstable_portals_time_left <= 0.0:
+		return
+	unstable_portals_time_left = 0.0
+	_apply_unstable_portals()
+	if not match_finished:
+		match_status = "Portals are stable again!"
+	Analytics.track("match_event", {"event": "unstable_portals",
+			"outcome": "ended", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+## Every peer ticks its own copy down (host state sync corrects
+## clients 5x/s); only host/single announces the end.
+func _tick_unstable_portals(delta: float) -> void:
+	if unstable_portals_time_left <= 0.0:
+		return
+	unstable_portals_time_left = maxf(0.0, unstable_portals_time_left - delta)
+	if unstable_portals_time_left > 0.0:
+		return
+	if NetworkManager.is_client:
+		_apply_unstable_portals()
+	else:
+		unstable_portals_time_left = 0.001
+		_end_unstable_portals()
+
+
+## Flip every pair between the normal open/closed cadence and the
+## always-open unstable state; host pushes the flag to clients.
+func _apply_unstable_portals() -> void:
+	var active: bool = unstable_portals_time_left > 0.0
+	for pair: PortalPair in _portal_pairs.values():
+		pair.set_unstable(active)
+	if NetworkManager.is_host:
+		sync_portal_states.rpc(_portal_states())
+
+
+## Scrambled exit: random safe ground in the ring around the exit
+## end, preferring spots away from zombies; the plain exit is the
+## last resort so a teleport never fails or lands in a wall.
+func _scrambled_portal_arrival(exit_pos: Vector2,
+		player: GamePlayer) -> Vector2:
+	var best: Vector2 = exit_pos
+	var best_threat: float = -1.0
+	for attempt: int in range(28):
+		var angle: float = randf() * TAU
+		var radius: float = randf_range(UNSTABLE_EXIT_MIN, UNSTABLE_EXIT_MAX)
+		var candidate: Vector2 = exit_pos + Vector2.from_angle(angle) * radius
+		if not _is_spawn_area_clear(candidate):
+			continue
+		var threat: float = _nearest_threat_distance(candidate, player)
+		if threat >= 220.0:
+			return candidate
+		if threat > best_threat:
+			best_threat = threat
+			best = candidate
+	return best
+
+
 ## Secret boss (roadmap layer 2, first secret): open EVERY chest
 ## on the map by wave 6 of a classic run and the Chest Keeper --
 ## a golden boss guarding the loot -- wakes up and hunts you.
@@ -2620,17 +2745,21 @@ func get_portal_hud_state() -> Dictionary:
 	var first_pair: PortalPair = _portal_pairs.values().front() as PortalPair
 	if first_pair == null:
 		return {"available": false}
+	var unstable: bool = unstable_portals_time_left > 0.0
 	return {
 		"available": true,
 		"open": first_pair.is_open,
-		"remaining": maxf(first_pair._remaining, 0.0),
+		"unstable": unstable,
+		"remaining": unstable_portals_time_left if unstable
+			else maxf(first_pair._remaining, 0.0),
 	}
 
 
 @rpc("authority", "call_remote", "unreliable")
 func receive_match_state(time_left: float, radius: float, status: String, finished: bool,
 		winner_id: int = -1, wave: int = 1, defeated: int = 0,
-		lives: Dictionary = {}, eclipse_left: float = 0.0) -> void:
+		lives: Dictionary = {}, eclipse_left: float = 0.0,
+		unstable_left: float = 0.0) -> void:
 	# Classic sends survival time in the time slot; BR sends time left.
 	if is_battle_royale_mode():
 		match_time_left = time_left
@@ -2649,6 +2778,11 @@ func receive_match_state(time_left: float, radius: float, status: String, finish
 		_apply_eclipse_visual()
 	else:
 		eclipse_time_left = eclipse_left
+	if (unstable_left > 0.0) != (unstable_portals_time_left > 0.0):
+		unstable_portals_time_left = unstable_left
+		_apply_unstable_portals()
+	else:
+		unstable_portals_time_left = unstable_left
 	if finished:
 		_bank_match_coins()
 	if finished and winner_id > 0:

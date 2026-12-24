@@ -12,6 +12,8 @@ const PORTAL_ANIMATION_FPS: float = 8.0
 
 var _radius: float = 38.0
 var _open: bool = false
+var _unstable: bool = false
+var _flicker_time: float = 0.0
 
 @onready var _entry_shape: CollisionShape2D = $EntryShape
 @onready var _portal_sprite: AnimatedSprite2D = $AnimatedSprite2D
@@ -25,8 +27,21 @@ func _ready() -> void:
 	_update_sprite_state()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_sync_pair()
+	if _unstable and _open:
+		# Magenta crackle: fast flicker + pulse so the event reads
+		# at a glance, even mid-fight on a phone.
+		_flicker_time += delta
+		var pulse: float = 0.5 + 0.5 * sin(_flicker_time * 18.0)
+		_portal_sprite.modulate = Color(1.0, 0.45 + 0.4 * pulse, 1.0)
+		var sprite_scale: float = 1.0 + 0.16 * pulse
+		_portal_sprite.scale = Vector2.ONE * sprite_scale
+		_portal_sprite.speed_scale = 2.2
+	elif _portal_sprite.scale != Vector2.ONE:
+		_portal_sprite.scale = Vector2.ONE
+		_portal_sprite.speed_scale = 1.0
+		_update_sprite_state()
 
 
 func _sync_pair() -> void:
@@ -50,6 +65,7 @@ func _sync_pair() -> void:
 		valid = pair.to_global(a).distance_to(pair.to_global(b)) > radius * 2.0
 	var was_open: bool = _open
 	_open = bool(pair.get("is_open")) and valid
+	_unstable = bool(pair.get("unstable")) and valid
 	if was_open != _open:
 		_update_sprite_state()
 	if not Engine.is_editor_hint():

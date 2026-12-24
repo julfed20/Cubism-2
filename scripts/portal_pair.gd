@@ -15,6 +15,9 @@ signal player_teleported(player: GamePlayer, departure: Vector2, arrival: Vector
 @export var closed_duration: float = 12.0
 
 var is_open: bool = false
+## Unstable-portals event: pair stays open, endpoints crackle
+## magenta, and the match scrambles the exit (see game.gd).
+var unstable: bool = false
 var _elapsed: float = 0.0
 var _remaining: float = 0.0
 var _revision: int = 0
@@ -84,7 +87,29 @@ func _physics_process(delta: float) -> void:
 		try_teleport(node as GamePlayer)
 
 
+## Flip the unstable state. Ending it restarts the normal cadence
+## from a fresh open window, so portals never slam shut the frame
+## the event ends.
+func set_unstable(value: bool) -> void:
+	if unstable == value:
+		if value:
+			_set_open(true)
+		return
+	unstable = value
+	_revision += 1
+	if unstable:
+		_remaining = 0.0
+		_set_open(true)
+	else:
+		_elapsed = initial_delay
+		_update_schedule()
+
+
 func _update_schedule() -> void:
+	if unstable:
+		_remaining = 0.0
+		_set_open(true)
+		return
 	if _elapsed < initial_delay:
 		_remaining = initial_delay - _elapsed
 		_set_open(false)
@@ -159,6 +184,7 @@ func try_teleport(player: GamePlayer) -> bool:
 func get_open_state() -> Dictionary:
 	return {
 		"open": is_open, "remaining": _remaining, "revision": _revision,
+		"unstable": unstable,
 		"point_a": to_global(point_a), "point_b": to_global(point_b),
 	}
 
@@ -185,6 +211,8 @@ func apply_open_state(state: Dictionary) -> bool:
 	if revision < 0 or revision < _received_revision:
 		return false
 	_received_revision = revision
+	if state.get("unstable") is bool:
+		unstable = bool(state["unstable"])
 	_remaining = float(remaining)
 	point_a = to_local(world_a)
 	point_b = to_local(world_b)

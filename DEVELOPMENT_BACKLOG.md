@@ -16,6 +16,27 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Unstable portals, third random match event 2026-12-24 (hourly
+  sprint, backlog #2, roadmap volume layer): classic waves
+  8/17/26/44... (never boss/caravan/eclipse, never BR) the portals
+  crackle magenta and stay OPEN for 45 s -- a free escape hatch --
+  but exits are scrambled: heroes are thrown to random safe ground
+  260-520 px from the exit end (clear-area + threat checks, plain
+  exit as last resort), so the escape cannot be aimed. Magenta
+  flicker/pulse + faster spin on endpoints, HUD toast counts the
+  event down, synthesized portal_unstable.wav, one-time context
+  tip RU/EN/SAH, analytics match_event unstable_portals
+  started/ended (ANALYTICS.md), timer mirrored to clients in match
+  state, unstable flag in portal-state sync, scrambled arrival in
+  the transfer RPC, blast-exit perk resolves at the thrown spot.
+  tests/unstable_portals_test.gd in run_all (cadence/no-overlap to
+  wave 90, forced open, scrambled ring, timer end, stable exit
+  exact again); screenshots hidden_files/unstable-portals-event/
+  (crackle, thrown 2400x1080; first shot caught status truncation
+  and a 0 s portal toast -- both fixed), harness
+  tools/unstable_portals_shot. Not published yet; ships in the next
+  morning build + devlog ("the portals throw you aside").
+  Remainder in Next #2.
 - Eclipse dark wave 2026-12-24 (hourly sprint, backlog #2,
   second random match event): every sixth classic wave
   (6/12/18/24/36, never boss wave 30, never BR, never a caravan

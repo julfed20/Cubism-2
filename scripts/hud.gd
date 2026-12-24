@@ -937,7 +937,10 @@ func _update_portal_hint(game: Node) -> void:
 		portal_toast.hide()
 		return
 	portal_toast.show()
-	if is_open:
+	if bool(state.get("unstable", false)):
+		portal_label.text = tr("UNSTABLE PORTALS") + "  •  %d s" % seconds
+		portal_label.add_theme_color_override("font_color", Color("ff9df5"))
+	elif is_open:
 		portal_label.text = tr("Spark Route: OPEN") + "  •  %d s" % seconds
 		portal_label.add_theme_color_override("font_color", Color("ecd7a4"))
 	else:
