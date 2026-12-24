@@ -1,0 +1,119 @@
+name: Build Cubism 2 (Web / Android debug / Windows)
+
+# Automatic builds on every push to main, plus a manual button.
+# Debug APK only: release signing needs the owner's keystore secrets
+# (see release.yml, manual) and is intentionally not set up here.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Godot 4.7.2 + export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: "4.7.2"
+          use-dotnet: false
+          include-templates: true
+
+      - name: Setup JDK 17 (Android export)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Run tests (run_all)
+        timeout-minutes: 25
+        run: |
+          # One retry: zombie_pathfinding is a known load-sensitive flake.
+          for attempt in 1 2; do
+            echo "=== run_all attempt $attempt ==="
+            if godot --headless --path . res://tests/run_all.tscn 2>&1 | tee /tmp/run_all.log; then
+              grep -E "ALL TESTS" /tmp/run_all.log && { echo "::warning::tests-ok"; exit 0; }
+            fi
+            grep -E "FAIL|failures: [1-9]|ERROR|SCRIPT ERROR" /tmp/run_all.log | tail -20 | while IFS= read -r line; do echo "::error::$line"; done || true
+            tail -5 /tmp/run_all.log | while IFS= read -r line; do echo "::error::tail: $line"; done
+          done
+          echo "run_all failed twice"
+          exit 1
+
+      - name: Export Web
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee /tmp/web.log || { tail -15 /tmp/web.log | while IFS= read -r l; do echo "::error::web: $l"; done; exit 1; }
+          test -f build/web/index.html
+          (cd build/web && zip -r ../Cubism2-web.zip .)
+          echo "::warning::web-ok $(du -h build/Cubism2-web.zip | cut -f1)"
+
+      - name: Export Windows
+        run: |
+          mkdir -p build/windows
+          godot --headless --path . --export-release "Windows Desktop" build/windows/Cubism2.exe 2>&1 | tee /tmp/win.log || { tail -15 /tmp/win.log | while IFS= read -r l; do echo "::error::win: $l"; done; exit 1; }
+          test -f build/windows/Cubism2.exe
+          test -f build/windows/Cubism2.pck
+          (cd build/windows && zip -r ../Cubism2-windows.zip .)
+          echo "::warning::windows-ok $(du -h build/Cubism2-windows.zip | cut -f1)"
+
+      - name: Configure Android SDK + debug keystore
+        run: |
+          trap 'echo "::error::android-config failed at line $LINENO"' ERR
+          echo "::warning::env ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT JAVA_HOME=$JAVA_HOME"
+          ls "$ANDROID_HOME/cmdline-tools" 2>&1 | while IFS= read -r l; do echo "::warning::cmdline-tools: $l"; done || true
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "build-tools;35.0.0" "platforms;android-35" > /tmp/sdk.log 2>&1 || { tail -15 /tmp/sdk.log | while IFS= read -r l; do echo "::error::sdk: $l"; done; exit 1; }
+          mkdir -p ~/.config/godot ~/.local/share/godot/keystores
+          rm -f ~/.local/share/godot/keystores/debug.keystore
+          "$JAVA_HOME/bin/keytool" -genkeypair -v \
+            -keystore ~/.local/share/godot/keystores/debug.keystore \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" > /tmp/keytool.log 2>&1 || { cat /tmp/keytool.log | while IFS= read -r l; do echo "::error::keytool: $l"; done; ls -la "$JAVA_HOME/bin/keytool" 2>&1 | while IFS= read -r l; do echo "::error::ls: $l"; done; exit 1; }
+          cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.local/share/godot/keystores/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          echo "::warning::android-config-ok sdk=$ANDROID_HOME java=$JAVA_HOME"
+
+      - name: Export Android debug APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/Cubism2.apk 2>&1 | tee /tmp/apk.log || { tail -20 /tmp/apk.log | while IFS= read -r l; do echo "::error::apk: $l"; done; exit 1; }
+          test -f build/Cubism2.apk
+          echo "::warning::apk-ok $(du -h build/Cubism2.apk | cut -f1)"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cubism2-builds-${{ github.sha }}
+          path: |
+            build/Cubism2-web.zip
+            build/Cubism2.apk
+            build/Cubism2-windows.zip
+          if-no-files-found: error
+          retention-days: 30
