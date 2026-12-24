@@ -156,6 +156,23 @@ const LEAP_HERO_DAMAGE_MULT: float = 1.35
 const LEAP_PACK_DAMAGE: float = 45.0
 const LEAP_COOLDOWN: float = 6.5
 const LEAP_RECOVERY: float = 0.8
+## Elite hooker (roadmap layer 2): an indigo zombie that casts a
+## hook on a chain -- telegraph line + exact catch ring on the
+## predicted hero spot, then reels a caught hero toward the pack.
+## Sidestep the ring, dash to snap the chain, or kill it mid-reel
+## for the thirteenth secret. Shove/echo interrupt the cast.
+const SPECIAL_HOOK_WINDUP: int = 14
+const SPECIAL_HOOK_REEL: int = 15
+const HOOKER_TINT := Color(0.55, 0.65, 1.60)
+const HOOK_MIN_RANGE: float = 340.0
+const HOOK_MAX_RANGE: float = 640.0
+const HOOK_WINDUP: float = 0.70
+const HOOK_CATCH_RADIUS: float = 76.0
+const HOOK_REEL_TIME: float = 1.0
+const HOOK_REEL_SPEED: float = 360.0
+const HOOK_REEL_STOP: float = 120.0
+const HOOK_COOLDOWN: float = 7.0
+const HOOK_RECOVERY: float = 0.7
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -492,6 +509,30 @@ class AttackTelegraph:
 			draw_arc(Vector2(length, 0),
 					132.0 * (0.30 + 0.55 * pulse), 0.0, TAU, 56,
 					Color(0.65, 1.0, 0.95, 0.85), 5.0, true)
+		elif kind == 14 or kind == 15:
+			# Hooker: dashed cast line to the exact catch ring;
+			# kind 15 is the live chain, taut to the caught hero.
+			var hot: float = 1.0 if kind == 15 else 0.55
+			var dash_x: float = 36.0
+			while dash_x < length - 16.0:
+				var dash_end: float = minf(dash_x + (30.0 if kind == 15 else 22.0), length)
+				draw_line(Vector2(dash_x, 0), Vector2(dash_end, 0),
+						Color(0.08, 0.10, 0.30, 0.9), 9.0, true)
+				draw_line(Vector2(dash_x, 0), Vector2(dash_end, 0),
+						Color(0.55, 0.70, 1.0, 0.55 + 0.45 * hot), 5.0, true)
+				dash_x += 34.0 if kind == 15 else 42.0
+			# The hook itself at the end of the chain.
+			draw_arc(Vector2(length, -18), 24.0, -0.4, PI * 1.25, 24,
+					Color(0.85, 0.90, 1.0, 0.95), 8.0, true)
+			draw_line(Vector2(length + 22, -26), Vector2(length + 34, -44),
+					Color(0.85, 0.90, 1.0, 0.95), 7.0, true)
+			if kind == 14:
+				draw_circle(Vector2(length, 0), 76.0,
+						Color(0.35, 0.50, 1.0, 0.10 + 0.06 * pulse))
+				draw_arc(Vector2(length, 0), 76.0, 0.0, TAU, 48,
+						Color(0.55, 0.70, 1.0, 0.65 + 0.35 * pulse), 7.0, true)
+				draw_arc(Vector2(length, 0), 76.0 * (0.30 + 0.55 * pulse),
+						0.0, TAU, 40, Color(0.80, 0.88, 1.0, 0.85), 5.0, true)
 		elif kind == 9:
 			# Mender channel: green ring IS the heal radius.
 			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
@@ -636,6 +677,34 @@ class LeaperMark:
 					Vector2(-18, cy + 12), Vector2(0, cy - 8),
 					Vector2(18, cy + 12)]),
 					Color(0.35, 0.98, 0.92, 0.95), 7.0, true)
+
+
+## Indigo ring + hook over the hooker so the one that drags you
+## into the pack reads before it ever casts.
+class HookerMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(0.45, 0.62, 1.0,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * 5.0) * 4.0
+		draw_line(Vector2(0, -104 + bob), Vector2(0, -84 + bob),
+				Color(0.55, 0.70, 1.0, 0.95), 6.0, true)
+		draw_arc(Vector2(0, -68 + bob), 17.0, -0.4, PI * 1.25, 24,
+				Color(0.85, 0.90, 1.0, 0.98), 8.0, true)
+		draw_line(Vector2(15, -74 + bob), Vector2(25, -90 + bob),
+				Color(0.85, 0.90, 1.0, 0.98), 7.0, true)
 
 
 ## Acid drip from the mouth so the spitter reads as a different
@@ -1109,6 +1178,9 @@ var _leap_timer: float = 0.0
 var _leap_from: Vector2 = Vector2.ZERO
 var _leap_to: Vector2 = Vector2.ZERO
 var _leap_air_time: float = 0.0
+var is_hooker: bool = false
+var _hooker_mark: HookerMark
+var _hook_cooldown: float = 2.8
 var _charge_cooldown: float = 1.2
 var _charge_timer: float = 0.0
 var _charge_direction: Vector2 = Vector2.ZERO
@@ -1286,6 +1358,8 @@ func _ready() -> void:
 		_apply_burrower_look()
 	elif is_leaper:
 		_apply_leaper_look()
+	elif is_hooker:
+		_apply_hooker_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1327,6 +1401,7 @@ func _physics_process(delta: float) -> void:
 	_mend_cooldown = maxf(0.0, _mend_cooldown - delta)
 	_burrow_cooldown = maxf(0.0, _burrow_cooldown - delta)
 	_leap_cooldown = maxf(0.0, _leap_cooldown - delta)
+	_hook_cooldown = maxf(0.0, _hook_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
@@ -1379,6 +1454,8 @@ func _process(delta: float) -> void:
 		_apply_burrower_look()
 	if is_leaper and _leaper_mark == null:
 		_apply_leaper_look()
+	if is_hooker and _hooker_mark == null:
+		_apply_hooker_look()
 	# Underground the sprite is gone and only the mound shows;
 	# derived from replicated state so clients match the host.
 	var underground: bool = special_action_code == SPECIAL_BURROW_EMERGE \
@@ -1486,6 +1563,9 @@ func apply_echo_stun(duration: float) -> bool:
 		telegraph_direction = Vector2.ZERO
 		telegraph_length = 0.0
 		collision_mask = 1 | 2
+	if special_action_code == SPECIAL_HOOK_REEL:
+		# The pulse snaps the chain: the hero goes free.
+		_windup_interrupted = true
 	if _burrow_timer > 0.0 \
 			or special_action_code == SPECIAL_BURROW_EMERGE:
 		# The pulse flushes the burrower out: it surfaces where
@@ -1702,6 +1782,15 @@ func _process_authoritative_ai() -> void:
 			_update_animation(false)
 			return
 		_leap_cooldown = 0.3
+	if is_hooker and _can_attack and _hook_cooldown <= 0.0 \
+			and distance >= HOOK_MIN_RANGE \
+			and distance <= HOOK_MAX_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_hooker_hook_attack(target)
+			_update_animation(false)
+			return
+		_hook_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -2491,6 +2580,10 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		var game2: Node = _find_game()
 		if game2 != null and game2.has_method("note_leaper_shot_down"):
 			game2.call("note_leaper_shot_down")
+	if is_hooker and special_action_code == SPECIAL_HOOK_REEL:
+		var game3: Node = _find_game()
+		if game3 != null and game3.has_method("note_hooker_cut"):
+			game3.call("note_hooker_cut")
 	if is_exploder and special_action_code == SPECIAL_FUSE and not _exploded:
 		# Killed with the fuse lit: defused by damage.
 		Analytics.track("elite_event", {"elite": "exploder",
@@ -2510,12 +2603,12 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper else (4 if is_runner else 0))), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker else (4 if is_runner else 0))), is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper else (6 if is_spitter else (4 if is_runner else 0))))
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -2970,7 +3063,9 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_BURROW \
 			or special_action_code == SPECIAL_BURROW_EMERGE \
 			or special_action_code == SPECIAL_LEAP_WINDUP \
-			or special_action_code == SPECIAL_LEAP_AIR
+			or special_action_code == SPECIAL_LEAP_AIR \
+			or special_action_code == SPECIAL_HOOK_WINDUP \
+			or special_action_code == SPECIAL_HOOK_REEL
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -3474,12 +3569,107 @@ func _leap_land() -> void:
 					or other.is_shieldbearer \
 					or other.is_splitter or other.is_charger \
 					or other.is_mender or other.is_burrower \
-					or other.is_leaper:
+					or other.is_leaper or other.is_hooker:
 				dmg *= 0.5
 			other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "leaper",
 			"outcome": outcome})
 	await get_tree().create_timer(LEAP_RECOVERY).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+func _apply_hooker_look() -> void:
+	if _hooker_mark != null:
+		return
+	_base_modulate = HOOKER_TINT
+	_base_sprite_scale = 1.10
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.0
+	_hooker_mark = HookerMark.new()
+	_hooker_mark.name = "HookerMark"
+	add_child(_hooker_mark)
+
+
+## Hooker attack: cast with the exact catch ring on the predicted
+## hero spot, then reel a caught hero toward the pack. Sidestep
+## the ring, dash to snap the chain, echo/shove interrupt the
+## cast; killing it mid-reel earns the thirteenth secret.
+func _hooker_hook_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_HOOK_WINDUP
+	var aim: Vector2 = _predicted_target_position(target,
+			HOOK_WINDUP * 0.55)
+	aim = _zone_clamped_point(aim)
+	telegraph_direction = (aim - global_position).normalized()
+	if telegraph_direction == Vector2.ZERO:
+		telegraph_direction = Vector2.RIGHT
+	telegraph_length = global_position.distance_to(aim)
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("hook_cast.wav")
+	await get_tree().create_timer(HOOK_WINDUP).timeout
+	is_winding_up = false
+	if not is_instance_valid(self):
+		return
+	if dead or _windup_interrupted or is_echo_stunned():
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		_hook_cooldown = maxf(_hook_cooldown, 2.0)
+		await get_tree().create_timer(0.25).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	_hook_cooldown = HOOK_COOLDOWN
+	var outcome: String = "missed"
+	if is_instance_valid(target) and not target.is_hidden \
+			and not target.is_airborne and target.hp > 0.0 \
+			and target.global_position.distance_to(aim) \
+				<= HOOK_CATCH_RADIUS:
+		outcome = "reeled"
+		special_action_code = SPECIAL_HOOK_REEL
+		is_winding_up = true
+		_windup_time = 0.0
+		UISoundManager.play_ui_sound("hook_catch.wav")
+		var reel_left: float = HOOK_REEL_TIME
+		while reel_left > 0.0 and is_instance_valid(self) \
+				and not dead and is_instance_valid(target) \
+				and target.hp > 0.0:
+			if _windup_interrupted or is_echo_stunned():
+				outcome = "snapped"
+				break
+			if target.is_dashing():
+				outcome = "snapped"
+				UISoundManager.play_ui_sound("hook_snap.wav")
+				break
+			var to_hooker: Vector2 = global_position \
+					- target.global_position
+			if to_hooker.length() <= HOOK_REEL_STOP:
+				break
+			telegraph_direction = -to_hooker.normalized()
+			telegraph_length = to_hooker.length()
+			target.global_position += to_hooker.normalized() \
+					* HOOK_REEL_SPEED * 0.05
+			reel_left -= 0.05
+			await get_tree().create_timer(0.05).timeout
+		is_winding_up = false
+	if not is_instance_valid(self) or dead:
+		return
+	Analytics.track("elite_event", {"elite": "hooker",
+			"outcome": outcome})
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	await get_tree().create_timer(HOOK_RECOVERY).timeout
 	if is_instance_valid(self) and not dead:
 		_can_attack = true
 		is_attacking = false
@@ -3590,7 +3780,8 @@ func _burrower_burrow_attack(target: GamePlayer) -> void:
 				if other.is_boss or other.is_exploder \
 						or other.is_shieldbearer \
 						or other.is_splitter or other.is_charger \
-						or other.is_mender or other.is_burrower or other.is_leaper:
+						or other.is_mender or other.is_burrower or other.is_leaper \
+					or other.is_hooker:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "burrower",
@@ -3891,6 +4082,15 @@ func _update_telegraph_visual(delta: float) -> void:
 				animated_sprite.scale = _base_sprite_scale \
 						* Vector2(1.0 + 0.20 * pulse,
 								1.0 - 0.26 * pulse)
+		elif special_action_code == SPECIAL_HOOK_WINDUP \
+				or special_action_code == SPECIAL_HOOK_REEL:
+			# Leaning back on the chain, indigo flash.
+			modulate = _base_modulate.lerp(Color(0.45, 0.60, 2.0),
+					0.40 + 0.45 * pulse)
+			if animated_sprite != null:
+				animated_sprite.scale = _base_sprite_scale \
+						* Vector2(1.0 + 0.14 * pulse,
+								1.0 - 0.10 * pulse)
 		elif special_action_code == SPECIAL_LUNGE_WINDUP:
 			# Crouch squash before the leap, orange flash.
 			modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25),

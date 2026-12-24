@@ -66,6 +66,11 @@ const SECRETS: Dictionary = {
 		"found": "You grabbed the supply crate within 6 seconds of landing. Fastest hands!",
 		"hint": "A falling crate rewards the fastest feet…",
 	},
+	"cut_the_line": {
+		"name": "CUT THE LINE",
+		"found": "You killed the hooker mid-reel. Nobody drags you in!",
+		"hint": "A chain drags heroes into the pack…",
+	},
 	"sudden_guest": {
 		"name": "SUDDEN GUEST",
 		"found": "6 kills right after portal exits in one unstable wave. Nobody saw you coming!",
@@ -159,9 +164,10 @@ func _build_secrets_shelf() -> void:
 			GameState.secrets_found_count(), GameState.SECRET_IDS.size()],
 			28, GOLD)
 	column.add_child(title)
+	var per_row: int = maxi(6, (GameState.SECRET_IDS.size() + 1) / 2)
 	var row: HBoxContainer = null
 	for index: int in range(GameState.SECRET_IDS.size()):
-		if index % 6 == 0:
+		if index % per_row == 0:
 			row = HBoxContainer.new()
 			row.add_theme_constant_override("separation", 10)
 			column.add_child(row)

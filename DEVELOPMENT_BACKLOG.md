@@ -16,6 +16,23 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite hooker + thirteenth secret Cut the Line 2026-12-25
+  (rotation lane cubism2, backlog #2): indigo zombie (classic
+  wave 13+, slot %23==11, cap 1-2; BR wave 2 one; HP x1.20,
+  speed x0.90) casts a hook on a chain -- dashed telegraph line
+  and exact 76 px catch ring on the predicted hero spot, then
+  reels a caught hero toward the pack for 1 s. Sidestep the
+  ring, dash to snap the chain, shove/echo interrupt the cast;
+  killing it mid-reel earns the secret, shelf now thirteen
+  cards in two rows (7+6). Host owns cast/reel, clients see the
+  chain via replicated special-action state and spawn/late-join
+  flag; tip/status RU/EN/SAH, synthesized sounds, analytics
+  elite_event hooker reeled/missed/snapped + secret_cut_the_line.
+  New tests/elite_hooker_test.gd; run_all ALL PASS (93).
+  Screenshots hidden_files/hooker-elite/screenshots/ +
+  tools/screenshots/hooker-*.jpg, harness tools/hooker_shot.
+  Not published yet; ships in the next morning build. Phone /
+  two-peer online not checked.
 - Sudden Guest secret + two-row secrets shelf 2026-12-25
   (rotation lane cubism2, backlog #2, roadmap volume layer):
   twelfth secret on unstable portals, the last event without
