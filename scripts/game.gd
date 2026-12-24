@@ -175,6 +175,7 @@ var _runners_this_wave: int = 0
 var _spitters_this_wave: int = 0
 var _exploders_this_wave: int = 0
 var _screamers_this_wave: int = 0
+var _shieldbearers_this_wave: int = 0
 var _boss_spawned_wave: int = 0
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
@@ -618,6 +619,7 @@ func _stage_instant_action(player: GamePlayer) -> void:
 	_spitters_this_wave = 0
 	_exploders_this_wave = 0
 	_screamers_this_wave = 0
+	_shieldbearers_this_wave = 0
 	if player.inventory.add_item("smg"):
 		for slot: int in player.inventory.max_slots:
 			if str(player.inventory.get_slot(slot).get("id", "")) == "smg":
@@ -804,6 +806,12 @@ func _tick_context_tips() -> void:
 			if hud.call("show_context_tip", "screamer_priority",
 					tr("Screamer zombie! Kill it before it wakes the pack!"),
 					Rect2(), ""):
+				return
+		elif zombie.is_shieldbearer and zombie.shield_ratio > 0.0 \
+				and dist < 620.0:
+			if hud.call("show_context_tip", "shield_flank",
+					tr("Shield zombie! Flank it — dash behind the shield!"),
+					Rect2(), "dash"):
 				return
 	if is_battle_royale_mode() and match_elapsed > 20.0 \
 			and player.global_position.distance_to(zone_center) \
@@ -1397,6 +1405,30 @@ static func screamer_speed(base_speed: float) -> float:
 	return base_speed * 0.95
 
 
+## Elite shieldbearer (roadmap layer 2, third elite): from classic
+## wave 7 every 7th spawn slot (offset clear of runner/spitter/
+## exploder/screamer slots), capped per wave; Battle Royale fields
+## one in wave 1 so the elite ladder teaches flank (1), priority
+## (2), ring + boss (3). Pure, unit-tested.
+static func wave_zombie_is_shieldbearer(wave: int, spawn_index: int,
+		shieldbearers_this_wave: int, battle_royale: bool) -> bool:
+	if spawn_index % 7 != 3:
+		return false
+	if battle_royale:
+		return wave == 1 and shieldbearers_this_wave < 1
+	if wave < 7:
+		return false
+	return shieldbearers_this_wave < mini(1 + wave / 12, 2)
+
+
+static func shieldbearer_hp(base_hp: float) -> float:
+	return base_hp * 1.25
+
+
+static func shieldbearer_speed(base_speed: float) -> float:
+	return base_speed * 0.88
+
+
 ## Zombie boss cadence: every 5th classic wave (5, 10, 15...) and
 ## the Battle Royale final wave. Pure, unit-tested.
 static func wave_has_boss(wave: int, battle_royale: bool) -> bool:
@@ -1520,6 +1552,7 @@ func _tick_waves(delta: float) -> void:
 			_spitters_this_wave = 0
 			_exploders_this_wave = 0
 			_screamers_this_wave = 0
+			_shieldbearers_this_wave = 0
 			_wave_kill_quota = wave_kill_quota(wave_number, 0)
 			_wave_kills_baseline = zombies_defeated
 			_wave_pending_spawns = wave_size(wave_number)
@@ -1669,7 +1702,8 @@ func _wave_spawn_position() -> Vector2:
 func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
 		is_boss: bool = false, is_spitter: bool = false,
-		is_exploder: bool = false, is_screamer: bool = false) -> GameZombie:
+		is_exploder: bool = false, is_screamer: bool = false,
+		is_shieldbearer: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -1685,6 +1719,7 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_spitter = is_spitter
 	zombie.is_exploder = is_exploder
 	zombie.is_screamer = is_screamer
+	zombie.is_shieldbearer = is_shieldbearer
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
 	zombie.hunts_always = true
@@ -1742,25 +1777,36 @@ func _spawn_wave_zombie() -> void:
 		speed = screamer_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
 		match_status = "Screamer zombie! Kill it first!"
+	var is_shieldbearer: bool = not is_runner and not is_spitter \
+			and not is_exploder and not is_screamer \
+			and wave_zombie_is_shieldbearer(wave_number, spawn_index,
+				_shieldbearers_this_wave, is_battle_royale_mode())
+	if is_shieldbearer:
+		_shieldbearers_this_wave += 1
+		hp = shieldbearer_hp(hp)
+		speed = shieldbearer_speed(wave_zombie_speed(wave_number)) \
+				* randf_range(0.95, 1.05)
+		match_status = "Shield zombie! Flank it!"
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
 			is_runner, damage, false, is_spitter, is_exploder,
-			is_screamer), true)
+			is_screamer, is_shieldbearer), true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
-				false, is_spitter, is_exploder, is_screamer)
+				false, is_spitter, is_exploder, is_screamer, is_shieldbearer)
 
 
 @rpc("authority", "call_remote", "reliable")
 func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
 		is_boss: bool = false, is_spitter: bool = false,
-		is_exploder: bool = false, is_screamer: bool = false) -> void:
+		is_exploder: bool = false, is_screamer: bool = false,
+		is_shieldbearer: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
 			is_runner, damage, is_boss, is_spitter, is_exploder,
-			is_screamer), true)
+			is_screamer, is_shieldbearer), true)
 
 
 ## The boss joins the wave on top of the normal quota; the wave
@@ -2491,7 +2537,7 @@ func client_game_ready() -> void:
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_screamer)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_screamer, wave_zombie.is_shieldbearer)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))

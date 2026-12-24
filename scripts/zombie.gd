@@ -91,6 +91,26 @@ const SCREAM_COOLDOWN: float = 7.0
 const SCREAM_MIN_PACK: int = 2
 const FRENZY_SECONDS: float = 3.5
 const FRENZY_SPEED_MULT: float = 1.45
+## Elite shieldbearer (roadmap layer 2, third elite behaviour): a
+## slate zombie carrying a big wooden door-shield. Bullets hitting
+## the shield cone in front of it clank off and crack the shield
+## instead of wounding it; the cone is drawn on the ground so the
+## flank is honest. Counterplay is position: dash behind it (the
+## shield turns at SHIELD_TURN_RATE, slower than a dash), smash
+## through with a melee shove or a bomb (heavy knockback), or echo-
+## stun it so the shield drops. Frontal fire still works, just
+## slower: SHIELD_MAX_HP of absorbed damage shatters the shield
+## (overflow passes through) and the zombie comes on faster.
+const SHIELDBEARER_TINT := Color(0.72, 0.84, 1.05)
+const SHIELD_MAX_HP: float = 90.0
+const SHIELD_BLOCK_DOT: float = 0.35
+const SHIELD_TURN_RATE: float = 2.4
+const SHIELD_HEAVY_KNOCKBACK: float = 200.0
+const SHIELD_TEXTURES: Array[String] = [
+	"res://sprites/zombie/shield_0.png",
+	"res://sprites/zombie/shield_1.png",
+	"res://sprites/zombie/shield_2.png",
+]
 const EXPLODER_TINT := Color(1.58, 0.36, 0.32)
 const FUSE_TRIGGER_RANGE: float = 128.0
 const FUSE_SECONDS: float = 1.1
@@ -414,6 +434,63 @@ class ScreamerMark:
 					Color(0.88, 0.72, 1.0, alpha), 6.0, true)
 
 
+## Slate ring + the exact shield cone on the ground, so the flank
+## the player must take is drawn, not guessed. Sparks burst on the
+## shield face when a bullet clanks off.
+class ShieldMark:
+	extends Node2D
+	var facing_angle: float = 0.0
+	var shield_up: bool = true
+	var spark_timer: float = 0.0
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_time += delta
+		spark_timer = maxf(0.0, spark_timer - delta)
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 5.0)
+		var points := PackedVector2Array()
+		for i: int in 28:
+			var a: float = TAU * float(i) / 28.0
+			points.append(Vector2(cos(a) * 46.0, 52.0 + sin(a) * 12.0))
+		draw_colored_polygon(points, Color(0.05, 0.07, 0.10, 0.30))
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * (48.0 + pulse * 4.0),
+					52.0 + sin(a) * (13.0 + pulse * 2.0)))
+		draw_polyline(ring, Color(0.62, 0.72, 0.84, 0.45 + 0.30 * pulse),
+				5.0, true)
+		if not shield_up:
+			return
+		# The blocked cone: half-angle acos(SHIELD_BLOCK_DOT).
+		var half: float = acos(GameZombie.SHIELD_BLOCK_DOT)
+		var fan := PackedVector2Array([Vector2(0, 34)])
+		for i: int in 17:
+			var a: float = facing_angle - half + 2.0 * half * float(i) / 16.0
+			fan.append(Vector2(cos(a) * 62.0, 34.0 + sin(a) * 40.0))
+		draw_colored_polygon(fan, Color(0.62, 0.72, 0.84, 0.22))
+		var edge := PackedVector2Array()
+		for i: int in 17:
+			var a: float = facing_angle - half + 2.0 * half * float(i) / 16.0
+			edge.append(Vector2(cos(a) * 62.0, 34.0 + sin(a) * 40.0))
+		draw_polyline(edge, Color(0.78, 0.86, 0.96, 0.80), 5.0, true)
+		if spark_timer > 0.0:
+			var centre: Vector2 = Vector2(cos(facing_angle),
+					sin(facing_angle)) * 36.0 + Vector2(0, 2)
+			for i: int in 6:
+				var a: float = facing_angle + (float(i) - 2.5) * 0.45
+				var dir := Vector2(cos(a), sin(a))
+				draw_line(centre + dir * 8.0,
+						centre + dir * (26.0 + spark_timer * 60.0),
+						Color(1.0, 0.85, 0.45, spark_timer * 5.0), 4.0, true)
+
+
 ## The scream itself: violet rings racing out to the frenzy radius.
 ## Visual only; the host applies frenzy, clients mirror the wave.
 class ScreamWave:
@@ -665,6 +742,18 @@ var is_exploder: bool = false
 var _exploder_mark: ExploderMark
 var is_screamer: bool = false
 var _screamer_mark: ScreamerMark
+var is_shieldbearer: bool = false
+var _shield_mark: ShieldMark
+var _shield_sprite: Sprite2D
+## Shield state: facing + remaining integrity replicate so clients
+## draw the same cone, cracks and break. Host owns the damage math.
+var shield_facing: Vector2 = Vector2.RIGHT
+var shield_ratio: float = 1.0
+var _shield_hp: float = SHIELD_MAX_HP
+var _shield_broken: bool = false
+var _shield_flash_timer: float = 0.0
+var _shield_fall_started: bool = false
+var _shield_visual_time: float = 0.0
 var _scream_cooldown: float = 2.0
 ## Frenzy from a screamer's cry: host ticks the timer and the speed;
 ## is_frenzied replicates so clients draw the violet pulse too.
@@ -768,6 +857,8 @@ func _ready() -> void:
 		_apply_exploder_look()
 	elif is_screamer:
 		_apply_screamer_look()
+	elif is_shieldbearer:
+		_apply_shieldbearer_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
 		# Hat painted into the winter zombie sheets, frame by frame.
 		animated_sprite.sprite_frames = _winter_zombie_frames("zombie")
@@ -804,6 +895,7 @@ func _physics_process(delta: float) -> void:
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_scream_cooldown = maxf(0.0, _scream_cooldown - delta)
 	_tick_frenzy(delta)
+	_tick_shield(delta)
 	if _lunge_timer > 0.0:
 		_process_lunge_leap(delta)
 		return
@@ -830,6 +922,10 @@ func _process(delta: float) -> void:
 		_apply_exploder_look()
 	if is_screamer and _screamer_mark == null:
 		_apply_screamer_look()
+	if is_shieldbearer and _shield_mark == null:
+		_apply_shieldbearer_look()
+	if is_shieldbearer:
+		_update_shield_visual(delta)
 	if is_frenzied:
 		_frenzy_visual_time += delta
 	_update_attack_telegraph(delta)
@@ -1574,9 +1670,40 @@ func take_damage(amount: float, source_pos: Vector2 = Vector2.ZERO, knockback_fo
 		return
 	_last_hit_physics_frame = physics_frame
 	_invuln_timer = 0.03
-	_hurt_flash_timer = 0.15
 	if not _alerted:
 		_alert()
+	if shield_blocks_hit(source_pos, knockback_force):
+		# Frontal bullet: the shield eats it and cracks. Overflow
+		# past the shield's last integrity passes into the zombie.
+		var overflow: float = amount - _shield_hp
+		_shield_hp -= amount
+		shield_ratio = clampf(_shield_hp / SHIELD_MAX_HP, 0.0, 1.0)
+		_shield_flash_timer = 0.18
+		if _shield_mark != null:
+			_shield_mark.spark_timer = 0.18
+		UISoundManager.play_ui_sound("shield_clank.wav")
+		if _shield_hp <= 0.0:
+			_break_shield()
+			amount = overflow
+		else:
+			amount = 0.0
+		knockback_force *= 0.2
+		if amount <= 0.0:
+			if knockback_force > 0.0 and source_pos != Vector2.ZERO:
+				knockback_velocity = (global_position - source_pos) \
+						.normalized() * knockback_force
+			return
+	elif is_shieldbearer and not _shield_broken \
+			and knockback_force >= SHIELD_HEAVY_KNOCKBACK \
+			and _shield_front_dot(source_pos) > SHIELD_BLOCK_DOT:
+		# Melee shove / bomb blast smashes through and wrecks the
+		# shield on the way in.
+		_shield_hp -= amount * 1.5
+		shield_ratio = clampf(_shield_hp / SHIELD_MAX_HP, 0.0, 1.0)
+		_shield_flash_timer = 0.18
+		if _shield_hp <= 0.0:
+			_break_shield()
+	_hurt_flash_timer = 0.15
 	if is_boss:
 		knockback_force *= 0.15
 	if is_winding_up and knockback_force >= (450.0 if is_boss else 200.0):
@@ -1664,7 +1791,7 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	var game: Node = _find_game()
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (10 if is_exploder or is_screamer else (4 if is_runner else 0)), is_boss)
+				70 if is_boss else (10 if is_exploder or is_screamer or is_shieldbearer else (4 if is_runner else 0)), is_boss)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
 				70 if is_boss else (10 if is_screamer else (6 if is_spitter else (4 if is_runner else 0))))
@@ -1697,6 +1824,10 @@ func _die() -> void:
 		_telegraph.visible = false
 	if _boss_shadow != null:
 		_boss_shadow.visible = false
+	if _shield_mark != null:
+		_shield_mark.visible = false
+	if _shield_sprite != null:
+		_shield_sprite.visible = false
 	_noise_lures.clear()
 	is_frenzied = false
 	_frenzy_timer = 0.0
@@ -2197,6 +2328,120 @@ func _apply_screamer_look() -> void:
 	_screamer_mark = ScreamerMark.new()
 	_screamer_mark.name = "ScreamerMark"
 	add_child(_screamer_mark)
+
+
+func _apply_shieldbearer_look() -> void:
+	if _shield_mark != null:
+		return
+	_base_modulate = SHIELDBEARER_TINT
+	_base_sprite_scale = 1.18
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 0.9
+	shield_facing = Vector2.LEFT if facing_left else Vector2.RIGHT
+	_shield_mark = ShieldMark.new()
+	_shield_mark.name = "ShieldMark"
+	add_child(_shield_mark)
+	_shield_sprite = Sprite2D.new()
+	_shield_sprite.name = "ShieldSprite"
+	_shield_sprite.texture = load(SHIELD_TEXTURES[0]) as Texture2D
+	_shield_sprite.scale = Vector2.ONE * 0.74
+	_shield_sprite.z_index = 2
+	add_child(_shield_sprite)
+	_update_shield_visual(0.0)
+
+
+## Cosine between the shield facing and the direction the hit came
+## from; > SHIELD_BLOCK_DOT means the hit lands on the shield face.
+func _shield_front_dot(source_pos: Vector2) -> float:
+	if source_pos == Vector2.ZERO:
+		return -1.0
+	var to_source: Vector2 = source_pos - global_position
+	if to_source.length_squared() < 1.0:
+		return -1.0
+	return shield_facing.normalized().dot(to_source.normalized())
+
+
+## A light hit (bullet, ricochet) on the shield face is blocked.
+## Heavy hits smash through; an echo-stunned shieldbearer drops
+## its guard entirely.
+func shield_blocks_hit(source_pos: Vector2, knockback_force: float) -> bool:
+	return is_shieldbearer and not _shield_broken and _shield_hp > 0.0 \
+			and not is_echo_stunned() \
+			and knockback_force < SHIELD_HEAVY_KNOCKBACK \
+			and _shield_front_dot(source_pos) > SHIELD_BLOCK_DOT
+
+
+func _break_shield() -> void:
+	if _shield_broken:
+		return
+	_shield_broken = true
+	_shield_hp = 0.0
+	shield_ratio = 0.0
+	speed *= 1.15
+	UISoundManager.play_ui_sound("shield_break.wav")
+	Analytics.track("elite_event", {"elite": "shieldbearer",
+			"outcome": "shield_broken"})
+
+
+## Host: the shield tracks the hero at a limited turn rate, so a
+## dash behind it genuinely opens the back before it swings round.
+func _tick_shield(delta: float) -> void:
+	if not is_shieldbearer or _shield_broken or is_echo_stunned():
+		return
+	var desired: Vector2 = Vector2.ZERO
+	if _is_current_target_valid():
+		desired = _current_target.global_position - global_position
+	elif velocity.length_squared() > 100.0:
+		desired = velocity
+	if desired.length_squared() < 1.0:
+		return
+	var turn: float = clampf(angle_difference(shield_facing.angle(),
+			desired.angle()), -SHIELD_TURN_RATE * delta,
+			SHIELD_TURN_RATE * delta)
+	shield_facing = shield_facing.rotated(turn).normalized()
+
+
+## Clients and host alike: cone, crack stage, flash, break fall.
+func _update_shield_visual(delta: float) -> void:
+	_shield_visual_time += delta
+	_shield_flash_timer = maxf(0.0, _shield_flash_timer - delta)
+	var broken: bool = _shield_broken or shield_ratio <= 0.0
+	if _shield_mark != null:
+		_shield_mark.facing_angle = shield_facing.angle()
+		_shield_mark.shield_up = not broken and not is_echo_stunned()
+	if _shield_sprite == null:
+		return
+	if broken:
+		if not _shield_fall_started:
+			_shield_fall_started = true
+			var fall := create_tween()
+			fall.set_parallel(true)
+			fall.tween_property(_shield_sprite, "position",
+					_shield_sprite.position + shield_facing * 46.0
+					+ Vector2(0, 34), 0.45) \
+					.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			fall.tween_property(_shield_sprite, "rotation",
+					_shield_sprite.rotation + 1.9, 0.45)
+			fall.tween_property(_shield_sprite, "modulate:a", 0.0, 0.45)
+			fall.chain().tween_callback(_shield_sprite.hide)
+		return
+	var stage: int = 0 if shield_ratio > 0.66 else (1 if shield_ratio > 0.33 else 2)
+	var texture: Texture2D = load(SHIELD_TEXTURES[stage]) as Texture2D
+	if _shield_sprite.texture != texture:
+		_shield_sprite.texture = texture
+	var lowered: bool = is_echo_stunned()
+	var bob: float = sin(_shield_visual_time * 7.0) * 2.5
+	var shake: Vector2 = Vector2.ZERO
+	if _shield_flash_timer > 0.0:
+		shake = Vector2(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
+	_shield_sprite.position = shield_facing * (24.0 if lowered else 36.0) \
+			+ Vector2(0, 8.0 + bob) + shake
+	_shield_sprite.rotation = shield_facing.x * 0.16 \
+			+ (0.55 if lowered else 0.0)
+	_shield_sprite.modulate = Color(2.0, 2.0, 2.0) \
+			if _shield_flash_timer > 0.0 else Color.WHITE
 
 
 func _apply_runner_look() -> void:

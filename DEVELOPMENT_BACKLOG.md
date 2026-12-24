@@ -16,6 +16,34 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite shieldbearer, third elite behaviour 2026-12-24 (hourly
+  sprint, backlog #2, roadmap volume layer): a slate, bigger zombie
+  carrying a painted wooden door-shield (tools/
+  generate_shieldbearer_assets.py -> sprites/zombie/shield_0..2.png
+  crack stages + synthesized shield_clank/shield_break sounds),
+  from classic wave 7 (every 7th spawn slot, cap 1+wave/12 max 2;
+  BR wave 1 one, so the elite ladder teaches flank -> priority ->
+  ring+boss). Bullets landing in the shield cone in front of it
+  (dot > 0.35, cone drawn on the ground) clank off, spark and crack
+  the shield instead of wounding; 90 absorbed damage shatters it
+  (overflow passes through) and the zombie speeds up +15%. The
+  shield tracks the hero at 2.4 rad/s -- slower than a dash, so
+  dashing behind it genuinely opens the back. Counterplay is
+  position: flank, melee-shove/bomb smash-through (heavy knockback
+  wrecks the shield on the way in), or echo-stun to drop the guard.
+  Context tip "Shield zombie! Flank it -- dash behind the shield!"
+  RU/EN/SAH, elite_event shieldbearer shield_broken (ANALYTICS.md),
+  shield facing/ratio replicate for clients (cone, cracks, break
+  fall). tests/elite_shieldbearer_test.gd in run_all (cadence/caps,
+  frontal blocked + cracked, flank/side wound, stun drops guard,
+  melee smash, break overflow + speed-up, turn rate vs dash);
+  run_all ALL TESTS PASS. Screenshots
+  hidden_files/elite-shieldbearer/screenshots/ (cone, cracked,
+  broken 2400x1080; cone alpha raised after first shot), harness
+  tools/elite_shieldbearer_shot. Not published yet; ships in the
+  next morning build + devlog ("flank the shield zombie").
+  Remainder in Next #2.
+
 - Elite screamer, second elite behaviour 2026-12-24 (hourly sprint,
   backlog #2, roadmap volume layer): a violet, bigger zombie with
   sound arcs over its head, from classic wave 8 (every 9th spawn
@@ -1642,10 +1670,9 @@ next game.
    icons done 2026-12-24 (see Completed); maybe a second pool wave
    once combinations prove out. Do not add flat
    +damage perks -- combinations carry the run.
-2. [Volume: situations, not content] Elite exploder + screamer done 2026-12-24
-   (see Completed). Remainder, one at a time, each built for a
-   clippable moment: more elite behaviours (shieldbearer guarding
-   the pack), random match events (eclipse,
+2. [Volume: situations, not content] Elite exploder + screamer +
+   shieldbearer done 2026-12-24 (see Completed). Remainder, one at
+   a time, each built for a clippable moment: random match events (eclipse,
    unstable portals, a loot caravan), and secrets (e.g. a hidden
    boss triggered by opening every chest before a set wave). Enemy
    variety means new behaviour and combinations, not just more HP.
