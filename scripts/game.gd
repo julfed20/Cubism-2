@@ -21,6 +21,7 @@ const BOMB_EXPLOSION_SCRIPT: GDScript = preload("res://scripts/bomb_explosion.gd
 const STORM_STRIKE_SCRIPT: GDScript = preload("res://scripts/storm_strike.gd")
 const SUPPLY_DROP_SCRIPT: GDScript = preload("res://scripts/supply_drop.gd")
 const QUAKE_CRACK_SCRIPT: GDScript = preload("res://scripts/quake_crack.gd")
+const WIND_GUST_SCRIPT: GDScript = preload("res://scripts/wind_gust.gd")
 const ZOMBIE_SCENE: PackedScene = preload("res://scenes/objects/Zombie.tscn")
 
 @export var map_scene: PackedScene = preload("res://scenes/maps/Island.tscn")
@@ -271,6 +272,27 @@ const QUAKE_SECRET_KILLS: int = 12
 var quake_time_left: float = 0.0
 var _quake_kills: int = 0
 var _quake_crack_timer: float = 0.0
+## Windstorm (roadmap layer 2, seventh random match event):
+## classic waves 27/33/51... for WIND_SECONDS telegraphed gusts
+## shove hero and horde the same way -- ride the push, shoot
+## while the pack slides past. Host/single owns phases and the
+## push; clients mirror the timer via match state and watch
+## arrows through an RPC.
+const WIND_SECONDS: float = 36.0
+const WIND_GUST_INTERVAL: float = 4.2
+const WIND_TELEGRAPH_SECONDS: float = 1.0
+const WIND_GUST_SECONDS: float = 1.4
+const WIND_HERO_PUSH: float = 260.0
+const WIND_ZOMBIE_PUSH: float = 300.0
+## Seventh secret, Wind Rider: this many hero kills landed
+## while a gust is actually blowing, inside ONE windstorm.
+const WIND_SECRET_KILLS: int = 8
+var wind_time_left: float = 0.0
+var _wind_kills: int = 0
+var _wind_phase: int = 0 # 0 calm, 1 telegraph, 2 gust
+var _wind_phase_timer: float = 0.0
+var _wind_dir: Vector2 = Vector2.RIGHT
+var _wind_hero_push_timer: float = 0.0
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
@@ -1000,6 +1022,7 @@ func _process(delta: float) -> void:
 	_tick_storm(delta)
 	_tick_supply_drop(delta)
 	_tick_quake(delta)
+	_tick_wind(delta)
 	_tick_perk_deadlines(delta)
 	# One FPS sample a second (first 2 s skipped: scene-load hitch is
 	# load time, not match performance). Cheap enough for any phone.
@@ -1052,6 +1075,11 @@ func _tick_context_tips() -> void:
 	if _supply_drop != null and is_instance_valid(_supply_drop):
 		if hud.call("show_context_tip", "supply_drop",
 				tr("Supply drop! Race to the crate before time runs out!"),
+				Rect2(), ""):
+			return
+	if wind_time_left > 0.0:
+		if hud.call("show_context_tip", "wind",
+				tr("Windstorm! Arrows show the gust — ride it!"),
 				Rect2(), ""):
 			return
 	if quake_time_left > 0.0:
@@ -1309,7 +1337,7 @@ func _tick_match_rules(delta: float) -> void:
 		if _state_sync_timer >= 0.2:
 			_state_sync_timer = 0.0
 			if NetworkManager.is_host:
-				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left, quake_time_left)
+				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left, quake_time_left, wind_time_left)
 		return
 	match_elapsed += delta
 	_tick_waves(delta)
@@ -1379,7 +1407,7 @@ func _tick_match_rules(delta: float) -> void:
 	if _state_sync_timer >= 0.2:
 		_state_sync_timer = 0.0
 		if NetworkManager.is_host:
-			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left, quake_time_left)
+			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left, quake_time_left, wind_time_left)
 
 
 func _remaining_enemies() -> int:
@@ -2119,6 +2147,9 @@ func _tick_waves(delta: float) -> void:
 			if wave_has_quake(wave_number, is_battle_royale_mode()) \
 					and not opening_action_active and not tutorial_active:
 				_start_quake()
+			if wave_has_wind(wave_number, is_battle_royale_mode()) \
+					and not opening_action_active and not tutorial_active:
+				_start_wind()
 		return
 	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
 	var boss_alive: bool = _boss_alive()
@@ -2151,6 +2182,8 @@ func _tick_waves(delta: float) -> void:
 			_end_storm()
 		if quake_time_left > 0.0:
 			_end_quake()
+		if wind_time_left > 0.0:
+			_end_wind()
 		_wave_intermission_timer = WAVE_INTERMISSION
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 		if not is_battle_royale_mode():
@@ -3298,6 +3331,183 @@ func _note_quake_kill() -> void:
 		match_status = "NEW SECRET FOUND!"
 
 
+## Windstorm (roadmap layer 2, seventh random match event):
+## waves 27/33/51/63/69... -- the free residues left by boss
+## (%5), caravan (%3==1), eclipse (%6==0), portals/storm/
+## supply/quake (%9==8/5/2/3), never BR. Every gust cycle the
+## arrows telegraph a direction, then the wind shoves heroes
+## and zombies that way (elites less, boss least, caravan
+## exempt). Ride the push across the arena and shoot the pack
+## as it slides; dashing against it still works. Pure cadence/
+## push math, unit-tested.
+static func wave_has_wind(wave: int, battle_royale: bool) -> bool:
+	if battle_royale:
+		return false
+	return wave >= 27 and wave % 5 != 0 \
+			and (wave % 18 == 9 or wave % 18 == 15)
+
+
+## Gust push speed by body: the pack slides hardest, heroes
+## ride it, elites and the boss barely budge.
+static func wind_push_speed(is_hero: bool, is_boss: bool,
+		is_elite: bool) -> float:
+	if is_hero:
+		return WIND_HERO_PUSH
+	if is_boss:
+		return 90.0
+	if is_elite:
+		return 170.0
+	return WIND_ZOMBIE_PUSH
+
+
+## Wind Rider secret threshold. Pure, unit-tested.
+static func wind_secret_reached(kills_in_gusts: int) -> bool:
+	return kills_in_gusts >= WIND_SECRET_KILLS
+
+
+func _start_wind() -> void:
+	if wind_time_left > 0.0:
+		return
+	_wind_kills = 0
+	_wind_phase = 0
+	_wind_phase_timer = 1.2
+	wind_time_left = WIND_SECONDS
+	match_status = "Windstorm! Ride the gusts!"
+	UISoundManager.play_ui_sound("wind_start.wav")
+	Analytics.track("match_event", {"event": "wind",
+			"outcome": "started", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+func _end_wind() -> void:
+	if wind_time_left <= 0.0:
+		return
+	wind_time_left = 0.0
+	_wind_phase = 0
+	if not match_finished:
+		match_status = "The wind died down!"
+	Analytics.track("match_event", {"event": "wind",
+			"outcome": "ended", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+## Every peer ticks its own timer copy down (host state sync
+## corrects clients 5x/s); only host/single runs the gust
+## phases, the push and the analytics, so they fire once.
+func _tick_wind(delta: float) -> void:
+	if wind_time_left <= 0.0:
+		return
+	wind_time_left = maxf(0.0, wind_time_left - delta)
+	if wind_time_left <= 0.0:
+		if not NetworkManager.is_client:
+			wind_time_left = 0.001
+			_end_wind()
+		return
+	if NetworkManager.is_client or match_finished:
+		return
+	_wind_phase_timer -= delta
+	if _wind_phase == 2:
+		_apply_wind_push(delta)
+	if _wind_phase_timer > 0.0:
+		return
+	match _wind_phase:
+		0:
+			_begin_wind_telegraph()
+		1:
+			_wind_phase = 2
+			_wind_phase_timer = WIND_GUST_SECONDS
+			_wind_hero_push_timer = 0.0
+		2:
+			_wind_phase = 0
+			_wind_phase_timer = WIND_GUST_INTERVAL \
+					- WIND_TELEGRAPH_SECONDS - WIND_GUST_SECONDS
+
+
+## Pick a gust direction, show the arrows everywhere.
+func _begin_wind_telegraph() -> void:
+	_wind_phase = 1
+	_wind_phase_timer = WIND_TELEGRAPH_SECONDS
+	_wind_dir = Vector2.RIGHT.rotated(randf() * TAU)
+	var centre: Vector2 = _wind_centre()
+	_spawn_wind_gust(centre, _wind_dir.angle())
+	UISoundManager.play_ui_sound("wind_gust.wav")
+	if NetworkManager.is_host:
+		show_wind_gust.rpc(centre, _wind_dir.angle())
+
+
+func _wind_centre() -> Vector2:
+	var heroes: Array = _alive_players()
+	if heroes.is_empty():
+		return Vector2.ZERO
+	return (heroes[0] as GamePlayer).global_position
+
+
+func _spawn_wind_gust(centre: Vector2,
+		angle: float) -> GameWindGust:
+	var gust := WIND_GUST_SCRIPT.new() as GameWindGust
+	gust.global_position = centre
+	gust.rotation = angle
+	gust.configure(WIND_TELEGRAPH_SECONDS, WIND_GUST_SECONDS)
+	entities.add_child(gust)
+	return gust
+
+
+@rpc("authority", "call_remote", "reliable")
+func show_wind_gust(centre: Vector2, angle: float) -> void:
+	if not NetworkManager.is_client:
+		return
+	_spawn_wind_gust(centre, angle)
+	UISoundManager.play_ui_sound("wind_gust.wav")
+
+
+## Host/single, the gust blows: zombies slide with it every
+## tick (their knockback channel), heroes get a fresh shove
+## four times a second (apply_knockback reaches the owning
+## peer). The caravan holds its course -- no free loot rides.
+func _apply_wind_push(delta: float) -> void:
+	for node: Node in entities.get_children():
+		if node is GameZombie and not (node as GameZombie).dead:
+			var zombie := node as GameZombie
+			if zombie.is_caravan:
+				continue
+			var elite: bool = zombie.is_exploder \
+					or zombie.is_shieldbearer \
+					or zombie.is_splitter or zombie.is_charger
+			zombie.knockback_velocity = _wind_dir \
+					* wind_push_speed(false, zombie.is_boss, elite)
+	_wind_hero_push_timer -= delta
+	if _wind_hero_push_timer > 0.0:
+		return
+	_wind_hero_push_timer = 0.25
+	for player: GamePlayer in _alive_players():
+		player.apply_knockback(_wind_dir \
+				* wind_push_speed(true, false, false))
+
+
+## Kills landed while a gust is blowing feed the Wind Rider
+## secret; the discovery lands mid-storm with the usual
+## celebration.
+func _note_wind_kill() -> void:
+	if wind_time_left <= 0.0 or _wind_phase != 2 \
+			or is_battle_royale_mode():
+		return
+	_wind_kills += 1
+	if not wind_secret_reached(_wind_kills) \
+			or GameState.secret_found("wind_rider"):
+		return
+	var first_time: bool = GameState.mark_secret_found("wind_rider")
+	Analytics.track("match_event", {"event": "secret_wind_rider",
+			"outcome": "found", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
+
+
 ## Scrambled exit: random safe ground in the ring around the exit
 ## end, preferring spots away from zombies; the plain exit is the
 ## last resort so a teleport never fails or lands in a wall.
@@ -3554,7 +3764,8 @@ func receive_match_state(time_left: float, radius: float, status: String, finish
 		winner_id: int = -1, wave: int = 1, defeated: int = 0,
 		lives: Dictionary = {}, eclipse_left: float = 0.0,
 		unstable_left: float = 0.0, storm_left: float = 0.0,
-		quake_left: float = 0.0) -> void:
+		quake_left: float = 0.0,
+		wind_left: float = 0.0) -> void:
 	# Classic sends survival time in the time slot; BR sends time left.
 	if is_battle_royale_mode():
 		match_time_left = time_left
@@ -3584,6 +3795,7 @@ func receive_match_state(time_left: float, radius: float, status: String, finish
 	else:
 		storm_time_left = storm_left
 	quake_time_left = quake_left
+	wind_time_left = wind_left
 	if finished:
 		_bank_match_coins()
 	if finished and winner_id > 0:
@@ -5478,6 +5690,7 @@ func on_zombie_killed(attacker_id: int, at: Vector2, is_boss: bool,
 		return
 	killer.on_perk_kill(is_boss)
 	_note_eclipse_kill()
+	_note_wind_kill()
 	_perk_kills_by_player[attacker_id] = \
 			int(_perk_kills_by_player.get(attacker_id, 0)) + 1
 	if is_battle_royale_mode():

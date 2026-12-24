@@ -16,6 +16,30 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Windstorm event + seventh secret 2026-12-25 (rotation lane
+  cubism2, backlog #2, roadmap volume layer): seventh random
+  match event -- classic waves 27/33/51/63/69... (the free
+  residues left by boss/caravan/eclipse/portals/storm/supply/
+  quake, never BR) for 36 s telegraphed gusts shove hero and
+  horde the same way every 4.2 s (1 s cyan arrows, 1.4 s gust
+  with leaves): pack slides at 300, hero rides at 260, elites
+  170, boss 90, caravan exempt. Ride the push across the arena
+  and shoot the pack as it slides; dashing against it works.
+  Seventh secret Wind Rider: 8 hero kills while a gust blows
+  in one windstorm; contracts shelf now seven cards (narrowed
+  to fit 1366). Host owns phases/push, clients mirror timer
+  and see arrows by RPC; tip + statuses RU/EN/SAH, synthesized
+  wind sounds (tools/generate_wind_assets.py), analytics
+  match_event wind/secret_wind_rider (ANALYTICS.md).
+  tests/wind_event_test.gd in run_all (cadence disjoint vs
+  every event to wave 120, push ladder, secret threshold,
+  real-scene gust shove hero/zombie, caravan exempt, calm
+  kills do not count, timer end); run_all ALL PASS (89).
+  Screenshots hidden_files/wind-event/screenshots/ +
+  tools/screenshots/wind-*.jpg, harness tools/wind_shot (first
+  shots caught oversized arrows and a second overlapping gust
+  -- both fixed). Not published yet; ships in the next morning
+  build. Phone / two-peer online not checked.
 - Elite charger + sixth secret 2026-12-25 (rotation lane cubism2,
   backlog #2, roadmap volume layer): a big orange zombie (classic
   wave 9+, slot %11==5, cap 1-2; BR wave 2 one; HP x1.45, speed

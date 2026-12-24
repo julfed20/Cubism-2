@@ -90,6 +90,7 @@ const TESTS: Array[String] = [
 	"res://tests/storm_event_test.gd",
 	"res://tests/supply_drop_event_test.gd",
 	"res://tests/quake_event_test.gd",
+	"res://tests/wind_event_test.gd",
 	"res://tests/tutorial_hud_reveal_test.gd",
 	"res://tests/medkit_full_inventory_test.gd",
 	"res://tests/tutorial_damage_test.gd",
