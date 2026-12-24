@@ -853,8 +853,11 @@ func complete_tutorial() -> void:
 	var player: GamePlayer = _find_player(1)
 	if player != null:
 		# The safe-place invulnerability ends; a short grace shield
-		# covers the first real wave arriving.
-		player.grant_landing_shield(3.0)
+		# covers the first real wave arriving. Replace, not grant:
+		# granting only extends, so the tutorial's 9999 s shield
+		# survived graduation and no zombie could hurt the hero
+		# for the whole classic run (owner playtest 2026-12-24).
+		player.replace_shield(3.0)
 		_spawn_tutorial_graduation_chests(player)
 	# Wave 1 in this scene: quota/spawns armed exactly like a fresh
 	# classic run, intermission gives a breath before zombies come.

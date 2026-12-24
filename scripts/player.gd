@@ -2258,6 +2258,23 @@ func grant_landing_shield(seconds: float) -> void:
 	_invuln_timer = maxf(_invuln_timer, seconds)
 
 
+## Set the shield to exactly this many seconds, replacing whatever
+## is left. Granting only ever extends (maxf), so ending a long
+## shield -- the safe tutorial's -- must go through here: granting
+## the short grace shield on graduation left the tutorial's 9999 s
+## running and zombies could not hurt the hero in the classic run
+## that followed (owner playtest 2026-12-24).
+func replace_shield(seconds: float) -> void:
+	_shield_timer = maxf(0.0, seconds)
+	_invuln_timer = maxf(0.0, seconds)
+	if _shield_timer <= 0.0 and _last_stand_timer <= 0.0 and not _dead:
+		modulate = Color.WHITE
+
+
+func shield_seconds_left() -> float:
+	return maxf(_shield_timer, _invuln_timer)
+
+
 func is_shielded() -> bool:
 	return _shield_timer > 0.0
 
@@ -2756,6 +2773,7 @@ func restore_respawn_state(respawn_position: Vector2 = Vector2.INF) -> void:
 	velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
 	_invuln_timer = 0.0
+	_shield_timer = 0.0
 	_hurt_flash_timer = 0.0
 	_last_stand_timer = 0.0
 	modulate = Color.WHITE

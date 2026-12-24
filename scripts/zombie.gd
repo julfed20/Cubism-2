@@ -3374,10 +3374,23 @@ func _update_animation(moving: bool) -> void:
 		elif boss_action_code == BOSS_ACTION_NONE \
 				and animated_sprite.animation in ["attack", "throw"]:
 			desired = animated_sprite.animation
-		if animated_sprite.animation != desired:
+		# A finished sheet must restart on the next windup: when the
+		# hero stays in bat range the next swing starts the tick the
+		# recovery ends, the animation is still "attack" frozen on
+		# its last bat-down frame, and play() was never re-called --
+		# the boss swung with no visible windup at all (owner
+		# playtest 2026-12-24). Recovery keeps the frozen frame.
+		var winding: bool = boss_action_code \
+				in [BOSS_ACTION_BAT_WINDUP, BOSS_ACTION_THROW_WINDUP]
+		if animated_sprite.animation != desired \
+				or (winding and not animated_sprite.is_playing()):
 			animated_sprite.play(desired)
 	elif is_attacking and animated_sprite.sprite_frames.has_animation("attack"):
-		if animated_sprite.animation != "attack":
+		# Same restart rule for the bite sheet: repeat bites on a
+		# hero who stays in reach must raise the arms again, not
+		# freeze on the last swipe frame.
+		if animated_sprite.animation != "attack" \
+				or (is_winding_up and not animated_sprite.is_playing()):
 			animated_sprite.play("attack")
 	elif moving and animated_sprite.sprite_frames.has_animation("walk"):
 		if animated_sprite.animation != "walk":

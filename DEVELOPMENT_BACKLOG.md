@@ -60,6 +60,27 @@ Rules agreed with the owner (2026-12-22):
   screenshots/ + tools/screenshots/medkit-swap.jpg, harness
   tools/medkit_swap_shot. Not published yet; ships in the next
   morning build.
+- Tutorial shield + boss bat animation 2026-12-24 (owner
+  playtest): after the safe tutorial flowed into Classic in the
+  same scene no zombie could hurt the hero (HP 100 next to the
+  boss, inside an exploder ring, in spitter acid) and the boss
+  swung with no visible windup. Causes: graduation granted the
+  3 s grace shield with extend-only (maxf) semantics, so the
+  tutorial's 9999 s shield kept running -- now
+  player.replace_shield(3.0) ends it for real (respawn also
+  resets the shield timer); and a repeat attack never restarted
+  the finished attack sheet, freezing the boss on the last
+  bat-down frame while the telegraph ring cycled -- windups now
+  restart a finished sheet (boss bat/throw and normal bites,
+  host and replicated clients). Tutorial safety unchanged: hero
+  protected during the lesson, damage live in Classic after the
+  grace. tests/tutorial_damage_test.gd in run_all drives the real
+  tutorial -> Classic chain (shield up in lesson, <=3 s grace,
+  bite lands twice with sheet restart, bat windup/hit/knockback,
+  second swing raises the bat, stepping out whiffs); frames
+  hidden_files/boss-damage-fix-shots/ via
+  tools/boss_damage_shot (2400x1080, HP 150 -> bite 140 -> bat
+  115 -> second bat 90).
 - Secrets shelf + second secret, Dark Hunter 2026-12-24 (rotation
   sprint, backlog #3 remainder + #2 secrets): the contracts screen
   now carries a compact secrets shelf -- "SECRETS FOUND: n / 2",
