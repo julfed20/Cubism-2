@@ -1115,6 +1115,29 @@ func reload() -> void:
 	_reload_weapon(weapon_id)
 
 
+## Tutorial shooting lesson (owner 2026-12-24): when the tutorial
+## asks the player to shoot and the magazine is empty, the game
+## reloads FOR the player instead of leaving him wondering why
+## nothing fires. Scoped to that lesson by the HUD caller -- manual
+## reload everywhere else is untouched. An empty reserve cannot
+## soft-lock the lesson: a magazine of tutorial ammo is granted
+## first (directly into the gun if the inventory has no room).
+func tutorial_auto_reload() -> bool:
+	var weapon_id: String = str(current_weapon.get("id", ""))
+	if weapon_id.is_empty() or _current_loaded_ammo() > 0:
+		return false
+	if reserve_ammo_for(weapon_id) <= 0:
+		var magazine_size: int = maxi(1,
+				int(current_weapon.get("magazine_size", 1)))
+		if not inventory.add_item("ammo_%s" % weapon_id,
+				magazine_size):
+			magazine[weapon_id] = magazine_size
+			_refresh_ammo_reserve()
+			return true
+	reload()
+	return _current_loaded_ammo() > 0
+
+
 func _inventory_has_item(item_id: String) -> bool:
 	for index: int in range(inventory.max_slots):
 		if str(inventory.get_slot(index).get("id", "")) == item_id:

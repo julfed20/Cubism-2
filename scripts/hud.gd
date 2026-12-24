@@ -102,6 +102,29 @@ var _tutorial_started_msec: int = 0
 var _tutorial_step_started_msec: int = 0
 var _tutorial_explore_from: Vector2 = Vector2.ZERO
 var _tutorial_explore_armed: bool = false
+## Gradual HUD reveal (owner 2026-12-24): during the tutorial the
+## interface itself appears piece by piece, smoothly animated, only
+## as each part becomes necessary -- armor, shop, the top time
+## panel, inventory, weapon/ammo and the buttons are NOT all on
+## screen from the start. Move/explore shows the joystick alone;
+## health/inventory/weapon pop in when the enemy (aim step) makes
+## them matter, armor when a piece is worn, coins when first earned,
+## and time/shop/dash/pause cascade in as Classic begins. A pickup
+## or damage mid-tutorial reveals its plate at that moment instead.
+## Outside the tutorial the gate is off and the full HUD is as before.
+const HUD_REVEAL_GROUPS: Array[String] = [
+	"health", "inventory", "weapon", "armor", "time", "coins",
+	"shop", "dash", "pause"]
+var _hud_reveal_active: bool = false
+var _hud_revealed: Dictionary = {}
+var _hud_animating: Dictionary = {}
+var _hud_tweens: Array[Tween] = []
+var _tutorial_coins_at_start: int = -1
+var _tutorial_armor_at_start: float = 0.0
+var _tutorial_health_at_start: float = 1.0
+var _tutorial_item_counts: Dictionary = {}
+var _tutorial_auto_reload_label: Label
+var _tutorial_auto_reloads: int = 0
 var _tip_id: String = ""
 var _tip_action: String = ""
 var _tip_started_msec: int = 0
@@ -269,6 +292,15 @@ func _ready() -> void:
 			panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			panel.gui_input.connect(_on_slot_gui_input.bind(slot_index))
 	_layout_hud()
+
+
+func _exit_tree() -> void:
+	# Reveal/auto-reload tweens must not outlive the HUD (scene
+	# change mid-cascade left callbacks on freed controls).
+	for tween: Tween in _hud_tweens:
+		if tween != null and tween.is_valid():
+			tween.kill()
+	_hud_tweens.clear()
 
 
 ## Armor plate under the coins: total worn defense, only while the
@@ -460,6 +492,9 @@ func _apply_control_mode() -> void:
 	action_button.visible = mobile_controls_enabled
 	if virtual_joystick.has_method("set_controls_enabled"):
 		virtual_joystick.call("set_controls_enabled", mobile_controls_enabled)
+	# Control-mode switches must not resurrect tutorial plates that
+	# have not been revealed yet.
+	_apply_tutorial_hud_visibility()
 
 
 func _on_control_mode_changed(_mode: String) -> void:
@@ -702,17 +737,20 @@ func _process(_delta: float) -> void:
 			tint = Color(0.71, 0.929, 0.62)
 		elif source_status.begins_with("DRAW — "):
 			tint = Color(0.914, 0.804, 0.537)
-		if match_panel.modulate != tint:
+		if not _is_hud_animating(match_panel) \
+				and match_panel.modulate != tint:
 			match_panel.modulate = tint
 	if not is_instance_valid(player):
-		_apply_ring_minimal()
+		_apply_hud_gates()
 		return
 	_bind_player_if_needed()
 	if is_instance_valid(player.health):
 		update_low_hp(clampf(float(player.health.current_health) / maxf(float(player.health.max_health), 1.0), 0.0, 1.0))
 	_set_text(coins_label, str(player.coins))
 	_update_armor_panel()
-	if player.coins > _last_coins and _last_coins >= 0:
+	_check_tutorial_hud_triggers()
+	if player.coins > _last_coins and _last_coins >= 0 \
+			and not _is_hud_animating(coins_panel):
 		# A coin landed: pulse the plate so the reward registers.
 		coins_panel.pivot_offset = coins_panel.size * 0.5
 		coins_panel.scale = Vector2(1.18, 1.18)
@@ -734,7 +772,7 @@ func _process(_delta: float) -> void:
 		weapon_label.visible = false
 		reload_button.disabled = true
 		_update_action_button()
-		_apply_ring_minimal()
+		_apply_hud_gates()
 		return
 	var weapon_id: String = str(weapon.get("id", ""))
 	var loaded: int = int(player.magazine.get(weapon_id, 0))
@@ -743,7 +781,7 @@ func _process(_delta: float) -> void:
 	_set_text(weapon_label, "%s   %d / %d" % [tr(str(weapon.get("name", weapon_id))), loaded, reserve])
 	reload_button.disabled = loaded >= int(weapon.get("magazine_size", 0)) or reserve <= 0
 	_update_action_button()
-	_apply_ring_minimal()
+	_apply_hud_gates()
 
 
 func _load_action_icons() -> void:
@@ -1009,6 +1047,17 @@ func _on_inventory_changed() -> void:
 	_update_action_button(true)
 	_last_armor_reduction = -1.0
 	_update_armor_panel()
+	if _hud_reveal_active and _tutorial_step >= 0:
+		# Loot collected mid-lesson makes the item panel necessary
+		# right then; armor worn makes its plate necessary.
+		var counts: Dictionary = _inventory_item_counts()
+		for item_id: String in counts:
+			if int(counts[item_id]) \
+					> int(_tutorial_item_counts.get(item_id, 0)):
+				_reveal_hud_group("inventory")
+				break
+		_tutorial_item_counts = counts
+		_check_tutorial_hud_triggers()
 	if _shop_open:
 		_refresh_shop()
 
@@ -1147,7 +1196,8 @@ func _on_health_changed(value: float) -> void:
 		return
 	var maximum: float = maxf(float(player.health.max_health), 1.0)
 	var ratio: float = clampf(value / maximum, 0.0, 1.0)
-	if ratio < _prev_health_ratio - 0.001 and is_inside_tree():
+	if ratio < _prev_health_ratio - 0.001 and is_inside_tree() \
+			and not _is_hud_animating(health_background):
 		health_background.modulate = Color(1.6, 0.65, 0.6)
 		create_tween().tween_property(health_background, "modulate", Color.WHITE, 0.32)
 	_prev_health_ratio = ratio
@@ -1432,6 +1482,251 @@ func is_ring_minimal() -> bool:
 	return _ring_minimal
 
 
+## --- Gradual tutorial HUD reveal (owner 2026-12-24) ----------------
+## One gate for both staged interfaces: the ring (no interface at
+## all) and the tutorial (interface arrives piece by piece).
+func _apply_hud_gates() -> void:
+	_apply_ring_minimal()
+	_apply_tutorial_hud_visibility()
+
+
+func _hud_group_controls(group: String) -> Array[Control]:
+	match group:
+		"health":
+			return [health_background]
+		"inventory":
+			return [slot_container, selected_item_label]
+		"weapon":
+			return [weapon_label, action_button, reload_button]
+		"armor":
+			return [armor_panel] if armor_panel != null else []
+		"time":
+			return [match_panel]
+		"coins":
+			return [coins_panel]
+		"shop":
+			return [_shop_button] if _shop_button != null else []
+		"dash":
+			return [dash_button]
+		"pause":
+			return [_pause_button] if _pause_button != null else []
+	return []
+
+
+## A revealed group still obeys its own rule: the armor plate only
+## while a piece is worn, the weapon label only with a gun in hand,
+## touch buttons only in mobile control mode, and so on.
+func _hud_control_should_show(control: Control) -> bool:
+	if control == null:
+		return false
+	if control == armor_panel:
+		return is_instance_valid(player) \
+				and player.get_armor_reduction() > 0.001
+	if control == weapon_label:
+		return is_instance_valid(player) \
+				and not player.current_weapon.is_empty() \
+				and not player.is_airborne
+	if control == selected_item_label:
+		return is_instance_valid(player) \
+				and not player.inventory.get_selected().is_empty() \
+				and not player.is_airborne
+	if control == action_button or control == reload_button:
+		return SettingsManager.mobile_controls_enabled()
+	if control == _shop_button:
+		return not _drop_mode
+	return true
+
+
+func _is_hud_animating(control: Control) -> bool:
+	return control != null \
+			and _hud_animating.has(control.get_instance_id())
+
+
+func is_hud_group_revealed(group: String) -> bool:
+	return not _hud_reveal_active \
+			or bool(_hud_revealed.get(group, false))
+
+
+func is_hud_group_animating(group: String) -> bool:
+	for control: Control in _hud_group_controls(group):
+		if _is_hud_animating(control):
+			return true
+	return false
+
+
+func _inventory_item_counts() -> Dictionary:
+	var counts: Dictionary = {}
+	if is_instance_valid(player):
+		for i: int in range(player.inventory.max_slots):
+			var item: Dictionary = player.inventory.get_slot(i)
+			var item_id: String = str(item.get("id", ""))
+			if not item_id.is_empty():
+				counts[item_id] = int(counts.get(item_id, 0)) \
+						+ maxi(1, int(item.get("amount", 1)))
+	return counts
+
+
+## Tutorial starts clean: joystick (and the task words / Skip) only.
+## Baselines remember what the hero already had from the ring, so
+## only NEW necessity during the tutorial reveals a plate early.
+func _begin_tutorial_hud_reveal() -> void:
+	_hud_reveal_active = true
+	_hud_revealed.clear()
+	_hud_animating.clear()
+	_tutorial_coins_at_start = player.coins \
+			if is_instance_valid(player) else -1
+	_tutorial_armor_at_start = player.get_armor_reduction() \
+			if is_instance_valid(player) else 0.0
+	_tutorial_health_at_start = _health_ratio
+	_tutorial_item_counts = _inventory_item_counts()
+	_apply_tutorial_hud_visibility()
+
+
+## Smooth juicy arrival: fade in while popping from 72% with a
+## back-ease overshoot, controls of one group staggered a beat
+## apart. Scale/fade only -- layout positions never fight the tween.
+func _reveal_hud_group(group: String, delay: float = 0.0) -> void:
+	if not _hud_reveal_active or bool(_hud_revealed.get(group, false)):
+		return
+	_hud_revealed[group] = true
+	var stagger: int = 0
+	for control: Control in _hud_group_controls(group):
+		if not _hud_control_should_show(control):
+			continue
+		_animate_hud_reveal(control, delay + float(stagger) * 0.07)
+		stagger += 1
+
+
+func _animate_hud_reveal(control: Control, delay: float) -> void:
+	_hud_animating[control.get_instance_id()] = true
+	control.visible = false
+	# Bound to the control itself: freeing the scene mid-cascade
+	# kills the tween instead of leaving callbacks on freed nodes.
+	var tween: Tween = create_tween().bind_node(control)
+	_hud_tweens.append(tween)
+	if delay > 0.0:
+		tween.tween_interval(delay)
+	# WeakRef: a scene freed mid-cascade (tests, scene change) must
+	# not leave tween callbacks holding freed controls.
+	tween.tween_callback(Callable(self, "_hud_reveal_show")
+			.bind(weakref(control)))
+	tween.tween_property(control, "modulate:a", 1.0, 0.42) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(control, "scale", Vector2.ONE, 0.48) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(Callable(self, "_hud_reveal_finish")
+			.bind(weakref(control), control.get_instance_id()))
+
+
+func _hud_reveal_show(control_ref: WeakRef) -> void:
+	var control: Control = control_ref.get_ref() as Control
+	if control == null:
+		return
+	control.pivot_offset = control.size * 0.5
+	control.scale = Vector2.ONE * 0.72
+	control.modulate = Color(1, 1, 1, 0)
+	control.visible = _hud_control_should_show(control)
+
+
+func _hud_reveal_finish(control_ref: WeakRef, control_id: int) -> void:
+	_hud_animating.erase(control_id)
+	var control: Control = control_ref.get_ref() as Control
+	if control != null:
+		control.scale = Vector2.ONE
+		control.modulate = Color.WHITE
+
+
+## Re-applied at the end of _process: the regular HUD updaters keep
+## re-showing their plates, and unrevealed groups must stay gone.
+func _apply_tutorial_hud_visibility() -> void:
+	if not _hud_reveal_active:
+		return
+	for group: String in HUD_REVEAL_GROUPS:
+		var revealed: bool = bool(_hud_revealed.get(group, false))
+		for control: Control in _hud_group_controls(group):
+			if control == null:
+				continue
+			if not revealed:
+				control.visible = false
+			elif not _is_hud_animating(control):
+				control.visible = _hud_control_should_show(control)
+	# Nothing else staged leaks into the lesson either.
+	for node: CanvasItem in [boss_panel, portal_toast,
+			_zone_warning_label]:
+		if node != null and _tutorial_step >= 0:
+			node.visible = false
+
+
+## Necessity that arrives by gameplay, not by the script: first
+## coins earned, armor picked up, damage taken, loot collected.
+func _check_tutorial_hud_triggers() -> void:
+	if not _hud_reveal_active or _tutorial_step < 0 \
+			or not is_instance_valid(player):
+		return
+	if _tutorial_coins_at_start >= 0 \
+			and player.coins > _tutorial_coins_at_start:
+		_reveal_hud_group("coins")
+	if player.get_armor_reduction() \
+			> _tutorial_armor_at_start + 0.001:
+		_reveal_hud_group("inventory")
+		_reveal_hud_group("armor", 0.10)
+	if _health_ratio < _tutorial_health_at_start - 0.001:
+		_reveal_hud_group("health")
+		if _medkit_slot_index() >= 0:
+			_reveal_hud_group("inventory", 0.10)
+
+
+## Aim step: the enemy makes health, the item panel and the
+## weapon/ammo interface (plus its buttons) necessary -- they pop
+## in one after another instead of having sat there all along.
+func _reveal_aim_hud() -> void:
+	_reveal_hud_group("health", 0.0)
+	_reveal_hud_group("inventory", 0.10)
+	_reveal_hud_group("weapon", 0.20)
+	if is_instance_valid(player) \
+			and player.get_armor_reduction() > 0.001:
+		_reveal_hud_group("armor", 0.30)
+
+
+## Graduation (or Skip): Classic begins in this same scene, so the
+## rest of the interface cascades in -- time panel, coins, shop,
+## dash and pause, plus anything the player skipped past. The gate
+## then switches off and the full HUD behaves exactly as before.
+func _reveal_all_hud() -> void:
+	if not _hud_reveal_active:
+		return
+	_reveal_hud_group("health", 0.0)
+	_reveal_hud_group("inventory", 0.08)
+	_reveal_hud_group("weapon", 0.16)
+	if is_instance_valid(player) \
+			and player.get_armor_reduction() > 0.001:
+		_reveal_hud_group("armor", 0.24)
+	_reveal_hud_group("time", 0.32)
+	_reveal_hud_group("coins", 0.40)
+	_reveal_hud_group("shop", 0.48)
+	_reveal_hud_group("dash", 0.56)
+	_reveal_hud_group("pause", 0.64)
+	var done: Tween = create_tween()
+	_hud_tweens.append(done)
+	done.tween_interval(1.35)
+	done.tween_callback(_end_tutorial_hud_reveal)
+
+
+func _end_tutorial_hud_reveal() -> void:
+	_hud_reveal_active = false
+	_hud_revealed.clear()
+	_hud_animating.clear()
+	for group: String in HUD_REVEAL_GROUPS:
+		for control: Control in _hud_group_controls(group):
+			if control != null:
+				control.scale = Vector2.ONE
+				control.modulate = Color.WHITE
+	_apply_control_mode()
+	_update_shop_button()
+	_last_armor_reduction = -1.0
+	_update_armor_panel()
+
+
 func is_fight_label_visible() -> bool:
 	return _fight_label != null and _fight_label.visible
 
@@ -1489,6 +1784,34 @@ func _build_tutorial() -> void:
 			Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 22)
 	_tutorial_skip_button.pressed.connect(finish_tutorial.bind(true))
 	_tutorial_overlay.add_child(_tutorial_skip_button)
+	# "The game reloads for you" feedback (owner 2026-12-24): big
+	# gold RELOAD... over the weapon plate while the auto-reload
+	# happens, so the empty magazine never reads as a broken gun.
+	_tutorial_auto_reload_label = Label.new()
+	_tutorial_auto_reload_label.name = "TutorialAutoReloadLabel"
+	_tutorial_auto_reload_label.text = tr("RELOAD") + "…"
+	_tutorial_auto_reload_label.anchor_left = 1.0
+	_tutorial_auto_reload_label.anchor_top = 1.0
+	_tutorial_auto_reload_label.anchor_right = 1.0
+	_tutorial_auto_reload_label.anchor_bottom = 1.0
+	_tutorial_auto_reload_label.offset_left = -456.0
+	_tutorial_auto_reload_label.offset_top = -276.0
+	_tutorial_auto_reload_label.offset_right = -24.0
+	_tutorial_auto_reload_label.offset_bottom = -216.0
+	_tutorial_auto_reload_label.horizontal_alignment = \
+			HORIZONTAL_ALIGNMENT_CENTER
+	_tutorial_auto_reload_label.mouse_filter = \
+			Control.MOUSE_FILTER_IGNORE
+	_tutorial_auto_reload_label.add_theme_font_size_override(
+			"font_size", 38)
+	_tutorial_auto_reload_label.add_theme_color_override(
+			"font_color", Color(1.0, 0.85, 0.35))
+	_tutorial_auto_reload_label.add_theme_color_override(
+			"font_outline_color", Color(0.016, 0.043, 0.098))
+	_tutorial_auto_reload_label.add_theme_constant_override(
+			"outline_size", 9)
+	_tutorial_auto_reload_label.visible = false
+	_tutorial_overlay.add_child(_tutorial_auto_reload_label)
 
 
 ## safe_tasks: the live task tutorial in the safe place (no pause,
@@ -1512,8 +1835,11 @@ func start_tutorial(_after_death: bool = false,
 	# Above every other HUD plate/button: the dim must cover them all
 	# except the spotlight hole.
 	hud_root.move_child(_tutorial_overlay, -1)
-	# Desktop hides the reload button; the tutorial spotlights it.
-	reload_button.visible = true
+	# The interface itself is taught gradually too (owner
+	# 2026-12-24): start from the joystick alone, plates and
+	# buttons pop in as they become necessary.
+	_apply_control_mode()
+	_begin_tutorial_hud_reveal()
 	if NetworkManager.is_single and not _tutorial_safe_tasks:
 		get_tree().paused = true
 	_begin_tutorial_task()
@@ -1535,10 +1861,15 @@ func finish_tutorial(skipped: bool = false) -> void:
 	_tutorial_overlay.target_marker_active = false
 	_tutorial_overlay.path_active = false
 	_tutorial_overlay.hole2_rect = Rect2()
-	dash_button.modulate = Color.WHITE
-	reload_button.modulate = Color.WHITE
+	if not _is_hud_animating(dash_button):
+		dash_button.modulate = Color.WHITE
+	if not _is_hud_animating(reload_button):
+		reload_button.modulate = Color.WHITE
 	GameState.mark_tutorial_done()
-	_apply_control_mode()
+	# Classic begins here: the remaining interface cascades in
+	# smoothly instead of snapping on all at once.
+	_reveal_all_hud()
+	_apply_tutorial_hud_visibility()
 	get_tree().paused = false
 	if _tutorial_safe_tasks:
 		_tutorial_safe_tasks = false
@@ -1936,6 +2267,9 @@ func _tutorial_action_done(action: String) -> void:
 
 
 func _begin_tutorial_task() -> void:
+	if _tutorial_step >= 0 \
+			and TUTORIAL_STEPS[_tutorial_step] == "aim":
+		_reveal_aim_hud()
 	if not _tutorial_safe_tasks or _tutorial_step < 0:
 		return
 	var game: Node = _game_node()
@@ -1981,6 +2315,7 @@ func _update_tutorial() -> void:
 		return
 	# Aim task completes when the spawned enemy is really shot dead.
 	if _tutorial_safe_tasks and TUTORIAL_STEPS[_tutorial_step] == "aim":
+		_tutorial_auto_reload_if_needed()
 		var game: Node = _game_node()
 		if game != null and game.has_method("tutorial_enemy_alive") \
 				and not bool(game.call("tutorial_enemy_alive")):
@@ -2008,6 +2343,79 @@ func _selected_is_firearm() -> bool:
 	var selected: Dictionary = player.inventory.get_selected()
 	return str(selected.get("id", "")) \
 			in ["pistol", "smg", "shotgun", "rifle"]
+
+
+## Empty magazine on the shooting step: reload automatically FOR
+## the player (owner correction 2026-12-24 -- not merely in
+## advance). Runs every frame of the aim step, so emptying the
+## magazine mid-lesson also reloads itself; the player just keeps
+## shooting. Only while a firearm is in hand -- a selected medkit
+## still gets the lit gun slot instead.
+func _tutorial_auto_reload_if_needed() -> void:
+	if not is_instance_valid(player) or not _selected_is_firearm():
+		return
+	if player._current_loaded_ammo() > 0:
+		return
+	if player.tutorial_auto_reload():
+		_tutorial_auto_reloads += 1
+		_show_tutorial_auto_reload_feedback()
+
+
+func _show_tutorial_auto_reload_feedback() -> void:
+	UISoundManager.play_ui_sound("click.wav")
+	if _tutorial_auto_reload_label != null:
+		_tutorial_auto_reload_label.text = tr("RELOAD") + "…"
+		_tutorial_auto_reload_label.visible = true
+		_tutorial_auto_reload_label.pivot_offset = \
+				_tutorial_auto_reload_label.size * 0.5
+		_tutorial_auto_reload_label.scale = Vector2.ONE * 0.8
+		_tutorial_auto_reload_label.modulate = Color.WHITE
+		var label_tween: Tween = create_tween() \
+				.bind_node(_tutorial_auto_reload_label)
+		_hud_tweens.append(label_tween)
+		label_tween.tween_property(_tutorial_auto_reload_label,
+				"scale", Vector2.ONE, 0.28) \
+				.set_trans(Tween.TRANS_BACK) \
+				.set_ease(Tween.EASE_OUT)
+		label_tween.tween_interval(0.75)
+		label_tween.tween_property(_tutorial_auto_reload_label,
+				"modulate:a", 0.0, 0.35)
+		label_tween.tween_callback(
+				Callable(self, "_hide_tutorial_auto_reload_label"))
+	# The reload button itself pulses: this is the button the game
+	# just pressed for the player.
+	if reload_button.visible and not _is_hud_animating(reload_button):
+		_hud_animating[reload_button.get_instance_id()] = true
+		reload_button.pivot_offset = reload_button.size * 0.5
+		reload_button.scale = Vector2.ONE * 1.28
+		reload_button.modulate = Color(1.5, 1.4, 0.9)
+		var button_tween: Tween = create_tween().bind_node(reload_button)
+		_hud_tweens.append(button_tween)
+		button_tween.set_parallel(true)
+		button_tween.tween_property(reload_button, "scale",
+				Vector2.ONE, 0.45) \
+				.set_trans(Tween.TRANS_BACK) \
+				.set_ease(Tween.EASE_OUT)
+		button_tween.tween_property(reload_button, "modulate",
+				Color.WHITE, 0.45)
+		button_tween.chain().tween_callback(
+				Callable(self, "_finish_auto_reload_button_pulse"))
+
+
+func _hide_tutorial_auto_reload_label() -> void:
+	if _tutorial_auto_reload_label != null:
+		_tutorial_auto_reload_label.visible = false
+		_tutorial_auto_reload_label.modulate = Color.WHITE
+
+
+func _finish_auto_reload_button_pulse() -> void:
+	_hud_animating.erase(reload_button.get_instance_id())
+	reload_button.scale = Vector2.ONE
+	reload_button.modulate = Color.WHITE
+
+
+func tutorial_auto_reload_count() -> int:
+	return _tutorial_auto_reloads
 
 
 func _tutorial_step_text(step: String) -> String:
@@ -2083,10 +2491,12 @@ func _refresh_tutorial_step() -> void:
 	# Exploring is free play: no dim, no spotlight, just the words.
 	_tutorial_overlay.dim_alpha = 0.0 if step == "explore" else 0.74
 	# Brighten the spotlighted button itself (reload's icon is dark).
-	dash_button.modulate = Color(1.35, 1.35, 1.35) if step == "dash" \
-			else Color.WHITE
-	reload_button.modulate = Color(1.45, 1.45, 1.45) \
-			if step == "reload" else Color.WHITE
+	if not _is_hud_animating(dash_button):
+		dash_button.modulate = Color(1.35, 1.35, 1.35) \
+				if step == "dash" else Color.WHITE
+	if not _is_hud_animating(reload_button):
+		reload_button.modulate = Color(1.45, 1.45, 1.45) \
+				if step == "reload" else Color.WHITE
 	if step == "aim" and _tutorial_safe_tasks \
 			and not _selected_is_firearm():
 		var gun_slot: int = _firearm_slot_index()
@@ -2309,10 +2719,13 @@ func _update_dash_indicator() -> void:
 	dash_button.disabled = not ready
 	if ready:
 		dash_button.text = tr("DASH")
-		dash_button.modulate = Color.WHITE
+		if not _is_hud_animating(dash_button):
+			dash_button.modulate = Color.WHITE
 	else:
 		dash_button.text = "%.1f" % player.dash_cooldown_remaining()
-		dash_button.modulate = Color(1, 1, 1, 0.55 + 0.45 * player.dash_cooldown_ratio())
+		if not _is_hud_animating(dash_button):
+			dash_button.modulate = Color(1, 1, 1,
+					0.55 + 0.45 * player.dash_cooldown_ratio())
 
 
 ## --- Field shop -----------------------------------------------------
@@ -2373,7 +2786,8 @@ func _build_shop_button() -> void:
 func _update_shop_button() -> void:
 	if _shop_button == null:
 		return
-	_shop_button.visible = not _drop_mode and _tutorial_step < 0
+	_shop_button.visible = not _drop_mode and (not _hud_reveal_active \
+			or bool(_hud_revealed.get("shop", false)))
 	if GameState.is_daily_mutator("no_shop"):
 		# No Shop daily mutator: the button stays as the explanation,
 		# disabled, instead of leaving a hole in the left column.
@@ -2395,7 +2809,9 @@ func _update_shop_button() -> void:
 	var shop_text: String = tr("Shop").to_upper() + (" !" if urgent else "")
 	if _shop_button.text != shop_text:
 		_shop_button.text = shop_text
-	if urgent:
+	if _is_hud_animating(_shop_button):
+		pass
+	elif urgent:
 		var pulse: float = 1.0 + 0.045 * sin(
 				float(Time.get_ticks_msec()) / 1000.0 * 7.0)
 		_shop_button.scale = Vector2.ONE * pulse

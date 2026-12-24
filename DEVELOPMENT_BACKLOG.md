@@ -16,6 +16,32 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Tutorial HUD reveal + auto-reload 2026-12-24 (owner playtest):
+  during the tutorial the interface itself now appears gradually,
+  smoothly animated (fade + back-ease pop, staggered), only as each
+  part becomes necessary -- move/explore is the joystick alone (no
+  armor/shop/time panel/inventory/weapon plates or buttons); first
+  coins earned pop the coin plate in, looted armor reveals the
+  inventory + armor plate, damage reveals health; the aim step
+  reveals health, inventory and the weapon/ammo interface with its
+  action/reload buttons; graduation into Classic cascades in the
+  top time panel, coins, shop, dash and pause, then the gate
+  switches off and the full HUD is exactly as before (normal and
+  online matches untouched). Plates appear in their permanent
+  places. Empty magazine on the "shoot the enemy" step: the game
+  reloads automatically FOR the player (owner correction: not
+  merely in advance) with a big gold RELOAD... label and a pulsing
+  reload button, every time the magazine runs dry mid-lesson; an
+  empty reserve grants a magazine of tutorial ammo so the lesson
+  can never soft-lock. Manual reload everywhere else unchanged.
+  tests/tutorial_hud_reveal_test.gd in run_all (early minimal HUD,
+  coin/armor triggers, aim reveal animation state, auto-reload x3
+  incl. empty reserve, graduation cascade, normal-match HUD);
+  screenshots hidden_files/tutorial-hud-reveal/screenshots/ (8
+  frames 2400x1080 incl. reveal mid-animation and cascade) +
+  tools/screenshots/tutorial-hud-*.jpg for release notes, harness
+  tools/tutorial_hud_reveal_shot. Not published yet; ships in the
+  next morning build.
 - Unstable portals, third random match event 2026-12-24 (hourly
   sprint, backlog #2, roadmap volume layer): classic waves
   8/17/26/44... (never boss/caravan/eclipse, never BR) the portals
