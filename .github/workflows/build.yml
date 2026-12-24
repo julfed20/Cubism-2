@@ -74,10 +74,13 @@ jobs:
 
       - name: Configure Android SDK + debug keystore
         run: |
+          trap 'echo "::error::android-config failed at line $LINENO"' ERR
+          echo "::warning::env ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT JAVA_HOME=$JAVA_HOME"
+          ls "$ANDROID_HOME/cmdline-tools" 2>&1 | while IFS= read -r l; do echo "::warning::cmdline-tools: $l"; done || true
           echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+            "platform-tools" "build-tools;35.0.0" "platforms;android-35" > /tmp/sdk.log 2>&1 || { tail -15 /tmp/sdk.log | while IFS= read -r l; do echo "::error::sdk: $l"; done; exit 1; }
           mkdir -p ~/.config/godot ~/.local/share/godot/keystores
           keytool -genkeypair -v \
             -keystore ~/.local/share/godot/keystores/debug.keystore \
