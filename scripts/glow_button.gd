@@ -102,12 +102,17 @@ static func decorate(button: Button, top: Color, bottom: Color, face_col: Color,
 	button.button_down.connect(func() -> void: _set_pressed(button, true))
 	button.button_up.connect(func() -> void: _set_pressed(button, false))
 
-	# Staggered bounce-in entrance.
+	# Staggered bounce-in entrance. Never invisible: the fade starts at
+	# 0.65 alpha (owner rule: interface big and immediately visible), and
+	# the tween runs even if the tree is paused, so a pause leaked from a
+	# match can never leave menu buttons faded out forever (QA bot found
+	# Settings nearly invisible on the menu screenshot).
 	button.pivot_offset = button.size * 0.5
 	button.resized.connect(func() -> void: button.pivot_offset = button.size * 0.5)
 	button.scale = Vector2.ONE * 0.88
-	button.modulate.a = 0.0
+	button.modulate.a = 0.65
 	var entrance := button.create_tween()
+	entrance.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	entrance.tween_interval(delay)
 	entrance.tween_property(button, "modulate:a", 1.0, 0.12)
 	entrance.parallel().tween_property(button, "scale", Vector2.ONE * 1.04, 0.20) \

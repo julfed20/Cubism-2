@@ -16,6 +16,22 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- QA bot gate merged + menu fixes 2026-12-24 (owner: «сам тестируй
+  игру, находи баги, а не я»): tools/qa_bot_playtest.gd/.tscn plays
+  the real player path (ring -> tutorial incl. full-inventory medkit
+  and empty magazine -> Classic to the wave-5 boss -> chest/shop/
+  perk -> death/respawn -> solo BR drop -> menu/settings) with
+  softlock timeouts; gate before the morning build and any «готово»
+  report: run_all green + bot 0 FAIL (commands in the harness
+  header). Two QA findings fixed with it: menu version label read
+  from application/config/version (was hardcoded 1.0.36 at build
+  1.0.39), and candy-button entrance never starts invisible (alpha
+  floor 0.65, tween runs under pause) after Settings rendered
+  nearly invisible on the QA menu screenshot. Regression checks in
+  tests/main_menu_test.gd. Known flake: chest_loot_map_loading_test
+  intermittently fails "unanswered client chest request never
+  expired" in full-suite runs (passes standalone/reruns) -- still
+  to root-cause.
 - Round soft tutorial spotlight 2026-12-24 (owner, on the medkit
   swap screenshot: «почему там в затемненном экране какой-то вырез
   квадратный?»): the dim was rect subtraction plus corner

@@ -37,6 +37,31 @@ func _run() -> void:
 				"Contracts button has no pressed connection")
 		_check(menu.get_node_or_null("Contracts") == null,
 			"Floating Contracts button still exists outside the column")
+		# Version label must match the build version CI bumps per push,
+		# not a hardcoded scene string (it lagged at 1.0.36 vs 1.0.39).
+		var version_label := menu.get_node_or_null("Version") as Label
+		_check(version_label != null, "Main menu has no version label")
+		if version_label != null:
+			var expected := "Cubism Two " + str(ProjectSettings.get_setting(
+				"application/config/version", ""))
+			_check(version_label.text == expected,
+				"Version label '%s' != build version '%s'"
+				% [version_label.text, expected])
+		# Buttons are never invisible during the staggered entrance, and
+		# the entrance finishes even with a paused tree (QA bot found
+		# Settings nearly invisible when a pause leaked into the menu).
+		var settings := menu.find_child("Settings", true, false) as Button
+		_check(settings != null, "Settings button missing")
+		if settings != null:
+			_check(settings.modulate.a >= 0.6,
+				"Settings button starts invisible (alpha %.2f)"
+				% settings.modulate.a)
+			(Engine.get_main_loop() as SceneTree).paused = true
+			await create_timer(1.0, true, false, true).timeout
+			(Engine.get_main_loop() as SceneTree).paused = false
+			_check(settings.modulate.a > 0.99,
+				"Settings entrance stuck at alpha %.2f under pause"
+				% settings.modulate.a)
 		menu.queue_free()
 	print("Main menu regression failures: %d" % failures)
 	quit(1 if failures > 0 else 0)

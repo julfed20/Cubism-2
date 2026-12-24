@@ -11,6 +11,13 @@ var _gold_two: Label
 
 
 func _ready() -> void:
+	# Version label always matches the build: CI bumps
+	# application/config/version on every push, the scene text is only a
+	# placeholder (it sat at 1.0.36 while the game was already 1.0.39).
+	var version_label := get_node_or_null("Version") as Label
+	if version_label != null:
+		version_label.text = "Cubism Two " + str(
+			ProjectSettings.get_setting("application/config/version", ""))
 	SafeArea.apply_to(self)
 	_layout_buttons()
 	get_viewport().size_changed.connect(_layout_buttons)
