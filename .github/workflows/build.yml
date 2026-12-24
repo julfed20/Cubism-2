@@ -3,7 +3,7 @@ name: Build Cubism 2 (Web / Android debug / Windows)
 # Automatic builds on every push to main, plus a manual button.
 # Every push first bumps the game patch version by one (owner rule
 # 2026-12-24: version grows with every update, not once a day), commits
-# it back with [skip ci] so the bump itself does not retrigger, then
+# it back with a skip-ci marker so the bump itself does not retrigger, then
 # builds and publishes a GitHub Release tagged v<new version>-<short sha>
 # with the Web/Windows/Android files and change notes/screenshots.
 # Debug APK only: release signing needs the owner's keystore secrets
