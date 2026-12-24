@@ -61,7 +61,7 @@ var context_tips_done: Dictionary = {}
 ## SECRET_IDS is the shelf order on the contracts screen; add new
 ## secrets here when they ship so the shelf count stays honest.
 const SECRET_IDS: Array[String] = ["chest_keeper", "dark_hunter",
-		"thunder_lord", "family_reunion", "rift_child"]
+		"thunder_lord", "family_reunion", "rift_child", "matador"]
 var secrets_found: Dictionary = {}
 var onboarding_stage: int = STAGE_RING
 ## Adaptive horde memory (owner idea 2026-12-24): per-map habit data

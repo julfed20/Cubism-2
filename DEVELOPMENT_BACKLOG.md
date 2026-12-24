@@ -16,6 +16,33 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite charger + sixth secret 2026-12-25 (rotation lane cubism2,
+  backlog #2, roadmap volume layer): a big orange zombie (classic
+  wave 9+, slot %11==5, cap 1-2; BR wave 2 one; HP x1.45, speed
+  x0.82) that paws the ground for 0.8 s with the exact wide
+  trample lane telegraphed (chevrons running down it), then
+  charges at 640 px/s through it: hero in the lane takes 1.6x
+  bite with heavy knockback, every zombie in the lane is
+  trampled once for 90 (boss/elites half, caravan exempt), so
+  sidestepping lets it plough its own pack. Crashing into a wall
+  stuns it 2.2 s -- bait the lane into a building for a free
+  damage window; echo-stun / a solid shove interrupt the windup,
+  the charge itself cannot be stopped. Sixth secret Matador: one
+  charge tramples 5 of its own pack dead; contracts shelf now six
+  cards (narrowed to fit 1366). Host owns the charge, clients see
+  the lane via replicated special-action state and the charger
+  flag in spawn/late-join sync; context tip + status RU/EN/SAH,
+  synthesized snort/crash sounds
+  (tools/generate_charger_assets.py), analytics elite_event
+  charger charged/crashed + match_event secret_matador
+  (ANALYTICS.md). tests/elite_charger_test.gd in run_all
+  (cadence/caps/stats, secret threshold, real-scene windup lane,
+  pack trampled dead + secret, hero hit, wall crash stun);
+  run_all ALL PASS (88). Screenshots
+  hidden_files/charger-elite/screenshots/ + tools/screenshots/
+  charger-*.jpg, harness tools/charger_shot. Not published yet;
+  ships in the next morning build. Phone / two-peer online not
+  checked.
 - Earthquake event + fifth secret 2026-12-25 (rotation lane
   cubism2, backlog #2, roadmap volume layer): sixth random match
   event -- classic waves 21/39/57/75 (never boss/caravan/
@@ -2186,8 +2213,9 @@ next game.
    secret done 2026-12-25 (see Completed). Remainder, one at a
    time, each built for a clippable moment: more random match
    events (eclipse, unstable portals, storm, supply drop and
-   earthquake done), and more secrets on the same collection
-   (five shipped).
+   earthquake done), elite charger + sixth secret done
+   2026-12-25, and more secrets on the same collection
+   (six shipped).
    Enemy
    variety means new behaviour and combinations, not just more HP.
    Analytics event per situation (elite_event started) so we can

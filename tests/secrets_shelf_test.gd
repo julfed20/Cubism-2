@@ -43,7 +43,7 @@ func _run() -> void:
 
 	# Catalog: all shipped secrets are on the shelf, in order.
 	_check(GameState.SECRET_IDS == ["chest_keeper", "dark_hunter",
-			"thunder_lord", "family_reunion", "rift_child"],
+			"thunder_lord", "family_reunion", "rift_child", "matador"],
 			"secret shelf catalog must list all shipped secrets")
 
 	# Count only counts shelf secrets, not unknown legacy ids.
@@ -63,14 +63,15 @@ func _run() -> void:
 	_check(shelf != null, "contracts screen must show the secrets shelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
-		_check(text.contains("1 / 5"),
+		_check(text.contains("1 / 6"),
 				"shelf must show the found count")
 		_check(text.contains("???"),
 				"locked secret must stay a ??? silhouette")
 		_check(not text.contains("DARK HUNTER")
 				and not text.contains("THUNDER LORD")
 				and not text.contains("FAMILY REUNION")
-			and not text.contains("RIFT CHILD"),
+			and not text.contains("RIFT CHILD")
+				and not text.contains("MATADOR"),
 				"locked secret names must not be spoiled")
 	screen.queue_free()
 	await process_frame
@@ -78,7 +79,7 @@ func _run() -> void:
 	# All found: names show, no silhouette left.
 	GameState.secrets_found = {"chest_keeper": true,
 			"dark_hunter": true, "thunder_lord": true,
-			"family_reunion": true, "rift_child": true}
+			"family_reunion": true, "rift_child": true, "matador": true}
 	screen = scene.instantiate()
 	root.add_child(screen)
 	await process_frame
@@ -86,7 +87,7 @@ func _run() -> void:
 	shelf = screen.get_node_or_null("Margin/Content/SecretsShelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
-		_check(text.contains("5 / 5"), "full shelf must show 5 / 5")
+		_check(text.contains("6 / 6"), "full shelf must show 6 / 6")
 		_check(not text.contains("???"),
 				"full shelf must have no locked silhouette")
 	screen.queue_free()

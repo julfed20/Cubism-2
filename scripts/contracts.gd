@@ -31,6 +31,11 @@ const SECRETS: Dictionary = {
 		"found": "Splitter and all its minis in 6 seconds. Whole family, one burst!",
 		"hint": "Some families should stay together…",
 	},
+	"matador": {
+		"name": "MATADOR",
+		"found": "One charger trampled 5 of its own pack. Ole!",
+		"hint": "Something big charges in a straight line…",
+	},
 	"rift_child": {
 		"name": "RIFT CHILD",
 		"found": "12 zombies swallowed by cracks in one earthquake. The ground is yours!",
@@ -115,12 +120,12 @@ func _build_secrets_shelf() -> void:
 	shelf_box.content_margin_bottom = 8.0
 	shelf.add_theme_stylebox_override("panel", shelf_box)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	shelf.add_child(row)
 	var title := _label(tr("SECRETS FOUND: %d / %d") % [
 			GameState.secrets_found_count(), GameState.SECRET_IDS.size()],
 			28, GOLD)
-	title.custom_minimum_size.x = 200
+	title.custom_minimum_size.x = 168
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(title)
 	for secret_id: String in GameState.SECRET_IDS:
@@ -134,9 +139,9 @@ func _secret_card(secret_id: String) -> PanelContainer:
 	var found: bool = GameState.secret_found(secret_id)
 	var panel := PanelContainer.new()
 	panel.name = "Secret_" + secret_id
-	# Five secrets share the row with the title at 1366 logical
-	# width: 200 + 5x192 + separations fits, 5x240 did not.
-	panel.custom_minimum_size = Vector2(192, 0)
+	# Six secrets share the row with the title at 1366 logical
+	# width: 168 + 6x168 + separations fits.
+	panel.custom_minimum_size = Vector2(168, 0)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var card_box := _box(
 			Color(0.55, 0.40, 0.10) if found else Color(0.16, 0.20, 0.30))

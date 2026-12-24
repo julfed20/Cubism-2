@@ -82,6 +82,27 @@ const SPECIAL_SPIT_WINDUP: int = 3
 ## it (windup interrupt) or echo-stun it. If it detonates it drops
 ## nothing: the explosion was the price of ignoring it.
 const SPECIAL_FUSE: int = 4
+## Elite charger (roadmap layer 2): a big orange zombie that paws
+## the ground, telegraphs a wide lane and charges through it --
+## trampling its own pack on the way, so the counterplay is to
+## sidestep and let the horde behind you eat the charge. Crashing
+## into a wall stuns it: bait the lane into a building and it
+## hands you a free damage window. Echo-stun / a solid shove
+## interrupt the windup; the charge itself cannot be stopped.
+const SPECIAL_CHARGE_WINDUP: int = 5
+const SPECIAL_CHARGE_RUN: int = 8
+const CHARGER_TINT := Color(1.62, 0.82, 0.30)
+const CHARGE_MIN_RANGE: float = 260.0
+const CHARGE_MAX_RANGE: float = 540.0
+const CHARGE_WINDUP: float = 0.80
+const CHARGE_SPEED: float = 640.0
+const CHARGE_DURATION: float = 0.85
+const CHARGE_HIT_RADIUS: float = 58.0
+const CHARGE_HERO_DAMAGE_MULT: float = 1.6
+const CHARGE_TRAMPLE_DAMAGE: float = 90.0
+const CHARGE_COOLDOWN: float = 5.0
+const CHARGE_RECOVERY: float = 0.9
+const CHARGE_CRASH_STUN: float = 2.2
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -340,6 +361,26 @@ class AttackTelegraph:
 					Color(0.95, 0.36, 0.22, 0.70 + 0.30 * pulse), 7.0, true)
 			draw_arc(Vector2.ZERO, length * (0.25 + 0.65 * pulse), 0.0, TAU, 56,
 					Color(0.98, 0.75, 0.30, 0.85), 5.0, true)
+		elif kind == 5:
+			# Charger lane: wide, exact trample width, chevrons run
+			# down it so the charge direction reads at a glance.
+			var half_w: float = 58.0
+			var lane := PackedVector2Array([
+				Vector2(20, -half_w), Vector2(length, -half_w),
+				Vector2(length, half_w), Vector2(20, half_w)])
+			draw_colored_polygon(lane,
+					Color(0.90, 0.45, 0.16, 0.15 + 0.10 * pulse))
+			draw_polyline(PackedVector2Array([lane[0], lane[1],
+					lane[2], lane[3], lane[0]]),
+					Color(0.95, 0.55, 0.20, 0.60 + 0.40 * pulse), 5.0, true)
+			var chev_x: float = 70.0 + fmod(_time * 260.0, 64.0)
+			while chev_x < length - 30.0:
+				draw_polyline(PackedVector2Array([
+						Vector2(chev_x - 22.0, -34.0),
+						Vector2(chev_x + 14.0, 0.0),
+						Vector2(chev_x - 22.0, 34.0)]),
+						Color(0.98, 0.72, 0.30, 0.85), 8.0, true)
+				chev_x += 64.0
 		elif kind == 6:
 			# Boss stone throw (owner request 2026-12-24): the arc the
 			# stone will fly (same 88 px hop as BossStone) plus the
@@ -377,6 +418,34 @@ class AttackTelegraph:
 			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
 					Color(0.867, 0.416, 0.282, 0.70 + 0.30 * pulse), 5.0, true)
 
+
+## Dust ring + forward chevrons under the charger so it reads as
+## "that one is about to run through us" from across the screen.
+class ChargerMark:
+	extends Node2D
+	var _time: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 7.0)
+		var points := PackedVector2Array()
+		for i: int in 32:
+			var a: float = TAU * float(i) / 32.0
+			points.append(Vector2(cos(a) * 52.0, sin(a) * 26.0 + 30.0))
+		draw_polyline(points + PackedVector2Array([points[0]]),
+				Color(0.95, 0.55, 0.20, 0.55 + 0.35 * pulse), 6.0, true)
+		for k: int in 3:
+			var cx: float = -30.0 + 30.0 * float(k)
+			draw_polyline(PackedVector2Array([
+					Vector2(cx - 12.0, 14.0), Vector2(cx + 12.0, 30.0),
+					Vector2(cx - 12.0, 46.0)]),
+					Color(0.98, 0.72, 0.30, 0.75), 7.0, true)
 
 ## Acid drip from the mouth so the spitter reads as a different
 ## zombie at a glance, on top of its acid-green tint.
@@ -830,6 +899,15 @@ var is_splitter: bool = false
 var is_split_mini: bool = false
 var split_family_id: String = ""
 var _splitter_mark: SplitterMark
+var is_charger: bool = false
+var _charger_mark: ChargerMark
+var _charge_cooldown: float = 1.2
+var _charge_timer: float = 0.0
+var _charge_direction: Vector2 = Vector2.ZERO
+var _charge_has_hit_hero: bool = false
+var _charge_trampled: Dictionary = {}
+var _charge_trample_kills: int = 0
+var _charge_crashed: bool = false
 var _split_birth_timer: float = 0.0
 var _split_visual_time: float = 0.0
 ## Loot caravan (random match event): a golden zombie with a sack of
@@ -992,6 +1070,8 @@ func _ready() -> void:
 		_apply_shieldbearer_look()
 	elif is_splitter or is_split_mini:
 		_apply_splitter_look()
+	elif is_charger:
+		_apply_charger_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1029,10 +1109,14 @@ func _physics_process(delta: float) -> void:
 	_process_hurt(delta)
 	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
 	_lunge_cooldown = maxf(0.0, _lunge_cooldown - delta)
+	_charge_cooldown = maxf(0.0, _charge_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
 	if is_caravan and _tick_caravan(delta):
+		return
+	if _charge_timer > 0.0:
+		_process_charge_run(delta)
 		return
 	if _lunge_timer > 0.0:
 		_process_lunge_leap(delta)
@@ -1064,6 +1148,8 @@ func _process(delta: float) -> void:
 		_apply_caravan_look()
 	if (is_splitter or is_split_mini) and _splitter_mark == null:
 		_apply_splitter_look()
+	if is_charger and _charger_mark == null:
+		_apply_charger_look()
 	if is_shieldbearer:
 		_update_shield_visual(delta)
 	if eclipse_active:
@@ -1146,6 +1232,10 @@ func apply_echo_stun(duration: float) -> bool:
 	if special_action_code == SPECIAL_FUSE:
 		# The pulse snuffs the fuse: defused, no detonation.
 		_windup_interrupted = true
+	if _charge_timer > 0.0:
+		_charge_timer = 0.0
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
 	if _lunge_timer > 0.0:
 		# The pulse also stops a leap already in the air.
 		_lunge_timer = 0.0
@@ -1328,6 +1418,15 @@ func _process_authoritative_ai() -> void:
 	if is_spitter and distance > attack_range:
 		_process_spitter_ai(target, offset, distance)
 		return
+	if is_charger and _can_attack and _charge_cooldown <= 0.0 \
+			and distance >= CHARGE_MIN_RANGE \
+			and distance <= CHARGE_MAX_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_charger_charge_attack(target)
+			_update_animation(false)
+			return
+		_charge_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -2117,12 +2216,12 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter else (4 if is_runner else 0))), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger else (4 if is_runner else 0))), is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter else (6 if is_spitter else (4 if is_runner else 0))))
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -2166,6 +2265,9 @@ func _die() -> void:
 		_shield_mark.visible = false
 	if _splitter_mark != null:
 		_splitter_mark.visible = false
+	if _charger_mark != null:
+		_charger_mark.visible = false
+	_charge_timer = 0.0
 	if is_splitter:
 		# Every peer hears the pop: _die runs host, single and
 		# clients (die_network is call_local).
@@ -2556,7 +2658,8 @@ func _update_attack_telegraph(delta: float) -> void:
 		add_child(_telegraph)
 	var winding: bool = special_action_code == SPECIAL_LUNGE_WINDUP \
 			or special_action_code == SPECIAL_SPIT_WINDUP \
-			or special_action_code == SPECIAL_FUSE
+			or special_action_code == SPECIAL_FUSE \
+			or special_action_code == SPECIAL_CHARGE_WINDUP
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -2571,7 +2674,8 @@ func _update_attack_telegraph(delta: float) -> void:
 		_telegraph.length = telegraph_length
 		_telegraph.fan = boss_kind == 6 and boss_enraged
 		_telegraph.rotation = telegraph_direction.angle()
-	if special_action_code == SPECIAL_LUNGE_LEAP and not dead:
+	if (special_action_code == SPECIAL_LUNGE_LEAP \
+			or special_action_code == SPECIAL_CHARGE_RUN) and not dead:
 		_leap_ghost_timer -= delta
 		if _leap_ghost_timer <= 0.0:
 			_leap_ghost_timer = 0.03
@@ -2767,6 +2871,135 @@ func _apply_splitter_look() -> void:
 	add_child(_splitter_mark)
 
 
+func _apply_charger_look() -> void:
+	if _charger_mark != null:
+		return
+	_base_modulate = CHARGER_TINT
+	_base_sprite_scale = 1.22
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 0.85
+	_charger_mark = ChargerMark.new()
+	_charger_mark.name = "ChargerMark"
+	add_child(_charger_mark)
+
+
+## Charger attack: pawing windup with the exact trample lane on the
+## ground, aim locked with a little lead, then a charge faster than
+## the hero runs. Sidestep and it ploughs through its own pack;
+## bait it into a wall and the crash stuns it.
+func _charger_charge_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_CHARGE_WINDUP
+	var distance: float = global_position.distance_to(target.global_position)
+	var lead_time: float = (CHARGE_WINDUP + distance / CHARGE_SPEED) * 0.45
+	var predicted: Vector2 = _predicted_target_position(target, lead_time)
+	telegraph_direction = (predicted - global_position).normalized()
+	telegraph_length = CHARGE_SPEED * CHARGE_DURATION
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("charger_snort.wav")
+	await get_tree().create_timer(CHARGE_WINDUP).timeout
+	is_winding_up = false
+	var charged: bool = false
+	if is_instance_valid(self) and not dead and not _windup_interrupted \
+			and not is_echo_stunned():
+		charged = true
+		special_action_code = SPECIAL_CHARGE_RUN
+		_charge_direction = telegraph_direction
+		_charge_timer = CHARGE_DURATION
+		_charge_has_hit_hero = false
+		_charge_trampled.clear()
+		_charge_trample_kills = 0
+		_charge_crashed = false
+		_charge_cooldown = CHARGE_COOLDOWN
+		await get_tree().create_timer(CHARGE_DURATION + 0.05).timeout
+	else:
+		_charge_cooldown = maxf(_charge_cooldown, 1.6)
+	if not is_instance_valid(self):
+		return
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	if charged and not dead:
+		Analytics.track("elite_event", {"elite": "charger",
+				"outcome": "crashed" if _charge_crashed else "charged"})
+		var game: Node = _find_game()
+		if game != null and game.has_method("note_charger_trample"):
+			game.call("note_charger_trample", _charge_trample_kills)
+	await get_tree().create_timer(CHARGE_RECOVERY if charged else 0.25).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+## Charge movement, host/single physics: swept checks so 640 px/s
+## cannot tunnel -- hero takes one heavy hit, every zombie in the
+## lane is trampled once (boss/elites a chunk, caravan exempt),
+## a wall stops the charge and crashes the charger into a stun.
+func _process_charge_run(delta: float) -> void:
+	var from_pos: Vector2 = global_position
+	velocity = _charge_direction * CHARGE_SPEED
+	move_and_slide()
+	network_position = global_position
+	if not _charge_has_hit_hero:
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			if not hero.visible or hero.is_hidden or hero.is_airborne \
+					or hero.hp <= 0.0:
+				continue
+			if AcidGlob._segment_distance(hero.global_position,
+					from_pos, global_position) <= CHARGE_HIT_RADIUS:
+				_charge_has_hit_hero = true
+				hero.take_contact_damage(
+						attack_damage * CHARGE_HERO_DAMAGE_MULT,
+						global_position - _charge_direction * 40.0, 460.0)
+				break
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead or other.is_caravan:
+			continue
+		if _charge_trampled.has(other.get_instance_id()):
+			continue
+		if AcidGlob._segment_distance(other.global_position,
+				from_pos, global_position) <= CHARGE_HIT_RADIUS:
+			_charge_trampled[other.get_instance_id()] = true
+			var dmg: float = CHARGE_TRAMPLE_DAMAGE
+			if other.is_boss or other.is_exploder \
+					or other.is_shieldbearer or other.is_splitter \
+					or other.is_charger:
+				dmg *= 0.5
+			var side: float = signf(_charge_direction.orthogonal().dot(
+					other.global_position - global_position))
+			if side == 0.0:
+				side = 1.0
+			var was_alive: bool = not other.dead
+			other.take_damage(dmg, global_position
+					- _charge_direction.orthogonal() * side * 30.0, 420.0)
+			if was_alive and other.dead:
+				_charge_trample_kills += 1
+	_charge_timer = maxf(0.0, _charge_timer - delta)
+	for i: int in get_slide_collision_count():
+		var collision: KinematicCollision2D = get_slide_collision(i)
+		if collision.get_normal().dot(_charge_direction) < -0.5:
+			if _charge_timer > 0.0 and not _charge_crashed:
+				_charge_crashed = true
+				UISoundManager.play_ui_sound("charger_crash.wav")
+				apply_echo_stun(CHARGE_CRASH_STUN)
+			_charge_timer = 0.0
+	if _charge_timer <= 0.0:
+		velocity = Vector2.ZERO
+	_update_animation(false)
+
 func _apply_caravan_look() -> void:
 	if _caravan_mark != null:
 		return
@@ -2918,6 +3151,14 @@ func _update_telegraph_visual(delta: float) -> void:
 			if animated_sprite != null:
 				var swell: float = _base_sprite_scale * (1.0 + 0.22 * fuse_pulse)
 				animated_sprite.scale = Vector2.ONE * swell
+		elif special_action_code == SPECIAL_CHARGE_WINDUP:
+			# Pawing the ground: fast low squash, hot orange flash.
+			var paw: float = 0.5 + 0.5 * sin(_windup_time * 36.0)
+			modulate = _base_modulate.lerp(Color(2.2, 1.15, 0.30),
+					0.35 + 0.50 * paw)
+			if animated_sprite != null:
+				animated_sprite.scale = _base_sprite_scale \
+						* Vector2(1.0 + 0.14 * paw, 1.0 - 0.18 * paw)
 		elif special_action_code == SPECIAL_LUNGE_WINDUP:
 			# Crouch squash before the leap, orange flash.
 			modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25),
