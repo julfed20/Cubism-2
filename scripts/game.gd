@@ -228,6 +228,15 @@ const UNSTABLE_PORTALS_SECONDS: float = 45.0
 const UNSTABLE_EXIT_MIN: float = 260.0
 const UNSTABLE_EXIT_MAX: float = 520.0
 var unstable_portals_time_left: float = 0.0
+## Twelfth secret, Sudden Guest: this many hero kills landed
+## within PORTAL_SECRET_WINDOW seconds after exiting a portal,
+## inside ONE unstable-portals event (each exit re-arms the
+## window, kills accumulate across exits). The event stops being
+## a pure escape hatch: jump in, land in the pack, strike fast.
+const PORTAL_SECRET_KILLS: int = 6
+const PORTAL_SECRET_WINDOW: float = 4.0
+var _portal_secret_kills: int = 0
+var _portal_exit_window_left: float = 0.0
 ## Storm (roadmap layer 2, fourth random match event): classic
 ## waves 14/23/32... a thunderstorm rolls over the map for
 ## STORM_SECONDS -- lightning telegraphs a ring, then strikes:
@@ -434,6 +443,9 @@ func _on_portal_player_teleported(player: GamePlayer, departure: Vector2, arriva
 		sync_portal_transfer.rpc(pair_id, int(player.peer_id), departure, final_arrival, player.movement_revision)
 	# Portal perks resolve where the teleport is authoritative.
 	if not NetworkManager.is_client:
+		if unstable_portals_time_left > 0.0:
+			# Sudden Guest window: kills right after the exit count.
+			_portal_exit_window_left = PORTAL_SECRET_WINDOW
 		player.on_portal_exit_perks()
 		if player.portal_blast_ready():
 			player.arm_portal_blast_cooldown()
@@ -1084,6 +1096,11 @@ func _tick_context_tips() -> void:
 	if _supply_drop != null and is_instance_valid(_supply_drop):
 		if hud.call("show_context_tip", "supply_drop",
 				tr("Supply drop! Race to the crate before time runs out!"),
+				Rect2(), ""):
+			return
+	if unstable_portals_time_left > 0.0:
+		if hud.call("show_context_tip", "portal_guest",
+				tr("Unstable portals! Jump through — then strike fast, surprise them!"),
 				Rect2(), ""):
 			return
 	if wind_time_left > 0.0:
@@ -2883,10 +2900,16 @@ static func wave_has_unstable_portals(wave: int, battle_royale: bool) -> bool:
 	return wave >= 8 and wave % 9 == 8 and wave % 5 != 0
 
 
+static func portal_secret_reached(kills_after_exits: int) -> bool:
+	return kills_after_exits >= PORTAL_SECRET_KILLS
+
+
 func _start_unstable_portals() -> void:
 	if unstable_portals_time_left > 0.0 or _portal_pairs.is_empty():
 		return
 	unstable_portals_time_left = UNSTABLE_PORTALS_SECONDS
+	_portal_secret_kills = 0
+	_portal_exit_window_left = 0.0
 	_apply_unstable_portals()
 	match_status = "Unstable portals!"
 	UISoundManager.play_ui_sound("portal_unstable.wav")
@@ -2900,6 +2923,7 @@ func _end_unstable_portals() -> void:
 	if unstable_portals_time_left <= 0.0:
 		return
 	unstable_portals_time_left = 0.0
+	_portal_exit_window_left = 0.0
 	_apply_unstable_portals()
 	if not match_finished:
 		match_status = "Portals are stable again!"
@@ -2912,6 +2936,9 @@ func _end_unstable_portals() -> void:
 ## Every peer ticks its own copy down (host state sync corrects
 ## clients 5x/s); only host/single announces the end.
 func _tick_unstable_portals(delta: float) -> void:
+	if _portal_exit_window_left > 0.0:
+		_portal_exit_window_left = maxf(0.0,
+				_portal_exit_window_left - delta)
 	if unstable_portals_time_left <= 0.0:
 		return
 	unstable_portals_time_left = maxf(0.0, unstable_portals_time_left - delta)
@@ -3720,6 +3747,28 @@ func note_leaper_shot_down() -> void:
 		return
 	var first_time: bool = GameState.mark_secret_found("anti_air")
 	Analytics.track("match_event", {"event": "secret_anti_air",
+			"outcome": "found", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
+
+
+## Twelfth secret, Sudden Guest: kills landed inside the short
+## window after a portal exit, during one unstable-portals event.
+func _note_portal_kill() -> void:
+	if unstable_portals_time_left <= 0.0 \
+			or _portal_exit_window_left <= 0.0 \
+			or is_battle_royale_mode():
+		return
+	_portal_secret_kills += 1
+	if not portal_secret_reached(_portal_secret_kills) \
+			or GameState.secret_found("sudden_guest"):
+		return
+	var first_time: bool = GameState.mark_secret_found("sudden_guest")
+	Analytics.track("match_event", {"event": "secret_sudden_guest",
 			"outcome": "found", "wave": wave_number,
 			"mode": "classic",
 			"map": NetworkManager.map_name.to_lower(),
@@ -5912,6 +5961,7 @@ func on_zombie_killed(attacker_id: int, at: Vector2, is_boss: bool,
 	killer.on_perk_kill(is_boss)
 	_note_eclipse_kill()
 	_note_wind_kill()
+	_note_portal_kill()
 	_perk_kills_by_player[attacker_id] = \
 			int(_perk_kills_by_player.get(attacker_id, 0)) + 1
 	if is_battle_royale_mode():

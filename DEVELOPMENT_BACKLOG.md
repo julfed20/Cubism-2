@@ -16,6 +16,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Sudden Guest secret + two-row secrets shelf 2026-12-25
+  (rotation lane cubism2, backlog #2, roadmap volume layer):
+  twelfth secret on unstable portals, the last event without
+  one -- 6 hero kills landed within 4 s after exiting a portal
+  inside one unstable-portals event (each exit re-arms the
+  window, kills accumulate across exits; host counts, counter
+  resets per event). The event stops being a pure escape hatch:
+  jump in, land in the pack, strike fast. First context tip for
+  the event teaches the play without naming the secret;
+  name/found/hint + tip RU/EN/SAH, analytics match_event
+  secret_sudden_guest (ANALYTICS.md). Contracts shelf rebuilt as
+  two rows of six -- twelve narrow cards broke words
+  mid-syllable and ate more height than two wide rows; hints
+  now wrap on word boundaries (screenshot checked). Regression
+  checks in tests/unstable_portals_test.gd (threshold edges,
+  real scrambled exit arms the window, late kills do not count,
+  sixth counted kill finds it, counter resets per event) and
+  secrets_shelf_test.gd (catalog of twelve, 12/12); run_all
+  ALL PASS. Screenshots hidden_files/sudden-guest/screenshots/
+  + tools/screenshots/sudden-guest-portals.jpg,
+  secrets-shelf-twelve.jpg, harness tools/sudden_guest_shot.
+  Not published yet; ships in the next morning build. Phone /
+  two-peer online not checked.
 - First to the Crate secret 2026-12-25 (rotation lane cubism2,
   backlog #2, roadmap volume layer): tenth secret on the supply
   drop, the one event that had none -- claim the crate within

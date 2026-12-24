@@ -66,6 +66,11 @@ const SECRETS: Dictionary = {
 		"found": "You grabbed the supply crate within 6 seconds of landing. Fastest hands!",
 		"hint": "A falling crate rewards the fastest feet…",
 	},
+	"sudden_guest": {
+		"name": "SUDDEN GUEST",
+		"found": "6 kills right after portal exits in one unstable wave. Nobody saw you coming!",
+		"hint": "Unstable portals reward a sudden guest…",
+	},
 }
 
 @onready var cards: HBoxContainer = %Cards
@@ -136,25 +141,31 @@ func _build_secrets_shelf() -> void:
 	if old != null:
 		content.remove_child(old)
 		old.queue_free()
-	# One compact row: the contract cards above keep their claim
-	# buttons on screen at phone height, no scrolling to claim.
+	# Two compact rows of six: one row of twelve squeezed the
+	# cards until words broke mid-syllable, and the tall narrow
+	# cards ate more height than two wide short rows do. The
+	# contract cards above keep their claim buttons on screen at
+	# phone height, no scrolling to claim.
 	var shelf := PanelContainer.new()
 	shelf.name = "SecretsShelf"
 	var shelf_box := _box(Color(0.10, 0.16, 0.28))
 	shelf_box.content_margin_top = 8.0
 	shelf_box.content_margin_bottom = 8.0
 	shelf.add_theme_stylebox_override("panel", shelf_box)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	shelf.add_child(row)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	shelf.add_child(column)
 	var title := _label(tr("SECRETS FOUND: %d / %d") % [
 			GameState.secrets_found_count(), GameState.SECRET_IDS.size()],
 			28, GOLD)
-	title.custom_minimum_size.x = 100
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(title)
-	for secret_id: String in GameState.SECRET_IDS:
-		row.add_child(_secret_card(secret_id))
+	column.add_child(title)
+	var row: HBoxContainer = null
+	for index: int in range(GameState.SECRET_IDS.size()):
+		if index % 6 == 0:
+			row = HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			column.add_child(row)
+		row.add_child(_secret_card(GameState.SECRET_IDS[index]))
 	content.add_child(shelf)
 	content.move_child(shelf, reset_label.get_index())
 
@@ -164,9 +175,10 @@ func _secret_card(secret_id: String) -> PanelContainer:
 	var found: bool = GameState.secret_found(secret_id)
 	var panel := PanelContainer.new()
 	panel.name = "Secret_" + secret_id
-	# Eleven secrets share the row with the title at 1366 logical
-	# width: 100 + 11x94 + separations fits.
-	panel.custom_minimum_size = Vector2(94, 0)
+	# Six cards share a row at 1366 logical width; expand-fill
+	# stretches them well past this floor, so hints wrap on word
+	# boundaries instead of breaking mid-syllable.
+	panel.custom_minimum_size = Vector2(104, 0)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var card_box := _box(
 			Color(0.55, 0.40, 0.10) if found else Color(0.16, 0.20, 0.30))

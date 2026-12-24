@@ -129,6 +129,40 @@ func _run() -> void:
 	_check(player.movement_revision == 1,
 			"scrambled transfer must advance movement revision")
 
+	# Sudden Guest secret: kills inside the short window after a
+	# portal exit count; late kills do not; six in one event find
+	# it. Threshold edges first.
+	_check(not game_script.portal_secret_reached(5),
+			"5 post-exit kills must not reach the secret")
+	_check(game_script.portal_secret_reached(6),
+			"6 post-exit kills must reach the Sudden Guest secret")
+	GameState.secrets_found.erase("sudden_guest")
+	_check(arena._portal_exit_window_left > 0.0,
+			"portal exit must arm the Sudden Guest window")
+	for i: int in range(5):
+		arena.on_zombie_killed(1, player.global_position, false, false)
+	_check(arena._portal_secret_kills == 5,
+			"post-exit kills must count toward the secret")
+	_check(not GameState.secret_found("sudden_guest"),
+			"secret found before the sixth post-exit kill")
+	arena._tick_unstable_portals(game_script.PORTAL_SECRET_WINDOW + 0.5)
+	_check(is_equal_approx(arena._portal_exit_window_left, 0.0),
+			"Sudden Guest window must close on time")
+	arena.on_zombie_killed(1, player.global_position, false, false)
+	_check(arena._portal_secret_kills == 5,
+			"kills after the window must not count")
+	# Next exit re-arms (arming itself verified above via the real
+	# scrambled exit); the sixth counted kill finds the secret.
+	arena._portal_exit_window_left = game_script.PORTAL_SECRET_WINDOW
+	arena.on_zombie_killed(1, player.global_position, false, false)
+	_check(GameState.secret_found("sudden_guest"),
+			"sixth post-exit kill must find the Sudden Guest secret")
+	GameState.secrets_found.erase("sudden_guest")
+	var game_source: String = FileAccess.get_file_as_string(
+			"res://scripts/game.gd")
+	_check(game_source.contains("\"secret_sudden_guest\""),
+			"secret_sudden_guest analytics event missing")
+
 	# Timer end: flag clears, normal cadence resumes open.
 	arena._tick_unstable_portals(100.0)
 	_check(is_equal_approx(arena.unstable_portals_time_left, 0.0),
@@ -144,6 +178,12 @@ func _run() -> void:
 	arena.advance_portals(0.0)
 	_check(player.global_position == b,
 			"stable portal must land exactly on the exit")
+
+	# A fresh event resets the Sudden Guest counter.
+	arena._start_unstable_portals()
+	_check(arena._portal_secret_kills == 0
+			and is_equal_approx(arena._portal_exit_window_left, 0.0),
+			"new unstable event must reset the secret counter")
 
 	arena.queue_free()
 	await process_frame

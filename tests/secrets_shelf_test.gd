@@ -45,7 +45,7 @@ func _run() -> void:
 	_check(GameState.SECRET_IDS == ["chest_keeper", "dark_hunter",
 			"thunder_lord", "family_reunion", "rift_child", "matador",
 			"wind_rider", "silenced_mender", "mole_whacker",
-			"first_to_crate", "anti_air"],
+			"first_to_crate", "anti_air", "sudden_guest"],
 			"secret shelf catalog must list all shipped secrets")
 
 	# Count only counts shelf secrets, not unknown legacy ids.
@@ -65,7 +65,7 @@ func _run() -> void:
 	_check(shelf != null, "contracts screen must show the secrets shelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
-		_check(text.contains("1 / 11"),
+		_check(text.contains("1 / 12"),
 				"shelf must show the found count")
 		_check(text.contains("???"),
 				"locked secret must stay a ??? silhouette")
@@ -78,7 +78,8 @@ func _run() -> void:
 				and not text.contains("SILENCED MENDER")
 				and not text.contains("MOLE WHACKER")
 				and not text.contains("FIRST TO THE CRATE")
-				and not text.contains("ANTI-AIR"),
+				and not text.contains("ANTI-AIR")
+				and not text.contains("SUDDEN GUEST"),
 				"locked secret names must not be spoiled")
 	screen.queue_free()
 	await process_frame
@@ -89,7 +90,7 @@ func _run() -> void:
 			"family_reunion": true, "rift_child": true, "matador": true,
 			"wind_rider": true, "silenced_mender": true,
 			"mole_whacker": true, "first_to_crate": true,
-			"anti_air": true}
+			"anti_air": true, "sudden_guest": true}
 	screen = scene.instantiate()
 	root.add_child(screen)
 	await process_frame
@@ -97,7 +98,7 @@ func _run() -> void:
 	shelf = screen.get_node_or_null("Margin/Content/SecretsShelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
-		_check(text.contains("11 / 11"), "full shelf must show 11 / 11")
+		_check(text.contains("12 / 12"), "full shelf must show 12 / 12")
 		_check(not text.contains("???"),
 				"full shelf must have no locked silhouette")
 	screen.queue_free()
