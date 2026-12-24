@@ -50,7 +50,7 @@ func _run() -> void:
 			"vortex hp must be x1.15")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-вихрь"),
+	_check(language_source.contains("Коряга-вихрь"),
 			"Russian vortex text missing")
 	_check(ResourceLoader.exists("res://sounds/vortex_channel.wav"),
 			"vortex channel sound missing")

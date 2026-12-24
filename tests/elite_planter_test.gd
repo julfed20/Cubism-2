@@ -58,7 +58,7 @@ func _run() -> void:
 			"planter hp must be x1.20")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-минёр"),
+	_check(language_source.contains("Коряга-минёр"),
 			"Russian planter text missing")
 	_check(ResourceLoader.exists("res://sounds/planter_plant.wav"),
 			"planter plant sound missing")

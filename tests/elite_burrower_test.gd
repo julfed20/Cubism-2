@@ -57,7 +57,7 @@ func _run() -> void:
 			"burrower hp must be x1.10")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-копатель"),
+	_check(language_source.contains("Коряга-копатель"),
 			"Russian burrower text missing")
 	_check(ResourceLoader.exists("res://sounds/burrow_dive.wav"),
 			"burrow dive sound missing")

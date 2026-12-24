@@ -26,7 +26,7 @@ func _run() -> void:
 		var title: Label = menu.get_node_or_null("Center/Buttons/Title") as Label
 		_check(title != null, "Main menu has no title label")
 		if title != null:
-			_check(title.text == "CUBISM 2", "Main menu title is not CUBISM 2")
+			_check(title.text == "ROOTRING", "Main menu title is not ROOTRING")
 			_check(title.visible, "Main menu title is not visible")
 		var contracts: Button = menu.find_child("Contracts", true, false) as Button
 		_check(contracts != null, "Contracts button is not in the grouped menu buttons")
@@ -42,7 +42,7 @@ func _run() -> void:
 		var version_label := menu.get_node_or_null("Version") as Label
 		_check(version_label != null, "Main menu has no version label")
 		if version_label != null:
-			var expected := "Cubism Two " + str(ProjectSettings.get_setting(
+			var expected := "ROOTRING " + str(ProjectSettings.get_setting(
 				"application/config/version", ""))
 			_check(version_label.text == expected,
 				"Version label '%s' != build version '%s'"

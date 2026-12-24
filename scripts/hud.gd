@@ -346,7 +346,7 @@ func _build_boss_panel() -> void:
 					Color(0.878, 0.475, 0.341, 1.0), 3))
 	boss_label = Label.new()
 	boss_label.name = "BossLabel"
-	boss_label.text = "🧟 " + tr("ZOMBIE BOSS")
+	boss_label.text = "🧟 " + tr("KORYAGA BOSS")
 	boss_label.position = Vector2(16, 2)
 	boss_label.size = Vector2(420, 34)
 	boss_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -416,7 +416,7 @@ func _update_boss_panel(game: Node) -> void:
 	var enraged: bool = bool(state.get("enraged", false))
 	_set_text(boss_label, "🧟 " + (tr("CHEST KEEPER")
 			if bool(state.get("secret", false))
-			else tr("ZOMBIE BOSS")) + (" 🔥" if enraged else ""))
+			else tr("KORYAGA BOSS")) + (" 🔥" if enraged else ""))
 	boss_panel.modulate = Color(1.25, 0.85, 0.8) if enraged else Color.WHITE
 
 
@@ -1063,7 +1063,7 @@ func _update_debug_info() -> void:
 	var navigation_agents: int = roundi(Performance.get_monitor(Performance.NAVIGATION_2D_AGENT_COUNT))
 	var draw_calls: int = roundi(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	var node_count: int = roundi(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
-	debug_info.text = tr("FPS: %d  •  frame: %.1f ms\nCPU: %.1f ms  •  physics: %.1f ms\nNavigation: %.1f ms  •  agents: %d\nRendering: %d draw calls  •  nodes: %d\nRTT: %s  •  network: %s  •  peers: %d\nPlayers: %d  •  zombies: %d  •  items: %d") % [
+	debug_info.text = tr("FPS: %d  •  frame: %.1f ms\nCPU: %.1f ms  •  physics: %.1f ms\nNavigation: %.1f ms  •  agents: %d\nRendering: %d draw calls  •  nodes: %d\nRTT: %s  •  network: %s  •  peers: %d\nPlayers: %d  •  koryagi: %d  •  items: %d") % [
 		Engine.get_frames_per_second(), 1000.0 / maxf(float(Engine.get_frames_per_second()), 1.0),
 		process_ms, physics_ms, navigation_ms, navigation_agents, draw_calls, node_count,
 		rtt_label, network_label, peer_count, player_count, enemy_count, pickup_count
@@ -1297,7 +1297,7 @@ func _update_selected_item_label() -> void:
 	elif str(item.get("id", "")) == "noise_lure":
 		var lure_seconds: int = roundi(float(data.get("duration", 7.0)))
 		var lure_radius: int = roundi(float(data.get("attraction_radius", 360.0)))
-		selected_item_label.text = tr("%s ×%d • %d s of noise • attracts zombies (%d)") % [item_name, amount, lure_seconds, lure_radius]
+		selected_item_label.text = tr("%s ×%d • %d s of noise • attracts koryagi (%d)") % [item_name, amount, lure_seconds, lure_radius]
 	else:
 		selected_item_label.text = "%s  ×%d" % [item_name, amount] if amount > 1 else item_name
 
@@ -3143,7 +3143,7 @@ func open_shop() -> void:
 	_refresh_shop()
 	if _shop_feedback_label.text.is_empty():
 		_shop_feedback_label.text = tr(
-				"Zombies drop ammo and coins — the boss drops a whole supply!")
+				"Koryagi drop ammo and coins — the boss drops a whole supply!")
 	UISoundManager.play_ui_sound("menu_open.wav")
 	# Only freeze the world offline; in multiplayer the match goes on.
 	if NetworkManager.is_single:
@@ -3230,7 +3230,7 @@ func _refresh_shop() -> void:
 				owned_label.text = tr("Owned: %d") % owned
 			"echo_beacon":
 				name_label.text = item_name
-				detail_label.text = tr("Stuns zombies around you")
+				detail_label.text = tr("Stuns koryagi around you")
 				owned_label.text = tr("Owned: %d") % owned
 		if reason == "coins":
 			detail_label.text += "\n" + tr("Not enough coins")

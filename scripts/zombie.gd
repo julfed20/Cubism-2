@@ -6662,7 +6662,7 @@ func _apply_boss_look() -> void:
 	var plate := Label.new()
 	plate.name = "BossPlate"
 	plate.text = tr("CHEST KEEPER") if is_secret_boss \
-		else tr("ZOMBIE BOSS")
+		else tr("KORYAGA BOSS")
 	plate.add_theme_font_size_override("font_size", 24)
 	plate.add_theme_color_override("font_color",
 			Color(0.914, 0.706, 0.298) if is_secret_boss

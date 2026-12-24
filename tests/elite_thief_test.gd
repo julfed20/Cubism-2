@@ -48,7 +48,7 @@ func _run() -> void:
 			"thief hp must be x1.10")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-воришка"),
+	_check(language_source.contains("Коряга-воришка"),
 			"Russian thief text missing")
 	_check(ResourceLoader.exists("res://sounds/thief_snatch.wav"),
 			"thief snatch sound missing")

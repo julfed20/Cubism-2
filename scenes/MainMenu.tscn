@@ -10,12 +10,12 @@ content_margin_left = 34.0
 content_margin_top = 7.0
 content_margin_right = 34.0
 content_margin_bottom = 11.0
-bg_color = Color(0.831, 0.439, 0.341, 1)
+bg_color = Color(0.278, 0.439, 0.235, 1)
 border_width_left = 4
 border_width_top = 4
 border_width_right = 4
 border_width_bottom = 8
-border_color = Color(0.098, 0.165, 0.235, 1)
+border_color = Color(0.227, 0.145, 0.078, 1)
 corner_radius_top_left = 14
 corner_radius_top_right = 14
 corner_radius_bottom_right = 14
@@ -60,11 +60,11 @@ theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Center/Buttons" unique_id=140122001]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.098, 0.165, 0.235, 1)
+theme_override_colors/font_color = Color(0.976, 0.741, 0.333, 1)
+theme_override_colors/font_outline_color = Color(0.227, 0.145, 0.078, 1)
 theme_override_constants/outline_size = 12
 theme_override_font_sizes/font_size = 96
-text = "CUBISM 2"
+text = "ROOTRING"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Center/Buttons"]
@@ -76,7 +76,7 @@ theme_override_colors/font_outline_color = Color(0.098, 0.165, 0.235, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 28
 theme_override_styles/normal = SubResource("StyleBoxFlat_Ribbon")
-text = "ARENA  •  ZOMBIES  •  PORTALS"
+text = "ARENA SURVIVAL  •  KORYAGI"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -155,7 +155,7 @@ icon_kind = "chest"
 entrance_delay = 0.22
 
 [node name="Settings" type="Button" parent="Center/Buttons" unique_id=1671240684]
-custom_minimum_size = Vector2(320, 84)
+custom_minimum_size = Vector2(320, 88)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 32
@@ -182,7 +182,7 @@ theme_override_colors/font_color = Color(1, 1, 1, 0.95)
 theme_override_colors/font_outline_color = Color(0.098, 0.165, 0.235, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 24
-text = "Cubism Two 1.0.36"
+text = "ROOTRING 1.0.65"
 
 [connection signal="pressed" from="Center/Buttons/Compaign" to="." method="_on_compaign_pressed"]
 [connection signal="pressed" from="Center/Buttons/RowOnline/JoinRoom" to="." method="_on_join_room_pressed"]

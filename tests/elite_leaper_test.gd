@@ -57,7 +57,7 @@ func _run() -> void:
 			"leaper hp must be x1.15")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-прыгун"),
+	_check(language_source.contains("Коряга-прыгун"),
 			"Russian leaper text missing")
 	_check(ResourceLoader.exists("res://sounds/leap_crouch.wav"),
 			"leap crouch sound missing")

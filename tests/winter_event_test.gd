@@ -149,7 +149,7 @@ func _check_menu_dressed() -> void:
 	var subtitle: Label = menu.get_node_or_null(
 		"Center/Buttons/Subtitle") as Label
 	_check(subtitle != null
-		and subtitle.text == "NEW YEAR • ZOMBIES IN SANTA HATS",
+		and subtitle.text == "NEW YEAR • KORYAGI IN SNOW",
 		"Winter menu subtitle is not the event ribbon")
 	var background: Control = menu.get_node_or_null("Background") as Control
 	_check(background != null and bool(background.get("_winter")),

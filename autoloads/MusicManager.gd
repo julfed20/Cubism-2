@@ -51,9 +51,9 @@ const SILENCE_DB: float = -60.0
 const PLAYLISTS: Dictionary = {
 	CONTEXT_MENU: [
 		{"path": "res://sounds/music/lobby_music.ogg",
-				"title": "Cube Menu", "repeats": 1},
+				"title": "Forest Menu", "repeats": 1},
 		{"path": "res://sounds/music/menu_zombie_groove.ogg",
-				"title": "Zombie Groove", "repeats": 2},
+				"title": "Koryaga Groove", "repeats": 2},
 		{"path": "res://sounds/music/menu_banana_jazz.ogg",
 				"title": "Banana Jazz", "repeats": 1},
 		{"path": "res://sounds/music/menu_swing.ogg",
@@ -65,23 +65,23 @@ const PLAYLISTS: Dictionary = {
 		{"path": "res://sounds/music/lobby_just_saying.ogg",
 				"title": "Just Saying Tho", "repeats": 2},
 		{"path": "res://sounds/music/lobby_music.ogg",
-				"title": "Cube Menu", "repeats": 1},
+				"title": "Forest Menu", "repeats": 1},
 	],
 	CONTEXT_CLASSIC: [
 		{"path": "res://sounds/music/match_music.ogg",
-				"title": "Zombie Run", "repeats": 1},
+				"title": "Koryaga Run", "repeats": 1},
 		{"path": "res://sounds/music/classic_chip_1.ogg",
-				"title": "Cube Chiptune 1", "repeats": 2},
+				"title": "Root Chiptune 1", "repeats": 2},
 		{"path": "res://sounds/music/classic_chip_2.ogg",
-				"title": "Cube Chiptune 2", "repeats": 2},
+				"title": "Root Chiptune 2", "repeats": 2},
 	],
 	CONTEXT_CLASSIC_INTENSE: [
 		{"path": "res://sounds/music/classic_chip_3.ogg",
-				"title": "Cube Chiptune 3", "repeats": 2},
+				"title": "Root Chiptune 3", "repeats": 2},
 		{"path": "res://sounds/music/battle_techno.ogg",
 				"title": "Technological Messup", "repeats": 1},
 		{"path": "res://sounds/music/classic_chip_2.ogg",
-				"title": "Cube Chiptune 2", "repeats": 2},
+				"title": "Root Chiptune 2", "repeats": 2},
 	],
 	CONTEXT_BATTLE_ROYALE: [
 		{"path": "res://sounds/music/battle_techno.ogg",
@@ -89,7 +89,7 @@ const PLAYLISTS: Dictionary = {
 		{"path": "res://sounds/music/battle_cynic.ogg",
 				"title": "Cynic Battle", "repeats": 2},
 		{"path": "res://sounds/music/classic_chip_3.ogg",
-				"title": "Cube Chiptune 3", "repeats": 2},
+				"title": "Root Chiptune 3", "repeats": 2},
 	],
 	CONTEXT_BOSS: [
 		{"path": "res://sounds/music/boss_epic.ogg",
@@ -101,7 +101,7 @@ const PLAYLISTS: Dictionary = {
 		{"path": "res://sounds/music/ending_chip.ogg",
 				"title": "Ending Chiptune", "repeats": 1},
 		{"path": "res://sounds/music/menu_zombie_groove.ogg",
-				"title": "Zombie Groove", "repeats": 2},
+				"title": "Koryaga Groove", "repeats": 2},
 	],
 }
 

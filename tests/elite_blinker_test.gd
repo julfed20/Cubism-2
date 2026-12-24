@@ -57,7 +57,7 @@ func _run() -> void:
 			"blinker hp must be x1.15")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-мерцатель"),
+	_check(language_source.contains("Коряга-мерцатель"),
 			"Russian blinker text missing")
 	_check(ResourceLoader.exists("res://sounds/blink_channel.wav"),
 			"blink channel sound missing")

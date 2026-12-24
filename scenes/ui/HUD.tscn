@@ -165,7 +165,7 @@ theme_override_colors/font_color = Color(0.816, 0.941, 0.965, 1)
 theme_override_colors/font_outline_color = Color(0.02, 0.043, 0.059, 1)
 theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 13
-text = "FPS: --  •  frame: -- ms\nCPU: -- ms  •  physics: -- ms\nNavigation: -- ms  •  agents: --\nRendering: -- draw calls  •  nodes: --\nRTT: --  •  network: --  •  peers: --\nPlayers: --  •  zombies: --  •  items: --"
+text = "FPS: --  •  frame: -- ms\nCPU: -- ms  •  physics: -- ms\nNavigation: -- ms  •  agents: --\nRendering: -- draw calls  •  nodes: --\nRTT: --  •  network: --  •  peers: --\nPlayers: --  •  koryagi: --  •  items: --"
 
 [node name="DashButton" type="Button" parent="HUDRoot"]
 anchors_preset = 15

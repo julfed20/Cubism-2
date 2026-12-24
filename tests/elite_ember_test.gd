@@ -51,7 +51,7 @@ func _run() -> void:
 			"ember hp must be x1.15")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-поджигатель"),
+	_check(language_source.contains("Коряга-поджигатель"),
 			"Russian ember text missing")
 	_check(ResourceLoader.exists("res://sounds/ember_channel.wav"),
 			"ember channel sound missing")

@@ -50,7 +50,7 @@ func _run() -> void:
 			"shocker hp must be x1.15")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-электрик"),
+	_check(language_source.contains("Коряга-электрик"),
 			"Russian shocker text missing")
 	_check(ResourceLoader.exists("res://sounds/shocker_channel.wav"),
 			"shocker channel sound missing")

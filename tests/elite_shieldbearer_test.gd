@@ -66,7 +66,7 @@ func _run() -> void:
 			"shieldbearer hp x1.25")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби со щитом"),
+	_check(language_source.contains("Коряга со щитом"),
 			"Russian shieldbearer announcement missing")
 	_check(ResourceLoader.exists("res://sounds/shield_clank.wav"),
 			"shield clank sound missing")

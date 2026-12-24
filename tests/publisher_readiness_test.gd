@@ -27,7 +27,7 @@ func _run() -> void:
 		"export version/name does not match project version %s" % project_version)
 	_check(presets.contains("launcher_icons/main_192x192=\"res://icon_192.png\""),
 		"Android launcher icon is not configured")
-	_check(presets.contains("package/name=\"Cubism 2\""), "Android package name is empty")
+	_check(presets.contains("package/name=\"ROOTRING\""), "Android package name is empty")
 
 	# Pause overlay: opens, freezes the tree offline, resumes cleanly.
 	var hud_scene: PackedScene = load("res://scenes/ui/HUD.tscn") as PackedScene

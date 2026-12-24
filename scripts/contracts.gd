@@ -23,7 +23,7 @@ const SECRETS: Dictionary = {
 	},
 	"thunder_lord": {
 		"name": "THUNDER LORD",
-		"found": "10 zombies struck by lightning in one storm. The sky fights for you!",
+		"found": "10 koryagi struck by lightning in one storm. The sky fights for you!",
 		"hint": "The storm wave rewards a brave bait…",
 	},
 	"family_reunion": {
@@ -38,7 +38,7 @@ const SECRETS: Dictionary = {
 	},
 	"rift_child": {
 		"name": "RIFT CHILD",
-		"found": "12 zombies swallowed by cracks in one earthquake. The ground is yours!",
+		"found": "12 koryagi swallowed by cracks in one earthquake. The ground is yours!",
 		"hint": "The splitting ground rewards a steady bait…",
 	},
 	"silenced_mender": {
@@ -98,7 +98,7 @@ const SECRETS: Dictionary = {
 	},
 	"ice_statues": {
 		"name": "ICE STATUES",
-		"found": "You shattered 4 frozen zombies from one frost nova!",
+		"found": "You shattered 4 frozen koryagi from one frost nova!",
 		"hint": "A frost ring can freeze its own pack…",
 	},
 	"chain_reaction": {

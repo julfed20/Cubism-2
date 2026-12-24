@@ -58,7 +58,7 @@ func _run() -> void:
 			"lobber hp must be x1.20")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-плеватель"),
+	_check(language_source.contains("Коряга-плеватель"),
 			"Russian lobber text missing")
 	_check(ResourceLoader.exists("res://sounds/lobber_channel.wav"),
 			"lobber channel sound missing")

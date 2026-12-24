@@ -17,7 +17,7 @@ const CONTRACT_DEFINITIONS: Array[Dictionary] = [
 ## the best wave today and ever is the personal record.
 const DAILY_MUTATORS: Array[Dictionary] = [
 	{"id": "swift_horde", "title": "Swift Horde",
-		"desc": "Zombies move 18% faster. Reach the target wave!",
+		"desc": "Koryagi move 18% faster. Reach the target wave!",
 		"target_wave": 6, "reward": 150},
 	{"id": "rich_run", "title": "Rich Run",
 		"desc": "Every coin you pick up counts double. Reach the target wave!",

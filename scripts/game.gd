@@ -1284,7 +1284,7 @@ func _tick_context_tips() -> void:
 			return
 	if eclipse_time_left > 0.0:
 		if hud.call("show_context_tip", "eclipse",
-				tr("Eclipse! Zombies are faster — but coins pay double!"),
+				tr("Eclipse! Koryagi are faster — but coins pay double!"),
 				Rect2(), ""):
 			return
 	for node: Node in entities.get_children():
@@ -1304,116 +1304,116 @@ func _tick_context_tips() -> void:
 		elif zombie.is_runner and zombie.special_action_code == 1 \
 				and dist < 560.0:
 			if hud.call("show_context_tip", "dash_runner",
-					tr("Runner zombie! It lunges — dash sideways!"),
+					tr("Runner koryaga! It lunges — dash sideways!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_spitter and zombie.special_action_code == 3 \
 				and dist < 620.0:
 			if hud.call("show_context_tip", "dash_spitter",
-					tr("Spitter zombie! Dash away from the acid!"),
+					tr("Spitter koryaga! Dash away from the acid!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_exploder and zombie.special_action_code == 4 \
 				and dist < 620.0:
 			if hud.call("show_context_tip", "dash_exploder",
-					tr("Exploder zombie! Get out of the ring — or kill it fast!"),
+					tr("Exploder koryaga! Get out of the ring — or kill it fast!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_shieldbearer and zombie.shield_ratio > 0.0 \
 				and dist < 620.0:
 			if hud.call("show_context_tip", "shield_flank",
-					tr("Shield zombie! Flank it — dash behind the shield!"),
+					tr("Shield koryaga! Flank it — dash behind the shield!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_charger and zombie.special_action_code == 5 \
 				and dist < 720.0:
 			if hud.call("show_context_tip", "charger_lane",
-					tr("Charger zombie! Sidestep the lane — let it trample its own pack!"),
+					tr("Charger koryaga! Sidestep the lane — let it trample its own pack!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_mender and zombie.special_action_code == 9 \
 				and dist < 720.0:
 			if hud.call("show_context_tip", "mender_focus",
-					tr("Mender zombie! Kill it before it heals the pack!"),
+					tr("Mender koryaga! Kill it before it heals the pack!"),
 					Rect2(), ""):
 				return
 		elif zombie.is_burrower and (zombie.special_action_code == 10
 				or zombie.special_action_code == 11) \
 				and dist < 720.0:
 			if hud.call("show_context_tip", "burrower_mound",
-					tr("Burrower zombie! Watch the mound — dash out of the ring!"),
+					tr("Burrower koryaga! Watch the mound — dash out of the ring!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_leaper and (zombie.special_action_code == 12
 				or zombie.special_action_code == 13) \
 				and dist < 720.0:
 			if hud.call("show_context_tip", "leaper_ring",
-					tr("Leaper zombie! It jumps on the ring — dash out!"),
+					tr("Leaper koryaga! It jumps on the ring — dash out!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_hooker and dist < 760.0 and (
 				zombie.special_action_code == 14
 				or zombie.special_action_code == 15):
 			if hud.call("show_context_tip", "hooker_chain",
-					tr("Hooker zombie! It drags you in — dash to snap the chain!"),
+					tr("Hooker koryaga! It drags you in — dash to snap the chain!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_blinker and dist < 760.0 and (
 				zombie.special_action_code == 16
 				or zombie.special_action_code == 17):
 			if hud.call("show_context_tip", "blinker_ring",
-					tr("Blinker zombie! It appears behind you — dash out of the ring!"),
+					tr("Blinker koryaga! It appears behind you — dash out of the ring!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_thief and dist < 760.0:
 			if hud.call("show_context_tip", "thief_chase",
-					tr("Thief zombie! It steals your coins — chase it down!"),
+					tr("Thief koryaga! It steals your coins — chase it down!"),
 					Rect2(), ""):
 				return
 		elif zombie.is_planter and dist < 760.0 and (
 				zombie.special_action_code == 19):
 			if hud.call("show_context_tip", "planter_ring",
-					tr("Planter zombie! It mines your next step — dash out of the ring!"),
+					tr("Planter koryaga! It mines your next step — dash out of the ring!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_freezer and dist < 760.0 and (
 				zombie.special_action_code == 20):
 			if hud.call("show_context_tip", "freezer_ring",
-					tr("Freezer zombie! Its ring freezes its own pack — step out and shatter them!"),
+					tr("Freezer koryaga! Its ring freezes its own pack — step out and shatter them!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_lobber and dist < 800.0 and (
 				zombie.special_action_code == 21):
 			if hud.call("show_context_tip", "lobber_ring",
-					tr("Lobber zombie! Its acid pool melts its own pack — dash out of the ring!"),
+					tr("Lobber koryaga! Its acid pool melts its own pack — dash out of the ring!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_shocker and dist < 800.0 and (
 				zombie.special_action_code == 22):
 			if hud.call("show_context_tip", "shocker_ring",
-					tr("Shocker zombie! Its storm ring zaps its own pack — dash out of the ring!"),
+					tr("Shocker koryaga! Its storm ring zaps its own pack — dash out of the ring!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_vortex and dist < 820.0 and (
 				zombie.special_action_code == 23):
 			if hud.call("show_context_tip", "vortex_ring",
-					tr("Vortex zombie! Its whirlpool drags its own pack in — dash out of the ring!"),
+					tr("Vortex koryaga! Its whirlpool drags its own pack in — dash out of the ring!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_ember and dist < 820.0 and (
 				zombie.special_action_code == 24):
 			if hud.call("show_context_tip", "ember_ring",
-					tr("Ember zombie! Its fire ring ignites its own pack — dash out of the ring!"),
+					tr("Ember koryaga! Its fire ring ignites its own pack — dash out of the ring!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_splitter and dist < 620.0:
 			if hud.call("show_context_tip", "splitter_pop",
-					tr("Splitter zombie! Kill it from afar — it bursts into minis!"),
+					tr("Splitter koryaga! Kill it from afar — it bursts into minis!"),
 					Rect2(), ""):
 				return
 		elif zombie.is_caravan and dist < 760.0:
 			if hud.call("show_context_tip", "caravan_chase",
-					tr("Golden zombie! Catch it while the gold ring lasts!"),
+					tr("Golden koryaga! Catch it while the gold ring lasts!"),
 					Rect2(), ""):
 				return
 	if is_battle_royale_mode() and match_elapsed > 20.0 \
@@ -1564,7 +1564,7 @@ func _arm_adaptive_zombie(zombie: GameZombie) -> GameZombie:
 		zombie.has_adaptive_goal = true
 	if not GameState.context_tip_done("adaptive_horde"):
 		GameState.mark_context_tip_done("adaptive_horde")
-		match_status = "The zombies remembered your favorite places!"
+		match_status = "The koryagi remembered your favorite places!"
 	return zombie
 
 
@@ -2932,7 +2932,7 @@ func _spawn_wave_zombie() -> void:
 		speed = minf(runner_speed(wave_zombie_speed(wave_number)) * randf_range(0.95, 1.05), 165.0)
 		if not _runner_hint_shown:
 			_runner_hint_shown = true
-			match_status = "Runner zombie! It lunges — dash sideways!"
+			match_status = "Runner koryaga! It lunges — dash sideways!"
 	var is_spitter: bool = not is_runner and wave_zombie_is_spitter(
 			wave_number, spawn_index, _spitters_this_wave,
 			is_battle_royale_mode())
@@ -2943,7 +2943,7 @@ func _spawn_wave_zombie() -> void:
 				* randf_range(0.95, 1.05)
 		if not _spitter_hint_shown:
 			_spitter_hint_shown = true
-			match_status = "Spitter zombie! Dash away from the acid!"
+			match_status = "Spitter koryaga! Dash away from the acid!"
 	var is_exploder: bool = not is_runner and not is_spitter \
 			and wave_zombie_is_exploder(wave_number, spawn_index,
 				_exploders_this_wave, is_battle_royale_mode())
@@ -2952,7 +2952,7 @@ func _spawn_wave_zombie() -> void:
 		hp = exploder_hp(hp)
 		speed = exploder_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Exploder zombie! Out of the ring!"
+		match_status = "Exploder koryaga! Out of the ring!"
 	var is_shieldbearer: bool = not is_runner and not is_spitter \
 			and not is_exploder \
 			and wave_zombie_is_shieldbearer(wave_number, spawn_index,
@@ -2962,7 +2962,7 @@ func _spawn_wave_zombie() -> void:
 		hp = shieldbearer_hp(hp)
 		speed = shieldbearer_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Shield zombie! Flank it!"
+		match_status = "Shield koryaga! Flank it!"
 	var is_splitter: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and wave_zombie_is_splitter(wave_number, spawn_index,
@@ -2972,7 +2972,7 @@ func _spawn_wave_zombie() -> void:
 		hp = splitter_hp(hp)
 		speed = splitter_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Splitter zombie! It bursts into minis!"
+		match_status = "Splitter koryaga! It bursts into minis!"
 	var is_charger: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter \
@@ -2983,7 +2983,7 @@ func _spawn_wave_zombie() -> void:
 		hp = charger_hp(hp)
 		speed = charger_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Charger zombie! Sidestep the lane!"
+		match_status = "Charger koryaga! Sidestep the lane!"
 	var is_mender: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -2994,7 +2994,7 @@ func _spawn_wave_zombie() -> void:
 		hp = mender_hp(hp)
 		speed = mender_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Mender zombie! Kill it first!"
+		match_status = "Mender koryaga! Kill it first!"
 	var is_burrower: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3006,7 +3006,7 @@ func _spawn_wave_zombie() -> void:
 		hp = burrower_hp(hp)
 		speed = burrower_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Burrower zombie! Watch the mound!"
+		match_status = "Burrower koryaga! Watch the mound!"
 	var is_leaper: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3018,7 +3018,7 @@ func _spawn_wave_zombie() -> void:
 		hp = leaper_hp(hp)
 		speed = leaper_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Leaper zombie! Watch the ring!"
+		match_status = "Leaper koryaga! Watch the ring!"
 	var is_hooker: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3031,7 +3031,7 @@ func _spawn_wave_zombie() -> void:
 		hp = hooker_hp(hp)
 		speed = hooker_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Hooker zombie! Mind the hook!"
+		match_status = "Hooker koryaga! Mind the hook!"
 	var is_blinker: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3044,7 +3044,7 @@ func _spawn_wave_zombie() -> void:
 		hp = blinker_hp(hp)
 		speed = blinker_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Blinker zombie! Watch your back!"
+		match_status = "Blinker koryaga! Watch your back!"
 	var is_thief: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3058,7 +3058,7 @@ func _spawn_wave_zombie() -> void:
 		hp = thief_hp(hp)
 		speed = thief_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Thief zombie! Guard your coins!"
+		match_status = "Thief koryaga! Guard your coins!"
 	var is_planter: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3072,7 +3072,7 @@ func _spawn_wave_zombie() -> void:
 		hp = planter_hp(hp)
 		speed = planter_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Planter zombie! Mind the ring!"
+		match_status = "Planter koryaga! Mind the ring!"
 	var is_freezer: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3087,7 +3087,7 @@ func _spawn_wave_zombie() -> void:
 		hp = freezer_hp(hp)
 		speed = freezer_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Freezer zombie! Mind the ring!"
+		match_status = "Freezer koryaga! Mind the ring!"
 	var is_lobber: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3102,7 +3102,7 @@ func _spawn_wave_zombie() -> void:
 		hp = lobber_hp(hp)
 		speed = lobber_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Lobber zombie! Mind the ring!"
+		match_status = "Lobber koryaga! Mind the ring!"
 	var is_shocker: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3118,7 +3118,7 @@ func _spawn_wave_zombie() -> void:
 		hp = shocker_hp(hp)
 		speed = shocker_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Shocker zombie! Mind the ring!"
+		match_status = "Shocker koryaga! Mind the ring!"
 	var is_vortex: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3134,7 +3134,7 @@ func _spawn_wave_zombie() -> void:
 		hp = vortex_hp(hp)
 		speed = vortex_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Vortex zombie! Mind the ring!"
+		match_status = "Vortex koryaga! Mind the ring!"
 	var is_ember: bool = not is_runner and not is_spitter \
 			and not is_exploder and not is_shieldbearer \
 			and not is_splitter and not is_charger \
@@ -3151,7 +3151,7 @@ func _spawn_wave_zombie() -> void:
 		hp = ember_hp(hp)
 		speed = ember_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
-		match_status = "Ember zombie! Mind the ring!"
+		match_status = "Ember koryaga! Mind the ring!"
 	var zombie: GameZombie = _arm_adaptive_zombie(_make_wave_zombie(
 			zombie_id, at, hp, speed, is_runner, damage, false,
 			is_spitter, is_exploder, is_shieldbearer, false, false,
@@ -4723,10 +4723,10 @@ func get_match_status_text() -> String:
 func get_zone_text() -> String:
 	# One counters line under the timer: objective progress at a glance.
 	if is_battle_royale_mode():
-		return tr("Alive %d • Wave %d • Zombies %d • Zone %dm") % [
+		return tr("Alive %d • Wave %d • Koryagi %d • Zone %dm") % [
 			_alive_players().size(), wave_number, _remaining_enemies(), roundi(zone_radius)]
 	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
-	return tr("Wave %d • Zombies %d • Kills %d • %s") % [
+	return tr("Wave %d • Koryagi %d • Kills %d • %s") % [
 		wave_number, _remaining_enemies(), zombies_defeated,
 		lives_hearts(lives_left(local_id))]
 

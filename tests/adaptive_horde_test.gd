@@ -211,11 +211,11 @@ func _run() -> void:
 			"wave spawns must arm adaptive zombies")
 	_check(game_source.contains("observe_bush"),
 			"game must learn the favorite bush")
-	_check(game_source.contains("The zombies remembered your favorite places!"),
+	_check(game_source.contains("The koryagi remembered your favorite places!"),
 			"one-time honest hint missing")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби запомнили твои любимые места!"),
+	_check(language_source.contains("Коряги запомнили твои любимые места!"),
 			"Russian adaptive hint missing")
 	_check(language_source.contains("таптыыр сирдэргин"),
 			"SAH adaptive hint missing")

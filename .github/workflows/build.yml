@@ -1,4 +1,4 @@
-name: Build Cubism 2 (Web / Android debug / Windows)
+name: Build ROOTRING (Web / Android debug / Windows)
 
 # Automatic builds on every push to main, plus a manual button.
 # Every push first bumps the game patch version by one (owner rule
@@ -90,17 +90,17 @@ jobs:
           mkdir -p build/web
           godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee /tmp/web.log || { tail -15 /tmp/web.log | while IFS= read -r l; do echo "::error::web: $l"; done; exit 1; }
           test -f build/web/index.html
-          (cd build/web && zip -r ../Cubism2-web.zip .)
-          echo "::warning::web-ok $(du -h build/Cubism2-web.zip | cut -f1)"
+          (cd build/web && zip -r ../ROOTRING-web.zip .)
+          echo "::warning::web-ok $(du -h build/ROOTRING-web.zip | cut -f1)"
 
       - name: Export Windows
         run: |
           mkdir -p build/windows
-          godot --headless --path . --export-release "Windows Desktop" build/windows/Cubism2.exe 2>&1 | tee /tmp/win.log || { tail -15 /tmp/win.log | while IFS= read -r l; do echo "::error::win: $l"; done; exit 1; }
-          test -f build/windows/Cubism2.exe
-          test -f build/windows/Cubism2.pck
-          (cd build/windows && zip -r ../Cubism2-windows.zip .)
-          echo "::warning::windows-ok $(du -h build/Cubism2-windows.zip | cut -f1)"
+          godot --headless --path . --export-release "Windows Desktop" build/windows/ROOTRING.exe 2>&1 | tee /tmp/win.log || { tail -15 /tmp/win.log | while IFS= read -r l; do echo "::error::win: $l"; done; exit 1; }
+          test -f build/windows/ROOTRING.exe
+          test -f build/windows/ROOTRING.pck
+          (cd build/windows && zip -r ../ROOTRING-windows.zip .)
+          echo "::warning::windows-ok $(du -h build/ROOTRING-windows.zip | cut -f1)"
 
       - name: Configure Android SDK + debug keystore
         run: |
@@ -133,18 +133,18 @@ jobs:
       - name: Export Android debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/Cubism2.apk 2>&1 | tee /tmp/apk.log || { tail -20 /tmp/apk.log | while IFS= read -r l; do echo "::error::apk: $l"; done; exit 1; }
-          test -f build/Cubism2.apk
-          echo "::warning::apk-ok $(du -h build/Cubism2.apk | cut -f1)"
+          godot --headless --path . --export-debug "Android" build/ROOTRING.apk 2>&1 | tee /tmp/apk.log || { tail -20 /tmp/apk.log | while IFS= read -r l; do echo "::error::apk: $l"; done; exit 1; }
+          test -f build/ROOTRING.apk
+          echo "::warning::apk-ok $(du -h build/ROOTRING.apk | cut -f1)"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: cubism2-builds-${{ github.sha }}
           path: |
-            build/Cubism2-web.zip
-            build/Cubism2.apk
-            build/Cubism2-windows.zip
+            build/ROOTRING-web.zip
+            build/ROOTRING.apk
+            build/ROOTRING-windows.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -162,21 +162,21 @@ jobs:
             SHOTS="${SHOTS}
           ![${img}](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/${img})"
           done
-          NOTES="Cubism 2 v${VERSION} — automatic build from commit ${SHORT_SHA} (push to main).
+          NOTES="ROOTRING v${VERSION} — automatic build from commit ${SHORT_SHA} (push to main).
 
           ## What changed
           ${CHANGELOG}
           ${SHOTS}
 
           ## Files
-          - Cubism2-web.zip — Web build (index.html at archive root)
-          - Cubism2-windows.zip — Windows build (exe + pck)
-          - Cubism2.apk — Android APK, DEBUG-signed: it will not install over a release-signed build. Release signing stays manual (see release.yml)."
+          - ROOTRING-web.zip — Web build (index.html at archive root)
+          - ROOTRING-windows.zip — Windows build (exe + pck)
+          - ROOTRING.apk — Android APK, DEBUG-signed: it will not install over a release-signed build. Release signing stays manual (see release.yml)."
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" build/Cubism2-web.zip build/Cubism2-windows.zip build/Cubism2.apk --clobber
+            gh release upload "$TAG" build/ROOTRING-web.zip build/ROOTRING-windows.zip build/ROOTRING.apk --clobber
           else
-            gh release create "$TAG" build/Cubism2-web.zip build/Cubism2-windows.zip build/Cubism2.apk \
-              --title "Cubism 2 v${VERSION} (${SHORT_SHA})" \
+            gh release create "$TAG" build/ROOTRING-web.zip build/ROOTRING-windows.zip build/ROOTRING.apk \
+              --title "ROOTRING v${VERSION} (${SHORT_SHA})" \
               --notes "$NOTES" \
               --target "$GITHUB_SHA"
           fi

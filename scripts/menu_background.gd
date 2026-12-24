@@ -1,33 +1,44 @@
 extends Control
-## Living main-menu background (design v2): a small animated scene of the
-## game world instead of a static splash. Day sky, slow parallax drift,
-## blocky clouds, bobbing floating cube islands, rising cube sparkles,
-## the hero and a zombie breathing on ledges at the sides, and a
-## parachutist crossing the sky every ~26 s. The centre column stays
-## calm behind a soft dark vignette so the buttons read first.
-## Winter event (December-January, WinterTheme): the same scene at
-## twilight -- aurora and stars, a moon, snow-capped islands and ledges,
-## a decorated Christmas tree, a snowman, gifts, and Santa hats on the
-## hero and the zombie. Snowfall + garland come from the WinterEvent
-## overlay. Everything is procedural _draw() with the existing sprites:
+## Living main-menu background (ROOTRING): a small animated forest scene
+## instead of a static splash. Warm teal-to-cream sky, slow parallax
+## canopy silhouettes, soft clouds, bobbing floating root islands with
+## moss, mushrooms and hanging roots, a big ring of roots behind the
+## ROOTRING title, amber spore fireflies, the hero and a koryaga (the
+## bark forest-dead; sprite at the legacy zombie.png path, 56:80) on
+## forest-floor ledges at the sides, and a parachutist crossing the sky
+## every ~26 s. The centre column stays calm behind a soft dark
+## vignette so the buttons read first.
+## Winter event (December-January, WinterTheme, date-driven): the SAME
+## forest at twilight -- aurora and stars, a moon, snow on the root
+## ring/islands/ledges, a decorated Christmas tree, a snowman, gifts,
+## and New Year hats painted into the winter hero/koryaga menu textures
+## (the koryaga wears a Ded Moroz hat in winter, none in the warm menu).
+## Snowfall + garland come from the WinterEvent overlay. After the event
+## WinterTheme.is_active() turns false and the warm forest returns with
+## the root ring and koryaga intact -- winter is a layer, never baked in.
+## Everything is procedural _draw() with the existing sprites:
 ## no shaders. The sky and centre vignette are cached gradient textures
 ## (one draw each, not 48 + 200 alpha rects), so the background can
 ## redraw every frame and the menu animation runs at a full 60 fps.
 ## Spot tables are constants: no per-frame array allocations in _draw.
 
 const HERO_TEXTURE := preload("res://sprites/player.png")
-const ZOMBIE_TEXTURE := preload("res://sprites/entities/zombie/zombie.png")
+# Legacy path kept: the koryaga sprite replaces this texture in place.
+const KORYAGA_TEXTURE := preload("res://sprites/entities/zombie/zombie.png")
 # Winter twins have the Santa hats painted into the character art.
 var _hero_texture: Texture2D = HERO_TEXTURE
-var _zombie_texture: Texture2D = ZOMBIE_TEXTURE
+var _koryaga_texture: Texture2D = KORYAGA_TEXTURE
 
-const SKY_TOP := Color("539dbf")
-const SKY_BOTTOM := Color("bbe6ed")
-const FAR_ISLAND := Color(0.412, 0.62, 0.71, 0.30)
-const GRASS := Color("7ab25b")
-const GRASS_DARK := Color("5b884e")
-const DIRT_LIGHT := Color("ad876b")
-const DIRT_DARK := Color("886851")
+const SKY_TOP := Color("3f8a7d")
+const SKY_BOTTOM := Color("d9eeb4")
+const FAR_CANOPY := Color(0.216, 0.463, 0.353, 0.30)
+const GRASS := Color("7ab25b") # moss
+const GRASS_DARK := Color("4e7d3a")
+const DIRT_LIGHT := Color("96683c") # bark
+const DIRT_DARK := Color("6e4a26")
+const BARK := Color("7a4a21")
+const BARK_DARK := Color("54331a")
+const AMBER := Color("f2a93b")
 const CLOUD := Color(0.949, 0.984, 0.992, 0.92)
 const INK := Color(0.098, 0.165, 0.235)
 # Winter palette.
@@ -64,14 +75,17 @@ var _cloud_texture: ImageTexture
 # Seeded sparkles: x fraction, y fraction, speed, size, phase.
 var _sparkles: Array[Array] = []
 var _winter: bool = false
+var _title_label: Label
 var _star_texture: ImageTexture
 
 
 func _ready() -> void:
 	_winter = WinterTheme.is_active()
+	_title_label = get_parent().get_node_or_null(
+		"Center/Buttons/Title") as Label
 	if _winter:
 		_hero_texture = load(WinterTheme.WINTER_MENU_HERO) as Texture2D
-		_zombie_texture = load(WinterTheme.WINTER_MENU_ZOMBIE) as Texture2D
+		_koryaga_texture = load(WinterTheme.WINTER_MENU_ZOMBIE) as Texture2D
 	_sky_texture = _make_sky_texture()
 	_vignette_texture = _make_vignette_texture()
 	_cloud_texture = _make_cloud_texture()
@@ -148,6 +162,7 @@ func _draw() -> void:
 	_draw_far_islands(w, h)
 	_draw_clouds(w, h, 5.0, 0.55, 0.75) # far layer, slow
 	_draw_centre_vignette(w, h)
+	_draw_root_ring(w, h)
 	_draw_islands(w, h)
 	_draw_clouds(w, h, 13.0, 1.0, 1.0) # near layer, faster
 	_draw_ledges(w, h)
@@ -157,16 +172,18 @@ func _draw() -> void:
 
 
 func _make_cloud_texture() -> ImageTexture:
-	# The blocky cloud as one bitmap: 11 texture draws per frame instead
-	# of 55 rects. Same stacked-block silhouette and shaded bottom band.
+	# The soft cloud as one bitmap: 11 texture draws per frame instead
+	# of dozens of circles. Rounded puffs with a shaded bottom band.
 	var image := Image.create(228, 96, false, Image.FORMAT_RGBA8)
-	var blocks := [
-		Rect2i(0, 42, 228, 42), Rect2i(33, 18, 132, 33),
-		Rect2i(81, 0, 75, 30), Rect2i(159, 21, 69, 30),
-	]
-	for block in blocks:
-		image.fill_rect(block, Color.WHITE)
-	image.fill_rect(Rect2i(0, 76, 228, 8), Color(0.741, 0.878, 0.941, 0.8))
+	for puff in [[114, 58, 52], [66, 64, 36], [162, 64, 38], [96, 44, 34],
+			[136, 48, 30]]:
+		var ry: float = float(puff[2]) * 0.62
+		for y in range(maxi(0, int(puff[1] - ry)), mini(96, int(puff[1] + ry))):
+			var t: float = (float(y) - puff[1]) / ry
+			var half_w: int = int(float(puff[2]) * sqrt(maxf(0.0, 1.0 - t * t)))
+			image.fill_rect(Rect2i(puff[0] - half_w, y, half_w * 2, 1),
+				Color.WHITE)
+	image.fill_rect(Rect2i(24, 78, 180, 7), Color(0.741, 0.878, 0.941, 0.55))
 	return ImageTexture.create_from_image(image)
 
 
@@ -180,7 +197,7 @@ func _draw_sun(w: float, h: float) -> void:
 	draw_circle(center, 78.0 * pulse, Color(0.929, 0.859, 0.62, 0.16))
 	draw_circle(center, 44.0 * pulse, Color("e1b868"))
 	draw_arc(center, 44.0 * pulse, 0, TAU, 28, Color("d59445"), 5.0, true)
-	# Slow rotating cube rays.
+	# Slow rotating sun rays.
 	for i in range(8):
 		var angle := _time * 0.08 + TAU * float(i) / 8.0
 		var dir := Vector2(cos(angle), sin(angle))
@@ -273,17 +290,24 @@ func _wrap_x(x: float, w: float, margin: float) -> float:
 
 
 func _draw_far_islands(w: float, h: float) -> void:
+	# Distant tree-canopy silhouettes drifting in parallax (the old
+	# floating-island diamonds, now forest): trunk + round canopy blobs.
 	var drift := _time * 4.0
 	for spot in FAR_SPOTS:
 		var cx: float = _wrap_x(w * spot[0] - drift, w, 220.0)
 		var cy: float = h * spot[1] + sin(_time * 0.35 + spot[0] * 20.0) * 5.0
 		var iw: float = spot[2]
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(cx - iw * 0.5, cy), Vector2(cx, cy - iw * 0.20),
-			Vector2(cx + iw * 0.5, cy), Vector2(cx, cy + iw * 0.20)]), FAR_ISLAND)
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(cx - iw * 0.5, cy), Vector2(cx + iw * 0.5, cy),
-			Vector2(cx, cy + iw * 0.62)]), Color(FAR_ISLAND, 0.32))
+		var canopy: Color = Color(0.55, 0.72, 0.82, 0.26) if _winter \
+			else FAR_CANOPY
+		draw_rect(Rect2(cx - iw * 0.045, cy, iw * 0.09, iw * 0.55),
+			Color(canopy, canopy.a * 0.8))
+		for blob in [[0.0, -0.18, 0.34], [-0.30, -0.02, 0.25],
+				[0.30, -0.02, 0.25], [0.0, 0.02, 0.30]]:
+			draw_circle(Vector2(cx + blob[0] * iw, cy + blob[1] * iw),
+				blob[2] * iw, canopy)
+		if _winter:
+			draw_circle(Vector2(cx, cy - iw * 0.30), iw * 0.20,
+				Color(0.93, 0.96, 0.98, 0.30))
 
 
 func _draw_clouds(w: float, h: float, speed: float, alpha: float, scale: float) -> void:
@@ -297,7 +321,7 @@ func _draw_clouds(w: float, h: float, speed: float, alpha: float, scale: float) 
 
 
 func _draw_blocky_cloud(center: Vector2, unit: float, color: Color) -> void:
-	# Chunky cube-cloud from the cached bitmap, tinted by layer alpha.
+	# Soft cloud from the cached bitmap, tinted by layer alpha.
 	var size := Vector2(3.8, 1.6) * unit
 	draw_texture_rect(_cloud_texture,
 		Rect2(center - Vector2(size.x * 0.5, size.y * 0.78), size), false, color)
@@ -310,16 +334,99 @@ func _draw_centre_vignette(w: float, h: float) -> void:
 	draw_texture_rect(_vignette_texture, Rect2(x0, 0, vw, h), false)
 
 
+func _draw_root_ring(w: float, h: float) -> void:
+	# The ROOTRING sign: a ring of twisted roots behind the title, moss
+	# and mushrooms on it, amber spores glowing in the bark. In winter
+	# the same ring wears snow on its top arc (garland/snowfall overlay
+	# comes from WinterEvent) -- the logo survives the season change.
+	# Centre on the real title rect (the button column is not always at
+	# w/2 on very wide viewports), falling back to screen centre.
+	var center := Vector2(w * 0.5, h * 0.20)
+	if _title_label != null and _title_label.size.x > 0.0:
+		var title_rect := _title_label.get_global_rect()
+		center = Vector2(title_rect.get_center().x,
+			title_rect.get_center().y + h * 0.035)
+	var radius := clampf(h * 0.205, 118.0, 172.0)
+	var breathe := 1.0 + 0.012 * sin(_time * 1.1)
+	draw_set_transform(center, sin(_time * 0.22) * 0.02,
+		Vector2(breathe, breathe * 0.86))
+	# Soft amber heart-glow inside the ring.
+	draw_circle(Vector2.ZERO, radius * 0.92,
+		Color(0.949, 0.663, 0.231, 0.10 if not _winter else 0.07))
+	# Three twisted root strands.
+	for strand in [[1.0, 17.0, BARK], [0.94, 10.0, BARK_DARK],
+			[1.05, 8.0, DIRT_LIGHT]]:
+		var points := PackedVector2Array()
+		for i in range(49):
+			var angle := TAU * float(i) / 48.0
+			var wobble := 1.0 + 0.035 * sin(angle * 5.0 + strand[0] * 9.0)
+			points.append(Vector2(cos(angle), sin(angle))
+				* radius * strand[0] * wobble)
+		draw_polyline(points, Color(strand[2], 0.92), strand[1], true)
+	# Moss tufts + snow (winter) + glowing spore eyes on the ring.
+	for i in range(14):
+		var angle := TAU * float(i) / 14.0 + 0.22
+		var pos := Vector2(cos(angle), sin(angle)) * radius
+		if _winter and sin(angle) < -0.25:
+			draw_circle(pos + Vector2(0, -6), 11.0, Color(W_SNOW, 0.95))
+		elif i % 2 == 0:
+			draw_circle(pos, 9.0, Color(GRASS_DARK, 0.9))
+			draw_circle(pos + Vector2(7, -4), 6.0, Color(GRASS, 0.9))
+		if i % 3 == 0:
+			var glow := 0.55 + 0.45 * sin(_time * 2.2 + float(i) * 1.7)
+			draw_circle(pos, 4.5, Color(AMBER, 0.85 * glow))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Mushrooms sprouting at the ring's lower sides.
+	_draw_mushroom(center + Vector2(-radius * 1.02, radius * 0.72), 30.0)
+	_draw_mushroom(center + Vector2(radius * 1.04, radius * 0.66), 24.0)
+	_draw_mushroom(center + Vector2(radius * 0.86, -radius * 0.62), 20.0)
+
+
+func _draw_mushroom(base: Vector2, size_px: float) -> void:
+	var u: float = size_px / 30.0
+	_draw_shadow(base, 13.0 * u, 0.0)
+	draw_rect(Rect2(base + Vector2(-4.5, -16) * u, Vector2(9, 16) * u),
+		Color("e8dcc3"))
+	var cap := PackedVector2Array()
+	for i in range(13):
+		var angle := PI + PI * float(i) / 12.0
+		cap.append(base + Vector2(cos(angle) * 17.0,
+			-15.0 + sin(angle) * 13.0) * u)
+	draw_colored_polygon(cap, Color("c6504a"))
+	draw_circle(base + Vector2(-7, -22) * u, 3.2 * u, Color.WHITE)
+	draw_circle(base + Vector2(5, -25) * u, 2.6 * u, Color.WHITE)
+	if _winter:
+		draw_circle(base + Vector2(0, -27) * u, 8.0 * u,
+			Color(W_SNOW, 0.95))
+
+
+func _draw_round_tree(base: Vector2, height: float) -> void:
+	var u: float = height / 120.0
+	# Tapered bark trunk with two branch arms.
+	draw_colored_polygon(PackedVector2Array([
+		base + Vector2(-9, 0) * u, base + Vector2(-4, -52) * u,
+		base + Vector2(4, -52) * u, base + Vector2(9, 0) * u]), BARK)
+	draw_line(base + Vector2(-3, -40) * u, base + Vector2(-30, -66) * u,
+		BARK, 7.0 * u, true)
+	draw_line(base + Vector2(3, -44) * u, base + Vector2(30, -70) * u,
+		BARK, 7.0 * u, true)
+	for blob in [[0, -88, 38, GRASS_DARK], [-32, -70, 27, GRASS],
+			[32, -72, 28, GRASS_DARK], [0, -64, 30, GRASS]]:
+		draw_circle(base + Vector2(blob[0], blob[1]) * u, blob[2] * u,
+			blob[3])
+	for fruit in [Vector2(-18, -82), Vector2(14, -96), Vector2(26, -64)]:
+		draw_circle(base + fruit * u, 4.5 * u, AMBER)
+
 func _draw_islands(w: float, h: float) -> void:
 	# x fraction, y fraction, width, bob phase, tree?, portal?
 	for spot in ISLAND_SPOTS:
 		var bob: float = sin(_time * 0.85 + spot[3]) * 11.0
 		var sway: float = sin(_time * 0.4 + spot[3] * 1.7) * 7.0
 		var center := Vector2(w * spot[0] + sway, h * spot[1] + bob)
-		_draw_cube_island(center, spot[2], spot[4], spot[5])
+		_draw_root_island(center, spot[2], spot[4], spot[5])
 
 
-func _draw_cube_island(center: Vector2, iw: float, tree: bool, portal: bool) -> void:
+func _draw_root_island(center: Vector2, iw: float, tree: bool, portal: bool) -> void:
 	var top_y := center.y
 	var half := iw * 0.5
 	var depth := iw * 0.24
@@ -328,7 +435,7 @@ func _draw_cube_island(center: Vector2, iw: float, tree: bool, portal: bool) -> 
 	var back := Vector2(center.x, top_y - depth)
 	var front := Vector2(center.x, top_y + depth)
 	var tip := Vector2(center.x, top_y + iw * 0.56)
-	# Tapered dirt underside (two faces), then grass/snow top.
+	# Tapered bark underside (two faces), then moss/snow top.
 	var dirt_l: Color = W_DIRT_LIGHT if _winter else DIRT_LIGHT
 	var dirt_d: Color = W_DIRT_DARK if _winter else DIRT_DARK
 	var top_l: Color = W_SNOW if _winter else GRASS
@@ -349,47 +456,59 @@ func _draw_cube_island(center: Vector2, iw: float, tree: bool, portal: bool) -> 
 			lerpf(top_y + depth * 0.4, tip.y, 0.5)),
 		Vector2(center.x, lerpf(top_y + depth * 0.4, tip.y, 0.5) + depth * 0.35),
 		Color(0, 0, 0, 0.16), 4.0)
+	# Hanging root tendrils under the island (frosted tips in winter).
+	for root_t in [0.22, 0.42, 0.58, 0.78]:
+		var rim: Vector2 = left.lerp(front, root_t) if root_t < 0.5 \
+			else front.lerp(right, root_t * 2.0 - 1.0)
+		var sway_x: float = sin(_time * 1.3 + root_t * 17.0) * 4.0
+		var root_len: float = iw * (0.16 + 0.10 * sin(root_t * 23.0) ** 2)
+		draw_line(rim, rim + Vector2(sway_x, root_len),
+			Color(BARK_DARK, 0.85), 4.0, true)
+		draw_circle(rim + Vector2(sway_x, root_len), 3.0,
+			Color(0.847, 0.941, 0.973, 0.9) if _winter
+			else Color(GRASS, 0.9))
 	draw_colored_polygon(PackedVector2Array([left, back, front]), top_l)
 	draw_colored_polygon(PackedVector2Array([back, right, front]), top_d)
 	var outline := PackedVector2Array([left, back, right, front, left])
 	draw_polyline(outline,
 		Color(0.486, 0.729, 0.886, 0.65) if _winter
 		else Color(0.204, 0.353, 0.169, 0.55), 4.0, true)
-	# A few grass cubes / flowers on top (snow cubes + a gift in winter).
-	for offset in [Vector2(-0.28, -0.05), Vector2(0.30, 0.02)]:
+	# Mushrooms on the moss top (snow mounds in winter).
+	for offset in [Vector2(-0.28, -0.02), Vector2(0.30, 0.05)]:
 		var p: Vector2 = center + Vector2(offset.x * iw, offset.y * iw)
 		if _winter:
-			draw_rect(Rect2(p - Vector2(6, 10), Vector2(12, 11)), W_SNOW)
-			draw_rect(Rect2(p - Vector2(6, 10), Vector2(12, 4)),
-				Color.WHITE)
+			draw_circle(p + Vector2(0, -3), 9.0, W_SNOW)
+			draw_circle(p + Vector2(7, -1), 6.0, Color.WHITE)
 		else:
-			draw_rect(Rect2(p - Vector2(5, 9), Vector2(10, 10)), GRASS_DARK)
-			draw_rect(Rect2(p + Vector2(-4, -16), Vector2(8, 8)),
-				Color("e1b868"))
+			_draw_mushroom(p + Vector2(0, 4), iw * 0.16)
 	if tree and _winter:
 		_draw_christmas_tree(center + Vector2(-iw * 0.16, -depth * 0.30),
 			iw * 0.78)
 	elif tree:
-		var trunk_base: Vector2 = center + Vector2(-iw * 0.16, -depth * 0.35)
-		draw_rect(Rect2(trunk_base - Vector2(7, 44), Vector2(14, 46)), Color("886851"))
-		for cube in [Vector2(-30, -84), Vector2(2, -102), Vector2(32, -82)]:
-			var p: Vector2 = trunk_base + cube * (iw / 210.0)
-			var cs := 40.0 * (iw / 210.0)
-			draw_rect(Rect2(p - Vector2(cs, cs) * 0.5, Vector2(cs, cs)), GRASS_DARK)
-			draw_rect(Rect2(p - Vector2(cs, cs) * 0.5, Vector2(cs, cs * 0.45)), GRASS)
+		_draw_round_tree(center + Vector2(-iw * 0.16, -depth * 0.30),
+			iw * 0.72)
 	if portal:
+		# Fairy ring: a small ring of roots with amber spore glow (icy
+		# blue in winter) -- the portal to the modes.
 		var pc: Vector2 = center + Vector2(-iw * 0.16, -depth * 0.25 - 36.0)
 		var pulse := 0.75 + 0.25 * sin(_time * 2.1)
-		for i in range(3):
-			draw_arc(pc, 30.0 - float(i) * 8.0, _time * (0.7 + float(i) * 0.35),
-				_time * (0.7 + float(i) * 0.35) + TAU * 0.82, 24,
-				Color(0.537, 0.875, 0.914, (0.85 - float(i) * 0.22) * pulse)
-				if _winter else
-				Color(0.58, 0.588, 0.922, (0.85 - float(i) * 0.22) * pulse),
-				6.0, true)
-		draw_circle(pc, 7.0, Color(0.875, 0.957, 0.976, 0.8 * pulse)
-			if _winter else Color(0.835, 0.831, 0.969, 0.8 * pulse))
-
+		var ring_color: Color = Color(0.537, 0.875, 0.914) if _winter \
+			else AMBER
+		draw_circle(pc, 30.0, Color(ring_color, 0.14 * pulse))
+		for strand in [[30.0, 7.0, BARK], [24.0, 4.0, BARK_DARK]]:
+			var points := PackedVector2Array()
+			for i in range(33):
+				var angle := TAU * float(i) / 32.0
+				var wobble := 1.0 + 0.05 * sin(angle * 4.0
+					+ _time * 0.8 + strand[0])
+				points.append(pc + Vector2(cos(angle), sin(angle))
+					* strand[0] * wobble)
+			draw_polyline(points, Color(strand[2], 0.95), strand[1], true)
+		for i in range(6):
+			var angle := TAU * float(i) / 6.0 + _time * 0.35
+			draw_circle(pc + Vector2(cos(angle), sin(angle)) * 30.0, 3.5,
+				Color(ring_color, 0.9 * pulse))
+		draw_circle(pc, 6.0, Color(ring_color, 0.85 * pulse))
 
 
 func _draw_christmas_tree(base: Vector2, height: float) -> void:
@@ -434,8 +553,10 @@ func _draw_christmas_tree(base: Vector2, height: float) -> void:
 	_draw_gift(base + Vector2(-40, 2) * u, 24.0 * u, Color("4883a8"))
 
 func _draw_ledges(w: float, h: float) -> void:
-	# Blocky ground in the bottom corners; characters stand on the top
+	# Forest floor in the bottom corners; characters stand on the top
 	# platform (its surface is at h - 96, matching _draw_characters).
+	# Bark/soil with a moss cap, roots and mushrooms; thick snow cap,
+	# drifts and icicles replace the moss in winter.
 	for side in [-1.0, 1.0]:
 		var edge_x := 0.0 if side < 0.0 else w
 		var steps := [[390.0, 46.0], [325.0, 96.0]]
@@ -465,8 +586,22 @@ func _draw_ledges(w: float, h: float) -> void:
 			else:
 				draw_rect(Rect2(x, top, sw, h - top),
 					DIRT_LIGHT if step[1] > 60.0 else DIRT_DARK)
+				# Bark grooves on the soil face.
+				for groove in range(4):
+					var gx: float = x + sw * (float(groove) + 0.5) / 4.0
+					draw_line(Vector2(gx, top + 30.0),
+						Vector2(gx + 8.0 * side, h - 6.0),
+						Color(BARK_DARK, 0.45), 4.0, true)
 				draw_rect(Rect2(x, top, sw, 20.0), GRASS)
 				draw_rect(Rect2(x, top + 20.0, sw, 7.0), GRASS_DARK)
+				# Moss bumps along the cap edge.
+				for bump in range(6):
+					draw_circle(Vector2(x + sw * (float(bump) + 0.5) / 6.0,
+						top + 4.0), 10.0, GRASS)
+		# Mushrooms + a stump sprout on each ledge (snowy caps winter).
+		var inner_x: float = w * 0.30 if side < 0.0 else w * 0.70
+		_draw_mushroom(Vector2(inner_x, h - 44.0), 34.0)
+		_draw_mushroom(Vector2(inner_x + 34.0 * side, h - 44.0), 22.0)
 
 
 func _draw_characters(w: float, h: float) -> void:
@@ -489,20 +624,25 @@ func _draw_characters(w: float, h: float) -> void:
 		_draw_gift(Vector2(hero_cx + hero_h * 0.58, h - 92.0), 32.0,
 			Color("4883a8"))
 
-	var zombie_h := clampf(h * 0.44, 250.0, 355.0)
-	var zombie_w := zombie_h * 56.0 / 80.0
-	var zombie_cx := w - clampf(w * 0.115, 125.0, 235.0)
-	var zombie_bob := sin(_time * 2.2 + 1.4) * 5.0
-	var zombie_base := h - 94.0 + zombie_bob
-	_draw_shadow(Vector2(zombie_cx, h - 90.0), zombie_w * 0.42, zombie_bob)
-	# Zombie sways/tilts like it is shambling in place.
-	draw_set_transform(Vector2(zombie_cx, zombie_base),
-		sin(_time * 2.2 + 1.4) * 0.052, Vector2.ONE)
-	draw_texture_rect(_zombie_texture,
-		Rect2(-zombie_w * 0.5, -zombie_h, zombie_w, zombie_h), false)
+	# Koryaga sprite is 56:80; the rect keeps that exact proportion and
+	# the whole frame (no crop), so the Ded Moroz hat painted into the
+	# winter menu texture is never clipped: top edge sits at
+	# h - 94 - koryaga_h >= h - 449, far from the screen top, and the
+	# creak sway rotates around the feet. Warm texture has no hat.
+	var koryaga_h := clampf(h * 0.44, 250.0, 355.0)
+	var koryaga_w := koryaga_h * 56.0 / 80.0
+	var koryaga_cx := w - clampf(w * 0.115, 125.0, 235.0)
+	var koryaga_bob := sin(_time * 1.6 + 1.4) * 4.0
+	var koryaga_base := h - 94.0 + koryaga_bob
+	_draw_shadow(Vector2(koryaga_cx, h - 90.0), koryaga_w * 0.42, koryaga_bob)
+	# Koryaga creaks/sways slowly like a tree in the wind.
+	draw_set_transform(Vector2(koryaga_cx, koryaga_base),
+		sin(_time * 1.6 + 1.4) * 0.045, Vector2.ONE)
+	draw_texture_rect(_koryaga_texture,
+		Rect2(-koryaga_w * 0.5, -koryaga_h, koryaga_w, koryaga_h), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _winter:
-		_draw_gift(Vector2(zombie_cx - zombie_w * 0.55, h - 92.0), 38.0,
+		_draw_gift(Vector2(koryaga_cx - koryaga_w * 0.55, h - 92.0), 38.0,
 			Color("5ea450"))
 
 
@@ -520,12 +660,18 @@ func _draw_sparkles(w: float, h: float) -> void:
 		var x: float = w * sparkle[0] + sin(_time * 1.4 + sparkle[4]) * 9.0
 		var twinkle: float = 0.45 + 0.55 * (0.5 + 0.5 * sin(_time * 3.0 + sparkle[4] * 3.0))
 		var s: float = sparkle[3]
-		var diamond := PackedVector2Array([
-			Vector2(x, rise - s), Vector2(x + s * 0.62, rise),
-			Vector2(x, rise + s), Vector2(x - s * 0.62, rise)])
-		draw_colored_polygon(diamond,
-			Color(0.875, 0.957, 0.976, 0.8 * twinkle) if _winter
-			else Color(0.945, 0.906, 0.706, 0.75 * twinkle))
+		if _winter:
+			var diamond := PackedVector2Array([
+				Vector2(x, rise - s), Vector2(x + s * 0.62, rise),
+				Vector2(x, rise + s), Vector2(x - s * 0.62, rise)])
+			draw_colored_polygon(diamond,
+				Color(0.875, 0.957, 0.976, 0.8 * twinkle))
+		else:
+			# Amber spore firefly: soft halo + bright core.
+			draw_circle(Vector2(x, rise), s * 1.15,
+				Color(AMBER, 0.18 * twinkle))
+			draw_circle(Vector2(x, rise), s * 0.42,
+				Color(1.0, 0.85, 0.45, 0.9 * twinkle))
 
 
 func _draw_parachutist(w: float, h: float) -> void:

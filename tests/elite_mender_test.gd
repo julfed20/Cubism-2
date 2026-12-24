@@ -47,7 +47,7 @@ func _run() -> void:
 			"mender hp must be x1.20")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-лекарь"),
+	_check(language_source.contains("Коряга-лекарь"),
 			"Russian mender text missing")
 	_check(ResourceLoader.exists("res://sounds/mender_channel.wav"),
 			"mender channel sound missing")

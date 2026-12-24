@@ -41,7 +41,7 @@ const BR_EVENT_ZONE_RATIO: float = 0.65
 const DATA: Dictionary = {
 	"tar_trail": {
 		"name": "Tar Trail",
-		"desc": "Your dash leaves sticky tar for 2.5 s. Zombies in it crawl.",
+		"desc": "Your dash leaves sticky tar for 2.5 s. Koryagi in it crawl.",
 		"tag": "DASH + TAR",
 		"color": Color(0.45, 0.32, 0.20),
 	},
@@ -53,7 +53,7 @@ const DATA: Dictionary = {
 	},
 	"portal_blast": {
 		"name": "Blast Exit",
-		"desc": "Leaving a portal blasts zombies away and stuns them.",
+		"desc": "Leaving a portal blasts koryagi away and stuns them.",
 		"tag": "PORTALS + ECHO",
 		"color": Color(0.65, 0.45, 0.95),
 	},
@@ -65,7 +65,7 @@ const DATA: Dictionary = {
 	},
 	"ricochet": {
 		"name": "Ricochet",
-		"desc": "Bullets bounce to a nearby zombie. Full damage into slowed or stunned ones.",
+		"desc": "Bullets bounce to a nearby koryaga. Full damage into slowed or stunned ones.",
 		"tag": "SHOOTING + CONTROL",
 		"color": Color(0.95, 0.65, 0.25),
 	},
@@ -77,13 +77,13 @@ const DATA: Dictionary = {
 	},
 	"echo_amp": {
 		"name": "Resonance",
-		"desc": "Echo-stunned zombies take +35% bullet damage; their death spreads the stun.",
+		"desc": "Echo-stunned koryagi take +35% bullet damage; their death spreads the stun.",
 		"tag": "ECHO + CONTROL",
 		"color": Color(0.30, 0.85, 0.80),
 	},
 	"armor_nova": {
 		"name": "Armor Shatter",
-		"desc": "Armor protects more. A heavy hit knocks every zombie around you back.",
+		"desc": "Armor protects more. A heavy hit knocks every koryaga around you back.",
 		"tag": "ARMOR + TANK",
 		"color": Color(0.75, 0.78, 0.85),
 	},

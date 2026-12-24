@@ -180,7 +180,7 @@ func _buy(upgrade_id: String) -> void:
 		UISoundManager.play_ui_sound("pickup.wav")
 		_show_feedback(tr("Upgrade bought! It works in every match."))
 	else:
-		_show_feedback(tr("Not enough coins yet — zombies drop them!"))
+		_show_feedback(tr("Not enough coins yet — koryagi drop them!"))
 	_refresh()
 
 

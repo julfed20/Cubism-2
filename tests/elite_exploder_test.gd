@@ -88,7 +88,7 @@ func _run() -> void:
 			"blast must not reach past the ring")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Взрывной зомби"),
+	_check(language_source.contains("Взрывная коряга"),
 			"Russian exploder announcement missing")
 	_check(Analytics.EVENTS.has("elite_event"),
 			"elite_event missing from analytics whitelist")

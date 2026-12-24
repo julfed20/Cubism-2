@@ -93,7 +93,7 @@ func _apply_to_menu(root: Control) -> void:
 	# Main menu: event ribbon instead of the summer subtitle.
 	var subtitle := root.get_node_or_null("Center/Buttons/Subtitle") as Label
 	if subtitle != null:
-		subtitle.text = "NEW YEAR • ZOMBIES IN SANTA HATS"
+		subtitle.text = "NEW YEAR • KORYAGI IN SNOW"
 		subtitle.custom_minimum_size = Vector2(640, 52)
 		subtitle.add_theme_font_size_override("font_size", 25)
 		var ribbon := subtitle.get_theme_stylebox("normal").duplicate() \

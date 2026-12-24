@@ -50,7 +50,7 @@ func _run() -> void:
 			"freezer hp must be x1.15")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-морозник"),
+	_check(language_source.contains("Коряга-морозник"),
 			"Russian freezer text missing")
 	_check(ResourceLoader.exists("res://sounds/freezer_channel.wav"),
 			"freezer channel sound missing")

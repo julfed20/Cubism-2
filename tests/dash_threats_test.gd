@@ -85,7 +85,7 @@ func _run() -> void:
 			"acid spit sound missing")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Кислотный зомби"),
+	_check(language_source.contains("Кислотная коряга"),
 			"Russian spitter announcement missing")
 
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \

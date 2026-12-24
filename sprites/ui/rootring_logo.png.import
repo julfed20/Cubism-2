@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://o4pwi22ji3dw"
-path="res://.godot/imported/golden-catch-caught.jpg-6d597ed85fce8b657bf09f9eb2bb77e5.ctex"
+uid="uid://hqbaiabjgkvr"
+path="res://.godot/imported/rootring_logo.png-0e30b25a6f245232f386ab413e1f5d80.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://tools/screenshots/golden-catch-caught.jpg"
-dest_files=["res://.godot/imported/golden-catch-caught.jpg-6d597ed85fce8b657bf09f9eb2bb77e5.ctex"]
+source_file="res://sprites/ui/rootring_logo.png"
+dest_files=["res://.godot/imported/rootring_logo.png-0e30b25a6f245232f386ab413e1f5d80.ctex"]
 
 [params]
 

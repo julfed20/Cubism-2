@@ -57,7 +57,7 @@ func _run() -> void:
 
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-таран"),
+	_check(language_source.contains("Коряга-таран"),
 			"Russian charger text missing")
 	_check(language_source.contains("МАТАДОР"),
 			"Russian Matador name missing")

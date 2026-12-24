@@ -56,7 +56,7 @@ func _run() -> void:
 			"hooker hp must be x1.20")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
-	_check(language_source.contains("Зомби-рыбак"),
+	_check(language_source.contains("Коряга-рыбак"),
 			"Russian hooker text missing")
 	_check(ResourceLoader.exists("res://sounds/hook_cast.wav"),
 			"hook cast sound missing")
