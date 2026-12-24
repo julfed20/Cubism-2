@@ -4,9 +4,10 @@ class_name GamePickup
 @export var item_id: String = "medkit"
 @export var amount: int = 1
 @export var pickup_id: String = ""
-## Seconds before the drop fades away; 0 = permanent (chest loot,
-## dropped inventory). Renewable zombie/supply drops expire so an
-## endless run does not carpet the map with stale loot.
+## Seconds before the drop fades away. Every ground item expires
+## (owner 2026-12-24: dropped/chest loot used to lie forever and
+## carpet the map with junk); spawn_pickup fills a per-item default
+## when the caller passes 0 -- weapons/armor live longest.
 @export var lifetime_seconds: float = 0.0
 
 @onready var sprite: Sprite2D = $Sprite2D
@@ -62,6 +63,37 @@ func _is_coin() -> bool:
 	return item_id == "coin"
 
 
+## Weapons and armor are the finds worth walking back for; the cap
+## sweep removes ordinary loot first and these only last.
+func is_valuable() -> bool:
+	return item_id in WEAPON_GROUND_SCALES \
+			or str(ItemDB.get_item(item_id).get("type", "")) == "armor"
+
+
+func age_seconds() -> float:
+	return _age
+
+
+func remaining_seconds() -> float:
+	if lifetime_seconds <= 0.0:
+		return 0.0
+	return maxf(0.0, lifetime_seconds - _age)
+
+
+## Blink warning window before expiry: 5 s for consumables, up to
+## 10 s for the long-lived valuable loot.
+func expiry_warning_seconds() -> float:
+	return clampf(lifetime_seconds * 0.15, 5.0, 10.0)
+
+
+## Host cap sweep removal: no collect sound/label, just gone.
+func expire_now() -> void:
+	if _collected:
+		return
+	_collected = true
+	queue_free()
+
+
 ## Coins always magnet-fly; ammo packs and medkits only for the
 ## Greedy Magnet perk (checked per hero in _nearest_magnet_target).
 func _is_magnet_pullable() -> bool:
@@ -100,10 +132,11 @@ func _process(delta: float) -> void:
 		if _age >= lifetime_seconds:
 			queue_free()
 			return
-		# Blink-fade over the last 5 s: "grab me now or lose me".
+		# Blink-fade over the warning window: "grab me now or lose me".
 		var remaining: float = lifetime_seconds - _age
-		if remaining < 5.0:
-			modulate.a = clampf(remaining / 5.0, 0.15, 1.0) \
+		var warning: float = expiry_warning_seconds()
+		if remaining < warning:
+			modulate.a = clampf(remaining / warning, 0.15, 1.0) \
 					* (0.75 + 0.25 * sin(_age * 10.0))
 	if _is_coin():
 		var pulse: float = 1.0 + 0.10 * sin(_age * 6.0)

@@ -84,6 +84,20 @@ Rules agreed with the owner (2026-12-22):
   guards preview==landing and boss telegraph state; shots in
   goals/cubism-2-10/hidden_files/aim-telegraphs/. Not published
   yet; ships in the next morning build.
+- Ground-loot hygiene + drag-drop 2026-12-24 (owner voice,
+  support mode): chest loot and dropped inventory no longer lie
+  forever carpeting the map -- every ground item expires
+  (ordinary 90 s, weapons/armor 180 s, blink warning before
+  vanishing), lying loot is capped (36 items / 72 coins, oldest
+  ordinary swept first, valuable last, host-authoritative with
+  remove_pickup RPC + remaining-lifetime late-joiner sync).
+  Throwing an item away is drag-only (owner correction, no drop
+  button): drag a slot out of the inventory bar, ghost follows
+  the finger/mouse, release outside the bar drops the whole
+  stack beside the hero (host re-reads the slot online);
+  release over the bar cancels, tap still just selects.
+  tests/loot_lifetime_test.gd in run_all; ALL TESTS PASS.
+  Not published yet; ships in the next morning build.
 
 - Classic right after the tutorial 2026-12-24 (owner voice,
   support mode): losing the ring and finishing the safe tutorial

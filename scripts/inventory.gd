@@ -107,6 +107,22 @@ func remove_item(item_id: String, amount: int = 1) -> bool:
 	changed.emit()
 	return true
 
+## Remove from one exact slot (drag-drop throws that stack, not
+## whichever stack remove_item would drain first).
+func remove_from_slot(index: int, amount: int) -> bool:
+	if index < 0 or index >= max_slots or amount <= 0:
+		return false
+	var stored: int = int(slots[index].get("amount", 0))
+	if stored < amount:
+		return false
+	if stored == amount:
+		slots[index] = {}
+	else:
+		slots[index]["amount"] = stored - amount
+	changed.emit()
+	return true
+
+
 func get_slot(index: int) -> Dictionary:
 	if index < 0 or index >= max_slots:
 		return {}

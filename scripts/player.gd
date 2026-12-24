@@ -958,6 +958,49 @@ func select_inventory_slot(index: int) -> void:
 	_update_weapon_sprite()
 
 
+## Drag a slot out of the inventory bar to throw the whole stack
+## onto the ground beside the hero (owner 2026-12-24: drag only,
+## no drop button). Host/single authoritative; clients ask the
+## host, which re-reads the slot, so a stale drag cannot dupe.
+## The dropped item expires like all ground loot.
+func drop_inventory_slot(slot_index: int) -> bool:
+	if _dead or hp <= 0.0 or is_airborne:
+		return false
+	if NetworkManager.is_client:
+		NetworkManager.send_action(
+				{"type": "drop_item", "slot": slot_index})
+		return true
+	var item: Dictionary = inventory.get_slot(slot_index)
+	var item_id: String = str(item.get("id", ""))
+	var amount: int = int(item.get("amount", 0))
+	if item_id.is_empty() or amount <= 0 or item_id == "coin":
+		return false
+	var game: Node = get_tree().current_scene
+	if game == null or not game.has_method("spawn_pickup"):
+		return false
+	if is_armor_equipped(item_id):
+		unequip_armor(armor_slot_of(item_id))
+	if not inventory.remove_from_slot(slot_index, amount):
+		return false
+	if inventory.selected_slot == slot_index:
+		_update_weapon_sprite()
+	var direction: Vector2 = _get_aim_direction()
+	if direction.length_squared() <= 0.001:
+		direction = Vector2.RIGHT
+	var force: float = 280.0
+	var drop_id: String = "Drop_%d_%d_%d" % [
+		get_multiplayer_authority(), Time.get_ticks_msec(), slot_index]
+	game.call("spawn_pickup", item_id, amount, global_position,
+			direction.normalized() * force, drop_id)
+	if not NetworkManager.is_single:
+		spawn_dropped_pickup.rpc(item_id, global_position,
+				direction.normalized(), force, amount, drop_id)
+	# The owner's inventory follows via network_inventory replication.
+	if is_local:
+		UISoundManager.play_ui_sound("click.wav")
+	return true
+
+
 func _select_next_weapon(step: int) -> void:
 	var start: int = inventory.selected_slot if inventory.selected_slot >= 0 else 0
 	for offset: int in range(1, inventory.max_slots + 1):

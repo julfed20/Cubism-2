@@ -151,6 +151,16 @@ const RESOURCE_AMMO_PITY_KILLS: int = 7
 const RESOURCE_DROP_LIFETIME: float = 35.0
 const SUPPLY_DROP_LIFETIME: float = 45.0
 const COIN_DROP_LIFETIME: float = 45.0
+## Ground-loot hygiene (owner 2026-12-24): chest loot and dropped
+## inventory used to lie forever, so a long run carpeted the map
+## with junk. Everything on the ground now expires -- ordinary
+## items in 90 s, weapons/armor (the finds worth returning for)
+## in 180 s, with a blink warning before vanishing -- and the
+## number of lying items is capped, oldest ordinary loot first.
+const GROUND_LOOT_LIFETIME: float = 90.0
+const VALUABLE_LOOT_LIFETIME: float = 180.0
+const MAX_GROUND_PICKUPS: int = 36
+const MAX_GROUND_COINS: int = 72
 const SUPPLY_MEDKIT_EVERY_WAVES: int = 5
 const SUPPLY_AMMO_PRICE: int = 45
 const SUPPLY_MEDKIT_PRICE: int = 100
@@ -1227,6 +1237,18 @@ static func resource_drop_kind(kills_since_ammo: int, roll: int) -> String:
 			+ RESOURCE_MEDKIT_CHANCE_PERCENT:
 		return "medkit"
 	return ""
+
+
+## Default ground lifetime for an item whose caller passed none
+## (chest loot, dropped inventory, death drops). Weapons/armor are
+## the valuable finds and live twice as long. Pure, unit-tested.
+static func ground_loot_lifetime(item_id: String, item_type: String) -> float:
+	if item_id == "coin":
+		return COIN_DROP_LIFETIME
+	if item_type in ["weapon", "armor"] \
+			or item_id in ["pistol", "smg", "shotgun", "rifle"]:
+		return VALUABLE_LOOT_LIFETIME
+	return GROUND_LOOT_LIFETIME
 
 
 ## Field-pack size for a weapon (ItemDB "field_pack"). Pure.
@@ -2886,7 +2908,9 @@ func client_game_ready() -> void:
 				"amount": pickup.amount,
 				"position": pickup.global_position,
 				"throw_velocity": Vector2.ZERO,
-				"lifetime": pickup.lifetime_seconds
+				# Remaining, not full: a late joiner must not
+				# resurrect loot that is about to expire.
+				"lifetime": pickup.remaining_seconds()
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_")):
 			var wave_zombie := node as GameZombie
@@ -3645,6 +3669,11 @@ func sync_bomb_explosion(p_position: Vector2, blast_radius: float,
 func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_velocity: Vector2 = Vector2.ZERO, p_pickup_id: String = "", lifetime: float = 0.0) -> GamePickup:
 	if NetworkManager.is_client:
 		return null
+	if lifetime <= 0.0:
+		# No caller lifetime = chest loot / dropped inventory /
+		# death drop: it still expires, valuable loot lasts longer.
+		lifetime = ground_loot_lifetime(item_id,
+				str(ItemDB.get_item(item_id).get("type", "")))
 	var data: Dictionary = {
 		"id": p_pickup_id if not p_pickup_id.is_empty() else "Pickup_%d" % _next_pickup_id,
 		"item_id": item_id,
@@ -3657,12 +3686,15 @@ func spawn_pickup(item_id: String, amount: int, p_position: Vector2, throw_veloc
 	if NetworkManager.is_single:
 		var pickup: GamePickup = _spawn_pickup(data) as GamePickup
 		entities.call_deferred("add_child", pickup, true)
+		# After the add, so the cap sweep counts this item too.
+		_enforce_ground_loot_cap.call_deferred()
 		return pickup
 	# Выброшенные при смерти предметы приходят клиентам отдельным RPC,
 	# поэтому не пропускаем их через MultiplayerSpawner второй раз.
 	if throw_velocity.length_squared() > 0.0:
 		var dropped_pickup: GamePickup = _spawn_pickup(data) as GamePickup
 		entities.call_deferred("add_child", dropped_pickup, true)
+		_enforce_ground_loot_cap.call_deferred()
 		return dropped_pickup
 	# MultiplayerSpawner may be triggered from an Area2D callback (for example,
 	# when a chest opens). Defer it so physics queries have finished first.
@@ -3682,8 +3714,67 @@ func _spawn_pickup(data: Variant) -> Node:
 	pickup.global_position = pickup_position
 	pickup.throw_velocity = pickup_velocity
 	pickup.lifetime_seconds = maxf(0.0, float(pickup_data.get("lifetime", 0.0)))
+	if pickup.lifetime_seconds <= 0.0:
+		# Replicated death drops arrive through here without a
+		# lifetime; they expire like everything else on the ground.
+		pickup.lifetime_seconds = ground_loot_lifetime(pickup.item_id,
+				str(ItemDB.get_item(pickup.item_id).get("type", "")))
 	pickup.set_multiplayer_authority(1, true)
+	if not NetworkManager.is_client:
+		# Host/single owns the ground-loot cap; deferred so the
+		# spawner has actually added the node before we count.
+		_enforce_ground_loot_cap.call_deferred()
 	return pickup
+
+
+## Cap lying loot so a long run cannot carpet the map: over the
+## limit, the oldest ordinary items go first, weapons/armor last;
+## coins have their own (higher) cap. Host/single only; clients
+## learn about removals via remove_pickup (spawner despawn also
+## covers spawner-created nodes, the RPC covers thrown drops).
+func _enforce_ground_loot_cap() -> void:
+	if NetworkManager.is_client or not is_inside_tree():
+		return
+	var items: Array[GamePickup] = []
+	var coins: Array[GamePickup] = []
+	for node: Node in entities.get_children():
+		if node is GamePickup and not (node as GamePickup).is_queued_for_deletion():
+			var pickup := node as GamePickup
+			if pickup.item_id == "coin":
+				coins.append(pickup)
+			else:
+				items.append(pickup)
+	_sweep_ground_loot(items, MAX_GROUND_PICKUPS)
+	_sweep_ground_loot(coins, MAX_GROUND_COINS)
+
+
+func _sweep_ground_loot(pickups: Array[GamePickup], cap: int) -> void:
+	var excess: int = pickups.size() - cap
+	if excess <= 0:
+		return
+	# Removal order: ordinary before valuable, oldest first; an
+	# item that just landed (<1.5 s) is spared while older junk
+	# exists, so a fresh drop never vanishes under the player.
+	pickups.sort_custom(func(a: GamePickup, b: GamePickup) -> bool:
+		var a_rank: int = (2 if a.is_valuable() else 0) \
+				+ (1 if a.age_seconds() < 1.5 else 0)
+		var b_rank: int = (2 if b.is_valuable() else 0) \
+				+ (1 if b.age_seconds() < 1.5 else 0)
+		if a_rank != b_rank:
+			return a_rank < b_rank
+		return a.age_seconds() > b.age_seconds())
+	for i: int in excess:
+		var pickup: GamePickup = pickups[i]
+		if not NetworkManager.is_single:
+			remove_pickup.rpc(pickup.pickup_id)
+		pickup.expire_now()
+
+
+@rpc("authority", "call_remote", "reliable")
+func remove_pickup(pickup_id: String) -> void:
+	var pickup: GamePickup = _find_pickup(pickup_id)
+	if pickup != null:
+		pickup.expire_now()
 
 
 func collect_pickup_authoritative(pickup_id: String, player_id: int) -> void:
@@ -3720,6 +3811,11 @@ func handle_network_action(player_id: int, action: Dictionary) -> void:
 	match str(action.get("type", "")):
 		"pickup":
 			collect_pickup_authoritative(str(action.get("entity_id", "")), player_id)
+		"drop_item":
+			var drop_player: GamePlayer = _find_player(player_id)
+			if drop_player != null:
+				drop_player.drop_inventory_slot(
+						int(action.get("slot", -1)))
 		"open_chest":
 			var chest: GameChest = _find_chest(str(action.get("entity_id", "")))
 			var player: GamePlayer = _find_player(player_id)

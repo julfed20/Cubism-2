@@ -110,6 +110,14 @@ var _tip_target_world: Vector2 = Vector2.ZERO
 var _tip_reach_radius: float = 0.0
 var _tip_moving: bool = false
 var _tip_move_text: String = ""
+## Drag a slot out of the bar to drop the item (owner 2026-12-24:
+## drag only, no drop button). Press still just selects; the drag
+## starts after a real move so taps keep working as before.
+var _drag_slot: int = -1
+var _drag_start: Vector2 = Vector2.ZERO
+var _drag_active: bool = false
+var _drag_ghost: TextureRect
+const SLOT_DRAG_THRESHOLD: float = 28.0
 var _shop_button: Button
 var _shop_overlay: Control
 var _shop_panel: PanelContainer
@@ -799,6 +807,9 @@ func _update_action_button(force: bool = false) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _track_slot_drag(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _tutorial_step < 0:
 		return
 	# Safe-task aim is earned by shooting the enemy, not tapping it.
@@ -983,14 +994,100 @@ func _on_inventory_changed() -> void:
 
 func _on_slot_gui_input(event: InputEvent, index: int) -> void:
 	var pressed: bool = false
+	var press_position: Vector2 = Vector2.ZERO
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
 		pressed = mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.pressed
+		press_position = mouse_event.position
 	elif event is InputEventScreenTouch:
-		pressed = (event as InputEventScreenTouch).pressed
+		var touch_event := event as InputEventScreenTouch
+		pressed = touch_event.pressed
+		press_position = touch_event.position
 	if pressed and is_instance_valid(player):
 		player.select_inventory_slot(index)
+		# Arm a possible drag-out; an empty slot has nothing to throw.
+		if not player.inventory.get_slot(index).is_empty():
+			_drag_slot = index
+			_drag_start = press_position
+			_drag_active = false
 		get_viewport().set_input_as_handled()
+
+
+## Track the armed slot drag globally: once the pointer leaves the
+## slot bar with the item ghost, releasing throws the stack onto
+## the ground; releasing back over the bar cancels (tap = select).
+func _track_slot_drag(event: InputEvent) -> bool:
+	if _drag_slot < 0:
+		return false
+	var pointer: Vector2 = Vector2.ZERO
+	var moving: bool = false
+	var released: bool = false
+	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		moving = (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0
+		pointer = motion.position
+	elif event is InputEventScreenDrag:
+		moving = true
+		pointer = (event as InputEventScreenDrag).position
+	elif event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		released = button.button_index == MOUSE_BUTTON_LEFT \
+				and not button.pressed
+		pointer = button.position
+	elif event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		released = not touch.pressed
+		pointer = touch.position
+	if moving:
+		if not _drag_active \
+				and pointer.distance_to(_drag_start) >= SLOT_DRAG_THRESHOLD:
+			_drag_active = true
+			_show_drag_ghost(pointer)
+		elif _drag_active:
+			_move_drag_ghost(pointer)
+		return _drag_active
+	if released:
+		var was_active: bool = _drag_active
+		var slot_index: int = _drag_slot
+		_cancel_slot_drag()
+		if was_active and is_instance_valid(player) \
+				and not slot_container.get_global_rect() \
+						.grow(24.0).has_point(pointer):
+			player.drop_inventory_slot(slot_index)
+		return was_active
+	return false
+
+
+func _show_drag_ghost(pointer: Vector2) -> void:
+	if _drag_ghost == null:
+		_drag_ghost = TextureRect.new()
+		_drag_ghost.name = "SlotDragGhost"
+		_drag_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_drag_ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_drag_ghost.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_drag_ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_drag_ghost.size = Vector2(96, 96)
+		_drag_ghost.z_index = 50
+		hud_root.add_child(_drag_ghost)
+	if _drag_slot >= 0 and _drag_slot < slot_icons.size():
+		_drag_ghost.texture = slot_icons[_drag_slot].texture
+	_drag_ghost.modulate = Color(1, 1, 1, 0.9)
+	_drag_ghost.visible = true
+	_move_drag_ghost(pointer)
+
+
+func _move_drag_ghost(pointer: Vector2) -> void:
+	if _drag_ghost != null:
+		# Ghost is a HUDRoot child; pointer is in viewport coords.
+		_drag_ghost.position = pointer - hud_root.global_position \
+				- _drag_ghost.size * 0.5
+
+
+func _cancel_slot_drag() -> void:
+	_drag_slot = -1
+	_drag_active = false
+	if _drag_ghost != null:
+		_drag_ghost.visible = false
 
 
 func _update_selected_item_label() -> void:
