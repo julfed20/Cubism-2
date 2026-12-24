@@ -76,6 +76,11 @@ const SECRETS: Dictionary = {
 		"found": "6 kills right after portal exits in one unstable wave. Nobody saw you coming!",
 		"hint": "Unstable portals reward a sudden guest…",
 	},
+	"golden_catch": {
+		"name": "GOLDEN CATCH",
+		"found": "You caught the loot caravan within 10 seconds. Golden hands!",
+		"hint": "A golden runner rewards the fastest chase…",
+	},
 }
 
 @onready var cards: HBoxContainer = %Cards
@@ -146,9 +151,10 @@ func _build_secrets_shelf() -> void:
 	if old != null:
 		content.remove_child(old)
 		old.queue_free()
-	# Two compact rows of six: one row of twelve squeezed the
-	# cards until words broke mid-syllable, and the tall narrow
-	# cards ate more height than two wide short rows do. The
+	# Compact balanced rows (seven per row at most, split evenly:
+	# fourteen secrets sit 7 + 7, never 6 + 6 + 2): one long row
+	# squeezed the cards until words broke mid-syllable, and tall
+	# narrow cards ate more height than wide short rows do. The
 	# contract cards above keep their claim buttons on screen at
 	# phone height, no scrolling to claim.
 	var shelf := PanelContainer.new()
@@ -164,9 +170,11 @@ func _build_secrets_shelf() -> void:
 			GameState.secrets_found_count(), GameState.SECRET_IDS.size()],
 			28, GOLD)
 	column.add_child(title)
-	var per_row: int = maxi(6, (GameState.SECRET_IDS.size() + 1) / 2)
+	var total: int = GameState.SECRET_IDS.size()
+	var rows: int = maxi(1, int(ceil(float(total) / 7.0)))
+	var per_row: int = int(ceil(float(total) / float(rows)))
 	var row: HBoxContainer = null
-	for index: int in range(GameState.SECRET_IDS.size()):
+	for index: int in range(total):
 		if index % per_row == 0:
 			row = HBoxContainer.new()
 			row.add_theme_constant_override("separation", 10)

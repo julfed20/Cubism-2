@@ -208,6 +208,10 @@ const SPLIT_POP_SPEED: float = 340.0
 const EXPLODER_TINT := Color(1.58, 0.36, 0.32)
 const CARAVAN_TINT := Color(1.70, 1.35, 0.35)
 const CARAVAN_ESCAPE_SECONDS: float = 28.0
+## Fourteenth secret window: catch the caravan within this many
+## seconds of it appearing (Golden Catch). The bright outer arc
+## on CaravanMark closes over exactly this window.
+const CARAVAN_SECRET_WINDOW_SECONDS: float = 10.0
 const CARAVAN_COIN_INTERVAL: float = 1.4
 const CARAVAN_SACK_TEXTURE: String = "res://sprites/zombie/loot_sack.png"
 const FUSE_TRIGGER_RANGE: float = 128.0
@@ -793,6 +797,13 @@ class CaravanMark:
 	extends Node2D
 	var _time: float = 0.0
 
+	## Share of the Golden Catch window still open (1 at spawn,
+	## 0 once it closes). Age-based, so clients draw the same arc
+	## without extra sync, like the supply-drop gold ring.
+	func secret_left() -> float:
+		return clampf((CARAVAN_SECRET_WINDOW_SECONDS - _time)
+				/ CARAVAN_SECRET_WINDOW_SECONDS, 0.0, 1.0)
+
 	func _ready() -> void:
 		z_index = -1
 
@@ -814,6 +825,16 @@ class CaravanMark:
 					52.0 + sin(a) * (14.0 + pulse * 2.0)))
 		draw_polyline(ring, Color(0.98, 0.78, 0.30, 0.55 + 0.40 * pulse),
 				6.0, true)
+		# Golden Catch arc: while it lasts, a fast catch is a secret.
+		var left: float = secret_left()
+		if left > 0.0:
+			var arc := PackedVector2Array()
+			var steps: int = maxi(2, int(40.0 * left))
+			for i: int in range(steps + 1):
+				var a: float = -PI / 2.0 + TAU * left * float(i) / float(steps)
+				arc.append(Vector2(cos(a) * 64.0, 52.0 + sin(a) * 21.0))
+			draw_polyline(arc, Color(2.3, 1.55, 0.30, 0.75 + 0.25 * pulse),
+					8.0, true)
 		for i: int in 6:
 			var a: float = _time * 3.0 + TAU * float(i) / 6.0
 			var at := Vector2(cos(a) * 44.0, 52.0 + sin(a) * 12.0)
@@ -2605,7 +2626,8 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		game.call("drop_zombie_rewards", global_position,
 				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker else (4 if is_runner else 0))), is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
-		game.call("on_caravan_caught", global_position)
+		game.call("on_caravan_caught", global_position,
+				CARAVAN_ESCAPE_SECONDS - _caravan_timer)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
 				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker else (6 if is_spitter else (4 if is_runner else 0))))

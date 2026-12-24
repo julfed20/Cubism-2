@@ -1204,7 +1204,7 @@ func _tick_context_tips() -> void:
 				return
 		elif zombie.is_caravan and dist < 760.0:
 			if hud.call("show_context_tip", "caravan_chase",
-					tr("Golden zombie! It flees — catch it for the loot!"),
+					tr("Golden zombie! Catch it while the gold ring lasts!"),
 					Rect2(), ""):
 				return
 	if is_battle_royale_mode() and match_elapsed > 20.0 \
@@ -2774,6 +2774,13 @@ static func caravan_hp(base_hp: float) -> float:
 	return base_hp * 1.8
 
 
+## Golden Catch secret: catch the caravan inside its gold-ring
+## window after it appears. Pure, unit-tested.
+static func caravan_secret_reached(seconds_since_spawn: float) -> bool:
+	return seconds_since_spawn >= 0.0 \
+			and seconds_since_spawn <= GameZombie.CARAVAN_SECRET_WINDOW_SECONDS
+
+
 static func caravan_speed(wave: int) -> float:
 	# Slower than the hero (200) so the chase is winnable, fast enough
 	# that standing still shooting the wave lets it escape.
@@ -2808,7 +2815,8 @@ func drop_caravan_coin(at: Vector2) -> void:
 	spawn_pickup("coin", 2, at, Vector2.ZERO, "", 20.0)
 
 
-func on_caravan_caught(at: Vector2) -> void:
+func on_caravan_caught(at: Vector2,
+		seconds_since_spawn: float = 999.0) -> void:
 	if NetworkManager.is_client:
 		return
 	spawn_pickup("medkit", 1, at + Vector2(0.0, -64.0),
@@ -2821,6 +2829,26 @@ func on_caravan_caught(at: Vector2) -> void:
 			"outcome": "caught", "wave": wave_number,
 			"mode": "battle_royale" if is_battle_royale_mode() else "classic",
 			"map": NetworkManager.map_name.to_lower()})
+	if caravan_secret_reached(seconds_since_spawn):
+		_note_golden_catch()
+
+
+## Fourteenth secret, Golden Catch: the caravan was the one event
+## with no secret -- catch it inside the gold-ring window. The
+## caravan runs in Classic and BR wave 2, so both modes count.
+func _note_golden_catch() -> void:
+	if GameState.secret_found("golden_catch"):
+		return
+	var first_time: bool = GameState.mark_secret_found("golden_catch")
+	Analytics.track("match_event", {"event": "secret_golden_catch",
+			"outcome": "found", "wave": wave_number,
+			"mode": "battle_royale" if is_battle_royale_mode()
+					else "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
 
 
 func on_caravan_escaped() -> void:

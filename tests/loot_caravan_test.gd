@@ -12,6 +12,7 @@ class StubGame:
 	var zone_center: Vector2 = Vector2.ZERO
 	var coins_dropped: int = 0
 	var caught: int = 0
+	var caught_elapsed: float = -1.0
 	var escaped: int = 0
 	var last_bonus: int = -1
 
@@ -22,8 +23,10 @@ class StubGame:
 	func drop_caravan_coin(_at: Vector2) -> void:
 		coins_dropped += 1
 
-	func on_caravan_caught(_at: Vector2) -> void:
+	func on_caravan_caught(_at: Vector2,
+			seconds_since_spawn: float = 999.0) -> void:
 		caught += 1
+		caught_elapsed = seconds_since_spawn
 
 	func on_caravan_escaped() -> void:
 		escaped += 1
@@ -83,6 +86,28 @@ func _run() -> void:
 			"caravan must stay slower than the hero")
 	var language_source: String = FileAccess.get_file_as_string(
 			"res://autoloads/LanguageManager.gd")
+	# Golden Catch secret window edges (14th secret).
+	_check(not game_script.caravan_secret_reached(-1.0),
+			"negative catch time must not reach the secret")
+	_check(game_script.caravan_secret_reached(0.0),
+			"instant catch must reach the Golden Catch secret")
+	_check(game_script.caravan_secret_reached(10.0),
+			"catch at the gold-ring edge must reach the secret")
+	_check(not game_script.caravan_secret_reached(10.1),
+			"catch after the gold ring must miss the secret")
+	_check("golden_catch" in GameState.SECRET_IDS,
+			"golden_catch missing from the secrets shelf")
+	var mark: GameZombie.CaravanMark = GameZombie.CaravanMark.new()
+	mark.set("_time", 5.0)
+	_check(is_equal_approx(mark.secret_left(), 0.5),
+			"gold arc must be half closed mid-window")
+	mark.set("_time", 11.0)
+	_check(mark.secret_left() == 0.0,
+			"gold arc must close after the secret window")
+	mark.free()
+	_check(language_source.contains("ЗОЛОТОЙ УЛОВ")
+			and language_source.contains("КӨМҮС ТУТУУ"),
+			"Golden Catch RU/SAH shelf text missing")
 	_check(language_source.contains("Караван с добычей"),
 			"Russian caravan text missing")
 	_check(language_source.contains("Баай караван"),
@@ -161,6 +186,20 @@ func _run() -> void:
 	_check(arena.last_bonus == 60,
 			"caught caravan must pay the 60 coin bonus")
 	_check(arena.caught == 1, "catch was not reported to the game")
+	_check(arena.caught_elapsed >= 0.0
+			and game_script.caravan_secret_reached(arena.caught_elapsed),
+			"fast catch must report an in-window elapsed time")
+
+	# Late catch: elapsed past the gold ring, no secret window.
+	var late_caravan: GameZombie = _make_caravan(arena,
+			player.global_position + Vector2(-500, 0), 0.0)
+	await process_frame
+	late_caravan.set("_caravan_timer",
+			GameZombie.CARAVAN_ESCAPE_SECONDS - 11.0)
+	late_caravan.take_damage(999.0, player.global_position, 100.0)
+	_check(arena.caught == 2, "late catch was not reported")
+	_check(not game_script.caravan_secret_reached(arena.caught_elapsed),
+			"late catch must report an out-of-window elapsed time")
 
 	# The wave quota must not count the caravan (source guard: the
 	# remaining-enemies and defeat-counter scans exclude it).
@@ -168,5 +207,7 @@ func _run() -> void:
 			"res://scripts/game.gd")
 	_check(game_source.count("not (node as GameZombie).is_caravan") >= 2,
 			"caravan must be excluded from wave quota scans")
+	_check(game_source.contains("\"secret_golden_catch\""),
+			"secret_golden_catch analytics event missing")
 
 	quit(0 if failures == 0 else 1)

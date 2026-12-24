@@ -16,6 +16,27 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Golden Catch secret + balanced secrets shelf 2026-12-25
+  (rotation lane cubism2, backlog #2, roadmap volume layer):
+  fourteenth secret on the loot caravan, the one event that had
+  none -- catch it within 10 s of it appearing (Classic and BR
+  wave 2 both count, the caravan runs in both). A bright gold
+  arc around the caravan's ground ring closes over exactly that
+  window (age-based, clients draw it too, like the supply-drop
+  ring), and the first-meeting tip now teaches the fast chase
+  without naming the secret; name/found/hint + tip RU/EN/SAH,
+  analytics match_event secret_golden_catch (ANALYTICS.md).
+  Host reports seconds-since-spawn from the escape clock, so a
+  late catch honestly misses. Contracts shelf rows are now
+  balanced (14 = 7 + 7, never 6 + 6 + 2) so the shelf keeps
+  two short rows as secrets grow. Regression checks in
+  tests/loot_caravan_test.gd (window edges, gold-arc share,
+  fast vs late catch elapsed, RU/SAH text) and
+  secrets_shelf_test.gd (catalog of fourteen, 14/14).
+  Screenshots hidden_files/golden-catch/screenshots/ +
+  tools/screenshots/golden-catch-*.jpg, harness
+  tools/loot_caravan_shot. Not published yet; ships in the next
+  morning build. Phone / two-peer online not checked.
 - Elite hooker + thirteenth secret Cut the Line 2026-12-25
   (rotation lane cubism2, backlog #2): indigo zombie (classic
   wave 13+, slot %23==11, cap 1-2; BR wave 2 one; HP x1.20,
