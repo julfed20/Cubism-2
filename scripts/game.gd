@@ -20,6 +20,7 @@ const THROWN_ITEM_VISUAL_SCENE: PackedScene = preload("res://scenes/objects/Thro
 const BOMB_EXPLOSION_SCRIPT: GDScript = preload("res://scripts/bomb_explosion.gd")
 const STORM_STRIKE_SCRIPT: GDScript = preload("res://scripts/storm_strike.gd")
 const SUPPLY_DROP_SCRIPT: GDScript = preload("res://scripts/supply_drop.gd")
+const QUAKE_CRACK_SCRIPT: GDScript = preload("res://scripts/quake_crack.gd")
 const ZOMBIE_SCENE: PackedScene = preload("res://scenes/objects/Zombie.tscn")
 
 @export var map_scene: PackedScene = preload("res://scenes/maps/Island.tscn")
@@ -251,6 +252,24 @@ var _storm_rain: CPUParticles2D = null
 const SUPPLY_DROP_WAIT_SECONDS: float = 35.0
 const SUPPLY_DROP_CLAIM_RADIUS: float = 95.0
 var _supply_drop: GameSupplyDrop = null
+## Earthquake (roadmap layer 2, sixth random match event):
+## classic waves 21/39/57... for QUAKE_SECONDS the ground splits
+## along telegraphed lines near the action -- step off the band,
+## let the horde chasing you stay on it. Host/single owns the
+## timer and ruptures; clients mirror the timer via match state
+## and watch cracks through an RPC.
+const QUAKE_SECONDS: float = 36.0
+const QUAKE_CRACK_INTERVAL: float = 2.8
+const QUAKE_TELEGRAPH_SECONDS: float = 1.0
+const QUAKE_LENGTH: float = 820.0
+const QUAKE_HALF_WIDTH: float = 56.0
+const QUAKE_HERO_DAMAGE: float = 16.0
+## Fifth secret, Rift Child: this many crack kills inside ONE
+## earthquake joins the secret collection (shelf hint teases it).
+const QUAKE_SECRET_KILLS: int = 12
+var quake_time_left: float = 0.0
+var _quake_kills: int = 0
+var _quake_crack_timer: float = 0.0
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
@@ -977,6 +996,7 @@ func _process(delta: float) -> void:
 	_tick_unstable_portals(delta)
 	_tick_storm(delta)
 	_tick_supply_drop(delta)
+	_tick_quake(delta)
 	_tick_perk_deadlines(delta)
 	# One FPS sample a second (first 2 s skipped: scene-load hitch is
 	# load time, not match performance). Cheap enough for any phone.
@@ -1029,6 +1049,11 @@ func _tick_context_tips() -> void:
 	if _supply_drop != null and is_instance_valid(_supply_drop):
 		if hud.call("show_context_tip", "supply_drop",
 				tr("Supply drop! Race to the crate before time runs out!"),
+				Rect2(), ""):
+			return
+	if quake_time_left > 0.0:
+		if hud.call("show_context_tip", "quake",
+				tr("The ground splits along the orange band — step off the line!"),
 				Rect2(), ""):
 			return
 	if storm_time_left > 0.0:
@@ -1275,7 +1300,7 @@ func _tick_match_rules(delta: float) -> void:
 		if _state_sync_timer >= 0.2:
 			_state_sync_timer = 0.0
 			if NetworkManager.is_host:
-				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left)
+				receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left, quake_time_left)
 		return
 	match_elapsed += delta
 	_tick_waves(delta)
@@ -1345,7 +1370,7 @@ func _tick_match_rules(delta: float) -> void:
 	if _state_sync_timer >= 0.2:
 		_state_sync_timer = 0.0
 		if NetworkManager.is_host:
-			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left)
+			receive_match_state.rpc(match_time_left if is_battle_royale_mode() else match_elapsed, zone_radius, match_status, match_finished, match_winner_id, wave_number, zombies_defeated, _lives_by_player, eclipse_time_left, unstable_portals_time_left, storm_time_left, quake_time_left)
 
 
 func _remaining_enemies() -> int:
@@ -2050,6 +2075,9 @@ func _tick_waves(delta: float) -> void:
 			if wave_has_supply_drop(wave_number, is_battle_royale_mode()) \
 					and not opening_action_active and not tutorial_active:
 				_start_supply_drop()
+			if wave_has_quake(wave_number, is_battle_royale_mode()) \
+					and not opening_action_active and not tutorial_active:
+				_start_quake()
 		return
 	var kills_this_wave: int = zombies_defeated - _wave_kills_baseline
 	var boss_alive: bool = _boss_alive()
@@ -2080,6 +2108,8 @@ func _tick_waves(delta: float) -> void:
 			_end_unstable_portals()
 		if storm_time_left > 0.0:
 			_end_storm()
+		if quake_time_left > 0.0:
+			_end_quake()
 		_wave_intermission_timer = WAVE_INTERMISSION
 		match_status = "Wave %d cleared — next wave in %ds" % [wave_number, int(WAVE_INTERMISSION)]
 		if not is_battle_royale_mode():
@@ -2995,6 +3025,204 @@ func _claim_supply_drop(player: GamePlayer) -> void:
 			"map": NetworkManager.map_name.to_lower()})
 
 
+## Earthquake (roadmap layer 2, sixth random match event): waves
+## 21/39/57/75... -- never boss (%5), caravan (%3==1), eclipse
+## (%6==0), unstable-portal (%9==8), storm (%9==5) or supply-drop
+## (%9==2) waves, never BR. For QUAKE_SECONDS the ground splits
+## along a telegraphed band every QUAKE_CRACK_INTERVAL seconds
+## near the action: normal zombies on the line die, elites and
+## the boss take a chunk, heroes on the line take
+## QUAKE_HERO_DAMAGE. The horde chases the hero in a stream, so
+## the play is to stand beside the band and let the stream cross
+## it. Pure cadence/damage/geometry math, unit-tested.
+static func wave_has_quake(wave: int, battle_royale: bool) -> bool:
+	if battle_royale:
+		return false
+	return wave >= 21 and wave % 9 == 3 and wave % 5 != 0 \
+			and wave % 6 != 0
+
+
+## Crack damage scales with the wave so a rupture always fells a
+## normal zombie of that wave, while elites and the boss only
+## lose a chunk.
+static func quake_zombie_damage(wave: int) -> float:
+	return wave_zombie_hp(wave) * 1.05
+
+
+## Rift Child secret threshold. Pure, unit-tested.
+static func quake_secret_reached(kills_in_quake: int) -> bool:
+	return kills_in_quake >= QUAKE_SECRET_KILLS
+
+
+## Distance from a point to the crack segment (centre + angle +
+## length): the band test every rupture applies.
+static func quake_band_distance(point: Vector2, centre: Vector2,
+		angle: float, length: float) -> float:
+	var dir := Vector2.RIGHT.rotated(angle)
+	var rel: Vector2 = point - centre
+	var along: float = clampf(rel.dot(dir),
+			-length * 0.5, length * 0.5)
+	return (rel - dir * along).length()
+
+
+func _start_quake() -> void:
+	if quake_time_left > 0.0:
+		return
+	_quake_kills = 0
+	_quake_crack_timer = 1.4
+	quake_time_left = QUAKE_SECONDS
+	match_status = "Earthquake! Step off the crack!"
+	UISoundManager.play_ui_sound("quake_start.wav")
+	Analytics.track("match_event", {"event": "quake",
+			"outcome": "started", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+func _end_quake() -> void:
+	if quake_time_left <= 0.0:
+		return
+	quake_time_left = 0.0
+	if not match_finished:
+		match_status = "The ground is still again!"
+	Analytics.track("match_event", {"event": "quake",
+			"outcome": "ended", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower()})
+
+
+## Every peer ticks its own copy down (host state sync corrects
+## clients 5x/s); only host/single schedules cracks and announces
+## the end, so damage and analytics fire once.
+func _tick_quake(delta: float) -> void:
+	if quake_time_left <= 0.0:
+		return
+	quake_time_left = maxf(0.0, quake_time_left - delta)
+	if quake_time_left <= 0.0:
+		if not NetworkManager.is_client:
+			quake_time_left = 0.001
+			_end_quake()
+		return
+	if NetworkManager.is_client or match_finished:
+		return
+	_quake_crack_timer -= delta
+	if _quake_crack_timer <= 0.0:
+		_quake_crack_timer = QUAKE_CRACK_INTERVAL
+		_schedule_quake_crack()
+
+
+## Pick where the next crack opens: centred near a living hero
+## (offset so standing still is a choice, not a guaranteed hit)
+## at a random angle, so the chasing stream crosses the band.
+func _quake_crack_placement() -> Array:
+	var heroes: Array = _alive_players()
+	if heroes.is_empty():
+		return []
+	var hero: GamePlayer = heroes[randi() % heroes.size()]
+	var angle: float = randf() * TAU
+	var side := Vector2.RIGHT.rotated(angle + PI * 0.5)
+	var centre: Vector2 = hero.global_position \
+			+ side * randf_range(-240.0, 240.0) \
+			+ Vector2.RIGHT.rotated(angle) \
+			* randf_range(-160.0, 160.0)
+	return [centre, angle]
+
+
+## Host/single: telegraph the band everywhere, damage on rupture.
+func _schedule_quake_crack() -> void:
+	var placement: Array = _quake_crack_placement()
+	if placement.is_empty():
+		return
+	var centre: Vector2 = placement[0]
+	var angle: float = placement[1]
+	_spawn_quake_crack(centre, angle)
+	if NetworkManager.is_host:
+		show_quake_crack.rpc(centre, angle,
+				QUAKE_TELEGRAPH_SECONDS)
+
+
+func _spawn_quake_crack(centre: Vector2,
+		angle: float) -> GameQuakeCrack:
+	var crack := QUAKE_CRACK_SCRIPT.new() as GameQuakeCrack
+	crack.global_position = centre
+	crack.rotation = angle
+	crack.configure(QUAKE_LENGTH, QUAKE_HALF_WIDTH,
+			QUAKE_TELEGRAPH_SECONDS)
+	entities.add_child(crack)
+	if not NetworkManager.is_client:
+		crack.ruptured.connect(_apply_quake_rupture)
+	return crack
+
+
+@rpc("authority", "call_remote", "reliable")
+func show_quake_crack(centre: Vector2, angle: float,
+		telegraph_seconds: float) -> void:
+	if not NetworkManager.is_client:
+		return
+	var crack := QUAKE_CRACK_SCRIPT.new() as GameQuakeCrack
+	crack.global_position = centre
+	crack.rotation = angle
+	crack.configure(QUAKE_LENGTH, QUAKE_HALF_WIDTH,
+			telegraph_seconds)
+	entities.add_child(crack)
+
+
+## Host/single, the ground splits: zombies on the band die (the
+## caravan is exempt -- the earth must not hand out free loot),
+## heroes on the band take QUAKE_HERO_DAMAGE through the normal
+## damage path (armor, shield and dash i-frames all apply). Kill
+## credit goes to the nearest hero: he baited the stream there.
+func _apply_quake_rupture(centre: Vector2, angle: float) -> void:
+	if NetworkManager.is_client:
+		return
+	var nearest: GamePlayer = null
+	var nearest_dist: float = INF
+	for player: GamePlayer in _alive_players():
+		var dist: float = player.global_position.distance_to(centre)
+		if dist < nearest_dist:
+			nearest_dist = dist
+			nearest = player
+	var damage: float = quake_zombie_damage(wave_number)
+	for node: Node in entities.get_children():
+		if node is GameZombie and not (node as GameZombie).dead:
+			var zombie := node as GameZombie
+			if zombie.is_caravan:
+				continue
+			if quake_band_distance(zombie.global_position,
+					centre, angle, QUAKE_LENGTH) > QUAKE_HALF_WIDTH:
+				continue
+			if nearest != null:
+				zombie.last_attacker_id = int(nearest.peer_id)
+			zombie.take_damage(damage, centre, 420.0)
+			if zombie.dead:
+				_note_quake_kill()
+	for player: GamePlayer in _alive_players():
+		if quake_band_distance(player.global_position,
+				centre, angle, QUAKE_LENGTH) <= QUAKE_HALF_WIDTH:
+			player.take_damage(QUAKE_HERO_DAMAGE, centre, 340.0)
+
+
+## Crack kills feed the Rift Child secret; the discovery lands in
+## the collection the moment the threshold is crossed, mid-quake,
+## with the usual celebration.
+func _note_quake_kill() -> void:
+	if quake_time_left <= 0.0 or is_battle_royale_mode():
+		return
+	_quake_kills += 1
+	if not quake_secret_reached(_quake_kills) \
+			or GameState.secret_found("rift_child"):
+		return
+	var first_time: bool = GameState.mark_secret_found("rift_child")
+	Analytics.track("match_event", {"event": "secret_rift_child",
+			"outcome": "found", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
+
+
 ## Scrambled exit: random safe ground in the ring around the exit
 ## end, preferring spots away from zombies; the plain exit is the
 ## last resort so a teleport never fails or lands in a wall.
@@ -3250,7 +3478,8 @@ func get_portal_hud_state() -> Dictionary:
 func receive_match_state(time_left: float, radius: float, status: String, finished: bool,
 		winner_id: int = -1, wave: int = 1, defeated: int = 0,
 		lives: Dictionary = {}, eclipse_left: float = 0.0,
-		unstable_left: float = 0.0, storm_left: float = 0.0) -> void:
+		unstable_left: float = 0.0, storm_left: float = 0.0,
+		quake_left: float = 0.0) -> void:
 	# Classic sends survival time in the time slot; BR sends time left.
 	if is_battle_royale_mode():
 		match_time_left = time_left
@@ -3279,6 +3508,7 @@ func receive_match_state(time_left: float, radius: float, status: String, finish
 		_apply_storm_visual()
 	else:
 		storm_time_left = storm_left
+	quake_time_left = quake_left
 	if finished:
 		_bank_match_coins()
 	if finished and winner_id > 0:

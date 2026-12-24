@@ -16,6 +16,32 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Earthquake event + fifth secret 2026-12-25 (rotation lane
+  cubism2, backlog #2, roadmap volume layer): sixth random match
+  event -- classic waves 21/39/57/75 (never boss/caravan/
+  eclipse/portals/storm/supply-drop, never BR) the ground splits
+  for 36 s: every 2.8 s a telegraphed orange band (820x112,
+  dashed centre line closing in) opens near the action, then
+  ruptures as a lava fissure with thrown rocks. Normal zombies
+  on the line die (damage scales with wave HP), elites/boss take
+  a chunk, caravan exempt, heroes on the line take 16 through
+  the normal damage path. The horde streams after the hero, so
+  the play is to stand beside the band and let the stream cross
+  it. Fifth secret Rift Child: 12 crack kills in one earthquake;
+  contracts shelf now five cards (narrowed to fit 1366). Host
+  owns timer/ruptures, clients mirror the timer in match state
+  and see cracks by RPC; context tip + statuses RU/EN/SAH,
+  synthesized quake sounds (tools/generate_quake_assets.py),
+  analytics match_event quake/secret_rift_child (ANALYTICS.md).
+  tests/quake_event_test.gd in run_all (cadence disjoint vs
+  every event to wave 120, band geometry, damage, secret
+  threshold, real-scene start/rupture/hero damage/secret/timer
+  end); run_all ALL PASS (87). Screenshots
+  hidden_files/quake-event/screenshots/ + tools/screenshots/
+  quake-*.jpg, harness tools/quake_shot (first shots caught a
+  truncated status and an over-wide band -- both fixed). Not
+  published yet; ships in the next morning build. Phone /
+  two-peer online not checked.
 - Supply-drop crate race 2026-12-25 (rotation lane cubism2,
   backlog #2, roadmap volume layer): fifth random match event --
   classic waves 11/29/38/47/56 (never boss/caravan/eclipse/
@@ -2159,8 +2185,9 @@ next game.
    done 2026-12-24 (see Completed); elite splitter + fourth
    secret done 2026-12-25 (see Completed). Remainder, one at a
    time, each built for a clippable moment: more random match
-   events (eclipse, unstable portals, storm and supply drop done),
-   and more secrets on the same collection (four shipped).
+   events (eclipse, unstable portals, storm, supply drop and
+   earthquake done), and more secrets on the same collection
+   (five shipped).
    Enemy
    variety means new behaviour and combinations, not just more HP.
    Analytics event per situation (elite_event started) so we can
