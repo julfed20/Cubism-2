@@ -65,7 +65,7 @@ const SECRET_IDS: Array[String] = ["chest_keeper", "dark_hunter",
 	"wind_rider", "silenced_mender", "mole_whacker",
 	"first_to_crate", "anti_air", "sudden_guest", "cut_the_line",
 		"golden_catch", "doorstep", "caught_thief", "friendly_fire",
-		"ice_statues", "acid_bath", "chain_reaction"]
+		"ice_statues", "acid_bath", "chain_reaction", "whirlpool"]
 var secrets_found: Dictionary = {}
 var onboarding_stage: int = STAGE_RING
 ## Adaptive horde memory (owner idea 2026-12-24): per-map habit data

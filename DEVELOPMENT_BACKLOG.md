@@ -16,6 +16,36 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite vortex + twenty-first secret Whirlpool 2026-12-25
+  (rotation lane cubism2, backlog #2): a teal zombie with a
+  spiral mark (classic wave 20+, slot %53==37, cap 1-2;
+  BR wave 2 one; HP x1.15, speed x0.90) that channels a
+  whirlpool ring (exact 300 radius, spiral arms winding in)
+  around itself for 0.85 s, then spins for 1.6 s: hero and
+  its own pack inside are dragged toward the centre (hero
+  pull 230, pack 360, elites/boss half, caravan exempt,
+  underground/blink-gone untouched), pack zombies in the
+  110 core take 34 a crush tick and the hero 0.4x bite.
+  Bait the ring into the horde, dash out against the pull --
+  five pack kills from one vortex earn the twenty-first
+  secret; shelf now twenty-one cards. Shove/echo interrupt
+  the channel and stop the spin. Host owns channel/spin,
+  clients see the ring via replicated telegraph state,
+  spawn/late-join flag; tip/status RU/EN/SAH, synthesized
+  channel/spin sounds (tools/generate_vortex_assets.py),
+  analytics elite_event vortex interrupted/hero_pulled/
+  pack_crushed/pack_pulled/dodged + secret_whirlpool.
+  tests/elite_vortex_test.gd in run_all (cadence/caps/stats,
+  channel telegraph, core crush + rim drag + secret, far
+  pack untouched, echo interrupt spins nothing, leaving
+  the ring dodges); run_all ALL PASS (99). Screenshots
+  hidden_files/vortex-elite/screenshots/ +
+  tools/screenshots/vortex-*.jpg, harness tools/vortex_shot
+  (first frames caught the missing winding-list entry --
+  ring invisible -- fixed and reshot). Not published yet;
+  ships in the next morning build. Phone / two-peer online
+  not checked.
+
 - Elite shocker + twentieth secret Chain Reaction 2026-12-25
   (rotation lane cubism2, backlog #2): a blue-violet zombie
   with a lightning-bolt mark (classic wave 19+, slot %47==31,
