@@ -77,7 +77,15 @@ var _opening_menu_button: Button
 var _fight_label: VBoxContainer
 var _ring_minimal: bool = false
 var _ring_elapsed: float = 0.0
-const TUTORIAL_STEPS: Array[String] = ["move", "aim", "dash", "reload"]
+## Gradual, as-needed teaching (owner spec 2026-12-24): the safe
+## tutorial only teaches walking, exploring the map, then shooting.
+## Dash and reload are NOT dumped here -- they are taught later, in
+## context, when a runner/special zombie or an empty magazine makes
+## them matter (context tips, once ever). Perks are explained at the
+## first perk offer, when their time comes.
+const TUTORIAL_STEPS: Array[String] = ["move", "explore", "aim"]
+const TUTORIAL_EXPLORE_DISTANCE: float = 700.0
+const TUTORIAL_EXPLORE_TIMEOUT_MSEC: int = 14000
 var _tutorial_overlay: TutorialOverlay
 var _tutorial_title: Label
 var _tutorial_skip_button: Button
@@ -87,6 +95,8 @@ var _tutorial_safe_tasks: bool = false
 ## FTUE funnel timing (ftue_step events, see ANALYTICS.md).
 var _tutorial_started_msec: int = 0
 var _tutorial_step_started_msec: int = 0
+var _tutorial_explore_from: Vector2 = Vector2.ZERO
+var _tutorial_explore_armed: bool = false
 var _tip_id: String = ""
 var _tip_action: String = ""
 var _tip_deadline_msec: int = 0
@@ -1368,7 +1378,8 @@ func _build_tutorial() -> void:
 ## spotlight form (unit tests / harness).
 func start_tutorial(_after_death: bool = false,
 		safe_tasks: bool = false) -> void:
-	if _tutorial_step >= 0:
+	# Learned once, never taught again on later launches.
+	if _tutorial_step >= 0 or GameState.tutorial_done:
 		return
 	_tutorial_started = true
 	_tutorial_safe_tasks = safe_tasks
@@ -1594,6 +1605,7 @@ func _tutorial_action_done(action: String) -> void:
 			- _tutorial_step_started_msec) / 1000),
 	})
 	_tutorial_step_started_msec = Time.get_ticks_msec()
+	_tutorial_explore_armed = false
 	_tutorial_step += 1
 	if _tutorial_step >= TUTORIAL_STEPS.size():
 		finish_tutorial()
@@ -1626,6 +1638,24 @@ func _update_tutorial() -> void:
 			and (virtual_joystick.get("value") as Vector2).length() > 0.35:
 		_tutorial_action_done("move")
 		return
+	# Explore step: free play, no enemies, no dim. It completes
+	# after the hero has really walked around the map (or a gentle
+	# timeout so nobody is stuck), only then shooting is taught.
+	if TUTORIAL_STEPS[_tutorial_step] == "explore":
+		if is_instance_valid(player):
+			if not _tutorial_explore_armed:
+				_tutorial_explore_armed = true
+				_tutorial_explore_from = player.global_position
+			elif player.global_position.distance_to(
+					_tutorial_explore_from) >= TUTORIAL_EXPLORE_DISTANCE:
+				_tutorial_action_done("explore")
+				return
+		if Time.get_ticks_msec() - _tutorial_step_started_msec \
+				>= TUTORIAL_EXPLORE_TIMEOUT_MSEC:
+			_tutorial_action_done("explore")
+			return
+		_refresh_tutorial_step()
+		return
 	# Aim task completes when the spawned enemy is really shot dead.
 	if _tutorial_safe_tasks and TUTORIAL_STEPS[_tutorial_step] == "aim":
 		var game: Node = _game_node()
@@ -1642,6 +1672,8 @@ func _tutorial_step_text(step: String) -> String:
 		"move":
 			return tr("This is the joystick — drag to move!") if mobile \
 					else tr("Move with WASD!")
+		"explore":
+			return tr("Walk around and explore the map!")
 		"aim":
 			return tr("An enemy! Aim and shoot it!") if _tutorial_safe_tasks \
 					else tr("Aim! Tap the target to shoot!")
@@ -1697,6 +1729,8 @@ func _refresh_tutorial_step() -> void:
 	if _tutorial_step < 0 or _tutorial_overlay == null:
 		return
 	var step: String = TUTORIAL_STEPS[_tutorial_step]
+	# Exploring is free play: no dim, no spotlight, just the words.
+	_tutorial_overlay.dim_alpha = 0.0 if step == "explore" else 0.74
 	# Brighten the spotlighted button itself (reload's icon is dark).
 	dash_button.modulate = Color(1.35, 1.35, 1.35) if step == "dash" \
 			else Color.WHITE
@@ -2455,7 +2489,12 @@ func _on_perk_offer(offer_ids: Array, deadline_seconds: float = 0.0,
 	_perk_title_label.text = tr("CHOOSE A PERK")
 	# Name what earned the milestone, so the BR event perk reads as
 	# a reward for aggression/survival, not a random popup.
+	# First perk ever: teach choosing now, when its time has come
+	# (after walking, shooting and dodging) -- once, never again.
+	var first_perk: bool = not GameState.context_tip_done("perk_first")
 	_perk_subtitle_label.text = tr(
+			"Choose 1 of 3 perks — it stays for this run!") \
+			if first_perk else tr(
 			"15 kills! Bonus perk — combinations win!") \
 			if reason == "br_kills" else tr(
 			"You outlived the zone! Bonus perk — combinations win!") \
@@ -2543,6 +2582,7 @@ func _build_perk_card(perk_id: String) -> Button:
 
 
 func _on_perk_card_pressed(perk_id: String) -> void:
+	GameState.mark_context_tip_done("perk_first")
 	var game: Node = _game_node()
 	if game != null and game.has_method("choose_perk"):
 		UISoundManager.play_ui_sound("click.wav")

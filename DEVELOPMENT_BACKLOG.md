@@ -31,6 +31,21 @@ Rules agreed with the owner (2026-12-22):
   Desert; run_all ALL TESTS PASS. Not published yet; ships in the
   next morning build.
 
+- Gradual as-needed tutorial 2026-12-24 (owner voice, support
+  mode): teaching is never dumped all at once and never repeated
+  once learned. Safe tutorial is now move -> explore the map (free
+  play, no dim/enemies, completes after really walking 700 px or a
+  gentle 14 s timeout) -> shoot the enemy, then Classic immediately
+  as before. Dash and reload left the tutorial: they are taught
+  later in context (runner/spitter/boss/elite tips from wave 2-3,
+  empty-magazine reload tip), once ever. Perks are explained at the
+  first perk offer ("Choose 1 of 3 perks -- it stays for this
+  run!", RU/EN/SAH, once ever via perk_first). start_tutorial
+  refuses to run when tutorial_done. spotlight_tutorial_test +
+  onboarding_chain_test updated; run_all ALL TESTS PASS.
+  Screenshots hidden_files/gradual-tutorial/ (move/explore/aim
+  2400x1080). Not published yet; ships in the next morning build.
+
 - Classic right after the tutorial 2026-12-24 (owner voice,
   support mode): losing the ring and finishing the safe tutorial
   no longer fades into the menu -- the newcomer plays Classic

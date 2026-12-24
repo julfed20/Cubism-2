@@ -1,7 +1,7 @@
 extends SceneTree
 # Regression: veteran-or-newcomer test (owner design 2026-12-23).
 # Ring with no help: win -> menu forever; die -> safe task tutorial
-# (move, shoot the enemy, dash from the bullet, reload) -> Classic
+# (move, explore the map, shoot the enemy) -> Classic; dash/reload later in context
 # immediately, no menu in between (owner 2026-12-24).
 
 var failures: int = 0
@@ -135,8 +135,13 @@ func _run() -> void:
 	joystick.set("value", Vector2.RIGHT)
 	tut_hud.call("_update_tutorial")
 	joystick.set("value", Vector2.ZERO)
+	_check(str(tut_hud.call("tutorial_step_name")) == "explore",
+			"chain: moving advances to exploring the map")
+	_check(not bool(tut_game.call("tutorial_enemy_alive")),
+			"chain: no enemy while exploring")
+	tut_hud.call("_tutorial_action_done", "explore")
 	_check(str(tut_hud.call("tutorial_step_name")) == "aim",
-			"chain: moving advances to the enemy task")
+			"chain: exploring advances to the enemy task")
 	_check(bool(tut_game.call("tutorial_enemy_alive")),
 			"chain: an enemy appears for the shooting task")
 	# Tapping the enemy is not shooting it.
@@ -149,17 +154,11 @@ func _run() -> void:
 	var enemy: Node = tut_game.get("_tutorial_enemy")
 	enemy.call("take_damage", 999.0, enemy.get("global_position"), 0.0)
 	tut_hud.call("_update_tutorial")
-	_check(str(tut_hud.call("tutorial_step_name")) == "dash",
-			"chain: shooting the enemy advances to dash, got %s"
-			% str(tut_hud.call("tutorial_step_name")))
-	var dash_button: Button = tut_hud.get_node("HUDRoot/DashButton")
-	dash_button.pressed.emit()
-	_check(str(tut_hud.call("tutorial_step_name")) == "reload",
-			"chain: dash advances to reload")
-	var reload_button: Button = tut_hud.get_node("HUDRoot/ReloadButton")
-	reload_button.pressed.emit()
+	# Dash/reload are taught later in context, not dumped here:
+	# shooting the enemy finishes the safe tutorial.
 	_check(not bool(tut_hud.call("is_tutorial_active")),
-			"chain: reload finishes the tutorial")
+			"chain: shooting finishes the tutorial, got %s"
+			% str(tut_hud.call("tutorial_step_name")))
 	_check(GameState.onboarding_stage == GameState.STAGE_DONE,
 			"chain: tutorial completion finishes onboarding, got %d"
 			% GameState.onboarding_stage)
