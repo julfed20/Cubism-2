@@ -103,6 +103,16 @@ const CHARGE_TRAMPLE_DAMAGE: float = 90.0
 const CHARGE_COOLDOWN: float = 5.0
 const CHARGE_RECOVERY: float = 0.9
 const CHARGE_CRASH_STUN: float = 2.2
+## Elite mender (roadmap layer 2): a pale zombie with a green
+## cross that stops and channels a heal ring over its wounded
+## pack -- focus it first, shove/echo-stun the channel, or kill
+## it mid-cast (eighth secret). Boss and caravan never mend.
+const SPECIAL_MEND: int = 9
+const MENDER_TINT := Color(0.75, 1.55, 0.85)
+const MEND_RADIUS: float = 300.0
+const MEND_WINDUP: float = 1.1
+const MEND_COOLDOWN: float = 6.0
+const MEND_HEAL_FRACTION: float = 0.35
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -381,6 +391,13 @@ class AttackTelegraph:
 						Vector2(chev_x - 22.0, 34.0)]),
 						Color(0.98, 0.72, 0.30, 0.85), 8.0, true)
 				chev_x += 64.0
+		elif kind == 9:
+			# Mender channel: green ring IS the heal radius.
+			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
+			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
+					Color(0.35, 1.0, 0.50, 0.65 + 0.35 * pulse), 7.0, true)
+			draw_arc(Vector2.ZERO, length * (0.25 + 0.65 * pulse), 0.0, TAU, 56,
+					Color(0.75, 1.0, 0.80, 0.85), 5.0, true)
 		elif kind == 6:
 			# Boss stone throw (owner request 2026-12-24): the arc the
 			# stone will fly (same 88 px hop as BossStone) plus the
@@ -446,6 +463,25 @@ class ChargerMark:
 					Vector2(cx - 12.0, 14.0), Vector2(cx + 12.0, 30.0),
 					Vector2(cx - 12.0, 46.0)]),
 					Color(0.98, 0.72, 0.30, 0.75), 7.0, true)
+
+## Green cross over the mender so focus-fire reads at a glance.
+class MenderMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var bob: float = sin(_time * 5.0) * 4.0
+		var c := Vector2(0, -86.0 + bob)
+		draw_rect(Rect2(c + Vector2(-7, -22), Vector2(14, 44)),
+				Color(0.25, 0.95, 0.45, 0.95))
+		draw_rect(Rect2(c + Vector2(-22, -7), Vector2(44, 14)),
+				Color(0.25, 0.95, 0.45, 0.95))
+		draw_arc(Vector2(0, 30), 46.0, 0, TAU, 40,
+				Color(0.35, 1.0, 0.50, 0.55), 5.0, true)
 
 ## Acid drip from the mouth so the spitter reads as a different
 ## zombie at a glance, on top of its acid-green tint.
@@ -901,6 +937,9 @@ var split_family_id: String = ""
 var _splitter_mark: SplitterMark
 var is_charger: bool = false
 var _charger_mark: ChargerMark
+var is_mender: bool = false
+var _mender_mark: MenderMark
+var _mend_cooldown: float = 2.0
 var _charge_cooldown: float = 1.2
 var _charge_timer: float = 0.0
 var _charge_direction: Vector2 = Vector2.ZERO
@@ -1072,6 +1111,8 @@ func _ready() -> void:
 		_apply_splitter_look()
 	elif is_charger:
 		_apply_charger_look()
+	elif is_mender:
+		_apply_mender_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -1110,6 +1151,7 @@ func _physics_process(delta: float) -> void:
 	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
 	_lunge_cooldown = maxf(0.0, _lunge_cooldown - delta)
 	_charge_cooldown = maxf(0.0, _charge_cooldown - delta)
+	_mend_cooldown = maxf(0.0, _mend_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
@@ -1150,6 +1192,8 @@ func _process(delta: float) -> void:
 		_apply_splitter_look()
 	if is_charger and _charger_mark == null:
 		_apply_charger_look()
+	if is_mender and _mender_mark == null:
+		_apply_mender_look()
 	if is_shieldbearer:
 		_update_shield_visual(delta)
 	if eclipse_active:
@@ -1427,6 +1471,12 @@ func _process_authoritative_ai() -> void:
 			_update_animation(false)
 			return
 		_charge_cooldown = 0.3
+	if is_mender and _can_attack and _mend_cooldown <= 0.0 \
+			and _wounded_allies().size() >= 2:
+		velocity = Vector2.ZERO
+		_mender_mend_attack()
+		_update_animation(false)
+		return
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -2197,6 +2247,10 @@ func _find_game() -> Node:
 func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 	if dead:
 		return
+	if is_mender and special_action_code == SPECIAL_MEND:
+		var game0: Node = _find_game()
+		if game0 != null and game0.has_method("note_mender_silenced"):
+			game0.call("note_mender_silenced")
 	if is_exploder and special_action_code == SPECIAL_FUSE and not _exploded:
 		# Killed with the fuse lit: defused by damage.
 		Analytics.track("elite_event", {"elite": "exploder",
@@ -2216,12 +2270,12 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger else (4 if is_runner else 0))), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender else (4 if is_runner else 0))), is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger else (6 if is_spitter else (4 if is_runner else 0))))
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -2267,6 +2321,8 @@ func _die() -> void:
 		_splitter_mark.visible = false
 	if _charger_mark != null:
 		_charger_mark.visible = false
+	if _mender_mark != null:
+		_mender_mark.visible = false
 	_charge_timer = 0.0
 	if is_splitter:
 		# Every peer hears the pop: _die runs host, single and
@@ -2659,7 +2715,8 @@ func _update_attack_telegraph(delta: float) -> void:
 	var winding: bool = special_action_code == SPECIAL_LUNGE_WINDUP \
 			or special_action_code == SPECIAL_SPIT_WINDUP \
 			or special_action_code == SPECIAL_FUSE \
-			or special_action_code == SPECIAL_CHARGE_WINDUP
+			or special_action_code == SPECIAL_CHARGE_WINDUP \
+			or special_action_code == SPECIAL_MEND
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -2976,7 +3033,7 @@ func _process_charge_run(delta: float) -> void:
 			var dmg: float = CHARGE_TRAMPLE_DAMAGE
 			if other.is_boss or other.is_exploder \
 					or other.is_shieldbearer or other.is_splitter \
-					or other.is_charger:
+					or other.is_charger or other.is_mender:
 				dmg *= 0.5
 			var side: float = signf(_charge_direction.orthogonal().dot(
 					other.global_position - global_position))
@@ -2999,6 +3056,96 @@ func _process_charge_run(delta: float) -> void:
 	if _charge_timer <= 0.0:
 		velocity = Vector2.ZERO
 	_update_animation(false)
+
+func _apply_mender_look() -> void:
+	if _mender_mark != null:
+		return
+	_base_modulate = MENDER_TINT
+	_base_sprite_scale = 1.14
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+	_mender_mark = MenderMark.new()
+	_mender_mark.name = "MenderMark"
+	add_child(_mender_mark)
+
+
+## Wounded pack inside the mend ring (boss/caravan never mend).
+func _wounded_allies() -> Array:
+	var out: Array = []
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if node == self or not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if other.dead or other.is_boss or other.is_caravan:
+			continue
+		if other.hp < other.max_hp * 0.85 \
+				and global_position.distance_to(other.global_position) <= MEND_RADIUS:
+			out.append(other)
+	return out
+
+
+func _mender_mend_attack() -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_MEND
+	telegraph_direction = Vector2.RIGHT
+	telegraph_length = MEND_RADIUS
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("mender_channel.wav")
+	await get_tree().create_timer(MEND_WINDUP).timeout
+	is_winding_up = false
+	var healed: int = 0
+	if is_instance_valid(self) and not dead and not _windup_interrupted \
+			and not is_echo_stunned():
+		for other: GameZombie in _wounded_allies():
+			var amount: float = other.max_hp * MEND_HEAL_FRACTION
+			other.hp = minf(other.max_hp, other.hp + amount)
+			other.network_health = other.hp
+			var health: Node = other.get_node_or_null("Health")
+			if health != null:
+				health.set("current_health", other.hp)
+			other._spawn_heal_number(amount)
+			healed += 1
+		_mend_cooldown = MEND_COOLDOWN
+		UISoundManager.play_ui_sound("mender_heal.wav")
+	else:
+		_mend_cooldown = maxf(_mend_cooldown, 2.0)
+	if not is_instance_valid(self):
+		return
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	Analytics.track("elite_event", {"elite": "mender",
+			"outcome": "healed" if healed > 0 else "interrupted"})
+	await get_tree().create_timer(0.35).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+func _spawn_heal_number(amount: float) -> void:
+	var parent: Node = get_parent()
+	if parent == null or amount <= 0.0:
+		return
+	var label := Label.new()
+	label.text = "+" + str(maxi(1, int(round(amount))))
+	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55))
+	label.add_theme_color_override("font_outline_color", Color(0.082, 0.118, 0.157))
+	label.add_theme_constant_override("outline_size", 8)
+	label.z_index = 10
+	parent.add_child(label)
+	label.global_position = global_position + Vector2(-16, -64)
+	var tween: Tween = label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 46.0, 0.7)
+	tween.tween_property(label, "modulate:a", 0.0, 0.35).set_delay(0.35)
+	tween.chain().tween_callback(label.queue_free)
+
 
 func _apply_caravan_look() -> void:
 	if _caravan_mark != null:
@@ -3151,6 +3298,12 @@ func _update_telegraph_visual(delta: float) -> void:
 			if animated_sprite != null:
 				var swell: float = _base_sprite_scale * (1.0 + 0.22 * fuse_pulse)
 				animated_sprite.scale = Vector2.ONE * swell
+		elif special_action_code == SPECIAL_MEND:
+			modulate = _base_modulate.lerp(Color(0.55, 2.2, 0.85),
+					0.35 + 0.45 * pulse)
+			if animated_sprite != null:
+				animated_sprite.scale = _base_sprite_scale \
+						* Vector2(1.0 + 0.10 * pulse, 1.0 + 0.10 * pulse)
 		elif special_action_code == SPECIAL_CHARGE_WINDUP:
 			# Pawing the ground: fast low squash, hot orange flash.
 			var paw: float = 0.5 + 0.5 * sin(_windup_time * 36.0)

@@ -16,6 +16,27 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite mender + eighth secret 2026-12-25 (rotation lane cubism2,
+  backlog #2, roadmap volume layer): a pale zombie with a green
+  cross (classic wave 10+, slot %13==6, cap 1-2; BR wave 2 one;
+  HP x1.20, speed x0.90) that stops and channels a 1.1 s heal
+  ring (radius 300, exact telegraph) over wounded pack, mending
+  35% of max HP each; boss/caravan never mend. Counterplay:
+  focus it first, shove/echo-stun the channel. Eighth secret
+  Silenced Mender: kill it mid-channel; contracts shelf now
+  eight cards (narrowed to fit 1366). Host owns the channel,
+  clients see the ring via replicated special-action state and
+  the mender flag in spawn/late-join sync; tip + status RU/EN/SAH,
+  synthesized channel/heal sounds (tools/generate_mender_assets.py),
+  analytics elite_event mender healed/interrupted + match_event
+  secret_silenced_mender (ANALYTICS.md). tests/elite_mender_test.gd
+  in run_all (cadence/caps/stats, real-scene heal in ring, far
+  zombie untouched, mid-cast kill secret); run_all ALL PASS (90).
+  Screenshots hidden_files/mender-elite/screenshots/ +
+  tools/screenshots/mender-*.jpg, harness tools/mender_shot
+  (status shortened after first frame caught truncation). Not
+  published yet; ships in the next morning build. Phone / two-peer
+  online not checked.
 - Windstorm event + seventh secret 2026-12-25 (rotation lane
   cubism2, backlog #2, roadmap volume layer): seventh random
   match event -- classic waves 27/33/51/63/69... (the free
