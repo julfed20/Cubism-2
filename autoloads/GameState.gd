@@ -56,6 +56,9 @@ var tutorial_done: bool = false
 ## about to hit, reload on an empty magazine, chest, zone, low HP.
 ## Each tip shows once ever, in any mode including online.
 var context_tips_done: Dictionary = {}
+## Secret collection (roadmap layers 2+3): discoveries that persist
+## between sessions, e.g. "chest_keeper" for waking the hidden boss.
+var secrets_found: Dictionary = {}
 var onboarding_stage: int = STAGE_RING
 var _launch_registered: bool = false
 var _instant_action_pending: bool = false
@@ -117,6 +120,9 @@ func load_settings() -> void:
 		for tip_id: String in str(config.get_value(
 				"progress", "context_tips", "")).split(",", false):
 			context_tips_done[tip_id] = true
+		for secret_id: String in str(config.get_value(
+				"progress", "secrets_found", "")).split(",", false):
+			secrets_found[secret_id] = true
 		onboarding_stage = clampi(int(config.get_value(
 				"progress", "onboarding_stage", STAGE_RING)),
 				STAGE_RING, STAGE_DONE)
@@ -220,6 +226,20 @@ func mark_context_tip_done(tip_id: String) -> void:
 		return
 	context_tips_done[tip_id] = true
 	_save_progress()
+
+
+func secret_found(secret_id: String) -> bool:
+	return bool(secrets_found.get(secret_id, false))
+
+
+## Records a discovery once; returns true only the first time, so
+## the game can celebrate a NEW secret instead of repeating itself.
+func mark_secret_found(secret_id: String) -> bool:
+	if secret_found(secret_id):
+		return false
+	secrets_found[secret_id] = true
+	_save_progress()
+	return true
 
 
 func consume_instant_action() -> bool:
@@ -504,6 +524,8 @@ func _save_progress() -> Error:
 	config.set_value("progress", "tutorial_done", tutorial_done)
 	config.set_value("progress", "context_tips",
 			",".join(PackedStringArray(context_tips_done.keys())))
+	config.set_value("progress", "secrets_found",
+			",".join(PackedStringArray(secrets_found.keys())))
 	config.set_value("progress", "onboarding_stage", onboarding_stage)
 	config.set_value("contracts", "last_reset_date", contracts_last_reset_date)
 	config.set_value("daily", "best_wave_today", daily_best_wave_today)

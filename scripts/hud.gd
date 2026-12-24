@@ -345,7 +345,9 @@ func _update_boss_panel(game: Node) -> void:
 	_set_text(boss_hp_label, "%d / %d" % [int(state.get("hp", 0)),
 			int(state.get("max_hp", 0))])
 	var enraged: bool = bool(state.get("enraged", false))
-	_set_text(boss_label, "🧟 " + tr("ZOMBIE BOSS") + (" 🔥" if enraged else ""))
+	_set_text(boss_label, "🧟 " + (tr("CHEST KEEPER")
+			if bool(state.get("secret", false))
+			else tr("ZOMBIE BOSS")) + (" 🔥" if enraged else ""))
 	boss_panel.modulate = Color(1.25, 0.85, 0.8) if enraged else Color.WHITE
 
 

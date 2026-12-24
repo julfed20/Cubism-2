@@ -87,7 +87,7 @@ func _open() -> void:
 	if opened:
 		return
 	opened = true
-	if NetworkManager.is_host:
+	if NetworkManager.is_host or NetworkManager.is_single:
 		var game: Node = get_tree().current_scene
 		if game != null and game.has_method("notify_chest_opened"):
 			game.notify_chest_opened(chest_id)

@@ -777,6 +777,9 @@ var is_winding_up: bool = false
 var is_runner: bool = false
 var is_spitter: bool = false
 var is_boss: bool = false
+## Secret boss: the golden Chest Keeper (is_boss mechanics, gold
+## look + loot sack + own name plate). See game.gd secret trigger.
+var is_secret_boss: bool = false
 var is_exploder: bool = false
 var _exploder_mark: ExploderMark
 var is_screamer: bool = false
@@ -1854,7 +1857,7 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		game.call("drop_zombie_coins", global_position,
 				70 if is_boss else (10 if is_screamer else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
-		game.call("on_boss_defeated")
+		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
 		game.call("on_zombie_killed", last_attacker_id, global_position,
 				is_boss, is_echo_stunned())
@@ -2859,7 +2862,7 @@ static func _boss_sprite_frames() -> SpriteFrames:
 func _apply_boss_look() -> void:
 	if _boss_shadow != null:
 		return
-	_base_modulate = BOSS_TINT
+	_base_modulate = CARAVAN_TINT if is_secret_boss else BOSS_TINT
 	_base_sprite_scale = BOSS_SCALE
 	modulate = _base_modulate
 	attack_range = BOSS_BAT_RANGE
@@ -2880,9 +2883,12 @@ func _apply_boss_look() -> void:
 	add_child(_boss_shadow)
 	var plate := Label.new()
 	plate.name = "BossPlate"
-	plate.text = tr("ZOMBIE BOSS")
+	plate.text = tr("CHEST KEEPER") if is_secret_boss \
+		else tr("ZOMBIE BOSS")
 	plate.add_theme_font_size_override("font_size", 24)
-	plate.add_theme_color_override("font_color", Color(0.882, 0.498, 0.369))
+	plate.add_theme_color_override("font_color",
+			Color(0.914, 0.706, 0.298) if is_secret_boss
+			else Color(0.882, 0.498, 0.369))
 	plate.add_theme_color_override("font_outline_color", Color(0.082, 0.118, 0.157))
 	plate.add_theme_constant_override("outline_size", 9)
 	plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2890,6 +2896,20 @@ func _apply_boss_look() -> void:
 	plate.position = Vector2(-140, -112)
 	plate.z_index = 11
 	add_child(plate)
+	if is_secret_boss:
+		# Gold ring + the loot sack he guards, big on the boss body.
+		_caravan_mark = CaravanMark.new()
+		_caravan_mark.name = "SecretBossMark"
+		_caravan_mark.scale = Vector2.ONE * 1.9
+		add_child(_caravan_mark)
+		_caravan_sack = Sprite2D.new()
+		_caravan_sack.name = "LootSack"
+		_caravan_sack.texture = load(CARAVAN_SACK_TEXTURE) as Texture2D
+		_caravan_sack.scale = Vector2.ONE * 0.85
+		_caravan_sack.position = Vector2(64.0, -6.0)
+		_caravan_sack.rotation = 0.18
+		_caravan_sack.z_index = 2
+		add_child(_caravan_sack)
 
 
 func boss_hp_ratio() -> float:

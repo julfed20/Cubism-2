@@ -16,6 +16,31 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Secret boss, the Chest Keeper 2026-12-24 (hourly sprint,
+  backlog #2 secrets + #3 secret collection): opening EVERY chest
+  on the map by wave 6 of a classic run (Island 4, Desert 8; never
+  BR/ring/tutorial) wakes a golden boss -- boss mechanics (bat,
+  stones, enrage, wave cannot clear while it lives), gold tint,
+  gold ring, big loot sack, "CHEST KEEPER" plate + boss HUD bar.
+  The chest counter status teases the chase ("Chests opened: 2/4
+  -- something stirs...") so the secret is discoverable in game,
+  not wiki-only; a late sweep just says "All chests opened!".
+  HP 380+25/wave. Defeat pays the 70-coin boss burst plus medkit
+  and tar bomb on the spot, and the discovery joins the persistent
+  secret collection (GameState.secrets_found, saved like context
+  tips; "NEW SECRET FOUND!" only the first time). Analytics
+  match_event secret_boss started/defeated (+first_time).
+  RU/EN/SAH texts; online spawn + late-joiner sync carry the
+  secret flag. tests/secret_boss_test.gd in run_all (trigger
+  matrix, counter translation, collection first-time, gold look/
+  sack/plate, death reports secret); run_all ALL TESTS PASS.
+  Screenshots hidden_files/secret-boss/screenshots/ (awakened,
+  defeated 2400x1080; first shot caught status truncation and the
+  boss bar naming it ZOMBIE BOSS -- both fixed), harness
+  tools/secret_boss_shot. Not published yet; ships in the next
+  morning build + devlog (tease, don't spoil the trigger).
+  Remainder in Next #2/#3.
+
 - Loot caravan, first random match event 2026-12-24 (hourly sprint,
   backlog #2, roadmap volume layer): a golden zombie with a painted
   loot sack (tools/generate_caravan_assets.py ->
@@ -1699,17 +1724,17 @@ next game.
    once combinations prove out. Do not add flat
    +damage perks -- combinations carry the run.
 2. [Volume: situations, not content] Elite exploder + screamer +
-   shieldbearer + loot caravan event done 2026-12-24 (see
-   Completed). Remainder, one at a time, each built for a clippable
-   moment: more random match events (eclipse, unstable portals),
-   and secrets (e.g. a hidden boss triggered by opening every chest
-   before a set wave). Enemy
+   shieldbearer + loot caravan event + secret Chest Keeper boss
+   done 2026-12-24 (see Completed). Remainder, one at a time, each
+   built for a clippable moment: more random match events (eclipse,
+   unstable portals), and more secrets on the same collection.
+   Enemy
    variety means new behaviour and combinations, not just more HP.
    Analytics event per situation (elite_event started) so we can
    see which moments players actually reach and survive.
-3. [Return tomorrow, remainder] Daily challenge slice done
-   2026-12-24 (see Completed). Remainder: secret collection
-   tracking so discoveries persist between sessions; a streak
+3. [Return tomorrow, remainder] Daily challenge slice and secret
+   collection tracking done 2026-12-24 (see Completed). Remainder:
+   a secrets shelf in the menu once there are 2-3 secrets; a streak
    counter / cosmetic reward if daily_run analytics show players
    returning for it; more mutators only when the five prove out
    (dash-only damage and double boss are the named candidates).

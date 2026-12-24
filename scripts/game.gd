@@ -177,6 +177,11 @@ var _exploders_this_wave: int = 0
 var _screamers_this_wave: int = 0
 var _shieldbearers_this_wave: int = 0
 var _boss_spawned_wave: int = 0
+## Secret boss (roadmap layer 2): opening every chest on the map
+## early in a classic run wakes the Chest Keeper. Host/single counts.
+var _chests_total: int = 0
+var _chests_opened_ids: Dictionary = {}
+var _secret_boss_spawned: bool = false
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
@@ -1483,13 +1488,32 @@ func get_boss_hud_state() -> Dictionary:
 			var boss := node as GameZombie
 			return {"visible": true, "ratio": boss.boss_hp_ratio(),
 					"hp": int(ceil(boss.hp)), "max_hp": int(boss.max_hp),
-					"enraged": boss.boss_enraged}
+					"enraged": boss.boss_enraged,
+					"secret": boss.is_secret_boss}
 	return {"visible": false}
 
 
-func on_boss_defeated() -> void:
+func on_boss_defeated(secret_boss: bool = false,
+		at: Vector2 = Vector2.ZERO) -> void:
 	Analytics.track("boss_defeated", {"wave": wave_number,
 		"map": NetworkManager.map_name.to_lower()})
+	if secret_boss:
+		# The secret pays out on the spot and joins the collection.
+		spawn_pickup("medkit", 1, at + Vector2(-72.0, 40.0),
+				Vector2.ZERO, "", SUPPLY_DROP_LIFETIME)
+		spawn_pickup("tar_bomb", 1, at + Vector2(72.0, 40.0),
+				Vector2.ZERO, "", SUPPLY_DROP_LIFETIME)
+		var first_time: bool = GameState.mark_secret_found("chest_keeper")
+		Analytics.track("match_event", {"event": "secret_boss",
+			"outcome": "defeated", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+		if not match_finished:
+			match_status = "NEW SECRET FOUND!" \
+				if first_time else \
+				"Secret found! Keeper falls!"
+		return
 	if not match_finished:
 		match_status = "Boss defeated! Grab the coins!"
 
@@ -1716,7 +1740,8 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_boss: bool = false, is_spitter: bool = false,
 		is_exploder: bool = false, is_screamer: bool = false,
 		is_shieldbearer: bool = false,
-		is_caravan: bool = false) -> GameZombie:
+		is_caravan: bool = false,
+		is_secret_boss: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -1734,6 +1759,7 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_screamer = is_screamer
 	zombie.is_shieldbearer = is_shieldbearer
 	zombie.is_caravan = is_caravan
+	zombie.is_secret_boss = is_secret_boss
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
 	zombie.hunts_always = true
@@ -1816,12 +1842,14 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_boss: bool = false, is_spitter: bool = false,
 		is_exploder: bool = false, is_screamer: bool = false,
 		is_shieldbearer: bool = false,
-		is_caravan: bool = false) -> void:
+		is_caravan: bool = false,
+		is_secret_boss: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
 			is_runner, damage, is_boss, is_spitter, is_exploder,
-			is_screamer, is_shieldbearer, is_caravan), true)
+			is_screamer, is_shieldbearer, is_caravan,
+			is_secret_boss), true)
 
 
 ## Loot caravan (roadmap layer 2, first random match event): a golden
@@ -1899,6 +1927,53 @@ func on_caravan_escaped() -> void:
 			"outcome": "escaped", "wave": wave_number,
 			"mode": "battle_royale" if is_battle_royale_mode() else "classic",
 			"map": NetworkManager.map_name.to_lower()})
+
+
+## Secret boss (roadmap layer 2, first secret): open EVERY chest
+## on the map by wave 6 of a classic run and the Chest Keeper --
+## a golden boss guarding the loot -- wakes up and hunts you.
+## The chest counter status teases it ("something stirs") so the
+## chase is discoverable, not wiki-only. Pure trigger, unit-tested.
+const SECRET_BOSS_LATEST_WAVE: int = 6
+
+
+static func secret_boss_trigger(opened: int, total: int, wave: int,
+		battle_royale: bool, opening: bool, tutorial: bool,
+		already_spawned: bool) -> bool:
+	if battle_royale or opening or tutorial or already_spawned:
+		return false
+	if total < 3 or opened < total:
+		return false
+	return wave <= SECRET_BOSS_LATEST_WAVE
+
+
+static func secret_boss_hp(wave: int) -> float:
+	# A real boss wall, scaled to an early-wave hero who just looted
+	# every chest (so they hold real weapons, not the starter pistol).
+	return 380.0 + float(maxi(wave, 1)) * 25.0
+
+
+func _spawn_secret_boss() -> void:
+	_secret_boss_spawned = true
+	var zombie_id: String = "secret_boss_wave%d" % wave_number
+	if _find_zombie(zombie_id) != null:
+		return
+	var at: Vector2 = _wave_spawn_position()
+	var hp: float = secret_boss_hp(wave_number)
+	var damage: float = boss_bat_damage(maxi(wave_number, 4))
+	entities.add_child(_make_wave_zombie(zombie_id, at, hp,
+			boss_speed(), false, damage, true, false, false, false,
+			false, false, true), true)
+	if NetworkManager.is_host:
+		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
+		sync_wave_zombie.rpc(zombie_id, at, hp, boss_speed(), false,
+				damage, true, false, false, false, false, false, true)
+	match_status = "The Chest Keeper awakens!"
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	Analytics.track("match_event", {"event": "secret_boss",
+		"outcome": "started", "wave": wave_number,
+		"mode": "classic",
+		"map": NetworkManager.map_name.to_lower()})
 
 
 ## The boss joins the wave on top of the normal quota; the wave
@@ -1991,6 +2066,15 @@ func get_match_time_text() -> String:
 ## Dynamic wave announcements carry numbers, so exact-match tr()
 ## misses them; translate the pattern and refill the numbers.
 static func translate_match_status(status: String) -> String:
+	if status.begins_with("Chests opened: ") \
+			and status.ends_with(" — something stirs…"):
+		var chest_parts: PackedStringArray = status.trim_prefix(
+				"Chests opened: ").trim_suffix(
+				" — something stirs…").split("/")
+		if chest_parts.size() == 2:
+			return TranslationServer.translate(
+					"Chests opened: %d/%d — something stirs…") \
+					% [int(chest_parts[0]), int(chest_parts[1])]
 	if status.begins_with("BOSS! Wave ") \
 			and status.ends_with(" — dodge the stones!"):
 		return TranslationServer.translate(
@@ -2627,9 +2711,9 @@ func client_game_ready() -> void:
 				"throw_velocity": Vector2.ZERO,
 				"lifetime": pickup.lifetime_seconds
 			})
-		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_")):
+		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_") or (node as GameZombie).zombie_id.begins_with("secret_boss_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_screamer, wave_zombie.is_shieldbearer, wave_zombie.is_caravan)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_screamer, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))
@@ -2946,6 +3030,7 @@ func _spawn_chests() -> void:
 			else:
 				chest_spawner.spawn(data)
 			index += 1
+	_chests_total = index
 
 
 func _spawn_chest(data: Variant) -> Node:
@@ -2960,8 +3045,25 @@ func _spawn_chest(data: Variant) -> Node:
 
 
 func notify_chest_opened(chest_id: String) -> void:
+	if NetworkManager.is_client:
+		return
 	if NetworkManager.is_host:
 		sync_chest_opened.rpc(chest_id)
+	if _chests_opened_ids.has(chest_id):
+		return
+	_chests_opened_ids[chest_id] = true
+	if is_battle_royale_mode() or opening_action_active \
+			or tutorial_active or match_finished:
+		return
+	var opened: int = _chests_opened_ids.size()
+	if secret_boss_trigger(opened, _chests_total, wave_number, false,
+			false, false, _secret_boss_spawned):
+		_spawn_secret_boss()
+	elif opened >= _chests_total and _chests_total > 0:
+		match_status = "All chests opened!"
+	elif _chests_total >= 3:
+		match_status = "Chests opened: %d/%d — something stirs…" \
+			% [opened, _chests_total]
 
 
 @rpc("authority", "call_remote", "reliable")
