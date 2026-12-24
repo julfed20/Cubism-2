@@ -12,16 +12,13 @@ const SNAPSHOT_INTERVAL: float = 0.033
 const ATTACK_WINDUP: float = 0.35
 const ATTACK_STRIKE_TOLERANCE: float = 14.0
 const AGGRO_RADIUS: float = 620.0
-## Perception (owner 2026-12-24): monsters do not magically know
-## where the hero is. Sight radius by type; beyond it they hunt the
-## last-known spot (spy report / gunfire / screamer) and search.
+## Core pressure (owner reversal 2026-12-24): wave zombies hunt
+## the nearest living hero directly, across the whole map -- no
+## zombie calls, screams or radio operators relay the position.
+## Only map-placed zombies wait for sight/gunfire memory.
 const SIGHT_RADIUS: float = 620.0
-const SPY_SIGHT_RADIUS: float = 820.0
 const BOSS_SIGHT_RADIUS: float = 880.0
 const KNOWN_POSITION_SECONDS: float = 7.0
-const SPY_SIGNAL_SECONDS: float = 1.4
-const SPY_REPORT_COOLDOWN: float = 8.0
-const SPY_KEEP_DISTANCE: float = 360.0
 const RUNNER_TINT := Color(1.4, 0.72, 0.42)
 const NAV_TARGET_REFRESH_INTERVAL: float = 0.15
 const PLAYER_TARGET_REFRESH_INTERVAL: float = 0.2
@@ -85,23 +82,7 @@ const SPECIAL_SPIT_WINDUP: int = 3
 ## it (windup interrupt) or echo-stun it. If it detonates it drops
 ## nothing: the explosion was the price of ignoring it.
 const SPECIAL_FUSE: int = 4
-## Elite screamer (roadmap layer 2, second elite behaviour): a violet
-## zombie that hangs back with the pack, plants, and screams -- every
-## zombie inside the telegraphed ring goes frenzied (faster, alerted)
-## for a few seconds. It turns a manageable pack into a surge, so the
-## counterplay is priority: kill it, shove it or echo-stun it during
-## the inhale, before the scream lands. Alone it is just a zombie:
-## it only screams with a pack around it worth waking.
-const SPECIAL_SCREAM: int = 5
-const SCREAMER_TINT := Color(1.30, 0.85, 1.75)
-const SCREAM_TRIGGER_RANGE: float = 480.0
-const SCREAM_RADIUS: float = 340.0
-const SCREAM_WINDUP: float = 0.9
-const SCREAM_COOLDOWN: float = 7.0
-const SCREAM_MIN_PACK: int = 2
-const FRENZY_SECONDS: float = 3.5
-const FRENZY_SPEED_MULT: float = 1.45
-## Elite shieldbearer (roadmap layer 2, third elite behaviour): a
+## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
 ## instead of wounding it; the cone is drawn on the ground so the
@@ -347,16 +328,6 @@ class AttackTelegraph:
 					Color(0.95, 0.36, 0.22, 0.70 + 0.30 * pulse), 7.0, true)
 			draw_arc(Vector2.ZERO, length * (0.25 + 0.65 * pulse), 0.0, TAU, 56,
 					Color(0.98, 0.75, 0.30, 0.85), 5.0, true)
-		elif kind == 5:
-			# Screamer inhale: the ring IS the frenzy radius; rings
-			# collapsing inward are the breath being taken.
-			draw_circle(Vector2.ZERO, length, Color(0.55, 0.35, 0.90, 0.10 + 0.07 * pulse))
-			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
-					Color(0.72, 0.50, 1.0, 0.70 + 0.30 * pulse), 7.0, true)
-			for i: int in 3:
-				var rr: float = length * (0.30 + 0.22 * float(i) + 0.10 * pulse)
-				draw_arc(Vector2.ZERO, rr, 0.0, TAU, 56,
-						Color(0.85, 0.70, 1.0, 0.55 - 0.12 * float(i)), 5.0, true)
 		elif kind == 6:
 			# Boss stone throw (owner request 2026-12-24): the arc the
 			# stone will fly (same 88 px hop as BossStone) plus the
@@ -510,42 +481,6 @@ class CaravanMark:
 					2.0, true)
 
 
-## Violet ring + sound arcs over the screamer's head so the priority
-## target reads from across the screen, before the inhale starts.
-class ScreamerMark:
-	extends Node2D
-	var _time: float = 0.0
-
-	func _ready() -> void:
-		z_index = 2
-
-	func _process(delta: float) -> void:
-		_time += delta
-		queue_redraw()
-
-	func _draw() -> void:
-		var pulse: float = 0.5 + 0.5 * sin(_time * 5.0)
-		var points := PackedVector2Array()
-		for i: int in 28:
-			var a: float = TAU * float(i) / 28.0
-			points.append(Vector2(cos(a) * 44.0, 52.0 + sin(a) * 12.0))
-		draw_colored_polygon(points, Color(0.08, 0.05, 0.12, 0.30))
-		var ring := PackedVector2Array()
-		for i: int in 33:
-			var a: float = TAU * float(i) / 32.0
-			ring.append(Vector2(cos(a) * (46.0 + pulse * 5.0),
-					52.0 + sin(a) * (13.0 + pulse * 2.0)))
-		draw_polyline(ring, Color(0.72, 0.50, 1.0, 0.45 + 0.35 * pulse),
-				5.0, true)
-		# Sound arcs bursting from the head, cycling outward.
-		for i: int in 3:
-			var phase: float = fmod(_time * 1.6 + float(i) / 3.0, 1.0)
-			var r: float = 18.0 + phase * 40.0
-			var alpha: float = (1.0 - phase) * 0.95
-			draw_arc(Vector2(0, -34), r, -2.35, -0.79, 20,
-					Color(0.88, 0.72, 1.0, alpha), 6.0, true)
-
-
 ## Slate ring + the exact shield cone on the ground, so the flank
 ## the player must take is drawn, not guessed. Sparks burst on the
 ## shield face when a bullet clanks off.
@@ -601,33 +536,6 @@ class ShieldMark:
 				draw_line(centre + dir * 8.0,
 						centre + dir * (26.0 + spark_timer * 60.0),
 						Color(1.0, 0.85, 0.45, spark_timer * 5.0), 4.0, true)
-
-
-## The scream itself: violet rings racing out to the frenzy radius.
-## Visual only; the host applies frenzy, clients mirror the wave.
-class ScreamWave:
-	extends Node2D
-	var radius: float = 340.0
-	var _age: float = 0.0
-
-	func _ready() -> void:
-		z_index = 3
-
-	func _process(delta: float) -> void:
-		_age += delta
-		if _age >= 0.65:
-			queue_free()
-			return
-		queue_redraw()
-
-	func _draw() -> void:
-		var t: float = clampf(_age / 0.65, 0.0, 1.0)
-		for i: int in 3:
-			var tt: float = clampf(t * 1.25 - float(i) * 0.14, 0.0, 1.0)
-			if tt <= 0.0:
-				continue
-			draw_arc(Vector2.ZERO, radius * tt, 0.0, TAU, 64,
-					Color(0.80, 0.62, 1.0, (1.0 - tt) * 0.85), 8.0, true)
 
 
 ## Acid glob spat by the spitter: fast, swept collision so it cannot
@@ -855,38 +763,18 @@ var is_boss: bool = false
 var is_secret_boss: bool = false
 var is_exploder: bool = false
 var _exploder_mark: ExploderMark
-var is_screamer: bool = false
-var _screamer_mark: ScreamerMark
 var is_shieldbearer: bool = false
 ## Loot caravan (random match event): a golden zombie with a sack of
 ## coins that never attacks -- it flees the nearest hero, drops a coin
 ## trail, and escapes after CARAVAN_ESCAPE_SECONDS if not caught.
 var is_caravan: bool = false
-## Spy scout: finds the hero, keeps its distance and reports his
-## position to the horde after a visible signal delay. Kill it
-## before the signal lands and the horde never learns.
-var is_spy: bool = false
-## Radio operators (owner 2026-12-24): a scout operator searches
-## for the hero; a horde operator stays in the centre of the pack.
-## Reports relay operator -> nearest operator -> horde operator ->
-## nearby ordinary zombies over the radio.
-var is_spy_scout: bool = false
-var _scream_cooldown_chain: float = 0.0
-var _pending_scream_timer: float = -1.0
-var _pending_scream_hero_pos: Vector2 = Vector2.ZERO
-var _chain_goal: Vector2 = Vector2.ZERO
-var _chain_timer: float = 0.0
-var _radio_relay_timer: float = -1.0
-var _radio_relay_pos: Vector2 = Vector2.ZERO
-var _radio_visited: Array = []
-var _spy_mark: Label
+## Last-known hero spot (sight/gunfire memory) for map-placed
+## zombies; wave zombies hunt directly and refresh it on sight.
 var _known_hero_pos: Vector2 = Vector2.ZERO
 var _known_hero_timer: float = 0.0
 var _search_goal: Vector2 = Vector2.ZERO
 var _search_timer: float = 0.0
 var _home_pos: Vector2 = Vector2.ZERO
-var _spy_signal_timer: float = -1.0
-var _spy_cooldown: float = 0.0
 var _caravan_mark: CaravanMark
 var _caravan_sack: Sprite2D
 var _caravan_timer: float = CARAVAN_ESCAPE_SECONDS
@@ -902,10 +790,6 @@ var _shield_broken: bool = false
 var _shield_flash_timer: float = 0.0
 var _shield_fall_started: bool = false
 var _shield_visual_time: float = 0.0
-var _scream_cooldown: float = 2.0
-## Frenzy from a screamer's cry: host ticks the timer and the speed;
-## is_frenzied replicates so clients draw the violet pulse too.
-var is_frenzied: bool = false
 ## Eclipse event (game.gd): amber glow + faster feet while the sun
 ## is out. Set by the game on every zombie (spawn + start/end);
 ## clients get it from the mirrored eclipse timer, no extra sync.
@@ -914,8 +798,7 @@ var _eclipse_mark: EclipseMark
 const ECLIPSE_SPEED_MULT: float = 1.18
 ## Hard cap: a capped runner (165) must stay escapable in the dark.
 const ECLIPSE_SPEED_CAP: float = 175.0
-var _frenzy_timer: float = 0.0
-var _frenzy_visual_time: float = 0.0
+var _eclipse_visual_time: float = 0.0
 var _exploded: bool = false
 ## Replicated dash-threat state so clients draw the same telegraph:
 ## which special attack is winding up, its locked aim and length.
@@ -1037,14 +920,10 @@ func _ready() -> void:
 		_apply_spitter_look()
 	elif is_exploder:
 		_apply_exploder_look()
-	elif is_screamer:
-		_apply_screamer_look()
 	elif is_shieldbearer:
 		_apply_shieldbearer_look()
 	elif is_caravan:
 		_apply_caravan_look()
-	elif is_spy:
-		_apply_spy_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
 		# Hat painted into the winter zombie sheets, frame by frame.
 		animated_sprite.sprite_frames = _winter_zombie_frames("zombie")
@@ -1081,12 +960,8 @@ func _physics_process(delta: float) -> void:
 	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
 	_lunge_cooldown = maxf(0.0, _lunge_cooldown - delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
-	_scream_cooldown = maxf(0.0, _scream_cooldown - delta)
-	_tick_frenzy(delta)
 	_tick_shield(delta)
 	_tick_ambush(delta)
-	_tick_scream_chain(delta)
-	_tick_radio_relay(delta)
 	if is_caravan and _tick_caravan(delta):
 		return
 	if _lunge_timer > 0.0:
@@ -1113,18 +988,14 @@ func _process(delta: float) -> void:
 		_apply_spitter_look()
 	if is_exploder and _exploder_mark == null:
 		_apply_exploder_look()
-	if is_screamer and _screamer_mark == null:
-		_apply_screamer_look()
 	if is_shieldbearer and _shield_mark == null:
 		_apply_shieldbearer_look()
 	if is_caravan and _caravan_mark == null:
 		_apply_caravan_look()
-	if is_spy and _spy_mark == null:
-		_apply_spy_look()
 	if is_shieldbearer:
 		_update_shield_visual(delta)
-	if is_frenzied or eclipse_active:
-		_frenzy_visual_time += delta
+	if eclipse_active:
+		_eclipse_visual_time += delta
 	if eclipse_active and not is_caravan and _eclipse_mark == null:
 		_eclipse_mark = EclipseMark.new()
 		_eclipse_mark.name = "EclipseMark"
@@ -1202,9 +1073,6 @@ func apply_echo_stun(duration: float) -> bool:
 		_windup_interrupted = true
 	if special_action_code == SPECIAL_FUSE:
 		# The pulse snuffs the fuse: defused, no detonation.
-		_windup_interrupted = true
-	if special_action_code == SPECIAL_SCREAM:
-		# The pulse cuts the inhale: no scream, no frenzy.
 		_windup_interrupted = true
 	if _lunge_timer > 0.0:
 		# The pulse also stops a leap already in the air.
@@ -1306,24 +1174,22 @@ func _process_authoritative_ai() -> void:
 		return
 	var delta: float = get_physics_process_delta_time()
 	_known_hero_timer = maxf(0.0, _known_hero_timer - delta)
-	_spy_cooldown = maxf(0.0, _spy_cooldown - delta)
 	if _player_target_refresh_timer <= 0.0 or not _is_current_target_valid():
-		# Sight only: no omniscient homing across the map.
-		var sight: float = SPY_SIGHT_RADIUS if is_spy else \
+		# Core: wave zombies (hunts_always) go straight for the
+		# nearest living hero anywhere on the map. Map-placed
+		# zombies still wait until a hero is inside sight radius.
+		var sight: float = INF if hunts_always else \
 				(BOSS_SIGHT_RADIUS if is_boss else SIGHT_RADIUS)
 		_current_target = _find_nearest_alive_player(sight)
 		if _current_target != null:
 			learn_hero_position(_current_target.global_position)
 			if not _alerted:
 				_alert()
-				_scream_hero_spotted(_current_target.global_position)
 		_player_target_refresh_timer = PLAYER_TARGET_REFRESH_INTERVAL
 	var target: GamePlayer = _current_target
-	if target != null and is_spy:
-		_tick_spy(target, delta)
 	if target == null:
-		# No eyes on the hero: hunt the last-known spot, sit in the
-		# adaptive ambush, or search/wander. Never rush the real pos.
+		# No living hero to hunt (hidden/airborne/dead): sit in
+		# the adaptive ambush or search the last-known spot.
 		if ambush_state == 2 or ambush_state == 3:
 			velocity = Vector2.ZERO
 			navigation_agent.velocity = Vector2.ZERO
@@ -1346,25 +1212,6 @@ func _process_authoritative_ai() -> void:
 			navigation_agent.velocity = Vector2.ZERO
 			_update_animation(false)
 			return
-		if _chain_timer > 0.0:
-			# Caterpillar: head to the zombie that screamed, not
-			# straight at the hero you have not seen.
-			_chain_timer = maxf(0.0, _chain_timer - delta)
-			if global_position.distance_to(_chain_goal) > 60.0:
-				_move_toward_position(_chain_goal, 50.0)
-				return
-		if is_spy and not is_spy_scout and _known_hero_timer <= 0.0:
-			# Horde operator: stay in the centre of the pack so the
-			# crowd shields it, instead of wandering the edge.
-			var center: Vector2 = _pack_center()
-			if center != Vector2.ZERO \
-					and global_position.distance_to(center) > 70.0:
-				_move_toward_position(center, 40.0)
-				return
-			velocity = Vector2.ZERO
-			navigation_agent.velocity = Vector2.ZERO
-			_update_animation(false)
-			return
 		_tick_search(delta)
 		return
 	var offset: Vector2 = target.global_position - global_position
@@ -1380,16 +1227,6 @@ func _process_authoritative_ai() -> void:
 		velocity = Vector2.ZERO
 		navigation_agent.velocity = Vector2.ZERO
 		_update_animation(false)
-		return
-	if is_spy:
-		# Scout, not a fighter: keep distance, signal, flee if chased.
-		if offset.length() < SPY_KEEP_DISTANCE:
-			_move_toward_position(global_position
-					- offset.normalized() * 320.0, 12.0)
-		else:
-			velocity = Vector2.ZERO
-			navigation_agent.velocity = Vector2.ZERO
-			_update_animation(false)
 		return
 	if is_boss and _can_attack:
 		if offset.length() <= BOSS_BAT_RANGE:
@@ -1419,16 +1256,6 @@ func _process_authoritative_ai() -> void:
 	if is_spitter and distance > attack_range:
 		_process_spitter_ai(target, offset, distance)
 		return
-	if is_screamer and _can_attack and _scream_cooldown <= 0.0 \
-			and distance > attack_range and distance <= SCREAM_TRIGGER_RANGE \
-			and _pack_in_scream_radius() >= SCREAM_MIN_PACK:
-		if _dash_threat_slot_free():
-			velocity = Vector2.ZERO
-			_screamer_attack(target)
-			_update_animation(false)
-			return
-		# Another telegraph is up: stagger so reads never stack.
-		_scream_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -1488,15 +1315,14 @@ func _process_spitter_ai(target: GamePlayer, offset: Vector2,
 		_spit_cooldown = 0.3
 	var strafe_sign: float = 1.0 if absi(hash(zombie_id)) % 2 == 0 else -1.0
 	velocity = offset.normalized().orthogonal() * strafe_sign \
-			* _move_speed() * 0.45 * _resin_speed_multiplier() * frenzy_speed_multiplier()
+			* _move_speed() * 0.45 * _resin_speed_multiplier()
 	var zone: Dictionary = _zone_state()
 	if not zone.is_empty():
 		var center: Vector2 = zone["center"]
 		if (global_position + velocity * 0.6).distance_to(center) \
 				> float(zone["radius"]) - 40.0:
 			velocity = (center - global_position).normalized() \
-					* _move_speed() * 0.45 * _resin_speed_multiplier() \
-					* frenzy_speed_multiplier()
+					* _move_speed() * 0.45 * _resin_speed_multiplier()
 	facing_left = offset.x < 0.0
 	move_and_slide()
 	network_position = global_position
@@ -1580,7 +1406,7 @@ func _move_toward_position(at: Vector2, stopping_distance: float) -> void:
 	_ai_moving = true
 	# The NavigationAgent is kept for RVO avoidance between zombies;
 	# the desired direction itself comes from the hybrid steering.
-	navigation_agent.velocity = direction * _move_speed() * _resin_speed_multiplier() * frenzy_speed_multiplier()
+	navigation_agent.velocity = direction * _move_speed() * _resin_speed_multiplier()
 	_update_animation(true)
 
 
@@ -1953,101 +1779,7 @@ func _on_safe_velocity_computed(safe_velocity: Vector2) -> void:
 	network_position = global_position
 
 
-## --- Scream chain + radio relay (owner 2026-12-24) ---
-
-const SCREAM_CHAIN_RADIUS: float = 430.0
-const SCREAM_CHAIN_DELAY: float = 0.55
-
-
-## First sight: scream. Neighbours in earshot hear, head toward
-## THIS zombie (caterpillar line), then scream onward after a
-## delay. Visible ring + "!" so the player can read and break it.
-func _scream_hero_spotted(hero_pos: Vector2) -> void:
-	if is_caravan or is_boss or _scream_cooldown_chain > 0.0:
-		return
-	_scream_cooldown_chain = 6.0
-	_spawn_scream_wave(global_position)
-	UISoundManager.play_ui_sound("weapon_swing.wav")
-	for node: Node in get_tree().get_nodes_in_group("enemy"):
-		if node == self or not node is GameZombie:
-			continue
-		var other := node as GameZombie
-		if other.dead or other.is_caravan or other.is_boss:
-			continue
-		if other.global_position.distance_to(global_position) \
-				<= SCREAM_CHAIN_RADIUS:
-			other.hear_scream(global_position, hero_pos)
-
-
-func hear_scream(from_pos: Vector2, hero_pos: Vector2) -> void:
-	if dead or is_caravan:
-		return
-	learn_hero_position(hero_pos)
-	_chain_goal = from_pos
-	_chain_timer = 5.0
-	if not _alerted:
-		_alert()
-	# Scout operator heard it: radio the direction to the horde.
-	if is_spy and is_spy_scout and _spy_cooldown <= 0.0 \
-			and _spy_signal_timer < 0.0:
-		_spy_signal_timer = SPY_SIGNAL_SECONDS
-		_show_alert_label()
-	if _scream_cooldown_chain <= 0.0 and _pending_scream_timer < 0.0:
-		_pending_scream_timer = SCREAM_CHAIN_DELAY
-		_pending_scream_hero_pos = hero_pos
-
-
-func _tick_scream_chain(delta: float) -> void:
-	_scream_cooldown_chain = maxf(0.0, _scream_cooldown_chain - delta)
-	if _pending_scream_timer < 0.0:
-		return
-	_pending_scream_timer -= delta
-	if _pending_scream_timer <= 0.0:
-		_pending_scream_timer = -1.0
-		_scream_hero_spotted(_pending_scream_hero_pos)
-
-
-## Radio relay hop: signal badge shows, then forward to the next
-## operator (game picks nearest unvisited) or broadcast to pack.
-func receive_radio_report(hero_pos: Vector2, visited: Array) -> void:
-	if dead:
-		return
-	learn_hero_position(hero_pos)
-	_show_alert_label()
-	_radio_relay_pos = hero_pos
-	_radio_visited = visited.duplicate()
-	_radio_relay_timer = 0.5
-
-
-func _tick_radio_relay(delta: float) -> void:
-	if _radio_relay_timer < 0.0:
-		return
-	_radio_relay_timer -= delta
-	if _radio_relay_timer > 0.0:
-		return
-	_radio_relay_timer = -1.0
-	var game: Node = get_tree().current_scene
-	if game != null and game.has_method("relay_radio_report"):
-		game.call("relay_radio_report", self, _radio_relay_pos,
-				_radio_visited)
-
-
-func _pack_center() -> Vector2:
-	var sum := Vector2.ZERO
-	var count: int = 0
-	for node: Node in get_tree().get_nodes_in_group("enemy"):
-		if node == self or not node is GameZombie:
-			continue
-		var other := node as GameZombie
-		if other.dead or other.is_caravan or other.is_spy:
-			continue
-		if other.global_position.distance_to(global_position) <= 760.0:
-			sum += other.global_position
-			count += 1
-	return sum / float(count) if count > 0 else Vector2.ZERO
-
-
-## A reported/heard hero position: hunt this spot, then search
+## A seen/heard hero position: hunt this spot, then search
 ## around it. It is a memory, not a homing lock -- it expires.
 func learn_hero_position(at: Vector2) -> void:
 	_known_hero_pos = at
@@ -2059,11 +1791,11 @@ func knows_hero_position() -> bool:
 	return _known_hero_timer > 0.0
 
 
-## Search behaviour without contact: go to the last-known spot,
-## then sweep widening points around it; with no knowledge at all,
-## wander around home ground (adaptive zombies prefer their goal,
-## handled by the caller). Pressure comes from spies, gunfire and
-## search coverage -- not from knowing the hero's real position.
+## Search behaviour for map-placed zombies without contact: go
+## to the last-known spot (sight/gunfire memory), then sweep
+## widening points around it; with no knowledge at all, wander
+## around home ground. Wave zombies never land here while a
+## hero lives -- they hunt him directly (see hunts_always).
 func _tick_search(delta: float) -> void:
 	_search_timer -= delta
 	if _known_hero_timer > 0.0:
@@ -2089,46 +1821,6 @@ func _tick_search(delta: float) -> void:
 		_search_goal = _home_pos \
 				+ Vector2.from_angle(wander_angle) * randf_range(150.0, 520.0)
 	_move_toward_position(_search_goal, 50.0)
-
-
-## Spy signal: seeing the hero starts a visible 1.4 s signal
-## (pulsing eye + "!"); only when it completes does the horde learn
-## the position. Death before that = no report.
-func _tick_spy(target: GamePlayer, delta: float) -> void:
-	if _spy_cooldown > 0.0:
-		return
-	if _spy_signal_timer < 0.0:
-		_spy_signal_timer = SPY_SIGNAL_SECONDS
-		_show_alert_label()
-		UISoundManager.play_ui_sound("weapon_swing.wav")
-		return
-	_spy_signal_timer -= delta
-	if _spy_signal_timer > 0.0:
-		return
-	_spy_signal_timer = -1.0
-	_spy_cooldown = SPY_REPORT_COOLDOWN
-	var game: Node = get_tree().current_scene
-	if game != null and game.has_method("relay_radio_report"):
-		game.call("relay_radio_report", self, target.global_position, [zombie_id])
-
-
-func _apply_spy_look() -> void:
-	_base_modulate = Color(0.55, 1.25, 1.15)
-	modulate = _base_modulate
-	if _spy_mark != null:
-		return
-	_spy_mark = Label.new()
-	_spy_mark.name = "SpyMark"
-	_spy_mark.text = "((◉))"
-	_spy_mark.add_theme_font_size_override("font_size", 36)
-	_spy_mark.add_theme_color_override("font_color",
-			Color(0.35, 0.95, 0.95))
-	_spy_mark.add_theme_color_override("font_outline_color",
-			Color(0.02, 0.08, 0.10))
-	_spy_mark.add_theme_constant_override("outline_size", 10)
-	_spy_mark.z_index = 11
-	_spy_mark.position = Vector2(-62.0, -104.0)
-	add_child(_spy_mark)
 
 
 func _find_nearest_alive_player(max_distance: float = INF) -> GamePlayer:
@@ -2338,10 +2030,6 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		# Killed with the fuse lit: defused by damage.
 		Analytics.track("elite_event", {"elite": "exploder",
 				"outcome": "defused"})
-	if is_screamer and special_action_code == SPECIAL_SCREAM:
-		# Killed mid-inhale: the priority play worked.
-		Analytics.track("elite_event", {"elite": "screamer",
-				"outcome": "interrupted"})
 	# Authoritative death (host/single only; clients get die_network):
 	# the game drops the coin reward so it replicates via the spawner.
 	var game: Node = _find_game()
@@ -2357,12 +2045,12 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_screamer or is_shieldbearer else (4 if is_runner else 0))), is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer else (4 if is_runner else 0))), is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_screamer else (6 if is_spitter else (4 if is_runner else 0))))
+				70 if is_boss else (10 if is_exploder or is_shieldbearer else (6 if is_spitter else (4 if is_runner else 0))))
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -2403,9 +2091,7 @@ func _die() -> void:
 	if _caravan_sack != null:
 		_caravan_sack.visible = false
 	_noise_lures.clear()
-	is_frenzied = false
 	eclipse_active = false
-	_frenzy_timer = 0.0
 	_echo_stun_timer = 0.0
 	_clear_echo_stun_label()
 	if animated_sprite != null:
@@ -2737,125 +2423,12 @@ static func blast_damage(max_damage: float, distance: float) -> float:
 	return max_damage * lerpf(1.0, 0.4, ratio)
 
 
-## Screamer inhale: plant, swell, ring on the ground for SCREAM_WINDUP.
-## Killing it, shoving it or echo-stunning it cuts the scream;
-## otherwise the pack inside the ring goes frenzied.
-func _screamer_attack(target: GamePlayer) -> void:
-	_can_attack = false
-	is_attacking = true
-	is_winding_up = true
-	special_action_code = SPECIAL_SCREAM
-	telegraph_direction = Vector2.RIGHT
-	telegraph_length = SCREAM_RADIUS
-	facing_left = target.global_position.x < global_position.x
-	_windup_interrupted = false
-	_windup_time = 0.0
-	_update_animation(false)
-	await get_tree().create_timer(SCREAM_WINDUP).timeout
-	is_winding_up = false
-	if not is_instance_valid(self) or dead:
-		return
-	special_action_code = SPECIAL_NONE
-	telegraph_direction = Vector2.ZERO
-	telegraph_length = 0.0
-	if _windup_interrupted or is_echo_stunned():
-		Analytics.track("elite_event", {"elite": "screamer",
-				"outcome": "interrupted"})
-		_scream_cooldown = 3.0
-	else:
-		_scream_cooldown = SCREAM_COOLDOWN
-		_release_scream()
-	await get_tree().create_timer(0.6).timeout
-	if is_instance_valid(self) and not dead:
-		_can_attack = true
-		is_attacking = false
-
-
-func _release_scream() -> void:
-	Analytics.track("elite_event", {"elite": "screamer",
-			"outcome": "screamed"})
-	_spawn_scream_wave(global_position)
-	UISoundManager.play_ui_sound("screamer_scream.wav")
-	if NetworkManager.is_host:
-		sync_scream_wave.rpc(global_position)
-	for node: Node in get_tree().get_nodes_in_group("enemy"):
-		if node == self or not node is GameZombie:
-			continue
-		var other := node as GameZombie
-		if other.dead or other.is_boss:
-			continue
-		if other.global_position.distance_to(global_position) <= SCREAM_RADIUS:
-			other.apply_frenzy(FRENZY_SECONDS)
-			if _known_hero_timer > 0.0:
-				other.learn_hero_position(_known_hero_pos)
-
-
-@rpc("authority", "call_remote", "reliable")
-func sync_scream_wave(at: Vector2) -> void:
-	_spawn_scream_wave(at)
-	UISoundManager.play_ui_sound("screamer_scream.wav")
-
-
-func _spawn_scream_wave(at: Vector2) -> void:
-	# Visual only: parent to the game scene, never the map (map
-	# node budgets count placed objects).
-	var parent: Node = get_tree().current_scene
-	if parent == null:
-		parent = get_parent()
-	if parent == null:
-		return
-	var wave := ScreamWave.new()
-	wave.radius = SCREAM_RADIUS
-	parent.add_child(wave)
-	wave.global_position = at
-
-
-## Pack zombies the scream would actually wake (boss excluded: it
-## does not take orders from a screamer).
-func _pack_in_scream_radius() -> int:
-	var count: int = 0
-	for node: Node in get_tree().get_nodes_in_group("enemy"):
-		if node == self or not node is GameZombie:
-			continue
-		var other := node as GameZombie
-		if other.dead or other.is_boss:
-			continue
-		if other.global_position.distance_to(global_position) <= SCREAM_RADIUS:
-			count += 1
-	return count
-
-
-## Frenzy: faster feet and full alert for a few seconds. Host/single
-## only; clients mirror is_frenzied for the violet pulse.
-func apply_frenzy(duration: float) -> bool:
-	if not NetworkManager.is_single and not NetworkManager.is_host:
-		return false
-	if dead or hp <= 0.0 or is_boss or duration <= 0.0:
-		return false
-	_frenzy_timer = maxf(_frenzy_timer, duration)
-	is_frenzied = true
-	_alerted = true
-	return true
-
-
 ## Eclipse feet: +18% but never past the cap, and never for the
 ## boss (enrage already speeds it) or the caravan (chase stays fair).
 func _move_speed() -> float:
 	if eclipse_active and not is_boss and not is_caravan:
 		return minf(speed * ECLIPSE_SPEED_MULT, ECLIPSE_SPEED_CAP)
 	return speed
-
-
-func frenzy_speed_multiplier() -> float:
-	return FRENZY_SPEED_MULT if is_frenzied else 1.0
-
-
-func _tick_frenzy(delta: float) -> void:
-	if _frenzy_timer <= 0.0:
-		return
-	_frenzy_timer = maxf(0.0, _frenzy_timer - delta)
-	if _frenzy_timer <= 0.0:
-		is_frenzied = false
 
 
 func _launch_acid_glob(direction: Vector2) -> void:
@@ -2895,8 +2468,7 @@ func _update_attack_telegraph(delta: float) -> void:
 		add_child(_telegraph)
 	var winding: bool = special_action_code == SPECIAL_LUNGE_WINDUP \
 			or special_action_code == SPECIAL_SPIT_WINDUP \
-			or special_action_code == SPECIAL_FUSE \
-			or special_action_code == SPECIAL_SCREAM
+			or special_action_code == SPECIAL_FUSE
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -2972,20 +2544,6 @@ func _apply_exploder_look() -> void:
 	_exploder_mark = ExploderMark.new()
 	_exploder_mark.name = "ExploderMark"
 	add_child(_exploder_mark)
-
-
-func _apply_screamer_look() -> void:
-	if _screamer_mark != null:
-		return
-	_base_modulate = SCREAMER_TINT
-	_base_sprite_scale = 1.12
-	modulate = _base_modulate
-	if animated_sprite != null:
-		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
-		animated_sprite.speed_scale = 0.95
-	_screamer_mark = ScreamerMark.new()
-	_screamer_mark.name = "ScreamerMark"
-	add_child(_screamer_mark)
 
 
 func _apply_shieldbearer_look() -> void:
@@ -3253,14 +2811,6 @@ func _update_telegraph_visual(delta: float) -> void:
 			if animated_sprite != null:
 				var swell: float = _base_sprite_scale * (1.0 + 0.22 * fuse_pulse)
 				animated_sprite.scale = Vector2.ONE * swell
-		elif special_action_code == SPECIAL_SCREAM:
-			# Inhale swell: violet pulse, chest filling before the cry.
-			var inhale: float = clampf(_windup_time / SCREAM_WINDUP, 0.0, 1.0)
-			modulate = _base_modulate.lerp(Color(1.15, 0.75, 2.1),
-					0.30 + 0.55 * inhale)
-			if animated_sprite != null:
-				var swell: float = _base_sprite_scale * (1.0 + 0.26 * inhale)
-				animated_sprite.scale = Vector2.ONE * swell
 		elif special_action_code == SPECIAL_LUNGE_WINDUP:
 			# Crouch squash before the leap, orange flash.
 			modulate = _base_modulate.lerp(Color(2.0, 1.1, 0.25),
@@ -3296,16 +2846,11 @@ func _update_telegraph_visual(delta: float) -> void:
 			animated_sprite.scale = Vector2.ONE * _base_sprite_scale \
 					* (1.0 + 0.18 * reveal_pulse)
 		return
-	elif eclipse_active and not is_caravan and not is_frenzied:
+	elif eclipse_active and not is_caravan:
 		# Amber eclipse glow: readable in the dark, reads as "faster".
-		var eclipse_pulse: float = 0.5 + 0.5 * sin(_frenzy_visual_time * 6.0)
+		var eclipse_pulse: float = 0.5 + 0.5 * sin(_eclipse_visual_time * 6.0)
 		modulate = _base_modulate.lerp(Color(2.7, 1.75, 0.65),
 				0.55 + 0.25 * eclipse_pulse)
-	elif is_frenzied:
-		# Violet frenzy pulse: this zombie was woken by a scream.
-		var frenzy_pulse: float = 0.5 + 0.5 * sin(_frenzy_visual_time * 12.0)
-		modulate = _base_modulate.lerp(Color(1.25, 0.82, 1.95),
-				0.45 + 0.35 * frenzy_pulse)
 	else:
 		modulate = _base_modulate
 	if animated_sprite != null and not is_equal_approx(animated_sprite.scale.x, _base_sprite_scale):
@@ -3362,8 +2907,7 @@ func _update_animation(moving: bool) -> void:
 	# otherwise the feet slide against the ground.
 	animated_sprite.speed_scale = 1.0 if is_attacking else \
 			(1.45 if is_runner else (0.9 if is_spitter else \
-			(1.35 if is_boss and boss_enraged else \
-					(1.35 if is_frenzied else 1.0))))
+			(1.35 if is_boss and boss_enraged else 1.0)))
 	if is_attacking and is_boss:
 		# Bat and stone throw have their own sheets, timed to the
 		# windup clocks; during recovery the action code clears, so

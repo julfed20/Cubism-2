@@ -1,6 +1,6 @@
 extends Node
 ## Owner feedback 2026-12-24 shots: seamless tutorial->wave 1,
-## medkit path/slot, caravan guide, radio operators + scream chain,
+## medkit path/slot, caravan guide,
 ## gun slot highlight. godot --resolution 2400x1080
 ## res://tools/feedback_shot.tscn -- out=/abs.png mode=seamless
 
@@ -59,24 +59,6 @@ func _ready() -> void:
 					player.get("global_position") + Vector2(1500, -500))
 			game.get_node("MapContainer/Entities").add_child(caravan)
 			await get_tree().create_timer(0.6).timeout
-		elif mode == "radio":
-			var base: Vector2 = player.get("global_position")
-			for i in range(7):
-				var z: Node = load("res://scenes/objects/Zombie.tscn").instantiate()
-				z.set("zombie_id", "shot_%d" % i)
-				if i == 0:
-					z.set("is_spy", true)
-					z.set("is_spy_scout", true)
-					z.set("global_position", base + Vector2(420, -160))
-				elif i == 1:
-					z.set("is_spy", true)
-					z.set("global_position", base + Vector2(760, 120))
-				else:
-					z.set("global_position", base + Vector2(
-							650.0 + float(i % 3) * 130.0,
-							-120.0 + float(i) * 80.0))
-				game.get_node("MapContainer/Entities").add_child(z)
-			await get_tree().create_timer(0.9).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var out := str(args.get("out", "/tmp/feedback.png"))

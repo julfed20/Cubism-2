@@ -59,7 +59,7 @@ func _wait_until_close(distance: float, timeout: float) -> float:
 		var all_close: bool = true
 		for zombie: GameZombie in _zombies:
 			# Perception (2026-12-24): the crowd knows where the
-			# hero is via screams/reports, refreshed like a chain.
+			# hero is (gunfire memory), refreshed while hunting.
 			zombie.learn_hero_position(_player.global_position)
 			if zombie.global_position.distance_to(_player.global_position) > distance:
 				all_close = false

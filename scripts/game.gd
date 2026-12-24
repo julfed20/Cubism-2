@@ -186,7 +186,6 @@ var _next_wave_zombie_id: int = 1
 var _runners_this_wave: int = 0
 var _spitters_this_wave: int = 0
 var _exploders_this_wave: int = 0
-var _screamers_this_wave: int = 0
 var _shieldbearers_this_wave: int = 0
 var _boss_spawned_wave: int = 0
 ## Secret boss (roadmap layer 2): opening every chest on the map
@@ -219,7 +218,6 @@ const UNSTABLE_EXIT_MAX: float = 520.0
 var unstable_portals_time_left: float = 0.0
 var _runner_hint_shown: bool = false
 var _spitter_hint_shown: bool = false
-var _spy_hint_shown: bool = false
 var _kills_since_ammo_drop: int = 0
 var _pending_portal_transfers: Dictionary = {}
 # In-run perks (scripts/perks.gd): host/single drafts 1-of-3 offers at
@@ -701,7 +699,6 @@ func _stage_instant_action(player: GamePlayer) -> void:
 	_runners_this_wave = 0
 	_spitters_this_wave = 0
 	_exploders_this_wave = 0
-	_screamers_this_wave = 0
 	_shieldbearers_this_wave = 0
 	if player.inventory.add_item("smg"):
 		for slot: int in player.inventory.max_slots:
@@ -865,7 +862,6 @@ func complete_tutorial() -> void:
 	_runners_this_wave = 0
 	_spitters_this_wave = 0
 	_exploders_this_wave = 0
-	_screamers_this_wave = 0
 	_shieldbearers_this_wave = 0
 	_wave_kill_quota = wave_kill_quota(1, 0)
 	_wave_kills_baseline = zombies_defeated
@@ -922,11 +918,11 @@ func caravan_node() -> GameZombie:
 	return null
 
 
-## Horde knowledge (owner 2026-12-24): monsters do NOT magically
-## know where the hero is. A spy that spots him, or loud gunfire,
-## reports a position; zombies then hunt that last-known spot and
-## search around it. Kill the spy before its signal and the horde
-## never learns.
+## Gunfire memory for map-placed zombies: loud shots tell them
+## roughly where the hero is (last-known spot, then search).
+## Wave zombies need no report -- they hunt the hero directly.
+## (Owner reversal 2026-12-24: no zombie calls, screams or
+## radio operators relaying the position; they broke the core.)
 func report_hero_position(at: Vector2, radius: float = INF) -> void:
 	for node: Node in entities.get_children():
 		if node is GameZombie and not (node as GameZombie).dead \
@@ -936,35 +932,6 @@ func report_hero_position(at: Vector2, radius: float = INF) -> void:
 				zombie.learn_hero_position(at)
 
 
-## Radio network: scout -> nearest operator -> horde operator ->
-## nearby ordinary zombies. Each hop is a visible signal delay on
-## the receiving operator, so killing one breaks the chain.
-func relay_radio_report(from_zombie: GameZombie, at: Vector2,
-		visited: Array) -> void:
-	var next_op: GameZombie = null
-	var best_dist: float = INF
-	for node: Node in entities.get_children():
-		if node is GameZombie and node != from_zombie:
-			var zombie := node as GameZombie
-			if zombie.dead or not zombie.is_spy \
-					or zombie.zombie_id in visited:
-				continue
-			var dist: float = zombie.global_position.distance_to(
-					from_zombie.global_position)
-			if dist < best_dist:
-				best_dist = dist
-				next_op = zombie
-	if next_op != null:
-		var next_visited: Array = visited.duplicate()
-		next_visited.append(next_op.zombie_id)
-		next_op.receive_radio_report(at, next_visited)
-	else:
-		# Last operator reached: broadcast to the pack around it.
-		report_hero_position(at, 950.0)
-
-
-## Gunfire is loud: shots tell zombies within earshot where the
-## hero roughly is (last-known spot, not a homing lock).
 func on_hero_gunshot(at: Vector2) -> void:
 	report_hero_position(at, 1100.0)
 
@@ -1056,12 +1023,6 @@ func _tick_context_tips() -> void:
 			if hud.call("show_context_tip", "dash_exploder",
 					tr("Exploder zombie! Get out of the ring — or kill it fast!"),
 					Rect2(), "dash"):
-				return
-		elif zombie.is_screamer and zombie.special_action_code == 5 \
-				and dist < 700.0:
-			if hud.call("show_context_tip", "screamer_priority",
-					tr("Screamer zombie! Kill it before it wakes the pack!"),
-					Rect2(), ""):
 				return
 		elif zombie.is_shieldbearer and zombie.shield_ratio > 0.0 \
 				and dist < 620.0:
@@ -1797,34 +1758,10 @@ static func exploder_speed(base_speed: float) -> float:
 	return base_speed * 0.92
 
 
-## Elite screamer (roadmap layer 2, second elite): from classic wave 8
-## every 9th spawn slot (offset clear of runner/spitter/exploder
-## slots), capped per wave; Battle Royale fields one in wave 2 so the
-## final wave's exploder + boss stay the climax. Pure, unit-tested.
-static func wave_zombie_is_screamer(wave: int, spawn_index: int,
-		screamers_this_wave: int, battle_royale: bool) -> bool:
-	if spawn_index % 9 != 6:
-		return false
-	if battle_royale:
-		return wave == 2 and screamers_this_wave < 1
-	if wave < 8:
-		return false
-	return screamers_this_wave < mini(1 + wave / 10, 2)
-
-
-static func screamer_hp(base_hp: float) -> float:
-	return base_hp * 1.3
-
-
-static func screamer_speed(base_speed: float) -> float:
-	return base_speed * 0.95
-
-
-## Elite shieldbearer (roadmap layer 2, third elite): from classic
-## wave 7 every 7th spawn slot (offset clear of runner/spitter/
-## exploder/screamer slots), capped per wave; Battle Royale fields
-## one in wave 1 so the elite ladder teaches flank (1), priority
-## (2), ring + boss (3). Pure, unit-tested.
+## Elite shieldbearer (roadmap layer 2): from classic wave 7
+## every 7th spawn slot (offset clear of runner/spitter/exploder
+## slots), capped per wave; Battle Royale fields one in wave 1.
+## Pure, unit-tested.
 static func wave_zombie_is_shieldbearer(wave: int, spawn_index: int,
 		shieldbearers_this_wave: int, battle_royale: bool) -> bool:
 	if spawn_index % 7 != 3:
@@ -1985,7 +1922,6 @@ func _tick_waves(delta: float) -> void:
 			_runners_this_wave = 0
 			_spitters_this_wave = 0
 			_exploders_this_wave = 0
-			_screamers_this_wave = 0
 			_shieldbearers_this_wave = 0
 			_wave_kill_quota = wave_kill_quota(wave_number, 0)
 			_wave_kills_baseline = zombies_defeated
@@ -2150,11 +2086,10 @@ func _wave_spawn_position() -> Vector2:
 func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
 		is_boss: bool = false, is_spitter: bool = false,
-		is_exploder: bool = false, is_screamer: bool = false,
+		is_exploder: bool = false,
 		is_shieldbearer: bool = false,
 		is_caravan: bool = false,
-		is_secret_boss: bool = false,
-		is_spy: bool = false) -> GameZombie:
+		is_secret_boss: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -2169,13 +2104,10 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_boss = is_boss
 	zombie.is_spitter = is_spitter
 	zombie.is_exploder = is_exploder
-	zombie.is_screamer = is_screamer
 	zombie.is_shieldbearer = is_shieldbearer
 	zombie.is_caravan = is_caravan
 	zombie.is_secret_boss = is_secret_boss
 	zombie.eclipse_active = eclipse_time_left > 0.0
-	zombie.is_spy = is_spy
-	zombie.is_spy_scout = is_spy and zombie_id.ends_with("_2")
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
 	zombie.hunts_always = true
@@ -2226,17 +2158,8 @@ func _spawn_wave_zombie() -> void:
 		speed = exploder_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
 		match_status = "Exploder zombie! Out of the ring!"
-	var is_screamer: bool = not is_runner and not is_spitter \
-			and not is_exploder and wave_zombie_is_screamer(wave_number,
-				spawn_index, _screamers_this_wave, is_battle_royale_mode())
-	if is_screamer:
-		_screamers_this_wave += 1
-		hp = screamer_hp(hp)
-		speed = screamer_speed(wave_zombie_speed(wave_number)) \
-				* randf_range(0.95, 1.05)
-		match_status = "Screamer zombie! Kill it first!"
 	var is_shieldbearer: bool = not is_runner and not is_spitter \
-			and not is_exploder and not is_screamer \
+			and not is_exploder \
 			and wave_zombie_is_shieldbearer(wave_number, spawn_index,
 				_shieldbearers_this_wave, is_battle_royale_mode())
 	if is_shieldbearer:
@@ -2245,38 +2168,30 @@ func _spawn_wave_zombie() -> void:
 		speed = shieldbearer_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
 		match_status = "Shield zombie! Flank it!"
-	var is_spy: bool = wave_zombie_is_spy(wave_number, spawn_index,
-			is_runner or is_spitter or is_exploder or is_screamer
-			or is_shieldbearer)
-	if is_spy and not _spy_hint_shown:
-		_spy_hint_shown = true
-		match_status = "Radio zombie! Kill it before it reports you!"
 	var zombie: GameZombie = _arm_adaptive_zombie(_make_wave_zombie(
 			zombie_id, at, hp, speed, is_runner, damage, false,
-			is_spitter, is_exploder, is_screamer, is_shieldbearer))
+			is_spitter, is_exploder, is_shieldbearer))
 	entities.add_child(zombie, true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
-				false, is_spitter, is_exploder, is_screamer, is_shieldbearer,
-				false, false, is_spy)
+				false, is_spitter, is_exploder, is_shieldbearer,
+				false, false)
 
 
 @rpc("authority", "call_remote", "reliable")
 func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_runner: bool = false, damage: float = 10.0,
 		is_boss: bool = false, is_spitter: bool = false,
-		is_exploder: bool = false, is_screamer: bool = false,
+		is_exploder: bool = false,
 		is_shieldbearer: bool = false,
 		is_caravan: bool = false,
-		is_secret_boss: bool = false,
-		is_spy: bool = false) -> void:
+		is_secret_boss: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
 			is_runner, damage, is_boss, is_spitter, is_exploder,
-			is_screamer, is_shieldbearer, is_caravan,
-			is_secret_boss), true)
+			is_shieldbearer, is_caravan, is_secret_boss), true)
 
 
 ## Loot caravan (roadmap layer 2, first random match event): a golden
@@ -2286,21 +2201,6 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 ## clears -- it is a chase moment, never a blocker. Classic waves
 ## 4/7/13/16... (never a boss wave), Battle Royale wave 2. Pure
 ## cadence/stats, unit-tested.
-## Spy zombie cadence: from wave 2, one plain slot per wave is a
-## scout that reports the hero to the horde. Pure, unit-tested.
-static func wave_zombie_is_spy(wave: int, spawn_index: int,
-		is_special: bool) -> bool:
-	if is_special or wave < 2:
-		return false
-	# Two radio operators: slot 2 scouts for the hero, slot 5 stays
-	# in the centre of the horde and relays to the pack.
-	return spawn_index == 2 or spawn_index == 5
-
-
-static func wave_zombie_is_spy_scout(spawn_index: int) -> bool:
-	return spawn_index == 2
-
-
 static func wave_has_caravan(wave: int, battle_royale: bool) -> bool:
 	if battle_royale:
 		return wave == 2
@@ -2325,11 +2225,11 @@ func _spawn_caravan() -> void:
 	var hp: float = caravan_hp(wave_zombie_hp(wave_number))
 	var speed: float = caravan_speed(wave_number)
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
-			false, 0.0, false, false, false, false, false, true), true)
+			false, 0.0, false, false, false, false, true), true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, false, 0.0,
-				false, false, false, false, false, true)
+				false, false, false, false, true)
 	match_status = "Loot caravan — catch it!"
 	UISoundManager.play_ui_sound("caravan_jingle.wav")
 	Analytics.track("match_event", {"event": "loot_caravan",
@@ -2593,12 +2493,12 @@ func _spawn_secret_boss() -> void:
 	var hp: float = secret_boss_hp(wave_number)
 	var damage: float = boss_bat_damage(maxi(wave_number, 4))
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp,
-			boss_speed(), false, damage, true, false, false, false,
+			boss_speed(), false, damage, true, false, false,
 			false, false, true), true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, boss_speed(), false,
-				damage, true, false, false, false, false, false, true)
+				damage, true, false, false, false, false, true)
 	match_status = "The Chest Keeper awakens!"
 	UISoundManager.play_ui_sound("caravan_jingle.wav")
 	Analytics.track("match_event", {"event": "secret_boss",
@@ -3448,7 +3348,7 @@ func client_game_ready() -> void:
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_") or (node as GameZombie).zombie_id.begins_with("secret_boss_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_screamer, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss, wave_zombie.is_spy)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))

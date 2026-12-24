@@ -81,6 +81,21 @@ Rules agreed with the owner (2026-12-22):
   hidden_files/boss-damage-fix-shots/ via
   tools/boss_damage_shot (2400x1080, HP 150 -> bite 140 -> bat
   115 -> second bat 90).
+- Zombie calls/screams/radio operators REMOVED 2026-12-24 (owner
+  reversal, evening): "they break the core gameplay" -- the elite
+  screamer (pack-waking cry + frenzy), the ordinary zombie scream
+  chain (caterpillar) and the radio-operator/spy relay are deleted
+  completely: spawn cadences, type flags, marks/rings/waves,
+  sounds, tips/statuses, RU/EN/SAH strings, elite_event screamer
+  analytics, RPC/replication fields and their tests/harness.
+  Core restored: wave zombies hunt the nearest living hero
+  directly across the map (hunts_always honoured in AI again);
+  only map-placed zombies wait for sight/gunfire memory.
+  tests/no_zombie_calls_test.gd in run_all (no trace tokens, no
+  cadence, far zombie walks to the hero and bites);
+  perception_spy_medkit_test renamed perception_medkit_test.
+  Do not re-add these systems. Historical entries below describe
+  the removed systems as they were when shipped to main.
 - Secrets shelf + second secret, Dark Hunter 2026-12-24 (rotation
   sprint, backlog #3 remainder + #2 secrets): the contracts screen
   now carries a compact secrets shelf -- "SECRETS FOUND: n / 2",
@@ -2042,7 +2057,7 @@ next game.
    icons done 2026-12-24 (see Completed); maybe a second pool wave
    once combinations prove out. Do not add flat
    +damage perks -- combinations carry the run.
-2. [Volume: situations, not content] Elite exploder + screamer +
+2. [Volume: situations, not content] Elite exploder +
    shieldbearer + loot caravan event + secret Chest Keeper boss
    done 2026-12-24 (see Completed). Remainder, one at a time, each
    built for a clippable moment: more random match events (eclipse done

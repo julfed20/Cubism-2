@@ -4,7 +4,7 @@ extends SceneTree
 # + landing ring while selected, ring == blast radius, preview
 # landing == real landing (wall-shortened too). Boss: stone arc +
 # landing ring during the whole throw windup, bat strike ring during
-# the bat windup. Spitter/runner/exploder/screamer telegraphs already
+# the bat windup. Spitter/runner/exploder telegraphs already
 # exist and are covered by dash_threats/elite tests.
 
 class Arena extends "res://scripts/game.gd":
