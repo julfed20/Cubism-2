@@ -111,6 +111,11 @@ const SECRETS: Dictionary = {
 		"found": "One vortex crushed 5 of its own pack. Baited perfectly!",
 		"hint": "A whirlpool ring can crush its own pack…",
 	},
+	"wildfire": {
+		"name": "WILDFIRE",
+		"found": "One ember fire burned 5 of its own pack. Baited perfectly!",
+		"hint": "A fire ring can burn its own pack…",
+	},
 	"acid_bath": {
 		"name": "ACID BATH",
 		"found": "One acid pool melted 5 of its own pack. Baited perfectly!",

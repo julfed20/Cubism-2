@@ -204,6 +204,7 @@ var _freezers_this_wave: int = 0
 var _lobbers_this_wave: int = 0
 var _shockers_this_wave: int = 0
 var _vortexes_this_wave: int = 0
+var _embers_this_wave: int = 0
 ## Split families awaiting their minis (family-reunion secret):
 ## family_id -> {deadline_msec, remaining}. Host/single only.
 var _split_families: Dictionary = {}
@@ -348,6 +349,22 @@ func note_whirlpool() -> void:
 		return
 	var first_time: bool = GameState.mark_secret_found("whirlpool")
 	Analytics.track("match_event", {"event": "secret_whirlpool",
+			"outcome": "found", "wave": wave_number,
+			"mode": "classic",
+			"map": NetworkManager.map_name.to_lower(),
+			"first_time": first_time})
+	UISoundManager.play_ui_sound("caravan_jingle.wav")
+	if not match_finished:
+		match_status = "NEW SECRET FOUND!"
+
+
+## Twenty-second secret, Wildfire: one ember fire burned
+## five of its own pack. Bait the ring, dash out.
+func note_wildfire() -> void:
+	if is_battle_royale_mode() or GameState.secret_found("wildfire"):
+		return
+	var first_time: bool = GameState.mark_secret_found("wildfire")
+	Analytics.track("match_event", {"event": "secret_wildfire",
 			"outcome": "found", "wave": wave_number,
 			"mode": "classic",
 			"map": NetworkManager.map_name.to_lower(),
@@ -934,6 +951,7 @@ func _stage_instant_action(player: GamePlayer) -> void:
 	_lobbers_this_wave = 0
 	_shockers_this_wave = 0
 	_vortexes_this_wave = 0
+	_embers_this_wave = 0
 	if player.inventory.add_item("smg"):
 		for slot: int in player.inventory.max_slots:
 			if str(player.inventory.get_slot(slot).get("id", "")) == "smg":
@@ -1110,6 +1128,7 @@ func complete_tutorial() -> void:
 	_lobbers_this_wave = 0
 	_shockers_this_wave = 0
 	_vortexes_this_wave = 0
+	_embers_this_wave = 0
 	_wave_kill_quota = wave_kill_quota(1, 0)
 	_wave_kills_baseline = zombies_defeated
 	_wave_pending_spawns = wave_size(1)
@@ -1379,6 +1398,12 @@ func _tick_context_tips() -> void:
 				zombie.special_action_code == 23):
 			if hud.call("show_context_tip", "vortex_ring",
 					tr("Vortex zombie! Its whirlpool drags its own pack in — dash out of the ring!"),
+					Rect2(), "dash"):
+				return
+		elif zombie.is_ember and dist < 820.0 and (
+				zombie.special_action_code == 24):
+			if hud.call("show_context_tip", "ember_ring",
+					tr("Ember zombie! Its fire ring ignites its own pack — dash out of the ring!"),
 					Rect2(), "dash"):
 				return
 		elif zombie.is_splitter and dist < 620.0:
@@ -2444,6 +2469,29 @@ static func vortex_speed(base_speed: float) -> float:
 	return base_speed * 0.90
 
 
+## Elite ember (roadmap layer 2): from classic wave 21 every
+## 59th spawn slot (offset clear of the other elite slots),
+## capped per wave; Battle Royale fields one in wave 2. Pure,
+## unit-tested.
+static func wave_zombie_is_ember(wave: int, spawn_index: int,
+		embers_this_wave: int, battle_royale: bool) -> bool:
+	if spawn_index % 59 != 43:
+		return false
+	if battle_royale:
+		return wave == 2 and embers_this_wave < 1
+	if wave < 21:
+		return false
+	return embers_this_wave < mini(1 + wave / 40, 2)
+
+
+static func ember_hp(base_hp: float) -> float:
+	return base_hp * 1.15
+
+
+static func ember_speed(base_speed: float) -> float:
+	return base_speed * 0.90
+
+
 ## Split minis: frail and quick, bite softer than the wave zombie.
 ## Speed caps under the hero's 200 so the scatter stays escapable.
 static func split_mini_hp(base_hp: float) -> float:
@@ -2619,6 +2667,7 @@ func _tick_waves(delta: float) -> void:
 			_lobbers_this_wave = 0
 			_shockers_this_wave = 0
 			_vortexes_this_wave = 0
+			_embers_this_wave = 0
 			_wave_kill_quota = wave_kill_quota(wave_number, 0)
 			_wave_kills_baseline = zombies_defeated
 			_wave_pending_spawns = wave_size(wave_number)
@@ -2818,7 +2867,8 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_freezer: bool = false,
 		is_lobber: bool = false,
 		is_shocker: bool = false,
-		is_vortex: bool = false) -> GameZombie:
+		is_vortex: bool = false,
+		is_ember: bool = false) -> GameZombie:
 	var zombie: GameZombie = ZOMBIE_SCENE.instantiate() as GameZombie
 	zombie.name = zombie_id
 	zombie.zombie_id = zombie_id
@@ -2851,6 +2901,7 @@ func _make_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 	zombie.is_lobber = is_lobber
 	zombie.is_shocker = is_shocker
 	zombie.is_vortex = is_vortex
+	zombie.is_ember = is_ember
 	zombie.eclipse_active = eclipse_time_left > 0.0
 	if is_boss:
 		zombie.boss_stone_damage = boss_stone_damage(wave_number)
@@ -3084,18 +3135,35 @@ func _spawn_wave_zombie() -> void:
 		speed = vortex_speed(wave_zombie_speed(wave_number)) \
 				* randf_range(0.95, 1.05)
 		match_status = "Vortex zombie! Mind the ring!"
+	var is_ember: bool = not is_runner and not is_spitter \
+			and not is_exploder and not is_shieldbearer \
+			and not is_splitter and not is_charger \
+			and not is_mender and not is_burrower \
+			and not is_leaper and not is_hooker \
+			and not is_blinker and not is_thief \
+			and not is_planter and not is_freezer \
+			and not is_lobber and not is_shocker \
+			and not is_vortex \
+			and wave_zombie_is_ember(wave_number, spawn_index,
+					_embers_this_wave, is_battle_royale_mode())
+	if is_ember:
+		_embers_this_wave += 1
+		hp = ember_hp(hp)
+		speed = ember_speed(wave_zombie_speed(wave_number)) \
+				* randf_range(0.95, 1.05)
+		match_status = "Ember zombie! Mind the ring!"
 	var zombie: GameZombie = _arm_adaptive_zombie(_make_wave_zombie(
 			zombie_id, at, hp, speed, is_runner, damage, false,
 			is_spitter, is_exploder, is_shieldbearer, false, false,
 			is_splitter, false, "", is_charger, is_mender,
-			is_burrower, is_leaper, is_hooker, is_blinker, is_thief, is_planter, is_freezer, is_lobber, is_shocker, is_vortex))
+			is_burrower, is_leaper, is_hooker, is_blinker, is_thief, is_planter, is_freezer, is_lobber, is_shocker, is_vortex, is_ember))
 	entities.add_child(zombie, true)
 	if NetworkManager.is_host:
 		_configure_synchronizers_for_entity(_find_zombie(zombie_id))
 		sync_wave_zombie.rpc(zombie_id, at, hp, speed, is_runner, damage,
 				false, is_spitter, is_exploder, is_shieldbearer,
 				false, false, is_splitter, false, "", is_charger, is_mender,
-				is_burrower, is_leaper, is_hooker, is_blinker, is_thief, is_planter, is_freezer, is_lobber, is_shocker, is_vortex)
+				is_burrower, is_leaper, is_hooker, is_blinker, is_thief, is_planter, is_freezer, is_lobber, is_shocker, is_vortex, is_ember)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -3120,14 +3188,15 @@ func sync_wave_zombie(zombie_id: String, at: Vector2, hp: float, speed: float,
 		is_freezer: bool = false,
 		is_lobber: bool = false,
 		is_shocker: bool = false,
-		is_vortex: bool = false) -> void:
+		is_vortex: bool = false,
+		is_ember: bool = false) -> void:
 	if not NetworkManager.is_client or _find_zombie(zombie_id) != null:
 		return
 	entities.add_child(_make_wave_zombie(zombie_id, at, hp, speed,
 			is_runner, damage, is_boss, is_spitter, is_exploder,
 			is_shieldbearer, is_caravan, is_secret_boss, is_splitter,
 			is_split_mini, split_family_id, is_charger, is_mender,
-			is_burrower, is_leaper, is_hooker, is_blinker, is_thief, is_planter, is_freezer, is_lobber, is_shocker, is_vortex), true)
+			is_burrower, is_leaper, is_hooker, is_blinker, is_thief, is_planter, is_freezer, is_lobber, is_shocker, is_vortex, is_ember), true)
 
 
 ## Elite planter bomb (host/single): the damaging bomb lives
@@ -4290,7 +4359,7 @@ func _apply_wind_push(delta: float) -> void:
 			var elite: bool = zombie.is_exploder \
 					or zombie.is_shieldbearer \
 					or zombie.is_splitter or zombie.is_charger or zombie.is_mender \
-					or zombie.is_burrower or zombie.is_leaper or zombie.is_hooker or zombie.is_blinker or zombie.is_thief or zombie.is_planter or zombie.is_freezer or zombie.is_lobber or zombie.is_shocker or zombie.is_vortex
+					or zombie.is_burrower or zombie.is_leaper or zombie.is_hooker or zombie.is_blinker or zombie.is_thief or zombie.is_planter or zombie.is_freezer or zombie.is_lobber or zombie.is_shocker or zombie.is_vortex or zombie.is_ember
 			zombie.knockback_velocity = _wind_dir \
 					* wind_push_speed(false, zombie.is_boss, elite)
 	_wind_hero_push_timer -= delta
@@ -5359,7 +5428,7 @@ func client_game_ready() -> void:
 			})
 		elif node is GameZombie and not (node as GameZombie).dead and ((node as GameZombie).zombie_id.begins_with("wave") or (node as GameZombie).zombie_id.begins_with("boss_") or (node as GameZombie).zombie_id.begins_with("caravan_") or (node as GameZombie).zombie_id.begins_with("secret_boss_") or (node as GameZombie).zombie_id.begins_with("split_")):
 			var wave_zombie := node as GameZombie
-			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss, wave_zombie.is_splitter, wave_zombie.is_split_mini, wave_zombie.split_family_id, wave_zombie.is_charger, wave_zombie.is_mender, wave_zombie.is_burrower, wave_zombie.is_leaper, wave_zombie.is_hooker, wave_zombie.is_blinker, wave_zombie.is_thief, wave_zombie.is_planter, wave_zombie.is_freezer, wave_zombie.is_lobber, wave_zombie.is_shocker, wave_zombie.is_vortex)
+			sync_wave_zombie.rpc_id(client_id, wave_zombie.zombie_id, wave_zombie.global_position, wave_zombie.hp, wave_zombie.speed, wave_zombie.is_runner, wave_zombie.attack_damage, wave_zombie.is_boss, wave_zombie.is_spitter, wave_zombie.is_exploder, wave_zombie.is_shieldbearer, wave_zombie.is_caravan, wave_zombie.is_secret_boss, wave_zombie.is_splitter, wave_zombie.is_split_mini, wave_zombie.split_family_id, wave_zombie.is_charger, wave_zombie.is_mender, wave_zombie.is_burrower, wave_zombie.is_leaper, wave_zombie.is_hooker, wave_zombie.is_blinker, wave_zombie.is_thief, wave_zombie.is_planter, wave_zombie.is_freezer, wave_zombie.is_lobber, wave_zombie.is_shocker, wave_zombie.is_vortex, wave_zombie.is_ember)
 		elif node is NoiseLure and (node as NoiseLure).is_active():
 			var lure := node as NoiseLure
 			sync_noise_lure.rpc_id(client_id, lure.global_position, lure._remaining, lure.attraction_radius, str(lure.name))

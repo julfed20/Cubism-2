@@ -47,7 +47,8 @@ func _run() -> void:
 			"wind_rider", "silenced_mender", "mole_whacker",
 			"first_to_crate", "anti_air", "sudden_guest", "cut_the_line",
 			"golden_catch", "doorstep", "caught_thief", "friendly_fire",
-			"ice_statues", "acid_bath", "chain_reaction", "whirlpool"],
+			"ice_statues", "acid_bath", "chain_reaction", "whirlpool",
+			"wildfire"],
 			"secret shelf catalog must list all shipped secrets")
 
 	# Count only counts shelf secrets, not unknown legacy ids.
@@ -67,7 +68,7 @@ func _run() -> void:
 	_check(shelf != null, "contracts screen must show the secrets shelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
-		_check(text.contains("1 / 21"),
+		_check(text.contains("1 / 22"),
 				"shelf must show the found count")
 		_check(text.contains("???"),
 				"locked secret must stay a ??? silhouette")
@@ -90,7 +91,8 @@ func _run() -> void:
 				and not text.contains("ICE STATUES")
 				and not text.contains("ACID BATH")
 				and not text.contains("CHAIN REACTION")
-				and not text.contains("WHIRLPOOL"),
+				and not text.contains("WHIRLPOOL")
+				and not text.contains("WILDFIRE"),
 				"locked secret names must not be spoiled")
 	screen.queue_free()
 	await process_frame
@@ -108,7 +110,8 @@ func _run() -> void:
 			"ice_statues": true,
 			"acid_bath": true,
 			"chain_reaction": true,
-			"whirlpool": true}
+			"whirlpool": true,
+			"wildfire": true}
 	screen = scene.instantiate()
 	root.add_child(screen)
 	await process_frame
@@ -116,7 +119,7 @@ func _run() -> void:
 	shelf = screen.get_node_or_null("Margin/Content/SecretsShelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
-		_check(text.contains("21 / 21"), "full shelf must show 21 / 21")
+		_check(text.contains("22 / 22"), "full shelf must show 22 / 22")
 		_check(not text.contains("???"),
 				"full shelf must have no locked silhouette")
 	screen.queue_free()

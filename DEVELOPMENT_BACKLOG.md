@@ -16,6 +16,34 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Elite ember + twenty-second secret Wildfire 2026-12-25
+  (rotation lane cubism2, backlog #2): an ember-orange zombie
+  with a flame mark (classic wave 21+, slot %59==43, cap 1-2;
+  BR wave 2 one; HP x1.15, speed x0.90) that channels a fire
+  ring (exact 260 radius, flame tongues on the rim) around
+  itself for 0.85 s, then ignites its own pack inside: the
+  pack burns 22 a 0.4 s tick for 3.2 s (elites/boss half,
+  caravan exempt, underground/blink-gone untouched) and the
+  fire spreads zombie to zombie within 95, the hero inside
+  the ring burns 0.35x bite a tick. Bait the ring into the
+  horde, dash out -- five pack kills from one fire earn the
+  twenty-second secret; shelf now twenty-two cards.
+  Shove/echo interrupt the channel; killing the ember puts
+  the fire out. Host owns channel/burn, clients see the ring
+  via replicated telegraph state, burning shells via show_burn
+  RPC and the spawn/late-join flag; tip/status RU/EN/SAH,
+  synthesized channel/ignite sounds
+  (tools/generate_ember_assets.py), analytics elite_event
+  ember interrupted/hero_burned/pack_burned/pack_lit/dodged +
+  secret_wildfire. tests/elite_ember_test.gd in run_all
+  (cadence/caps/stats, channel telegraph, burn + spread +
+  secret, far pack untouched, echo interrupt ignites nothing,
+  leaving the ring dodges); run_all ALL PASS (100).
+  Screenshots hidden_files/ember-elite/screenshots/ +
+  tools/screenshots/ember-*.jpg, harness tools/ember_shot.
+  Not published yet; ships in the next morning build. Phone /
+  two-peer online not checked.
+
 - Elite vortex + twenty-first secret Whirlpool 2026-12-25
   (rotation lane cubism2, backlog #2): a teal zombie with a
   spiral mark (classic wave 20+, slot %53==37, cap 1-2;

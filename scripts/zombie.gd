@@ -320,6 +320,27 @@ const VORTEX_CORE_HERO_MULT: float = 0.4
 const VORTEX_SECRET_PACK_KILLS: int = 5
 const VORTEX_COOLDOWN: float = 8.5
 const VORTEX_RECOVERY: float = 0.6
+## Elite ember (roadmap layer 2): an ember-orange zombie with
+## a flame mark that channels a fire ring around itself, then
+## ignites everything inside: its own pack burns over time and
+## the fire spreads zombie to zombie, the hero inside burns
+## too. Bait the ring into the horde, dash out, and five pack
+## kills from one fire earn the twenty-second secret. Shove/
+## echo interrupt the channel; killing the ember puts the
+## fire out. Boss and caravan never ignite.
+const SPECIAL_EMBER_CHANNEL: int = 24
+const EMBER_TINT := Color(1.55, 0.82, 0.48)
+const EMBER_TRIGGER_RANGE: float = 470.0
+const EMBER_CHANNEL: float = 0.85
+const EMBER_RADIUS: float = 260.0
+const EMBER_BURN_SECONDS: float = 3.2
+const EMBER_TICK: float = 0.4
+const EMBER_PACK_TICK_DAMAGE: float = 22.0
+const EMBER_HERO_TICK_MULT: float = 0.35
+const EMBER_SPREAD_RADIUS: float = 95.0
+const EMBER_SECRET_PACK_KILLS: int = 5
+const EMBER_COOLDOWN: float = 8.5
+const EMBER_RECOVERY: float = 0.6
 ## Elite shieldbearer (roadmap layer 2): a
 ## slate zombie carrying a big wooden door-shield. Bullets hitting
 ## the shield cone in front of it clank off and crack the shield
@@ -807,6 +828,24 @@ class AttackTelegraph:
 					arm.append(Vector2(cos(a), sin(a)) \
 							* length * (1.0 - 0.72 * t))
 				draw_polyline(arm, Color(0.75, 1.0, 0.95, 0.90), 6.0, true)
+		elif kind == 24:
+			# Ember channel/burn: the ring IS the ignite radius,
+			# centred on the ember; flame tongues lick upward
+			# around the rim so the fire reads before it starts.
+			draw_circle(Vector2.ZERO, length,
+					Color(1.0, 0.42, 0.10, 0.10 + 0.07 * pulse))
+			draw_arc(Vector2.ZERO, length, 0.0, TAU, 64,
+					Color(1.0, 0.55, 0.15, 0.75 + 0.25 * pulse), 7.0, true)
+			for k: int in 12:
+				var a: float = TAU * float(k) / 12.0 + _time * 1.5
+				var base_p: Vector2 = Vector2(cos(a), sin(a)) * length
+				var flick: float = 26.0 + 16.0 * sin(_time * 11.0 + float(k) * 1.7)
+				var tongue := PackedVector2Array([
+					base_p + Vector2(-13, 0).rotated(a),
+					base_p + Vector2(0, -flick - 18.0),
+					base_p + Vector2(13, 0).rotated(a)])
+				draw_colored_polygon(tongue,
+						Color(1.0, 0.62, 0.16, 0.85))
 		elif kind == 9:
 			# Mender channel: green ring IS the heal radius.
 			draw_circle(Vector2.ZERO, length, Color(0.30, 0.95, 0.45, 0.10 + 0.06 * pulse))
@@ -1242,6 +1281,72 @@ class VortexMark:
 			draw_polyline(arm, Color(0.80, 1.0, 0.95, 0.98), 4.5, true)
 
 
+## Flame mark over the ember so the fire reads at a glance.
+class EmberMark:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 3
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 9.0)
+		var ring := PackedVector2Array()
+		for i: int in 33:
+			var a: float = TAU * float(i) / 32.0
+			ring.append(Vector2(cos(a) * 50.0,
+					36.0 + sin(a) * 16.0))
+		draw_polyline(ring, Color(1.0, 0.55, 0.15,
+				0.55 + 0.40 * pulse), 6.0, true)
+		var bob: float = sin(_time * 6.0) * 4.0
+		var c := Vector2(0, -74.0 + bob)
+		var sway: float = sin(_time * 7.0) * 5.0
+		var outer := PackedVector2Array([
+			c + Vector2(-17, 20), c + Vector2(-19, -2),
+			c + Vector2(-8, -14), c + Vector2(sway, -38),
+			c + Vector2(9, -12), c + Vector2(18, 0),
+			c + Vector2(16, 20)])
+		draw_colored_polygon(outer, Color(0.35, 0.12, 0.02, 0.95))
+		var mid := PackedVector2Array([
+			c + Vector2(-12, 18), c + Vector2(-13, 0),
+			c + Vector2(-5, -10), c + Vector2(sway * 0.7, -28),
+			c + Vector2(7, -8), c + Vector2(12, 2),
+			c + Vector2(11, 18)])
+		draw_colored_polygon(mid, Color(1.0, 0.50, 0.12, 0.98))
+		var inner := PackedVector2Array([
+			c + Vector2(-6, 17), c + Vector2(-6, 4),
+			c + Vector2(sway * 0.4, -14), c + Vector2(6, 5),
+			c + Vector2(6, 17)])
+		draw_colored_polygon(inner, Color(1.0, 0.85, 0.35, 0.98))
+
+
+## Burning shell on a zombie the ember fire caught: flickering
+## flame tongues around the body. Host ticks the burn; clients
+## mirror the shell through show_burn.
+class BurnShell:
+	extends Node2D
+	var _time: float = 0.0
+	func _ready() -> void:
+		z_index = 4
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+	func _draw() -> void:
+		for k: int in 5:
+			var x: float = -30.0 + 15.0 * float(k)
+			var flick: float = 30.0 + 18.0 * sin(_time * 13.0 + float(k) * 2.1)
+			var sway: float = sin(_time * 9.0 + float(k)) * 6.0
+			var tongue := PackedVector2Array([
+				Vector2(x - 10, 34), Vector2(x + sway, 34 - flick - 26.0),
+				Vector2(x + 10, 34)])
+			draw_colored_polygon(tongue, Color(1.0, 0.48, 0.10, 0.80))
+			var inner := PackedVector2Array([
+				Vector2(x - 5, 34), Vector2(x + sway * 0.6, 34 - flick * 0.6 - 12.0),
+				Vector2(x + 5, 34)])
+			draw_colored_polygon(inner, Color(1.0, 0.85, 0.35, 0.90))
+
+
 ## Chain-lightning arcs of one shocker nova: a free-standing
 ## visual that fades fast; the host owns damage and stun.
 class ShockArcs:
@@ -1413,7 +1518,7 @@ class AcidMortar:
 						or other.is_leaper or other.is_hooker \
 						or other.is_blinker or other.is_thief \
 						or other.is_planter or other.is_freezer \
-						or other.is_lobber or other.is_shocker or other.is_vortex:
+						or other.is_lobber or other.is_shocker or other.is_vortex or other.is_ember:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 60.0)
 				if other.dead:
@@ -1530,7 +1635,7 @@ class PlanterBomb:
 							or other.is_mender or other.is_burrower \
 							or other.is_leaper or other.is_hooker \
 							or other.is_blinker or other.is_thief \
-							or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker or other.is_vortex:
+							or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker or other.is_vortex or other.is_ember:
 						dmg *= 0.5
 					other.take_damage(dmg, global_position, 420.0)
 					if other.dead:
@@ -2070,6 +2175,13 @@ var _shock_cooldown: float = 3.8
 var is_vortex: bool = false
 var _vortex_mark: VortexMark
 var _vortex_cooldown: float = 4.0
+var is_ember: bool = false
+var _ember_mark: EmberMark
+var _ember_cooldown: float = 4.2
+## Seconds of ember fire left on this zombie (visual shell;
+## the ember's own loop owns the burn damage on the host).
+var _burn_timer: float = 0.0
+var _burn_shell: BurnShell
 ## Frozen solid by a freezer nova: seconds left as a statue.
 ## Host ticks the authoritative timer; clients mirror it for
 ## the ice shell through show_frost.
@@ -2268,6 +2380,8 @@ func _ready() -> void:
 		_apply_shocker_look()
 	elif is_vortex:
 		_apply_vortex_look()
+	elif is_ember:
+		_apply_ember_look()
 	elif is_caravan:
 		_apply_caravan_look()
 	elif WinterTheme.is_active() and animated_sprite != null:
@@ -2317,6 +2431,8 @@ func _physics_process(delta: float) -> void:
 	_lob_cooldown = maxf(0.0, _lob_cooldown - delta)
 	_shock_cooldown = maxf(0.0, _shock_cooldown - delta)
 	_vortex_cooldown = maxf(0.0, _vortex_cooldown - delta)
+	_ember_cooldown = maxf(0.0, _ember_cooldown - delta)
+	_burn_timer = maxf(0.0, _burn_timer - delta)
 	_tick_frost(delta)
 	_spit_cooldown = maxf(0.0, _spit_cooldown - delta)
 	_tick_shield(delta)
@@ -2403,6 +2519,16 @@ func _process(delta: float) -> void:
 		_apply_vortex_look()
 	if _vortex_mark != null:
 		_vortex_mark.visible = not dead
+	if is_ember and _ember_mark == null:
+		_apply_ember_look()
+	if _ember_mark != null:
+		_ember_mark.visible = not dead
+	if _burn_timer > 0.0 and _burn_shell == null:
+		_burn_shell = BurnShell.new()
+		_burn_shell.name = "BurnShell"
+		add_child(_burn_shell)
+	if _burn_shell != null:
+		_burn_shell.visible = _burn_timer > 0.0 and not dead
 	if _frost_timer > 0.0 and _frost_shell == null:
 		_frost_shell = FrostShell.new()
 		_frost_shell.name = "FrostShell"
@@ -2577,7 +2703,7 @@ func apply_frost(duration: float) -> bool:
 	var elite: bool = is_boss or is_exploder or is_shieldbearer \
 			or is_splitter or is_charger or is_mender or is_burrower \
 			or is_leaper or is_hooker or is_blinker or is_thief \
-			or is_planter or is_freezer or is_lobber or is_shocker or is_vortex
+			or is_planter or is_freezer or is_lobber or is_shocker or is_vortex or is_ember
 	var effective: float = duration * (0.5 if elite else 1.0)
 	_frost_timer = maxf(_frost_timer, effective)
 	if is_winding_up:
@@ -2872,6 +2998,14 @@ func _process_authoritative_ai() -> void:
 			_update_animation(false)
 			return
 		_vortex_cooldown = 0.3
+	if is_ember and _can_attack and _ember_cooldown <= 0.0 \
+				and distance <= EMBER_TRIGGER_RANGE:
+		if _dash_threat_slot_free():
+			velocity = Vector2.ZERO
+			_ember_ignite_attack(target)
+			_update_animation(false)
+			return
+		_ember_cooldown = 0.3
 	if is_exploder and _can_attack and distance <= FUSE_TRIGGER_RANGE:
 		velocity = Vector2.ZERO
 		_exploder_fuse_attack(target)
@@ -3716,13 +3850,13 @@ func _on_death(_source_pos: Vector2 = Vector2.ZERO) -> void:
 		return
 	if game != null and game.has_method("drop_zombie_rewards"):
 		game.call("drop_zombie_rewards", global_position,
-				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber or is_shocker or is_vortex else (4 if is_runner else 0))) + stolen_coins, is_boss)
+				70 if is_boss else (60 if is_caravan else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber or is_shocker or is_vortex or is_ember else (4 if is_runner else 0))) + stolen_coins, is_boss)
 	if is_caravan and game != null and game.has_method("on_caravan_caught"):
 		game.call("on_caravan_caught", global_position,
 				CARAVAN_ESCAPE_SECONDS - _caravan_timer)
 	elif game != null and game.has_method("drop_zombie_coins"):
 		game.call("drop_zombie_coins", global_position,
-				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber or is_shocker or is_vortex else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
+				70 if is_boss else (10 if is_exploder or is_shieldbearer or is_splitter or is_charger or is_mender or is_burrower or is_leaper or is_hooker or is_blinker or is_thief or is_planter or is_freezer or is_lobber or is_shocker or is_vortex or is_ember else (6 if is_spitter else (4 if is_runner else 0))) + stolen_coins)
 	if is_boss and game != null and game.has_method("on_boss_defeated"):
 		game.call("on_boss_defeated", is_secret_boss, global_position)
 	if game != null and game.has_method("on_zombie_killed"):
@@ -3792,6 +3926,10 @@ func _die() -> void:
 		_shocker_mark.visible = false
 	if _vortex_mark != null:
 		_vortex_mark.visible = false
+	if _ember_mark != null:
+		_ember_mark.visible = false
+	if _burn_shell != null:
+		_burn_shell.visible = false
 	if _frost_shell != null:
 		_frost_shell.visible = false
 	if _frost_timer > 0.0:
@@ -4208,7 +4346,8 @@ func _update_attack_telegraph(delta: float) -> void:
 			or special_action_code == SPECIAL_FROST_CHANNEL \
 			or special_action_code == SPECIAL_LOB_CHANNEL \
 			or special_action_code == SPECIAL_SHOCK_CHANNEL \
-			or special_action_code == SPECIAL_VORTEX_CHANNEL
+			or special_action_code == SPECIAL_VORTEX_CHANNEL \
+			or special_action_code == SPECIAL_EMBER_CHANNEL
 	# Boss windups telegraph too: stone arc + landing ring (kind 6),
 	# bat strike ring (kind 7). Aim state replicates like the rest.
 	var boss_kind: int = 0
@@ -4716,7 +4855,7 @@ func _leap_land() -> void:
 					or other.is_shieldbearer \
 					or other.is_splitter or other.is_charger \
 					or other.is_mender or other.is_burrower \
-					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker or other.is_vortex:
+					or other.is_leaper or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker or other.is_vortex or other.is_ember:
 				dmg *= 0.5
 			other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "leaper",
@@ -4947,7 +5086,7 @@ func _blinker_blink_attack(target: GamePlayer) -> void:
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower \
 						or other.is_leaper or other.is_hooker \
-						or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker or other.is_vortex:
+						or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker or other.is_vortex or other.is_ember:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "blinker",
@@ -5435,7 +5574,7 @@ func _shocker_shock_attack(target: GamePlayer) -> void:
 					or other.is_leaper or other.is_hooker \
 					or other.is_blinker or other.is_thief \
 					or other.is_planter or other.is_freezer \
-					or other.is_lobber or other.is_shocker or other.is_vortex:
+					or other.is_lobber or other.is_shocker or other.is_vortex or other.is_ember:
 				dmg *= 0.5
 			other.take_damage(dmg, global_position, 120.0)
 			if other.dead:
@@ -5578,7 +5717,7 @@ func _vortex_spin_attack(target: GamePlayer) -> void:
 					or other.is_blinker or other.is_thief \
 					or other.is_planter or other.is_freezer \
 					or other.is_lobber or other.is_shocker \
-					or other.is_vortex
+					or other.is_vortex or other.is_ember
 			if dist > 40.0:
 				pack_pulled += 1
 				other.knockback_velocity = (global_position
@@ -5605,6 +5744,184 @@ func _vortex_spin_attack(target: GamePlayer) -> void:
 						else ("pack_pulled" if pack_pulled > 0
 								else "dodged"))})
 	await get_tree().create_timer(VORTEX_RECOVERY).timeout
+	if is_instance_valid(self) and not dead:
+		_can_attack = true
+		is_attacking = false
+
+
+func _apply_ember_look() -> void:
+	if _ember_mark != null:
+		return
+	_base_modulate = EMBER_TINT
+	_base_sprite_scale = 1.10
+	modulate = _base_modulate
+	if animated_sprite != null:
+		animated_sprite.scale = Vector2.ONE * _base_sprite_scale
+		animated_sprite.speed_scale = 1.0
+	_ember_mark = EmberMark.new()
+	_ember_mark.name = "EmberMark"
+	add_child(_ember_mark)
+
+
+## Ember fire caught this zombie: light the burning shell.
+## Host/single owns the burn ticks in the ember's loop;
+## clients mirror the shell through show_burn.
+func apply_burn_visual(duration: float) -> void:
+	if dead or hp <= 0.0 or is_caravan or not is_finite(duration) \
+			or duration <= 0.0:
+		return
+	_burn_timer = maxf(_burn_timer, duration)
+	if NetworkManager.is_host:
+		show_burn.rpc(duration)
+
+
+@rpc("authority", "call_local", "reliable")
+func show_burn(duration: float) -> void:
+	if dead or not is_finite(duration) or duration <= 0.0:
+		return
+	_burn_timer = maxf(_burn_timer, duration)
+
+
+func _ember_eligible(other: GameZombie) -> bool:
+	if other == self or other.dead or other.is_caravan:
+		return false
+	if other.special_action_code == SPECIAL_BLINK_GONE:
+		return false
+	if other.special_action_code == SPECIAL_BURROW_EMERGE \
+			or (other.special_action_code == SPECIAL_BURROW
+					and other.telegraph_length > 0.0):
+		return false
+	return true
+
+
+func _ember_is_elite(other: GameZombie) -> bool:
+	return other.is_boss or other.is_exploder \
+			or other.is_shieldbearer \
+			or other.is_splitter or other.is_charger \
+			or other.is_mender or other.is_burrower \
+			or other.is_leaper or other.is_hooker \
+			or other.is_blinker or other.is_thief \
+			or other.is_planter or other.is_freezer \
+			or other.is_lobber or other.is_shocker \
+			or other.is_vortex or other.is_ember
+
+
+## Ember attack: channel the fire ring around itself, then
+## ignite its own pack inside -- the pack burns over time and
+## the fire spreads zombie to zombie; the hero inside the
+## ring burns too. Bait the ring into the horde, dash out,
+## five pack kills from one fire earn the twenty-second
+## secret. Shove/echo interrupt the channel; killing the
+## ember puts the fire out.
+func _ember_ignite_attack(target: GamePlayer) -> void:
+	_can_attack = false
+	is_attacking = true
+	is_winding_up = true
+	special_action_code = SPECIAL_EMBER_CHANNEL
+	telegraph_direction = (target.global_position
+			- global_position).normalized()
+	if telegraph_direction == Vector2.ZERO:
+		telegraph_direction = Vector2.RIGHT
+	telegraph_length = EMBER_RADIUS
+	facing_left = telegraph_direction.x < 0.0
+	_windup_interrupted = false
+	_windup_time = 0.0
+	_update_animation(false)
+	UISoundManager.play_ui_sound("ember_channel.wav")
+	await get_tree().create_timer(EMBER_CHANNEL).timeout
+	is_winding_up = false
+	if not is_instance_valid(self):
+		return
+	if dead or _windup_interrupted or is_echo_stunned() \
+			or _frost_timer > 0.0:
+		special_action_code = SPECIAL_NONE
+		telegraph_direction = Vector2.ZERO
+		telegraph_length = 0.0
+		_ember_cooldown = maxf(_ember_cooldown, 2.0)
+		Analytics.track("elite_event", {"elite": "ember",
+				"outcome": "interrupted"})
+		await get_tree().create_timer(0.25).timeout
+		if is_instance_valid(self) and not dead:
+			_can_attack = true
+			is_attacking = false
+		return
+	_ember_cooldown = EMBER_COOLDOWN
+	UISoundManager.play_ui_sound("ember_ignite.wav")
+	var hero_burned: bool = false
+	var pack_kills: int = 0
+	var burning: Array[GameZombie] = []
+	for node: Node in get_tree().get_nodes_in_group("enemy"):
+		if not node is GameZombie:
+			continue
+		var other := node as GameZombie
+		if not _ember_eligible(other):
+			continue
+		if other.global_position.distance_to(global_position) \
+				<= EMBER_RADIUS:
+			burning.append(other)
+			other.apply_burn_visual(EMBER_BURN_SECONDS + 0.2)
+	var steps: int = int(EMBER_BURN_SECONDS / EMBER_TICK)
+	for step: int in steps:
+		if not is_instance_valid(self) or dead \
+				or _windup_interrupted or is_echo_stunned() \
+				or _frost_timer > 0.0:
+			break
+		await get_tree().create_timer(EMBER_TICK).timeout
+		if not is_instance_valid(self) or dead:
+			break
+		# Fire spreads: neighbours of a burning zombie catch.
+		var newly: Array[GameZombie] = []
+		for node: Node in get_tree().get_nodes_in_group("enemy"):
+			if not node is GameZombie:
+				continue
+			var other := node as GameZombie
+			if not _ember_eligible(other) or other in burning:
+				continue
+			for lit: GameZombie in burning:
+				if is_instance_valid(lit) and not lit.dead \
+						and other.global_position.distance_to(
+								lit.global_position) \
+							<= EMBER_SPREAD_RADIUS:
+					newly.append(other)
+					break
+		for other: GameZombie in newly:
+			burning.append(other)
+			other.apply_burn_visual(EMBER_BURN_SECONDS)
+		for other: GameZombie in burning:
+			if not is_instance_valid(other) or other.dead:
+				continue
+			var dmg: float = EMBER_PACK_TICK_DAMAGE
+			if _ember_is_elite(other):
+				dmg *= 0.5
+			other.take_damage(dmg, global_position, 40.0)
+			if other.dead:
+				pack_kills += 1
+		for node: Node in get_tree().get_nodes_in_group("player"):
+			if not node is GamePlayer:
+				continue
+			var hero := node as GamePlayer
+			if not hero.visible or hero.is_hidden or hero.is_airborne \
+					or hero.hp <= 0.0:
+				continue
+			if hero.global_position.distance_to(global_position) \
+					<= EMBER_RADIUS:
+				hero_burned = true
+				hero.take_contact_damage(
+						attack_damage * EMBER_HERO_TICK_MULT,
+						global_position, 100.0)
+	special_action_code = SPECIAL_NONE
+	telegraph_direction = Vector2.ZERO
+	telegraph_length = 0.0
+	if pack_kills >= EMBER_SECRET_PACK_KILLS:
+		var game: Node = _find_game()
+		if game != null and game.has_method("note_wildfire"):
+			game.call("note_wildfire")
+	Analytics.track("elite_event", {"elite": "ember",
+			"outcome": "hero_burned" if hero_burned
+				else ("pack_burned" if pack_kills > 0
+						else ("pack_lit" if not burning.is_empty()
+								else "dodged"))})
+	await get_tree().create_timer(EMBER_RECOVERY).timeout
 	if is_instance_valid(self) and not dead:
 		_can_attack = true
 		is_attacking = false
@@ -5716,7 +6033,7 @@ func _burrower_burrow_attack(target: GamePlayer) -> void:
 						or other.is_shieldbearer \
 						or other.is_splitter or other.is_charger \
 						or other.is_mender or other.is_burrower or other.is_leaper \
-					or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker or other.is_vortex:
+					or other.is_hooker or other.is_blinker or other.is_thief or other.is_planter or other.is_freezer or other.is_lobber or other.is_shocker or other.is_vortex or other.is_ember:
 					dmg *= 0.5
 				other.take_damage(dmg, global_position, 380.0)
 	Analytics.track("elite_event", {"elite": "burrower",
