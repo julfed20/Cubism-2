@@ -460,6 +460,53 @@ func _run() -> void:
 				- bush_img.get_width() / 2.0) < 12.0,
 				"%s canopy off-centre (%s)" % [bush_path, used])
 
+	# Visual debts v5 2026-12-26: iso obstacle atlases carried
+	# a semi-transparent magenta chroma fringe along every
+	# sprite edge (thousands of purple px, mean alpha ~0.2);
+	# interior magenta is real art (pink goal, flowers, red
+	# cars) and must stay.  No semi-transparent purple px may
+	# sit within 2 px of transparency.
+	for iso_path: String in ["res://sprites/iso/island.png",
+			"res://sprites/iso/city.png",
+			"res://sprites/iso/desert.png",
+			"res://sprites/winter/iso/island.png",
+			"res://sprites/winter/iso/city.png"]:
+		var iso_img: Image = (load(iso_path) as Texture2D) \
+				.get_image()
+		if iso_img.is_compressed():
+			iso_img.decompress()
+		var edge_fringe := 0
+		var opaque_purple := 0
+		for y in iso_img.get_height():
+			for x in iso_img.get_width():
+				var c := iso_img.get_pixel(x, y)
+				if c.a <= 0.04 or c.r <= c.g + 0.10 \
+						or c.b <= c.g + 0.06:
+					continue
+				if c.a >= 0.86:
+					opaque_purple += 1
+					continue
+				var near_clear := false
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						var nx := x + dx
+						var ny := y + dy
+						if nx < 0 or ny < 0 \
+								or nx >= iso_img.get_width() \
+								or ny >= iso_img.get_height() \
+								or iso_img.get_pixel(nx, ny).a \
+										<= 0.04:
+							near_clear = true
+				if near_clear:
+					edge_fringe += 1
+		_check(edge_fringe < 60,
+				"%s magenta edge fringe is back (%d px)"
+				% [iso_path, edge_fringe])
+		if iso_path.ends_with("iso/city.png"):
+			_check(opaque_purple > 1500,
+					"%s interior magenta art lost (%d px)"
+					% [iso_path, opaque_purple])
+
 	# --- 2. Weapon in front of armor. ---
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \
 			.instantiate() as GamePlayer

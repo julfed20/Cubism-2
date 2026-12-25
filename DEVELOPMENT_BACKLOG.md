@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v5 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v5 pass): the iso obstacle
+  atlases carried the bush's magenta chroma fringe --
+  island 2463 / city 5169 / desert 652 / winter island 1893 /
+  winter city 4036 purple px, almost all semi-transparent
+  (mean alpha ~50) within 2 px of transparency, a purple
+  contour over grass/snow.  Checked by eye first: city
+  interior magenta is real art (pink soccer goal, flowers,
+  red cars, 2340 px) and stays; only the edge fringe
+  (1979/2717/609/1355/1727 px) took the nearest clean opaque
+  colour, alpha kept.  Edge fringe now 0 px on all five
+  atlases; regressions in solid_outline_weapon_test (edge
+  fringe <60, city interior magenta >1500) and the tool's
+  --check; frame 2400x1080 checked by eye
+  (tools/screenshots/rootring-visual-debts5-city.jpg).
+  Not published; morning build carries it.  Next: winter
+  city floor still checkerboards in the iso cluster frame;
+  #1/#4 wait for the PostHog read key, #2 elites stopped,
+  music 6.2 MB ogg owner decision.
 - Visual debts v4 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v4 pass): the square bases
   beside the bushes in the summer ring frame were island

@@ -47,6 +47,14 @@ a second bush sliced by a straight vertical cut (x151-199,
 full height) rode beside the main canopy; only the main bush
 stays, centred on its stealth circle.
 
+v5 (2026-12-26): the iso obstacle atlases carried the same
+magenta chroma fringe as the bush -- thousands of purple px,
+almost all semi-transparent (mean alpha ~50) within 2 px of
+transparency, reading as a purple contour over grass/snow.
+Only that edge fringe takes the nearest clean opaque colour
+(alpha kept); interior magenta is real art (pink soccer goal,
+flowers, red cars) and stays.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -69,6 +77,7 @@ MARKER = ("rootring_visual_debts", "v1-2026-12-25")
 MARKER2 = ("rootring_visual_debts_v2", "v2-2026-12-26")
 MARKER3 = ("rootring_visual_debts_v3", "v3-2026-12-26")
 MARKER4 = ("rootring_visual_debts_v4", "v4-2026-12-26")
+MARKER5 = ("rootring_visual_debts_v5", "v5c-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -716,6 +725,55 @@ def decontaminate_fringe(path):
     print(path, "v4 fixed, fringe px", int(purple.sum()))
 
 
+# ------------------------------------------------------------- v5 pass
+ISO_ATLASES = ("sprites/iso/island.png", "sprites/iso/city.png",
+               "sprites/iso/desert.png",
+               "sprites/winter/iso/island.png",
+               "sprites/winter/iso/city.png")
+
+
+def purple_mask(arr):
+    rgb, alpha = arr[..., :3], arr[..., 3]
+    return (rgb[..., 0] > rgb[..., 1] + 25) \
+        & (rgb[..., 2] > rgb[..., 1] + 15) & (alpha > 10)
+
+
+def near_transparency(alpha):
+    """Within 2 px (5x5 square) of a transparent px -- the
+    same neighbourhood solid_outline_weapon_test checks."""
+    return ndimage.binary_dilation(
+        alpha <= 10, structure=np.ones((3, 3)), iterations=2)
+
+
+def decontaminate_iso_fringe(path):
+    """Semi-transparent magenta edge fringe on an iso atlas:
+    purple px within 2 px of transparency and alpha < 220
+    take the nearest clean opaque colour, alpha kept.
+    Interior magenta (goal net, flowers, red cars) is art."""
+    im, info = load(path)
+    if info.get(MARKER5[0]) == MARKER5[1] and "--force" not in sys.argv:
+        print(path, "v5 already done")
+        return
+    arr = np.array(im).astype(float)
+    alpha = arr[..., 3]
+    fringe = purple_mask(arr) & near_transparency(alpha) \
+        & (alpha < 220)
+    clean = (alpha > 200) & ~purple_mask(arr)
+    _, indices = ndimage.distance_transform_edt(
+        ~clean, return_indices=True)
+    filled = arr[..., :3][tuple(indices)]
+    arr[..., :3] = np.where(fringe[..., None], filled,
+                            arr[..., :3])
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER5)
+    Image.fromarray(arr.astype(np.uint8), "RGBA").save(
+        ROOT / path, pnginfo=meta)
+    print(path, "v5 fixed, fringe px", int(fringe.sum()))
+
+
 def check():
     ok = True
 
@@ -802,6 +860,22 @@ def check():
                       & (b[..., 2] > b[..., 1] + 15)
                       & (b[..., 3] > 10)).sum())
         expect(purple < 150, f"{bush_path} purple fringe px {purple}")
+    # v5: iso atlases must carry no semi-transparent magenta
+    # edge fringe; city interior magenta (goal/flowers) stays.
+    for iso_path in ISO_ATLASES:
+        iso, _ = load(iso_path)
+        a = np.array(iso).astype(float)
+        fringe = int((purple_mask(a)
+                      & near_transparency(a[..., 3])
+                      & (a[..., 3] < 220)).sum())
+        expect(fringe < 60,
+               f"{iso_path} magenta edge fringe px {fringe}")
+    city_iso, _ = load("sprites/iso/city.png")
+    ca = np.array(city_iso).astype(float)
+    cdist = ndimage.distance_transform_edt(ca[..., 3] > 10)
+    interior = int((purple_mask(ca) & (cdist > 2)).sum())
+    expect(interior > 1500,
+           f"city iso interior magenta art px {interior}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -822,6 +896,8 @@ def main():
     fix_island_v4(winter=True)
     decontaminate_fringe("sprites/bush.png")
     decontaminate_fringe("sprites/winter/bush.png")
+    for iso_path in ISO_ATLASES:
+        decontaminate_iso_fringe(iso_path)
     return check()
 
 
