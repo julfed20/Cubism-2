@@ -141,6 +141,7 @@ func _ready() -> void:
 	local_theme.set_constant("outline_size", "Label", 4)
 	theme = local_theme
 	_style_button($Margin/Content/Header/Back, Color(0.325, 0.773, 0.875))
+	_build_records_panel()
 	_build_secrets_shelf()
 	_build_cards()
 	GameState.contracts_changed.connect(_refresh)
@@ -226,6 +227,59 @@ func _build_secrets_shelf() -> void:
 		row.add_child(_secret_card(GameState.SECRET_IDS[index]))
 	content.add_child(shelf)
 
+
+## Local records (roadmap layer 3, leaderboards stay gated on a
+## backend decision): the bests the player already earned, in one
+## place between the contract cards and the secrets shelf, so the
+## next run has a number to beat before it starts.
+func _build_records_panel() -> void:
+	var content: VBoxContainer = $Margin/Content/Scroll/Column
+	var old: Node = content.get_node_or_null("RecordsPanel")
+	if old != null:
+		content.remove_child(old)
+		old.queue_free()
+	var panel := PanelContainer.new()
+	panel.name = "RecordsPanel"
+	var panel_box := _box(Color(0.13, 0.20, 0.13))
+	panel_box.content_margin_top = 8.0
+	panel_box.content_margin_bottom = 8.0
+	panel.add_theme_stylebox_override("panel", panel_box)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	panel.add_child(column)
+	column.add_child(_label(tr("YOUR RECORDS"), 28, GOLD))
+	if not GameState.has_any_record():
+		column.add_child(_label(
+				tr("Play a match to set your first record!"), 26))
+	else:
+		if GameState.classic_best_wave > 0:
+			column.add_child(_label(tr(
+					"Classic best: wave %d • %d kills • %s") % [
+						GameState.classic_best_wave,
+						GameState.classic_best_kills,
+						_mmss(GameState.classic_best_seconds)], 26))
+		if GameState.br_best_kills > 0 or GameState.br_best_seconds > 0:
+			column.add_child(_label(tr(
+					"Battle Royale best: %d kills • survived %s") % [
+						GameState.br_best_kills,
+						_mmss(GameState.br_best_seconds)], 26))
+		if GameState.daily_best_wave_ever > 0:
+			column.add_child(_label(tr(
+					"Daily record: wave %d • Best streak: %d days") % [
+						GameState.daily_best_wave_ever,
+						maxi(GameState.daily_streak_best,
+								GameState.daily_streak_current())], 26))
+		if GameState.matches_played > 0:
+			column.add_child(_label(tr("Matches: %d • Wins: %d") % [
+					GameState.matches_played, GameState.wins], 26))
+	# Cards are the scene's first column child; records sit right
+	# under them, the secrets shelf below (appended after us).
+	content.add_child(panel)
+	content.move_child(panel, 1)
+
+
+func _mmss(seconds: int) -> String:
+	return "%02d:%02d" % [seconds / 60, seconds % 60]
 
 func _secret_card(secret_id: String) -> PanelContainer:
 	var info: Dictionary = SECRETS.get(secret_id, {})
@@ -441,6 +495,7 @@ func _update_reset() -> void:
 
 
 func _on_language_changed(_language_code: String) -> void:
+	_build_records_panel()
 	_build_secrets_shelf()
 	_build_cards()
 	_update_reset()

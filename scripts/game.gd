@@ -90,6 +90,7 @@ const WAVE_MAX_ALIVE: int = 36
 ## a death spends one, respawn happens while the count stays above 0.
 var _lives_by_player: Dictionary = {}
 var _classic_new_record: bool = false
+var _br_new_record: bool = false
 var _progress_saved: bool = false
 var _coins_banked: bool = false
 var zone_center: Vector2 = Vector2.ZERO
@@ -832,6 +833,7 @@ func _configure_match_rules() -> void:
 	_fps_sample_count = 0
 	_lives_by_player.clear()
 	_classic_new_record = false
+	_br_new_record = false
 	_configure_zone_for_map()
 	match_status = "Classic battle" if NetworkManager.game_mode == MODE_CLASSIC else "Battle Royale"
 	if has_node("MatchOverlay"):
@@ -4658,6 +4660,9 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 		if not is_battle_royale_mode():
 			_classic_new_record = GameState.record_classic_run(
 				wave_number, zombies_defeated, int(match_elapsed))
+		else:
+			_br_new_record = GameState.record_br_run(
+				zombies_defeated, int(match_elapsed))
 		if not GameState.daily_active_mutator.is_empty():
 			var mutator: Dictionary = GameState.daily_mutator_by_id(
 					GameState.daily_active_mutator)
@@ -4755,6 +4760,24 @@ func get_classic_defeat_text() -> String:
 	elif NetworkManager.is_single and GameState.classic_best_wave > 0:
 		text += "\n" + tr("Best: wave %d • %d kills") % [
 			GameState.classic_best_wave, GameState.classic_best_kills]
+	return text
+
+
+## Shown on the defeat panel after a solo Battle Royale run: the
+## run's score and the saved best to beat next time.
+func get_br_defeat_text() -> String:
+	var survived: String = "%02d:%02d" % [int(match_elapsed) / 60,
+			int(match_elapsed) % 60]
+	var text: String = tr("You were eliminated! Kills %d • Survived %s") % [
+			zombies_defeated, survived]
+	if _br_new_record:
+		text += "\n" + tr("New record!")
+	elif NetworkManager.is_single and (GameState.br_best_kills > 0
+			or GameState.br_best_seconds > 0):
+		text += "\n" + tr("Best: %d kills • survived %s") % [
+				GameState.br_best_kills,
+				"%02d:%02d" % [GameState.br_best_seconds / 60,
+						GameState.br_best_seconds % 60]]
 	return text
 
 

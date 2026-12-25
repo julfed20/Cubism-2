@@ -88,6 +88,10 @@ var matches_played: int = 0
 var classic_best_wave: int = 0
 var classic_best_kills: int = 0
 var classic_best_seconds: int = 0
+# Best solo Battle Royale run (kills first, then survival time),
+# shown next to the classic record on the contracts screen.
+var br_best_kills: int = 0
+var br_best_seconds: int = 0
 var contracts: Array[Dictionary] = []
 # Daily challenge state. daily_active_mutator is runtime-only: set by
 # start_daily_challenge(), cleared when the run is recorded or a
@@ -135,6 +139,8 @@ func load_settings() -> void:
 		classic_best_wave = maxi(0, int(config.get_value("progress", "classic_best_wave", 0)))
 		classic_best_kills = maxi(0, int(config.get_value("progress", "classic_best_kills", 0)))
 		classic_best_seconds = maxi(0, int(config.get_value("progress", "classic_best_seconds", 0)))
+		br_best_kills = maxi(0, int(config.get_value("progress", "br_best_kills", 0)))
+		br_best_seconds = maxi(0, int(config.get_value("progress", "br_best_seconds", 0)))
 		if config.has_section_key("progress", "launches"):
 			launch_count = maxi(0, int(config.get_value("progress", "launches", 0)))
 		tutorial_done = bool(config.get_value("progress", "tutorial_done", false))
@@ -605,6 +611,24 @@ func record_classic_run(wave: int, kills: int, seconds: int) -> bool:
 	return true
 
 
+## Save a solo Battle Royale run if it beats the stored best
+## (kills first, then survival time). Returns true on a new record.
+func record_br_run(kills: int, seconds: int) -> bool:
+	if kills < br_best_kills or (kills == br_best_kills and seconds <= br_best_seconds):
+		return false
+	br_best_kills = kills
+	br_best_seconds = seconds
+	_save_progress()
+	return true
+
+
+## Any local record worth showing on the contracts screen yet?
+func has_any_record() -> bool:
+	return classic_best_wave > 0 or br_best_kills > 0 \
+			or br_best_seconds > 0 or daily_best_wave_ever > 0 \
+			or matches_played > 0
+
+
 func _save_progress() -> Error:
 	var config := ConfigFile.new()
 	# Audio settings share this file; retain all existing sections.
@@ -620,6 +644,8 @@ func _save_progress() -> Error:
 	config.set_value("progress", "classic_best_wave", classic_best_wave)
 	config.set_value("progress", "classic_best_kills", classic_best_kills)
 	config.set_value("progress", "classic_best_seconds", classic_best_seconds)
+	config.set_value("progress", "br_best_kills", br_best_kills)
+	config.set_value("progress", "br_best_seconds", br_best_seconds)
 	config.set_value("progress", "launches", launch_count)
 	config.set_value("progress", "tutorial_done", tutorial_done)
 	config.set_value("progress", "context_tips",

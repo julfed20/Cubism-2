@@ -2732,6 +2732,9 @@ func _on_died() -> void:
 			if current_game != null and current_game.has_method("get_classic_defeat_text") \
 					and not bool(current_game.call("is_battle_royale_mode")):
 				defeat_reason = str(current_game.call("get_classic_defeat_text"))
+			elif current_game != null and current_game.has_method("get_br_defeat_text") \
+					and bool(current_game.call("is_battle_royale_mode")):
+				defeat_reason = str(current_game.call("get_br_defeat_text"))
 			death_panel.show_defeat(defeat_reason)
 		elif allow_respawn and death_panel != null and death_panel.has_method("show_death"):
 			death_panel.show_death(5.0)

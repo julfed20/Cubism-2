@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Local records panel + Battle Royale best 2026-12-25 (rotation
+  lane cubism2, backlog #3 "local records first" -- leaderboards
+  stay gated on a backend/privacy decision): solo BR runs now
+  record a best (kills first, then survival time, persisted as
+  progress/br_best_kills + br_best_seconds like the classic best)
+  and the BR defeat panel shows the run plus "New record!" or the
+  best to beat, mirroring Classic. The contracts screen gained a
+  YOUR RECORDS panel between the contract cards and the secrets
+  shelf: classic best (wave/kills/time), BR best (kills/survived),
+  daily record + best streak, matches/wins; a fresh profile gets
+  a "set your first record" line instead of zeroes. RU/EN/SAH
+  (8 new keys, localization gate 363 keys green). New
+  tests/local_records_test.gd (record rules, tie-break,
+  persistence, panel placement/content), run_all ALL TESTS PASS,
+  screenshot 2400x1080 checked by eye (goal hidden_files/
+  local-records/screenshots/, harness tools/contracts_shot
+  scroll_records=1). Not published; owner gate stands (online
+  PC+phone). Next: music 6.2 MB ogg owner decision, #1/#4 wait
+  for the PostHog read key, #2 elites stopped.
 - QA bot full player path + SafeArea freed-lambda fix 2026-12-25
   (rotation lane cubism2): after the 1.0.87 layout fixes only
   ring+classic had been re-run, so the bot played the whole path
@@ -2967,7 +2986,8 @@ next game.
    returning for it; more mutators only when the five prove out
    (dash-only damage and double boss are the named candidates).
    Leaderboards only after a backend + privacy decision (same gate
-   as analytics upload, #4); local records first.
+   as analytics upload, #4); local records done 2026-12-25
+   (records panel + BR best, see Completed).
 4. [Analytics, reading remainder] Upload implemented 2026-12-24
    (see Completed). Remaining: Muse creates a PostHog personal API
    key for read access (secure storage only, never in repo/chat),

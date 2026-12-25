@@ -16,9 +16,23 @@ func _ready() -> void:
 	GameState.daily_streak = 5
 	GameState.daily_streak_best = 5
 	GameState.daily_streak_last_date = now - now % GameState.CONTRACT_PERIOD_SECONDS
+	GameState.classic_best_wave = 12
+	GameState.classic_best_kills = 148
+	GameState.classic_best_seconds = 372
+	GameState.br_best_kills = 9
+	GameState.br_best_seconds = 245
+	GameState.matches_played = 23
+	GameState.wins = 6
 	var contracts: Node = load("res://scenes/Contracts.tscn").instantiate()
 	add_child(contracts)
 	await get_tree().create_timer(0.8).timeout
+	if str(args.get("scroll_records", "")) == "1":
+		var scroll: ScrollContainer = contracts.get_node(
+				"Margin/Content/Scroll")
+		var panel: Control = contracts.get_node(
+				"Margin/Content/Scroll/Column/RecordsPanel")
+		scroll.scroll_vertical = int(panel.position.y)
+		await get_tree().create_timer(0.4).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var out := str(args.get("out", "/tmp/contracts.png"))
