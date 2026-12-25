@@ -406,6 +406,60 @@ func _run() -> void:
 				"winter city snow roof (%d,2) blank white (%f)"
 				% [snow_roof_x, snow_total / 2500.0])
 
+	# Visual debts v4 2026-12-26: island decor patches (1,3)
+	# brown mushrooms and (6,3) small stones sat on dark ground
+	# (mean lum 91 vs grass 141) and read as hard dark squares;
+	# the summer bush was a cropped sheet (sliced second bush,
+	# straight left cut) with a magenta chroma fringe.  Decor
+	# means/borders must sit near the grass, bush must carry
+	# almost no purple pixels and one centred canopy.
+	var grass_total := 0.0
+	for y in range(50):
+		for x in range(50):
+			var c := island_img.get_pixel(x, 450 + y)
+			grass_total += (c.r + c.g + c.b) / 3.0
+	var grass_mean := grass_total / 2500.0
+	for decor_tile: Vector2i in [Vector2i(1, 3), Vector2i(6, 3)]:
+		var decor_total := 0.0
+		var decor_border := 0.0
+		var decor_border_n := 0
+		for y in range(50):
+			for x in range(50):
+				var c := island_img.get_pixel(
+						decor_tile.x * 50 + x,
+						decor_tile.y * 50 + y)
+				var v := (c.r + c.g + c.b) / 3.0
+				decor_total += v
+				if x == 0 or y == 0 or x == 49 or y == 49:
+					decor_border += v
+					decor_border_n += 1
+		_check(decor_total / 2500.0 > grass_mean - 0.10,
+				"island decor %s dark square again (%f vs %f)"
+				% [decor_tile, decor_total / 2500.0, grass_mean])
+		_check(absf(decor_border / decor_border_n - grass_mean) < 0.06,
+				"island decor %s hard square edge (%f vs %f)"
+				% [decor_tile, decor_border / decor_border_n,
+				grass_mean])
+	for bush_path: String in ["res://sprites/bush.png",
+			"res://sprites/winter/bush.png"]:
+		var bush_img: Image = (load(bush_path) as Texture2D).get_image()
+		if bush_img.is_compressed():
+			bush_img.decompress()
+		var purple := 0
+		for y in bush_img.get_height():
+			for x in bush_img.get_width():
+				var c := bush_img.get_pixel(x, y)
+				if c.a > 0.04 and c.r > c.g + 0.10 \
+						and c.b > c.g + 0.06:
+					purple += 1
+		_check(purple < 150,
+				"%s magenta fringe is back (%d px)"
+				% [bush_path, purple])
+		var used := bush_img.get_used_rect()
+		_check(absf(used.get_center().x
+				- bush_img.get_width() / 2.0) < 12.0,
+				"%s canopy off-centre (%s)" % [bush_path, used])
+
 	# --- 2. Weapon in front of armor. ---
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \
 			.instantiate() as GamePlayer

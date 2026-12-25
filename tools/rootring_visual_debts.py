@@ -34,6 +34,19 @@ hard-edged pure-white snow blobs (winterized markings/sidewalk)
 and snow roofs were flat white rectangles; both are shadowed
 blue-grey snow now.
 
+v4 (2026-12-26): island decor tiles (1,3) brown mushrooms and
+(6,3) small stones sat on a dark ground (mean lum 91 against
+grass 141), so every patch read as a hard dark square beside
+the bushes in the summer ring frame; they now fade radially
+into a grass/snow donor at the edges with the centre lifted.
+The stealth bush sprite (summer+winter) carried a magenta
+chroma fringe (~1500 purple px) -- the contour the owner
+removed everywhere else; fringe pixels take the nearest clean
+interior colour.  The summer bush was also a cropped sheet:
+a second bush sliced by a straight vertical cut (x151-199,
+full height) rode beside the main canopy; only the main bush
+stays, centred on its stealth circle.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -55,6 +68,7 @@ TILE = 50
 MARKER = ("rootring_visual_debts", "v1-2026-12-25")
 MARKER2 = ("rootring_visual_debts_v2", "v2-2026-12-26")
 MARKER3 = ("rootring_visual_debts_v3", "v3-2026-12-26")
+MARKER4 = ("rootring_visual_debts_v4", "v4-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -569,6 +583,139 @@ def fix_city_v3():
     print(path, "v3 fixed")
 
 
+# ------------------------------------------------------------- v4 pass
+def decor_patch(rgb, donor, lift):
+    """A decor patch (mushrooms/stones) whose own ground is far
+    darker than the grass around it reads as a hard square.
+    Lift the art toward the grass, then fade radially into a
+    grass donor so the tile edge disappears; the mushrooms and
+    stones in the centre stay readable."""
+    art = rgb * lift[0] + lift[1]
+    yy, xx = np.mgrid[0:TILE, 0:TILE]
+    r = np.sqrt(((xx - 24.5) / 25.0) ** 2
+                + ((yy - 24.5) / 25.0) ** 2)
+    keep = np.clip((1.02 - r) / 0.55, 0, 1)
+    keep = ndimage.gaussian_filter(keep, 1.2, mode="nearest")
+    keep = np.clip(keep, 0, 1)[..., None]
+    return np.clip(art * keep + donor * (1 - keep), 0, 255)
+
+
+def fix_island_v4(winter=False):
+    path = "sprites/winter/island_tiles.png" if winter \
+        else "sprites/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER4[0]) == MARKER4[1] and "--force" not in sys.argv:
+        print(path, "v4 already done")
+        return
+    arr = np.array(im).astype(float)
+    donor = tile(arr, 0, 9)[..., :3].copy()
+    # Summer ground is ~50 lum under the grass: lift hard.
+    # Winter patches are only slightly dark: lift gently.
+    lift = (1.04, np.array([4, 4, 5.0])) if winter else \
+        (1.22, np.array([14, 20, 6.0]))
+    for i, (x, y) in enumerate([(1, 3), (6, 3)]):
+        t = tile(arr, x, y)
+        t[..., :3] = decor_patch(t[..., :3].copy(),
+                                 donor_variant(donor, i + 3), lift)
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    for marker in (MARKER, MARKER2, MARKER3, MARKER4):
+        meta.add_text(*marker)
+    Image.fromarray(arr.astype(np.uint8), "RGBA").save(
+        ROOT / path, pnginfo=meta)
+    print(path, "v4 fixed")
+
+
+def decontaminate_fringe(path):
+    """Magenta chroma fringe on a sprite edge: purple pixels
+    (R and B well above G) take the nearest clean opaque
+    colour; alpha and clean art are untouched.  The summer
+    bush was also a cropped sheet: a second bush sliced by a
+    straight vertical cut rode along beside the main canopy,
+    off-centre from its stealth circle.  Keep the largest
+    component only and centre it horizontally."""
+    im, info = load(path)
+    if info.get(MARKER4[0]) == MARKER4[1] and "--force" not in sys.argv:
+        print(path, "v4 already done")
+        return
+    arr = np.array(im).astype(float)
+    labels, count = ndimage.label(arr[..., 3] > 10)
+    if count > 1:
+        sizes = ndimage.sum(arr[..., 3] > 10, labels,
+                            range(1, count + 1))
+        main = labels == (int(np.argmax(sizes)) + 1)
+        arr[~main] = 0
+        xs = np.where(main.any(axis=0))[0]
+        shift = int(round(arr.shape[1] / 2
+                          - (xs.min() + xs.max() + 1) / 2))
+        if shift:
+            arr = np.roll(arr, shift, axis=1)
+        # The main canopy alone is 119 px wide against a 220 px
+        # stealth circle (winter bush: 150 px); scale it up to
+        # winter size so summer/winter do not jump and the
+        # canopy covers the stealth area it promises.
+        ys = np.where(main.any(axis=1))[0]
+        width = xs.max() - xs.min() + 1
+        if width < 150:
+            crop = Image.fromarray(arr.astype(np.uint8), "RGBA") \
+                .crop((xs.min() + shift, ys.min(),
+                       xs.max() + shift + 1, ys.max() + 1))
+            scale = 164 / width
+            crop = crop.resize(
+                (164, int(round(crop.height * scale))),
+                Image.LANCZOS)
+            canvas = Image.new(
+                "RGBA", (arr.shape[1],
+                         max(arr.shape[0], crop.height + 16)))
+            canvas.paste(crop, ((arr.shape[1] - 164) // 2,
+                                (canvas.height - crop.height) // 2),
+                         crop)
+            arr = np.array(canvas).astype(float)
+        # The main canopy's left edge is also sheet-cropped
+        # (straight vertical cut, column height ~75 at the
+        # bbox edge).  Where a bbox edge column is tall, grow
+        # the silhouette from the mirrored opposite edge;
+        # interior art stays original.
+        alpha = arr[..., 3] > 10
+        cols = np.where(alpha.any(axis=0))[0]
+        heights = alpha.sum(axis=0)
+        tall = heights.max() * 0.45
+        flipped = arr[:, ::-1]
+        half = arr.shape[1] // 2
+        # Grow only on the cut side, never mirror the cut
+        # onto the healthy opposite edge.
+        for edge_cols, side in ((cols[:4], slice(None, half)),
+                                (cols[-4:], slice(half, None))):
+            if heights[edge_cols].max() > tall:
+                mask = np.zeros(arr.shape[:2], dtype=bool)
+                mask[:, side] = (flipped[..., 3] > arr[..., 3])[:, side]
+                arr[mask] = flipped[mask]
+    # Summer/winter canvases must match (winter_event_test):
+    # pad to the taller summer canvas, canopy centred.
+    if arr.shape[0] < 210:
+        pad = (210 - arr.shape[0]) // 2
+        arr = np.pad(arr, ((pad, 210 - arr.shape[0] - pad),
+                           (0, 0), (0, 0)))
+    rgb, alpha = arr[..., :3], arr[..., 3]
+    purple = (rgb[..., 0] > rgb[..., 1] + 25) \
+        & (rgb[..., 2] > rgb[..., 1] + 15) & (alpha > 10)
+    clean = (alpha > 200) & ~purple
+    _, indices = ndimage.distance_transform_edt(
+        ~clean, return_indices=True)
+    filled = rgb[tuple(indices)]
+    arr[..., :3] = np.where(purple[..., None], filled, rgb)
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER4)
+    Image.fromarray(arr.astype(np.uint8), "RGBA").save(
+        ROOT / path, pnginfo=meta)
+    print(path, "v4 fixed, fringe px", int(purple.sum()))
+
+
 def check():
     ok = True
 
@@ -635,6 +782,26 @@ def check():
            f"winter city snow lawn mean {max(lawn_means):.1f}")
     expect(max(roof_means) < 228,
            f"winter city snow roof mean {max(roof_means):.1f}")
+    # v4: island decor patches must not read as dark squares
+    # against the grass, bush must carry no magenta fringe.
+    grass_mean = lum(tile(i, 0, 9)[..., :3]).mean()
+    for x, y in [(1, 3), (6, 3)]:
+        t = tile(i, x, y)[..., :3]
+        mean = lum(t).mean()
+        border = np.concatenate([t[0], t[-1], t[:, 0], t[:, -1]])
+        expect(mean > grass_mean - 24,
+               f"island decor ({x},{y}) mean {mean:.1f} "
+               f"vs grass {grass_mean:.1f}")
+        expect(abs(lum(border).mean() - grass_mean) < 14,
+               f"island decor ({x},{y}) border "
+               f"{lum(border).mean():.1f} vs grass {grass_mean:.1f}")
+    for bush_path in ("sprites/bush.png", "sprites/winter/bush.png"):
+        bush, _ = load(bush_path)
+        b = np.array(bush).astype(float)
+        purple = int(((b[..., 0] > b[..., 1] + 25)
+                      & (b[..., 2] > b[..., 1] + 15)
+                      & (b[..., 3] > 10)).sum())
+        expect(purple < 150, f"{bush_path} purple fringe px {purple}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -651,6 +818,10 @@ def main():
     fix_city_v2(winter=True)
     fix_desert_v2()
     fix_city_v3()
+    fix_island_v4(winter=False)
+    fix_island_v4(winter=True)
+    decontaminate_fringe("sprites/bush.png")
+    decontaminate_fringe("sprites/winter/bush.png")
     return check()
 
 

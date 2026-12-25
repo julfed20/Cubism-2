@@ -16,6 +16,42 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v4 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v4 pass): the square bases
+  beside the bushes in the summer ring frame were island
+  decor tiles (1,3) brown mushrooms and (6,3) small stones
+  on dark ground (mean lum 91 vs grass 141) -- they now fade
+  radially into a grass/snow donor with the centre lifted
+  (mean 134.6, border at grass mean). The summer stealth
+  bush was a cropped sheet: a second bush sliced by a
+  straight vertical cut rode beside the main canopy, its
+  left edge was sheet-cut too, and both summer/winter
+  carried a magenta chroma fringe (~1500 purple px). Only
+  the main canopy stays, centred on the stealth circle,
+  scaled to winter size (164 px), cut silhouette regrown
+  from the mirrored edge, fringe decontaminated to 0 px.
+  Regressions in solid_outline_weapon_test (decor mean/
+  border vs grass, bush purple px, canopy centring);
+  screenshot 2400x1080 checked by eye
+  (tools/screenshots/rootring-visual-debts4-ring-summer.jpg,
+  promo set 03 reshot). Not published; morning build
+  carries it. Next: magenta fringe also sits on iso
+  obstacle atlases (island 2463 px, city 5169, desert 652,
+  winter island 1893, winter city 4036, mostly within 2 px
+  of transparency -- city may hold legit magenta, check by
+  eye first); #1/#4 wait for the PostHog read key, #2
+  elites stopped, music 6.2 MB ogg owner decision.
+- Visual debts v3 2026-12-26 (rotation lane cubism2,
+  commit 740fd89): winter city street checkerboarded with
+  hard-edged pure-white snow blobs (winterized markings/
+  sidewalk, white px 1.0% after), snow roofs/lawn plazas
+  were flat white rectangles -- shadowed blue-grey snow
+  now (roofs 239 -> 205 lum, lawn 232 -> 212). Promo frames
+  01/03-06 reshot; promo ring no longer stages a house at
+  the frame edge. Regressions in solid_outline_weapon_test;
+  run_all ALL TESTS PASS. Honest leftovers then: square
+  bush bases in the summer ring (fixed in v4 above),
+  BR flight frame still motley at that zoom.
 - Visual debts v2 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v2 pass): the faint grids the v1
   pass left are gone. City bark/mossy building tops (rows 1-2,
