@@ -65,6 +65,51 @@ func _run() -> void:
 			and props.has("load_ms"),
 		"analytics: first session needs first_launch/load_ms, no crash: %s"
 		% str(props))
+	# Early-stage attribution (owner 2026-12-25): session/source on
+	# the event, device facts on session_start, source-tag and
+	# browser parsing slug-only.
+	_check(str(props.get("session", "")).length() == 16
+			and str(props.get("source", "")) == "direct"
+			and props.has("os_version") and props.has("screen_w")
+			and props.has("touch") and props.has("tz_offset_min"),
+		"analytics: session_start needs attribution props: %s" % str(props))
+	_check(script.parse_source_tag("?src=apollo") == "apollo"
+			and script.parse_source_tag("?utm=x&source=Vadim%20Games")
+				== "vadim_games"
+			and script.parse_source_tag("") == "direct"
+			and script.parse_source_tag("?src=") == "direct"
+			and script.parse_source_tag("?other=apollo") == "direct",
+		"analytics: source tag parsing wrong")
+	_check(script.browser_slug_from_ua(
+				"Mozilla/5.0 Chrome/120.0 Safari/537.36 Edg/120.0") == "edge"
+			and script.browser_slug_from_ua(
+				"Mozilla/5.0 Chrome/120.0 Safari/537.36") == "chrome"
+			and script.browser_slug_from_ua(
+				"Mozilla/5.0 Firefox/121.0") == "firefox"
+			and script.browser_slug_from_ua(
+				"Mozilla/5.0 Version/17.0 Safari/605.1") == "safari"
+			and script.browser_slug_from_ua("") == "",
+		"analytics: browser slug parsing wrong")
+	_check("heartbeat" in script.EVENTS
+			and "match_start" in script.IMMEDIATE_EVENTS
+			and "heartbeat" in script.IMMEDIATE_EVENTS,
+		"analytics: heartbeat + immediate flush list wrong")
+	node.set_context("classic", "island", 7, "match")
+	node._send_heartbeat()
+	events = node.queued_events()
+	var hb: Dictionary = events[-1].get("props", {})
+	_check(str(events[-1].get("event", "")) == "heartbeat"
+			and str(hb.get("mode", "")) == "classic"
+			and int(hb.get("wave", 0)) == 7
+			and str(hb.get("state", "")) == "match"
+			and str(hb.get("session", ""))
+				== str(props.get("session", "x")),
+		"analytics: heartbeat context wrong: %s" % str(hb))
+	# Remove the heartbeat again: the queue-size checks below count
+	# from a known state.
+	var lines: Array[String] = node._queue_lines()
+	lines.remove_at(lines.size() - 1)
+	node._write_queue_lines(lines)
 	_check(script.fps_bucket(12.0) == "lt30"
 			and script.fps_bucket(30.0) == "30_44"
 			and script.fps_bucket(44.9) == "30_44"
@@ -122,8 +167,15 @@ func _run() -> void:
 		"analytics: failed upload must keep the whole queue")
 	_check(node.flush(), "analytics: flush must retry after a failure")
 	node.track("wave_reached", {"wave": 8})
+	# In production the completion callback means the request is
+	# done; cancel the real one so the deferred tail re-flush can
+	# start, exactly as it would after a real completion.
+	node._http.cancel_request()
 	node._on_flush_completed(HTTPRequest.RESULT_SUCCESS, 200,
 		PackedStringArray(), PackedByteArray())
+	await process_frame
+	_check(node._flush_in_flight,
+		"analytics: in-flight tail must re-flush right after success")
 	node._http.cancel_request()
 	events = node.queued_events()
 	_check(events.size() == 1

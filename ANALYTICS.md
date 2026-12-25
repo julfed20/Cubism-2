@@ -9,11 +9,11 @@ profiles, no IP, no geo, no names; the only id is a random on-device
 install token. Players can opt out in Settings (stops recording,
 deletes the unsent queue). Keep this file and the whitelist in sync.
 
-## Events (15)
+## Events (16)
 
 | Event | When | Properties |
 |---|---|---|
-| `session_start` | every launch | `days_since_install`, `returned_next_day`, `session_number`, `platform`, `version`, `language`, `first_launch`, `prev_crashed`, `load_ms` |
+| `session_start` | every launch | `days_since_install`, `returned_next_day`, `session_number`, `platform`, `version`, `language`, `first_launch`, `prev_crashed`, `load_ms`, `os_version`, `screen_w`, `screen_h`, `touch`, `tz_offset_min`, `browser` (web only) |
 | `session_end` | clean exit | `duration_s` |
 | `match_start` | match begins (incl. ring/tutorial) | `mode`, `map`, `level`, `online`, `opening`, `tutorial`, `first_time` |
 | `match_end` | match finishes | `won`, `reason` (slug), `mode`, `map`, `wave`, `kills`, `duration_s`, `opening`, `tutorial`, `fps_avg`, `fps_bucket` |
@@ -29,6 +29,21 @@ deletes the unsent queue). Keep this file and the whitelist in sync.
 | `daily_run` | daily-challenge run ends | `mutator` (slug), `wave`, `target_wave`, `reached` |
 | `elite_event` | elite zombie resolves its moment (exploder detonates/defused, shieldbearer shield shattered, splitter bursts / family cleared or scattered, charger charges or crashes, mender heals or is interrupted, burrower erupts / is dodged / is flushed out, leaper lands on the hero / is dodged, hooker reels the hero / misses / chain snapped, blinker lands behind the hero / is dodged, thief steals coins / is caught / escapes with them, planter plants a bomb / is interrupted / bomb hits hero, pack or nobody, freezer novas / is interrupted / slows hero / freezes pack or nobody, lobber lobs acid mortar / is interrupted / pool hits hero, melts pack or nobody, shocker novas / is interrupted / zaps hero, pack or nobody, vortex spins / is interrupted / pulls hero, crushes pack or nobody, ember ignites / is interrupted / burns hero, pack or nobody) | `elite` (slug), `outcome` (`exploded`/`defused`/`shield_broken`/`split`/`family_cleared`/`family_scattered`/`charged`/`crashed`/`healed`/`interrupted`/`emerged`/`dodged`/`flushed`/`landed`/`reeled`/`missed`/`snapped`/`landed`/`dodged`/`stole`/`caught`/`escaped`/`planted`/`interrupted`/`hero_hit`/`pack_blast`/`dodged`/`hero_slowed`/`pack_frozen`/`lobbed`/`hero_hit`/`pack_melt`/`dodged`/`hero_hit`/`pack_shocked`/`dodged`/`hero_pulled`/`pack_crushed`/`pack_pulled`/`hero_burned`/`pack_burned`/`pack_lit`) |
 | `match_event` | random match event / secret starts / resolves (loot caravan chase, eclipse dark wave, unstable portals, storm lightning wave, supply-drop crate race, earthquake crack wave, windstorm gust wave, secret Chest Keeper boss, secret Dark Hunter, secret Thunder Lord, secret Family Reunion, secret Rift Child, secret Matador, secret Wind Rider, secret Silenced Mender, secret Mole Whacker, secret First to the Crate, secret Anti-Air, secret Sudden Guest, secret Cut the Line, secret Golden Catch, secret Doorstep, secret Caught the Thief, secret Friendly Fire, secret Ice Statues, secret Acid Bath, secret Chain Reaction, secret Whirlpool, secret Wildfire) | `event` (slug: `loot_caravan`/`eclipse`/`unstable_portals`/`storm`/`supply_drop`/`quake`/`secret_boss`/`secret_dark_hunter`/`secret_thunder_lord`/`secret_family_reunion`/`secret_rift_child`/`secret_matador`/`wind`/`secret_wind_rider`/`secret_silenced_mender`/`secret_mole_whacker`/`secret_first_to_crate`/`secret_anti_air`/`secret_sudden_guest`/`secret_cut_the_line`/`secret_golden_catch`/`secret_doorstep`/`secret_caught_thief`/`secret_friendly_fire`/`secret_ice_statues`/`secret_acid_bath`/`secret_chain_reaction`/`secret_whirlpool`/`secret_wildfire`), `outcome` (`started`/`caught`/`escaped`/`ended`/`defeated`/`found`), `wave`, `mode`, `map`, `first_time` (secret only) |
+
+| `heartbeat` | every 30 s while the session lives | `duration_s`, `mode`, `map`, `wave`, `state` (`match`/`tutorial`/`match_end`; absent in menu) |
+
+Every event also carries `session` (random per-launch id) and
+`source` (which link/build the player came from: `?src=apollo` on
+web, `--source=apollo` in a handed-out build, else `direct`) --
+early-stage attribution while players are few (owner 2026-12-25).
+Key funnel events (`match_start`, `ftue_step`, `boss_reached`,
+`player_death`, `match_end`, `session_end`, `heartbeat`) flush
+immediately, so a tab closed mid-match still leaves `match_start`
+plus heartbeats up to the last 30 s: absence of `match_end` with
+heartbeats present means "left mid-match at wave N", not "never
+played". Still no IP/geo/names; `EARLY_ATTRIBUTION` in
+Analytics.gd turns session/source/device/heartbeat off when the
+audience grows. Give each recipient their own `?src=` link.
 
 `first_time` is true exactly once per install for that milestone
 (first real match, first shop visit, first upgrade bought), so FTUE

@@ -853,6 +853,12 @@ func _track_match_start() -> void:
 		"tutorial": tutorial_active,
 		"first_time": first_match,
 	})
+	# Heartbeat context: a session that vanishes mid-match still
+	# shows mode/map/wave in its last heartbeat (Analytics.gd).
+	Analytics.set_context(
+		"battle_royale" if is_battle_royale_mode() else "classic",
+		NetworkManager.map_name.to_lower(), wave_number,
+		"tutorial" if tutorial_active else "match")
 
 
 func _ready() -> void:
@@ -2676,6 +2682,9 @@ func _tick_waves(delta: float) -> void:
 			Analytics.track("wave_reached", {"wave": wave_number,
 				"mode": "battle_royale" if is_battle_royale_mode() else "classic",
 				"map": NetworkManager.map_name.to_lower()})
+			Analytics.set_context(
+				"battle_royale" if is_battle_royale_mode() else "classic",
+				NetworkManager.map_name.to_lower(), wave_number, "match")
 			if wave_has_boss(wave_number, is_battle_royale_mode()) \
 					and _boss_spawned_wave != wave_number:
 				_boss_spawned_wave = wave_number
@@ -4625,6 +4634,9 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 		match_end_props["fps_avg"] = int(roundf(fps_avg))
 		match_end_props["fps_bucket"] = Analytics.fps_bucket(fps_avg)
 	Analytics.track("match_end", match_end_props)
+	Analytics.set_context(
+		"battle_royale" if is_battle_royale_mode() else "classic",
+		NetworkManager.map_name.to_lower(), wave_number, "match_end")
 	var local_id: int = 1 if NetworkManager.is_single else NetworkManager.get_local_player_id()
 	var local_won: bool = won
 	if winner_id > 0:

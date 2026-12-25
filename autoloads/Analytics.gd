@@ -27,10 +27,23 @@ extends Node
 ##   profile, location or IP is stored. The Settings screen shows the
 ##   player-facing privacy text with an opt-out toggle.
 ## - Events queue locally in user://analytics_events.jsonl (capped,
-##   oldest dropped) and flush() uploads the batch asynchronously at
-##   session start and match end; the queue is cleared only for events
-##   the server accepted, so an offline session retries next launch and
-##   gameplay never blocks on the network.
+##   oldest dropped) and flush() uploads the batch asynchronously;
+##   the queue is cleared only for events the server accepted, so an
+##   offline session retries next launch and gameplay never blocks on
+##   the network.
+## - Early-stage attribution (owner decision 2026-12-25, plan in
+##   analytics-attribution-plan.md): while players are few, every
+##   event carries a random session id and a source tag (which link
+##   the player came from: ?src=apollo on web, --source=apollo in a
+##   build), session_start adds device class facts (OS version slug,
+##   browser family on web, screen size, touch, timezone offset),
+##   key events flush immediately instead of waiting for match end,
+##   and a 30 s heartbeat with the current mode/map/wave proves the
+##   session is still alive -- a tab closed mid-match no longer
+##   looks like a match that never happened. Still no IP, no geo,
+##   no names: the source tag, not the network, says who was sent
+##   the link. One flag (EARLY_ATTRIBUTION) turns the extra fields
+##   and heartbeat off when the audience grows.
 ## - Disabled in the editor/headless test runs and with --no-analytics;
 ##   set_opt_out(true) stops recording, deletes the unsent queue and
 ##   cancels any upload in flight.
@@ -38,6 +51,17 @@ extends Node
 const ENDPOINT: String = "https://eu.i.posthog.com/batch/"
 const PROJECT_TOKEN: String = "phc_t2KaMmwUW7EfWKWACcHLeWKWCR7E68FsEW59bSx27kCt"
 const MAX_QUEUED_EVENTS: int = 500
+## Early-stage attribution switch (see header). Off = back to plain
+## anonymous aggregates: no session/source/device props, no heartbeat.
+const EARLY_ATTRIBUTION: bool = true
+const HEARTBEAT_SECONDS: float = 30.0
+## Events that flush immediately: the funnel steps a closed tab must
+## not be able to hide. Frequent events (wave_reached, elite_event)
+## ride the next immediate flush or heartbeat instead.
+const IMMEDIATE_EVENTS: Array[String] = [
+	"match_start", "ftue_step", "boss_reached", "player_death",
+	"match_end", "session_end", "heartbeat",
+]
 ## The full event dictionary (meaning, funnel, retention formulas)
 ## lives in ANALYTICS.md at the repo root -- keep the two in sync.
 const EVENTS: Array[String] = [
@@ -45,6 +69,7 @@ const EVENTS: Array[String] = [
 	"wave_reached", "boss_reached", "boss_defeated", "player_death",
 	"shop_opened", "upgrade_bought", "perk_offered", "perk_chosen",
 	"ftue_step", "daily_run", "elite_event", "match_event",
+	"heartbeat",
 ]
 const PROP_KEYS: Array[String] = [
 	"mode", "map", "level", "online", "opening", "tutorial", "won",
@@ -58,6 +83,10 @@ const PROP_KEYS: Array[String] = [
 	"mutator", "target_wave", "reached", "elite", "outcome", "auto",
 	# Random match events (roadmap layer 2).
 	"event",
+	# Early-stage attribution (owner 2026-12-25): session/source on
+	# every event; device facts on session_start; heartbeat context.
+	"session", "source", "os_version", "browser", "screen_w",
+	"screen_h", "touch", "tz_offset_min", "state",
 ]
 
 var state_path: String = "user://analytics.cfg"
@@ -73,6 +102,9 @@ var project_token: String = PROJECT_TOKEN
 var allow_upload: bool = false
 
 var _install_id: String = ""
+var _session_id: String = ""
+var _source_tag: String = "direct"
+var _context: Dictionary = {}
 var _session_started_msec: int = 0
 var _session_end_sent: bool = false
 var _opted_out: bool = false
@@ -115,7 +147,9 @@ func _ready() -> void:
 	config.set_value("analytics", "sessions", sessions)
 	config.set_value("analytics", "clean_exit", false)
 	config.save(state_path)
-	track("session_start", {
+	_session_id = Crypto.new().generate_random_bytes(8).hex_encode()
+	_source_tag = detect_source_tag()
+	var start_props: Dictionary = {
 		"days_since_install": maxi(today - first_day, 0),
 		"returned_next_day": today == last_day + 1 and sessions > 1,
 		"session_number": sessions,
@@ -128,15 +162,39 @@ func _ready() -> void:
 		# Engine start -> autoloads ready: the boot load the player
 		# actually waited through before the first scene.
 		"load_ms": Time.get_ticks_msec(),
-	})
+	}
+	if EARLY_ATTRIBUTION:
+		# Device class facts only -- enough to tell a publisher's
+		# phone from our own desktop, never a fingerprint.
+		var screen: Vector2i = DisplayServer.screen_get_size()
+		start_props["os_version"] = slugify(OS.get_version())
+		start_props["screen_w"] = screen.x
+		start_props["screen_h"] = screen.y
+		start_props["touch"] = DisplayServer.is_touchscreen_available()
+		start_props["tz_offset_min"] = int(
+			Time.get_time_zone_from_system().get("bias", 0))
+		var browser: String = detect_browser()
+		if not browser.is_empty():
+			start_props["browser"] = browser
+	track("session_start", start_props)
 	# Send whatever a previous (possibly offline) session queued, plus
 	# this session_start. Async; failure just retries next launch.
 	flush()
+	if EARLY_ATTRIBUTION:
+		var heartbeat := Timer.new()
+		heartbeat.wait_time = HEARTBEAT_SECONDS
+		heartbeat.timeout.connect(_send_heartbeat)
+		add_child(heartbeat)
+		heartbeat.start()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_send_session_end()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# Tab switched / app backgrounded: try to get the tail out
+		# now, it may be the last chance before a kill.
+		flush()
 
 
 func _exit_tree() -> void:
@@ -154,6 +212,84 @@ func _send_session_end() -> void:
 	track("session_end", {
 		"duration_s": int((Time.get_ticks_msec() - _session_started_msec) / 1000),
 	})
+
+
+## Current match context for heartbeats (mode/map/wave/state slugs).
+## The game updates it at match start and on wave changes; outside a
+## match the heartbeat just proves the session is alive in the menu.
+func set_context(mode: String, map_name: String, wave: int,
+		state: String) -> void:
+	_context = {}
+	if is_slug(mode):
+		_context["mode"] = mode
+	if is_slug(map_name):
+		_context["map"] = map_name
+	if wave > 0:
+		_context["wave"] = wave
+	if is_slug(state):
+		_context["state"] = state
+
+
+func _send_heartbeat() -> void:
+	if _session_started_msec == 0:
+		return
+	var props: Dictionary = _context.duplicate()
+	props["duration_s"] = int(
+		(Time.get_ticks_msec() - _session_started_msec) / 1000)
+	track("heartbeat", props)
+
+
+## Which link/build this player came from: ?src=apollo (or ?source=)
+## in the web URL, --source=apollo / --src=apollo in a desktop or
+## Android build handed to one recipient. Anything else is "direct".
+## The tag is slugified, so a crafted link cannot inject free text.
+static func parse_source_tag(query: String) -> String:
+	var text: String = query.strip_edges().trim_prefix("?")
+	for pair: String in text.split("&"):
+		var parts: PackedStringArray = pair.split("=", true, 1)
+		if parts.size() == 2 and parts[0].to_lower() in ["src", "source"]:
+			var tag: String = slugify(parts[1].uri_decode())
+			if not tag.is_empty():
+				return tag
+	return "direct"
+
+
+func detect_source_tag() -> String:
+	for arg: String in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+		if arg.begins_with("--source=") or arg.begins_with("--src="):
+			var tag: String = slugify(arg.get_slice("=", 1))
+			if not tag.is_empty():
+				return tag
+	if OS.has_feature("web"):
+		var query: Variant = JavaScriptBridge.eval(
+			"window.location.search", true)
+		if query is String:
+			return parse_source_tag(query)
+	return "direct"
+
+
+## Browser family from a user-agent string, as a slug. Family only:
+## no version, no OS build, nothing fingerprint-shaped.
+static func browser_slug_from_ua(user_agent: String) -> String:
+	var ua: String = user_agent.to_lower()
+	if ua.contains("edg/") or ua.contains("edge"):
+		return "edge"
+	if ua.contains("opr/") or ua.contains("opera"):
+		return "opera"
+	if ua.contains("firefox") or ua.contains("fxios"):
+		return "firefox"
+	if ua.contains("chrome") or ua.contains("crios"):
+		return "chrome"
+	if ua.contains("safari"):
+		return "safari"
+	return "other" if not ua.is_empty() else ""
+
+
+func detect_browser() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var ua: Variant = JavaScriptBridge.eval("navigator.userAgent", true)
+	return browser_slug_from_ua(str(ua)) if ua is String else ""
 
 
 func _is_enabled() -> bool:
@@ -204,6 +340,11 @@ func track(event: String, props: Dictionary = {}) -> void:
 			clean[key] = value
 	if _install_id.is_empty():
 		_install_id = Crypto.new().generate_random_bytes(8).hex_encode()
+	if EARLY_ATTRIBUTION:
+		if _session_id.is_empty():
+			_session_id = Crypto.new().generate_random_bytes(8).hex_encode()
+		clean["session"] = _session_id
+		clean["source"] = _source_tag
 	var record: Dictionary = {
 		"event": event,
 		"install": _install_id,
@@ -211,10 +352,11 @@ func track(event: String, props: Dictionary = {}) -> void:
 		"props": clean,
 	}
 	_append_record(record)
-	if event == "match_end" or event == "session_end":
-		# Natural batch points. On session_end the request may not
-		# finish before the app closes; the queue then simply goes out
-		# at the next launch instead.
+	if event in IMMEDIATE_EVENTS:
+		# Key funnel steps go out now, not at match end: a tab closed
+		# mid-match must not hide that the match happened. On
+		# session_end the request may not finish before the app
+		# closes; the queue then goes out at the next launch instead.
 		flush()
 
 
@@ -361,6 +503,13 @@ func _on_flush_completed(result: int, response_code: int,
 		lines.erase(sent)
 	_sent_lines.clear()
 	_write_queue_lines(lines)
+	if not lines.is_empty():
+		# Events recorded while the request was in flight (their own
+		# immediate flush was turned away) go out right behind it,
+		# instead of waiting for the next key event or heartbeat.
+		# Deferred: HTTPRequest refuses a new request from inside its
+		# own request_completed callback.
+		flush.call_deferred()
 
 
 func _queue_lines() -> Array[String]:

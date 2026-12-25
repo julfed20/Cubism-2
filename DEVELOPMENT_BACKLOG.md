@@ -16,6 +16,30 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Analytics early-stage attribution 2026-12-25 (rotation lane
+  cubism2, owner plan analytics-attribution-plan.md): every event
+  now carries a random per-launch `session` id and a `source` tag
+  (`?src=apollo` in the web URL, `--source=apollo` in a handed-out
+  build, else `direct`), session_start adds device class facts
+  (`os_version` slug, `browser` family on web, `screen_w/h`,
+  `touch`, `tz_offset_min`), key funnel events (match_start,
+  ftue_step, boss_reached, player_death, match_end, session_end)
+  flush immediately instead of waiting for match end, a 30 s
+  `heartbeat` carries mode/map/wave/state (game updates context at
+  match start, wave change, match end), focus-out attempts a
+  flush, and events recorded during an upload re-flush right
+  behind it (deferred -- HTTPRequest refuses a restart inside its
+  own callback, caught by the new test). A tab closed mid-match
+  now leaves match_start + heartbeats instead of looking like no
+  match happened. Still no IP/geo/names (owner has not confirmed
+  IP); `EARLY_ATTRIBUTION` flag turns it all off at scale.
+  Settings privacy text updated EN/RU/SAH, ANALYTICS.md synced,
+  analytics_test extended, run_all ALL TESTS PASS, screenshot
+  tools/screenshots/analytics-attribution-settings.jpg checked by
+  eye. NOT published -- owner gate (online PC + phone first);
+  next: give each recipient a `?src=` link, PostHog read key (#4)
+  for the first attribution/retention report.
+
 - ROOTRING promo 04/05 reshoot 2026-12-25 (rotation lane cubism2):
   perk-choice (RU) and BR parachute promo frames reshot on current
   main (e678375, after winter floor/decor/obstacle-tile fixes) --

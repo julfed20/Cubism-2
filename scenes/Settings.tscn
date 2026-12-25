@@ -139,7 +139,7 @@ text = "Anonymous gameplay statistics"
 [node name="AnalyticsPrivacy" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 26
-text = "Anonymous gameplay statistics help us fix the game. No names or personal data. You can turn this off here anytime."
+text = "Anonymous gameplay statistics help us fix the game: game events, device type and screen size, and which link you came from. No names, no IP address. You can turn this off here anytime."
 autowrap_mode = 2
 
 [node name="SpacerBottom" type="Control" parent="Scroll/Center/Form"]
