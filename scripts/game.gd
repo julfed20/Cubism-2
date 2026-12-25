@@ -5085,6 +5085,10 @@ func load_map(new_map: PackedScene) -> void:
 		# the tile collision polygons), so solid vs walk-through
 		# decoration reads at a glance.
 		instance.add_child(SolidOutline.build_for_map(instance))
+		# Isometric 3D obstacle objects (owner 2026-12-25): trees,
+		# rocks, cars, crates... are iso-render sprites y-sorted
+		# with the actors under Entities, not pixel tiles.
+		IsoObstacles.build_for_map(instance, entities)
 	else:
 		instance.queue_free()
 

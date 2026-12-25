@@ -111,11 +111,10 @@ func _run() -> void:
 					black += 1
 				if maxf(c.r, maxf(c.g, c.b)) < 0.45:
 					shaded += 1
-		# Owner 2026-12-25: no baked black outline; volume shading instead.
+		# Owner 2026-12-25: no black outline; the pine is an
+		# isometric 3D sprite now and this tile is plain floor.
 		_check(black == 0,
 				"%s pine tile still has %d black outline px" % [atlas_path, black])
-		_check(shaded > 60,
-				"%s pine tile lost its volume shading (%d px)" % [atlas_path, shaded])
 	var island: Node = load("res://scenes/maps/Island.tscn").instantiate()
 	arena.add_child(island)
 	await process_frame
@@ -180,9 +179,11 @@ func _run() -> void:
 		face_outline.free()
 		inst.queue_free()
 		await process_frame
-	# Baked extrusion: the base band of an obstacle tile (its
-	# frontal face) is markedly darker than its lit top surface,
-	# in summer and winter, with no near-black contour pixels.
+	# Isometric 3D obstacles (owner 2026-12-25, rejecting the
+	# extruded pixel tiles): obstacle atlas tiles are plain floor
+	# now, the object is an iso-render sprite from sprites/iso/.
+	# The iso frame must carry a real object (opaque, tall, no
+	# magenta screen left, no near-black contour).
 	for tile_spec: Array in [
 			["res://sprites/island_tiles.png", Vector2i(0, 2)],
 			["res://sprites/winter/island_tiles.png", Vector2i(0, 2)],
@@ -192,25 +193,61 @@ func _run() -> void:
 		if img.is_compressed():
 			img.decompress()
 		var cell: Vector2i = tile_spec[1]
-		var top_lum := 0.0
-		var face_lum := 0.0
 		var black_px := 0
-		for y in range(4, 22):
-			for x in range(6, 44):
+		for y in range(0, 50):
+			for x in range(0, 50):
 				var c := img.get_pixel(cell.x * 50 + x, cell.y * 50 + y)
-				top_lum += (c.r + c.g + c.b) / 3.0
-		for y in range(38, 50):
-			for x in range(6, 44):
-				var c := img.get_pixel(cell.x * 50 + x, cell.y * 50 + y)
-				face_lum += (c.r + c.g + c.b) / 3.0
 				if maxf(c.r, maxf(c.g, c.b)) < 0.09:
 					black_px += 1
-		_check(face_lum < top_lum * 0.92,
-				"%s tile %s has no dark frontal face band (top %f face %f)"
-				% [tile_spec[0], cell, top_lum, face_lum])
 		_check(black_px == 0,
-				"%s tile %s face band has %d near-black px"
+				"%s tile %s floor has %d near-black px"
 				% [tile_spec[0], cell, black_px])
+	for iso_path: String in ["res://sprites/iso/island.png",
+			"res://sprites/winter/iso/island.png",
+			"res://sprites/iso/city.png",
+			"res://sprites/winter/iso/city.png",
+			"res://sprites/iso/desert.png"]:
+		var iso_img: Image = (load(iso_path) as Texture2D).get_image()
+		if iso_img.is_compressed():
+			iso_img.decompress()
+		var opaque := 0
+		var magenta := 0
+		for y in range(0, iso_img.get_height(), 2):
+			for x in range(0, iso_img.get_width(), 2):
+				var c := iso_img.get_pixel(x, y)
+				if c.a > 0.6:
+					opaque += 1
+					if c.r > 0.78 and c.g < 0.31 and c.b > 0.78:
+						magenta += 1
+		_check(opaque > 4000,
+				"%s iso atlas nearly empty (%d opaque samples)"
+				% [iso_path, opaque])
+		_check(magenta == 0,
+				"%s iso atlas still has %d magenta screen px"
+				% [iso_path, magenta])
+	# Every obstacle tile maps to an iso frame, and building a map
+	# places hundreds of y-sorted iso sprites under Entities.
+	_check(IsoObstacles.frame_for(3, Vector2i(0, 2)) == 0,
+			"pine tile must map to iso frame 0")
+	_check(IsoObstacles.frame_for(2, Vector2i(0, 11)) == 20,
+			"city car tile must map to iso frame 20")
+	_check(IsoObstacles.frame_for(4, Vector2i(7, 1)) == 4,
+			"desert cactus tile must map to iso frame 4")
+	for map_path: String in ["res://scenes/maps/Island.tscn",
+			"res://scenes/maps/City.tscn",
+			"res://scenes/maps/Desert.tscn"]:
+		var inst: Node = load(map_path).instantiate()
+		arena.add_child(inst)
+		var entities := Node2D.new()
+		arena.add_child(entities)
+		var placed := IsoObstacles.build_for_map(inst, entities)
+		_check(placed > 200,
+				"%s placed only %d iso obstacles" % [map_path, placed])
+		_check(entities.y_sort_enabled,
+				"%s entities must y-sort iso obstacles" % map_path)
+		entities.free()
+		inst.queue_free()
+		await process_frame
 
 	# --- 2. Weapon in front of armor. ---
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \
