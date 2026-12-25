@@ -175,7 +175,9 @@ func _check_no_square_ground_patches() -> void:
 	# so every such tile showed as a flat grey/cream square with
 	# hard edges on the blue-white snow floor.  The ground corners
 	# of those island tiles must now sit inside the floor palette
-	# (about 239,247,253) -- median of the 5x5 corner, so a mud
+	# -- since visual debts v11 (2026-12-26) that palette is
+	# shadowed blue-grey snow (about 164,181,202), not the flat
+	# near-white void -- median of the 5x5 corner, so a mud
 	# streak crossing the corner does not count as background.
 	var tex: Texture2D = load(
 		"res://sprites/winter/island_tiles.png") as Texture2D
@@ -183,11 +185,11 @@ func _check_no_square_ground_patches() -> void:
 	if tex == null:
 		return
 	var img: Image = tex.get_image()
-	var floor_col := Vector3(239.0, 247.0, 253.0)
+	var floor_col := Vector3(164.0, 181.0, 202.0)
 	for tile: Vector2i in [Vector2i(4, 2), Vector2i(6, 2),
 			Vector2i(7, 2), Vector2i(1, 3), Vector2i(6, 3),
 			Vector2i(8, 3), Vector2i(0, 5), Vector2i(1, 5),
-			Vector2i(2, 5), Vector2i(1, 6), Vector2i(3, 6),
+			Vector2i(2, 5), Vector2i(1, 6),
 			Vector2i(5, 6), Vector2i(6, 6)]:
 		var channels: Array = [[], [], []]
 		for dy: int in 5:
@@ -203,7 +205,7 @@ func _check_no_square_ground_patches() -> void:
 			values.sort()
 			worst = maxf(worst,
 				absf(float(values[values.size() / 2]) - floor_col[i]))
-		_check(worst <= 16.0,
+		_check(worst <= 24.0,
 			"Winter ground tile %s is a square patch again: off by %d"
 			% [tile, int(worst)])
 

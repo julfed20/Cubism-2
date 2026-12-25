@@ -511,6 +511,66 @@ func _run() -> void:
 	_check(cyan_px == 0, "desert (2,2) cyan strip is back (%d px)"
 			% cyan_px)
 
+	# Visual debts v11 2026-12-26: the winter island floor
+	# was bleached flat near-white (mean lum 246, std ~2) --
+	# a white void, unlike the shadowed winter city.  Ground
+	# variants must sit in a narrow shadow-snow band with
+	# alive texture and no near-white px; the shore row must
+	# carry no hard white blotches; the dense-pine floor
+	# must sit darker than the open ground.
+	var winter_island_img: Image = (load(
+			"res://sprites/winter/island_tiles.png")
+			as Texture2D).get_image()
+	if winter_island_img.is_compressed():
+		winter_island_img.decompress()
+	for ground_y: int in [2, 9, 12]:
+		for ground_x: int in range(9):
+			var g_total := 0.0
+			var g_sq := 0.0
+			var g_white := 0
+			for y in range(50):
+				for x in range(50):
+					var c := winter_island_img.get_pixel(
+							ground_x * 50 + x,
+							ground_y * 50 + y)
+					var v := 0.299 * c.r + 0.587 * c.g \
+							+ 0.114 * c.b
+					g_total += v
+					g_sq += v * v
+					if v > 0.87:
+						g_white += 1
+			var g_mean := g_total / 2500.0
+			var g_std := sqrt(maxf(
+					g_sq / 2500.0 - g_mean * g_mean, 0.0))
+			_check(g_mean > 0.62 and g_mean < 0.79,
+					"winter island ground (%d,%d) mean (%f)"
+					% [ground_x, ground_y, g_mean])
+			_check(g_std > 0.018,
+					"winter island ground (%d,%d) flat (%f)"
+					% [ground_x, ground_y, g_std])
+			_check(g_white < 25,
+					"winter island ground (%d,%d) white px %d"
+					% [ground_x, ground_y, g_white])
+	var shore_white := 0
+	for y in range(50):
+		for x in range(450):
+			var c := winter_island_img.get_pixel(x, 50 + y)
+			if 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 0.87:
+				shore_white += 1
+	_check(shore_white < 225,
+			"winter island shore white blotches (%d px)"
+			% shore_white)
+	var dense_total := 0.0
+	for y in range(50):
+		for x in range(50):
+			var c := winter_island_img.get_pixel(
+					200 + x, 250 + y)
+			dense_total += 0.299 * c.r + 0.587 * c.g \
+					+ 0.114 * c.b
+	_check(dense_total / 2500.0 < 0.66,
+			"winter island dense-pine floor glares (%f)"
+			% (dense_total / 2500.0))
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

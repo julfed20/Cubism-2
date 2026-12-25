@@ -101,6 +101,20 @@ top edge, visible in game.  Walls/cap are textured sandstone
 from the sand donor now (brick courses, per-brick tint, sand
 dusting, chips), and the cyan strip is gone.
 
+v11 (2026-12-26): the winter island was never given the
+shadowed-snow treatment the winter city got in v3-v9 -- the
+winterizer bleached every grass variant to flat near-white
+(mean lum 246, std ~2), so the whole island floor read as a
+white void with brown decor smears, and the shore/decor
+tiles carried hard white blotches.  Ground variants are
+shadowed blue-grey snow now, textured from the summer grass
+of the same tile; near-white blotch pixels on the remaining
+tiles take the same snow (foam/ice (3,6) stays bright), the
+dense-pine floor (4,5) is dark shadow snow, and the winter
+grass atlas and winter tileset get the same ground.
+Regenerating winter with tools/generate_winter_tiles.py
+re-bleaches it -- rerun this tool after.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -129,6 +143,7 @@ MARKER7 = ("rootring_visual_debts_v7", "v7-2026-12-26")
 MARKER8 = ("rootring_visual_debts_v8", "v8-2026-12-26")
 MARKER9 = ("rootring_visual_debts_v9", "v9-2026-12-26")
 MARKER10 = ("rootring_visual_debts_v10", "v10-2026-12-26")
+MARKER11 = ("rootring_visual_debts_v11", "v11-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1186,6 +1201,149 @@ def fix_desert_v10():
     print(path, "v10 fixed")
 
 
+# ------------------------------------------------------------ v11 pass
+def shadow_snow(summer_rgb):
+    """Shadowed snow textured from the summer tile itself.
+
+    The summer grass carries a wavy blade texture (lum std
+    ~3.8); contrast-expanded it becomes drift shading on
+    blue-grey snow at mean lum ~180 -- bright winter ground,
+    never the flat 246 void the winterizer left.  Soft
+    shadow patches and sparse capped sparkle on top."""
+    base = np.array([164, 181, 202.0])
+    dev = np.clip(lum(summer_rgb) - lum(summer_rgb).mean(),
+                  -16, 16)
+    rgb = base[None, None] + (dev * 2.7)[..., None] \
+        * np.array([0.85, 0.95, 1.05])
+    shadow = np.clip((noise_field(1.0, 1.0) - 0.16) * 2.0, 0, 1)
+    shadow = ndimage.gaussian_filter(shadow, 1.6, mode="wrap")
+    rgb = rgb * (1 - shadow[..., None] * 0.24) \
+        + np.array([134, 157, 188.0]) * shadow[..., None] * 0.24
+    rgb += noise_field(1.0, 6.5)[..., None] \
+        * np.array([0.85, 0.95, 1.05])
+    sparkle = rng.random((TILE, TILE)) > 0.992
+    rgb[sparkle] = np.minimum(rgb[sparkle] + 26, 218)
+    # Seamless edges: per-tile shadow patches must not
+    # checkerboard the floor into squares.
+    return seamless(edge_blend(rgb, 0.45))
+
+
+def _save_marked(arr, path, info, marker):
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*marker)
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8),
+                    "RGBA").save(ROOT / path, pnginfo=meta)
+
+
+def _snow_blotches(arr, sarr, skip=()):
+    """Near-white blotch pixels take shadow snow, feathered."""
+    for ty in range(arr.shape[0] // TILE):
+        for tx in range(arr.shape[1] // TILE):
+            if (tx, ty) in skip:
+                continue
+            t = tile(arr, tx, ty)
+            white = lum(t[..., :3]) > 212
+            if white.mean() < 0.04:
+                continue
+            mask = ndimage.gaussian_filter(
+                white.astype(float), 1.1, mode="wrap")
+            mask = np.clip(mask * 1.7, 0, 1)[..., None]
+            snow = shadow_snow(tile(sarr, tx, ty)[..., :3])
+            t[..., :3] = t[..., :3] * (1 - mask) + snow * mask
+
+
+def fix_island_v11():
+    """Winter island/grass/tileset snow, no white void -- v11."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER11[0]) == MARKER11[1] \
+            and "--force" not in sys.argv:
+        print(path, "v11 already done")
+    else:
+        arr = np.array(im).astype(float)
+        summer, _ = load("sprites/island_tiles.png")
+        sarr = np.array(summer).astype(float)
+        ground = []
+        for ty in range(arr.shape[0] // TILE):
+            for tx in range(arr.shape[1] // TILE):
+                lt = lum(tile(arr, tx, ty)[..., :3])
+                if lt.mean() > 228 and lt.std() < 9:
+                    ground.append((tx, ty))
+        for tx, ty in ground:
+            put(arr, tx, ty,
+                shadow_snow(tile(sarr, tx, ty)[..., :3]))
+        normalise_group(arr, ground, pull=0.85)
+        # Hard white blotches on shore/decor/bark tiles take
+        # the same snow; foam/ice (3,6) stays the one
+        # legitimately bright tile, dense-pine floor (4,5)
+        # is painted dark below.
+        _snow_blotches(arr, sarr,
+                       skip=set(ground) | {(3, 6), (4, 5)})
+        put(arr, 4, 5, forest_floor(winter=True) * 0.78)
+        _save_marked(arr, path, info, MARKER11)
+        print(path, "v11 fixed", len(ground), "ground tiles")
+    # Winter grass atlas: every tile is a ground variant and
+    # was bleached the same flat white.
+    gpath = "sprites/winter/grass_tiles.png"
+    gim, ginfo = load(gpath)
+    if ginfo.get(MARKER11[0]) == MARKER11[1] \
+            and "--force" not in sys.argv:
+        print(gpath, "v11 already done")
+    else:
+        garr = np.array(gim).astype(float)
+        gsummer, _ = load("sprites/grass_tiles.png")
+        gsarr = np.array(gsummer).astype(float)
+        tiles = [(tx, ty)
+                 for ty in range(garr.shape[0] // TILE)
+                 for tx in range(garr.shape[1] // TILE)]
+        for tx, ty in tiles:
+            put(garr, tx, ty,
+                shadow_snow(tile(gsarr, tx, ty)[..., :3]))
+        normalise_group(garr, tiles, pull=0.85)
+        _save_marked(garr, gpath, ginfo, MARKER11)
+        print(gpath, "v11 fixed", len(tiles), "ground tiles")
+    # Winter tileset (backdrop/shore source, 50 px tiles on
+    # a 51 px stride): same bleach -- white ground blocks
+    # checkerboarded against the island snow in frame.
+    tpath = "sprites/winter/tileset.png"
+    tim, tinfo = load(tpath)
+    if tinfo.get(MARKER11[0]) == MARKER11[1] \
+            and "--force" not in sys.argv:
+        print(tpath, "v11 already done")
+        return
+    tarr = np.array(tim).astype(float)
+    tsummer, _ = load("sprites/tileset.png")
+    tsarr = np.array(tsummer).astype(float)
+    stride = TILE + 1
+    fixed = 0
+    for ty in range(tarr.shape[0] // stride):
+        for tx in range(tarr.shape[1] // stride):
+            y0, x0 = ty * stride, tx * stride
+            t = tarr[y0:y0 + TILE, x0:x0 + TILE]
+            if t[..., 3].mean() < 200:
+                continue
+            lt = lum(t[..., :3])
+            snow = shadow_snow(
+                tsarr[y0:y0 + TILE, x0:x0 + TILE][..., :3])
+            if lt.mean() > 228 and lt.std() < 9:
+                t[..., :3] = snow
+                fixed += 1
+                continue
+            white = lt > 212
+            if white.mean() < 0.04:
+                continue
+            mask = ndimage.gaussian_filter(
+                white.astype(float), 1.1, mode="wrap")
+            mask = np.clip(mask * 1.7, 0, 1)[..., None]
+            t[..., :3] = t[..., :3] * (1 - mask) + snow * mask
+            fixed += 1
+    _save_marked(tarr, tpath, tinfo, MARKER11)
+    print(tpath, "v11 fixed", fixed, "tiles")
+
+
 def check():
     ok = True
 
@@ -1399,6 +1557,61 @@ def check():
     cyan = int(((gem[..., 1] > 180) & (gem[..., 2] > 110)
                 & (gem[..., 0] < 80)).sum())
     expect(cyan == 0, f"desert (2,2) cyan px {cyan}")
+    # v11: winter island ground must be shadowed textured
+    # snow (mean ~180, alive std, no near-white), shore row
+    # must carry no hard white blotches, dense-pine floor
+    # must sit darker than the open ground, and the winter
+    # tileset must carry no flat-white ground blocks.
+    wisland, _ = load("sprites/winter/island_tiles.png")
+    wi = np.array(wisland).astype(float)
+    ground11 = [(x, y) for y in (2, 9, 12) for x in range(9)]
+    gmeans = [lum(tile(wi, x, y)[..., :3]).mean()
+              for x, y in ground11]
+    expect(160 < min(gmeans) and max(gmeans) < 200,
+           f"winter island ground means "
+           f"{min(gmeans):.1f}..{max(gmeans):.1f}")
+    expect(max(gmeans) - min(gmeans) < 10,
+           f"winter island ground spread "
+           f"{max(gmeans) - min(gmeans):.1f}")
+    expect(min(lum(tile(wi, x, y)[..., :3]).std()
+               for x, y in ground11) > 6,
+           "winter island ground min std "
+           f"{min(lum(tile(wi, x, y)[..., :3]).std() for x, y in ground11):.1f}")
+    gwhite = [float((lum(tile(wi, x, y)[..., :3]) > 222).mean())
+              for x, y in ground11]
+    expect(max(gwhite) < 0.01,
+           f"winter island ground white frac {max(gwhite):.3f}")
+    shore = wi[TILE:2 * TILE]
+    swhite = float((lum(shore[..., :3]) > 222).mean())
+    expect(swhite < 0.01,
+           f"winter island shore white frac {swhite:.3f}")
+    dense_mean = lum(tile(wi, 4, 5)[..., :3]).mean()
+    expect(dense_mean < min(gmeans) - 8,
+           f"winter island dense floor {dense_mean:.1f} "
+           f"vs ground {min(gmeans):.1f}")
+    wgrass, _ = load("sprites/winter/grass_tiles.png")
+    wg = np.array(wgrass).astype(float)
+    wg_means = [lum(tile(wg, x, y)[..., :3]).mean()
+                for y in range(wg.shape[0] // TILE)
+                for x in range(wg.shape[1] // TILE)]
+    expect(160 < min(wg_means) and max(wg_means) < 200,
+           f"winter grass means "
+           f"{min(wg_means):.1f}..{max(wg_means):.1f}")
+    wtileset, _ = load("sprites/winter/tileset.png")
+    wt = np.array(wtileset).astype(float)
+    stride = TILE + 1
+    flat_white = 0
+    for ty in range(wt.shape[0] // stride):
+        for tx in range(wt.shape[1] // stride):
+            t = wt[ty * stride:ty * stride + TILE,
+                   tx * stride:tx * stride + TILE]
+            if t[..., 3].mean() < 200:
+                continue
+            lt = lum(t[..., :3])
+            if lt.mean() > 228 and lt.std() < 9:
+                flat_white += 1
+    expect(flat_white == 0,
+           f"winter tileset flat-white tiles {flat_white}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1427,6 +1640,7 @@ def main():
     fix_city_v8()
     fix_city_v9()
     fix_desert_v10()
+    fix_island_v11()
     return check()
 
 

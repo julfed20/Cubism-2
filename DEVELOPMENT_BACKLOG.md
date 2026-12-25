@@ -16,6 +16,28 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v11 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v11 pass): the winter
+  island never got the shadowed-snow treatment the winter
+  city got in v3-v9 -- every grass variant was bleached
+  flat near-white (mean lum 246, std ~2), the floor read
+  as a white void with brown decor smears, and shore/decor
+  tiles carried hard white blotches; the winter grass
+  atlas and winter tileset were bleached the same way
+  (white ground blocks checkerboarded against the island
+  in frame).  Ground variants are shadowed blue-grey snow
+  now, textured from the summer grass of the same tile
+  (means 177.0-177.9, spread < 1, min std 6.7, near-white
+  px 0), blotch pixels take the same snow feathered
+  (shore white frac 0.005; foam/ice (3,6) stays bright),
+  dense-pine floor (4,5) is dark shadow snow (162).
+  Regressions in solid_outline_weapon_test + tool --check;
+  frame 2400x1080 checked by eye before/after
+  (tools/screenshots/rootring-visual-debts11-island-winter.jpg).
+  Not published; morning build carries it.  Next: #1/#4
+  wait for the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision; south-shore foam strip still
+  near-white against the new snow (next visual debt).
 - Visual debts v10 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v10 pass): the desert
   temple walls/cap (0..2,1) were still flat orange
