@@ -16,6 +16,22 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- ROOTRING promo 04/05 reshoot 2026-12-25 (rotation lane cubism2):
+  perk-choice (RU) and BR parachute promo frames reshot on current
+  main (e678375, after winter floor/decor/obstacle-tile fixes) --
+  the last two 13:27 renders in the package are replaced, old
+  versions archived in hidden_files/rootring-promo/screenshots/
+  archive-1317/.  Frames checked by eye: perk cards juicy and
+  readable; parachute frame has no green square tiles left, the
+  textured Christmas tree reads well (light squares behind it are
+  ground tiles, sprite alpha is clean).  Winter bush sprite
+  checked by eye: snow + garland, matches the new art, no fix
+  needed.  Also pushed the previously unpushed e678375: the
+  14:58 push failure was the wrong SSH identity
+  (~/.ssh/id_ed25519 instead of the cubism2_deploy key), not a
+  revoked deploy key.  NOT published -- owner gate (online PC +
+  phone first); phone/online not checked by this lane.
+
 - ROOTRING winter obstacle tiles 2026-12-25 (rotation lane cubism2,
   next piece after promo reshoot): winter combat still showed
   square green obstacle tiles on the snow -- obstacle tiles are
