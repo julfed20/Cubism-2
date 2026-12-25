@@ -36,7 +36,7 @@ const TEXTURES := {
 const TEXTURES_WINTER := {
 	2: "res://sprites/winter/iso/city.png",
 	3: "res://sprites/winter/iso/island.png",
-	4: "res://sprites/iso/desert.png",
+	4: "res://sprites/winter/iso/desert.png",
 }
 
 ## TileSet source id -> atlas coords -> iso atlas frame index.

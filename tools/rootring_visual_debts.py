@@ -176,6 +176,21 @@ The rows 2/5 snow sparkle (~45 white px) audited the
 same as every other snow row -- uniform grain, left as
 is for consistency.
 
+v21 (2026-12-26): the desert map had no winter twin at
+all -- no winter desert atlas, no winter iso sheet, no
+swap -- so in the winter event the hero wore a Santa hat
+over orange sand and an open teal oasis (desert temple
+frame).  sprites/winter/desert_tiles.png is built from
+the summer donor: sand becomes shadow snow textured by
+the donor luminance (means 177-181, the island snow
+band), temple walls/slabs frosted stone with snow on
+bright tops, oasis frozen ice (mean 148), green decor
+frosted spruce silhouettes, door/planks/pit stay dark;
+warm px (r > b+40) 84390 -> ~100, no white glare.
+sprites/winter/iso/desert.png gets snow on bright warm
+tops/bases, frosted cactus/palm, wood and campfire
+kept.  Swaps wired in winter_theme.gd / iso_obstacles.gd.
+
 v19 (2026-12-26): the winter snow-ground tiles still
 carried small hard white dots -- row 14 (the summer
 flower clusters, up to 119 px >200 per tile) and (5,0)
@@ -235,6 +250,7 @@ MARKER17 = ("rootring_visual_debts_v17", "v17-2026-12-26")
 MARKER18 = ("rootring_visual_debts_v18", "v18-2026-12-26")
 MARKER19 = ("rootring_visual_debts_v19", "v19b-2026-12-26")
 MARKER20 = ("rootring_visual_debts_v20", "v20-2026-12-26")
+MARKER21 = ("rootring_visual_debts_v21", "v21-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2048,6 +2064,185 @@ def fix_island_v20():
     print(path, "v20 foam crescents soft-capped")
 
 
+# ------------------------------------------------------------ v21 pass
+_SNOW_TINT = np.array([0.90, 0.98, 1.10])
+_SNOW_TINT = _SNOW_TINT / (_SNOW_TINT
+                           @ np.array([0.299, 0.587, 0.114]))
+_DESERT_STRUCT = {(0, 1), (1, 1), (2, 1), (0, 2), (2, 2),
+                  (0, 3), (2, 3), (3, 3), (4, 3)}
+
+
+def _winter_desert_tile(rgb, tx, ty):
+    """One summer desert tile -> winter (v21).
+
+    Shadow snow textured by the donor luminance, dark
+    motifs (cracks/stones/pit) frosted dark, green decor
+    a frosted spruce silhouette, teal oasis frozen ice;
+    structure tiles frosted stone with snow on bright
+    tops, path slabs frosted with readable joints."""
+    lt = lum(rgb)
+    soft = ndimage.gaussian_filter(lt, 1.2, mode="wrap")
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    snow_lum = 174 + (soft - 150) * 0.42 + _ice_texture(2.5)
+    snow_lum = np.where(snow_lum > 196,
+                        196 + (snow_lum - 196) * 0.2, snow_lum)
+    snow = snow_lum[..., None] * _SNOW_TINT
+    grey = lt[..., None] * np.ones(3)
+    dark = (rgb * 0.45 + grey * 0.55) \
+        * np.array([0.94, 0.99, 1.07]) + 10
+    m_dark = np.clip((108 - soft) / 45, 0, 1)[..., None]
+    out = snow * (1 - m_dark) + dark * m_dark
+    m_green = np.clip(((g - r) - 8) / 30, 0, 1) \
+        * np.clip((g - b + 10) / 30, 0, 1)
+    m_green = ndimage.gaussian_filter(
+        m_green, 0.8, mode="wrap")[..., None]
+    spruce = rgb * np.array([0.52, 0.70, 0.60]) \
+        + np.array([10, 16, 20.0])
+    out = out * (1 - m_green * 0.92) + spruce * (m_green * 0.92)
+    m_teal = np.clip(((b - r) - 18) / 35, 0, 1) \
+        * np.clip(((g - r) - 18) / 35, 0, 1)
+    m_teal = ndimage.gaussian_filter(
+        m_teal, 0.8, mode="wrap")[..., None]
+    ice_tint = np.array([0.86, 0.96, 1.10])
+    ice_tint = ice_tint / (ice_tint
+                           @ np.array([0.299, 0.587, 0.114]))
+    ice_lum = 147 + (soft - soft.mean()) * 0.45 \
+        + _ice_texture(4.5)
+    ice = ice_lum[..., None] * ice_tint
+    out = out * (1 - m_teal) + ice * m_teal
+    if (tx, ty) in _DESERT_STRUCT:
+        stone = (rgb * 0.38 + grey * 0.62) \
+            * np.array([0.96, 1.0, 1.06]) + 14
+        m_snow = np.clip((soft - 128) / 42, 0, 1)[..., None] * 0.72
+        stone = stone * (1 - m_snow) + snow * m_snow
+        out = stone * (1 - m_dark) + dark * m_dark
+        out = out * (1 - m_green * 0.92) \
+            + spruce * (m_green * 0.92)
+    if (tx, ty) in {(4, 0), (5, 0)}:
+        slab = (rgb * 0.28 + grey * 0.72) \
+            * np.array([0.95, 1.0, 1.07]) + 22
+        m_snow = (0.22 + np.clip((soft - 148) / 40, 0, 1)
+                  * 0.5)[..., None]
+        out = slab * (1 - m_snow) + snow * m_snow
+        out = out * (1 - m_dark * 0.7) + dark * (m_dark * 0.7)
+    return np.clip(out, 0, 255)
+
+
+def fix_desert_v21():
+    """Winter desert atlas + iso sheet from summer -- v21.
+
+    The desert was the one map with no winter twin: no
+    atlas, no iso sheet, no swap, so the winter event
+    played on orange sand with an open teal oasis."""
+    path = "sprites/winter/desert_tiles.png"
+    atlas_done = False
+    if (ROOT / path).exists():
+        _, info = load(path)
+        atlas_done = info.get(MARKER21[0]) == MARKER21[1] \
+            and "--force" not in sys.argv
+    if atlas_done:
+        print(path, "v21 already done")
+    summer, _ = load("sprites/desert_tiles.png")
+    sarr = np.array(summer).astype(float)
+    arr = sarr.copy()
+    for ty in range(4):
+        for tx in range(9):
+            t = tile(arr, tx, ty)
+            t[..., :3] = _winter_desert_tile(
+                tile(sarr, tx, ty)[..., :3], tx, ty)
+    if not atlas_done:
+        _save_marked(arr, path, {}, MARKER21)
+        print(path, "v21 winter desert atlas built")
+    # Iso sheet: snow on bright warm tops/bases, frosted
+    # cactus/palm, wood crates/barrels and the campfire
+    # keep their reading.
+    iso_path = "sprites/winter/iso/desert.png"
+    iso_done = False
+    if (ROOT / iso_path).exists():
+        _, info = load(iso_path)
+        iso_done = info.get(MARKER21[0]) == MARKER21[1] \
+            and "--force" not in sys.argv
+    if iso_done:
+        print(iso_path, "v21 already done")
+    iso, _ = load("sprites/iso/desert.png")
+    a = np.array(iso).astype(float)
+    rgb, alpha = a[..., :3], a[..., 3]
+    lt = lum(rgb)
+    soft = ndimage.gaussian_filter(lt, 1.5, mode="nearest")
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    grey = lt[..., None] * np.ones(3)
+    out = (rgb * 0.62 + grey * 0.38) \
+        * np.array([0.97, 1.0, 1.05]) + 16
+    m_green = np.clip(((g - r) - 6) / 28, 0, 1) \
+        * np.clip((g - b + 8) / 28, 0, 1)
+    m_green = ndimage.gaussian_filter(
+        m_green, 1.0, mode="nearest")[..., None]
+    spruce = (rgb * 0.55 + grey * 0.45) \
+        * np.array([0.72, 0.88, 0.86]) \
+        + np.array([16, 24, 30.0])
+    out = out * (1 - m_green * 0.85) + spruce * (m_green * 0.85)
+    patch = ndimage.gaussian_filter(
+        rng.normal(0, 1, lt.shape), 6, mode="nearest")
+    patch = patch / patch.std()
+    m_snow = np.clip((soft - 138) / 44, 0, 1) \
+        * np.clip((r - b - 10) / 55, 0, 1) \
+        * np.clip(0.75 + patch * 0.45, 0, 1)
+    m_snow = ndimage.gaussian_filter(
+        m_snow, 1.2, mode="nearest")[..., None] * 0.85
+    snow = (176 + (soft - 170) * 0.3)[..., None] * _SNOW_TINT
+    out = out * (1 - m_snow) + snow * m_snow
+    m_fire = np.clip(((r - g) - 55) / 40, 0, 1) \
+        * np.clip((lt - 95) / 40, 0, 1)
+    m_fire = ndimage.gaussian_filter(
+        m_fire, 0.8, mode="nearest")[..., None]
+    out = out * (1 - m_fire) + rgb * m_fire
+    res = a.copy()
+    res[..., :3] = np.clip(out, 0, 255)
+    res[alpha < 8, :3] = a[alpha < 8, :3]
+    if not iso_done:
+        _save_marked(res, iso_path, {}, MARKER21)
+        print(iso_path, "v21 winter iso desert built")
+    # Map-select preview: same winter reading at aerial
+    # scale (island/city previews already have twins).
+    prev_path = "sprites/winter/desert_preview.png"
+    prev_done = False
+    if (ROOT / prev_path).exists():
+        _, info = load(prev_path)
+        prev_done = info.get(MARKER21[0]) == MARKER21[1] \
+            and "--force" not in sys.argv
+    if prev_done:
+        print(prev_path, "v21 already done")
+    prev, _ = load("sprites/maps/desert_preview.png")
+    pa = np.array(prev).astype(float)
+    rgb = pa[..., :3]
+    lt = lum(rgb)
+    soft = ndimage.gaussian_filter(lt, 2.0, mode="nearest")
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    snow_lum = 174 + (soft - 150) * 0.42
+    snow_lum = np.where(snow_lum > 196,
+                        196 + (snow_lum - 196) * 0.2, snow_lum)
+    snow = snow_lum[..., None] * _SNOW_TINT
+    grey = lt[..., None] * np.ones(3)
+    dark = (rgb * 0.45 + grey * 0.55) \
+        * np.array([0.94, 0.99, 1.07]) + 10
+    m_dark = np.clip((108 - soft) / 45, 0, 1)[..., None]
+    out = snow * (1 - m_dark) + dark * m_dark
+    m_teal = np.clip(((b - r) - 18) / 35, 0, 1) \
+        * np.clip(((g - r) - 18) / 35, 0, 1)
+    m_teal = ndimage.gaussian_filter(
+        m_teal, 1.5, mode="nearest")[..., None]
+    ice_tint = np.array([0.86, 0.96, 1.10])
+    ice_tint = ice_tint / (ice_tint
+                           @ np.array([0.299, 0.587, 0.114]))
+    ice = (147 + (soft - soft.mean()) * 0.3)[..., None] \
+        * ice_tint
+    out = out * (1 - m_teal) + ice * m_teal
+    pa[..., :3] = np.clip(out, 0, 255)
+    if not prev_done:
+        _save_marked(pa, prev_path, {}, MARKER21)
+        print(prev_path, "v21 winter desert preview built")
+
+
 def check():
     ok = True
 
@@ -2542,6 +2737,52 @@ def check():
            f"std {fl.std():.1f}")
     expect(foam20[..., 2].mean() > foam20[..., 0].mean() + 30,
            "winter foam v20 lost blue ice tint")
+    # v21: winter desert exists and is winter -- snow
+    # ground in the island band, frozen oasis, almost no
+    # warm sand px, no white glare; iso sheet snow-dusted
+    # but wood/fire alive.
+    wdesert, _ = load("sprites/winter/desert_tiles.png")
+    wd = np.array(wdesert).astype(float)
+    wrgb = wd[..., :3].reshape(-1, 3)
+    warm = int((wrgb[:, 0] > wrgb[:, 2] + 40).sum())
+    expect(warm < 1500, f"winter desert v21 warm px {warm}")
+    expect(int((lum(wrgb) > 210).sum()) == 0,
+           "winter desert v21 white glare px "
+           f"{int((lum(wrgb) > 210).sum())}")
+    for tx, ty in [(0, 0), (3, 1), (5, 3), (8, 3)]:
+        gt = lum(tile(wd, tx, ty)[..., :3])
+        expect(168 < gt.mean() < 188 and gt.std() > 3,
+               f"winter desert v21 ground ({tx},{ty}) "
+               f"mean {gt.mean():.1f} std {gt.std():.1f}")
+    woasis = tile(wd, 7, 0)[..., :3]
+    expect(135 < lum(woasis).mean() < 162
+           and woasis[..., 2].mean() > woasis[..., 0].mean() + 25,
+           f"winter desert v21 oasis mean "
+           f"{lum(woasis).mean():.1f} rgb "
+           f"{woasis.mean(axis=(0, 1))}")
+    expect(lum(tile(wd, 3, 3)[..., :3]).mean() < 85,
+           "winter desert v21 pit lost dark "
+           f"{lum(tile(wd, 3, 3)[..., :3]).mean():.1f}")
+    wiso, _ = load("sprites/winter/iso/desert.png")
+    wa = np.array(wiso).astype(float)
+    wpx = wa[..., :3][wa[..., 3] > 200]
+    siso, _ = load("sprites/iso/desert.png")
+    sa = np.array(siso).astype(float)
+    spx = sa[..., :3][sa[..., 3] > 200]
+    expect(wpx.mean() > spx.mean() + 6,
+           f"winter iso desert v21 lum {wpx.mean():.1f} "
+           f"vs summer {spx.mean():.1f}")
+    expect(int((wpx[:, 0] > wpx[:, 2] + 60).sum())
+           < int((spx[:, 0] > spx[:, 2] + 60).sum()) * 0.75,
+           "winter iso desert v21 still summer-warm "
+           f"{int((wpx[:, 0] > wpx[:, 2] + 60).sum())}")
+    wprev, _ = load("sprites/winter/desert_preview.png")
+    wprgb = np.array(wprev).astype(float)[..., :3] \
+        .reshape(-1, 3)
+    expect(int((wprgb[:, 0] > wprgb[:, 2] + 40).sum())
+           < len(wprgb) * 0.02,
+           "winter desert preview v21 warm px "
+           f"{int((wprgb[:, 0] > wprgb[:, 2] + 40).sum())}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -2580,6 +2821,7 @@ def main():
     fix_island_v18()
     fix_island_v19()
     fix_island_v20()
+    fix_desert_v21()
     return check()
 
 

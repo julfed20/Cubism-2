@@ -129,7 +129,8 @@ func _check_no_summer_meadow_in_winter_atlases() -> void:
 			"res://sprites/winter/island_tiles.png",
 			"res://sprites/winter/tileset.png",
 			"res://sprites/winter/city_tiles.png",
-			"res://sprites/winter/grass_tiles.png"]:
+			"res://sprites/winter/grass_tiles.png",
+			"res://sprites/winter/desert_tiles.png"]:
 		var tex: Texture2D = load(winter_path) as Texture2D
 		_check(tex != null, "Winter atlas does not load: " + winter_path)
 		if tex == null:

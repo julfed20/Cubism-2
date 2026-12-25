@@ -24,11 +24,15 @@ const TEXTURE_SWAPS: Dictionary = {
 	"res://sprites/island_tiles.png": "res://sprites/winter/island_tiles.png",
 	"res://sprites/city_tiles.png": "res://sprites/winter/city_tiles.png",
 	"res://sprites/grass_tiles.png": "res://sprites/winter/grass_tiles.png",
+	"res://sprites/desert_tiles.png":
+		"res://sprites/winter/desert_tiles.png",
 	"res://sprites/tileset.png": "res://sprites/winter/tileset.png",
 	"res://sprites/maps/island_preview.png":
 		"res://sprites/winter/island_preview.png",
 	"res://sprites/maps/city_preview.png":
 		"res://sprites/winter/city_preview.png",
+	"res://sprites/maps/desert_preview.png":
+		"res://sprites/winter/desert_preview.png",
 	"res://sprites/modes/classic.png": "res://sprites/winter/classic.png",
 	"res://sprites/modes/battle_royale.png":
 		"res://sprites/winter/battle_royale.png",

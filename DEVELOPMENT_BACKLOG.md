@@ -16,6 +16,35 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v21 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v21 pass): audit of the
+  next atlas/map in frame found the desert was the one
+  map with NO winter twin at all -- no winter desert
+  atlas, no winter iso sheet, no preview, no swap -- so
+  the winter event played on orange sand with an open
+  teal oasis (hero in a Santa hat, desert temple frame).
+  sprites/winter/desert_tiles.png is built from the
+  summer donor: sand becomes shadow snow textured by
+  the donor luminance (ground means 177-181, the island
+  snow band), temple walls/slabs frosted stone with
+  snow on bright tops, oasis frozen ice (mean 147,
+  blue-dominant), green decor frosted spruce, door/
+  planks/pit stay dark; warm px (r > b+40) 84390 -> 82,
+  white glare 0.  sprites/winter/iso/desert.png snow-
+  dusted (lum 103.5 -> 116.0, warm px 50244 -> 29221,
+  wood/campfire kept), winter desert_preview.png for
+  map select; swaps wired in winter_theme.gd and
+  iso_obstacles.gd.  Regressions in
+  solid_outline_weapon_test + winter_event_test + tool
+  --check; run_all ALL TESTS PASS; frame 2400x1080
+  before/after checked by eye
+  (tools/screenshots/rootring-visual-debts21-winter-desert.jpg).
+  Not published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision; winter
+  tileset.png still carries flat near-white tiles
+  (mean 246) -- audit whether they are in frame.
+
 - Visual debts v20 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v20 pass): the winter
   foam/ice tile (3,6) was the last glare in the winter

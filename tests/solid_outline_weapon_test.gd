@@ -1033,6 +1033,91 @@ func _run() -> void:
 			"winter foam v20 not blue ice (%s)"
 			% foam_rgb_v20)
 
+
+	# Visual debts v21 2026-12-26: the desert was the one
+	# map with no winter twin -- no atlas, no iso sheet,
+	# no swap -- so the winter event played on orange
+	# sand with an open teal oasis.  The winter desert
+	# must stay winter: snow ground in the island band,
+	# frozen oasis, almost no warm sand px, no white
+	# glare, pit still dark, swaps wired.
+	_check(WinterTheme.winter_path(
+			"res://sprites/desert_tiles.png")
+			== "res://sprites/winter/desert_tiles.png",
+			"winter desert atlas swap missing")
+	_check(WinterTheme.winter_path(
+			"res://sprites/maps/desert_preview.png")
+			== "res://sprites/winter/desert_preview.png",
+			"winter desert preview swap missing")
+	var winter_desert_img: Image = (load(
+		"res://sprites/winter/desert_tiles.png")
+		as Texture2D).get_image()
+	if winter_desert_img.is_compressed():
+		winter_desert_img.decompress()
+	var desert_warm_v21 := 0
+	var desert_white_v21 := 0
+	for y in range(winter_desert_img.get_height()):
+		for x in range(winter_desert_img.get_width()):
+			var c := winter_desert_img.get_pixel(x, y)
+			if c.r > c.b + 0.157:
+				desert_warm_v21 += 1
+			if 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 0.82:
+				desert_white_v21 += 1
+	_check(desert_warm_v21 < 1500,
+			"winter desert v21 warm sand px %d"
+			% desert_warm_v21)
+	_check(desert_white_v21 == 0,
+			"winter desert v21 white glare px %d"
+			% desert_white_v21)
+	for ground_tile_v21: Vector2i in [Vector2i(0, 0),
+			Vector2i(3, 1), Vector2i(5, 3), Vector2i(8, 3)]:
+		var ground_total_v21 := 0.0
+		var ground_sq_v21 := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_desert_img.get_pixel(
+						ground_tile_v21.x * 50 + x,
+						ground_tile_v21.y * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				ground_total_v21 += v
+				ground_sq_v21 += v * v
+		var ground_mean_v21 := ground_total_v21 / 2500.0
+		var ground_std_v21 := sqrt(maxf(
+			ground_sq_v21 / 2500.0
+			- ground_mean_v21 * ground_mean_v21, 0.0))
+		_check(ground_mean_v21 > 0.66
+				and ground_mean_v21 < 0.74
+				and ground_std_v21 > 0.012,
+				"winter desert v21 ground %s mean %f std %f"
+				% [ground_tile_v21, ground_mean_v21,
+					ground_std_v21])
+	var oasis_total_v21 := 0.0
+	var oasis_rgb_v21 := Color(0, 0, 0)
+	for y in range(50):
+		for x in range(50):
+			var c := winter_desert_img.get_pixel(
+					350 + x, y)
+			oasis_total_v21 += 0.299 * c.r + 0.587 * c.g \
+					+ 0.114 * c.b
+			oasis_rgb_v21 += c
+	oasis_rgb_v21 /= 2500.0
+	_check(oasis_total_v21 / 2500.0 > 0.53
+			and oasis_total_v21 / 2500.0 < 0.64
+			and oasis_rgb_v21.b > oasis_rgb_v21.r + 0.1,
+			"winter desert v21 oasis not frozen ice (%f %s)"
+			% [oasis_total_v21 / 2500.0, oasis_rgb_v21])
+	var pit_total_v21 := 0.0
+	for y in range(50):
+		for x in range(50):
+			var c := winter_desert_img.get_pixel(
+					150 + x, 150 + y)
+			pit_total_v21 += 0.299 * c.r + 0.587 * c.g \
+					+ 0.114 * c.b
+	_check(pit_total_v21 / 2500.0 < 0.34,
+			"winter desert v21 pit lost dark (%f)"
+			% (pit_total_v21 / 2500.0))
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
