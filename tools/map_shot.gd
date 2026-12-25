@@ -65,6 +65,9 @@ func _ready() -> void:
 			"city_south": Vector2(-625, 1560),
 			# South shore: beach, sea, backdrop ocean to horizon.
 			"island_south": Vector2(25, 1270),
+			# Lake shore: lily/foam/shallow water tiles in frame
+			# through the real Game scene (winter swap applies).
+			"island_lake_game": Vector2(560, 430),
 			"desert_temple_game": Vector2(25, -350),
 			# BR: pulled-in NW portal end + chest just inside the zone ring.
 			"desert_royale_loot": Vector2(-1100, -620),

@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v16 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v16 pass): the lake
+  lily tiles (6,8)/(7,8) were the last summer water in
+  the winter island -- bright cyan squares (sat 0.35,
+  mean ~166-170) with green pads and a pink flower
+  inside the frozen lake; v15 froze the deep group, not
+  the lilies.  They are lake ice now (means ~146,
+  cyan/green frac 0, std ~16): frozen-sea base a step
+  lighter than the deep group, pads kept as dark
+  frosted silhouettes under the ice (motif mask from
+  the summer donor), flower pale frost.  Regressions in
+  solid_outline_weapon_test + tool --check; frame
+  2400x1080 checked by eye before/after
+  (tools/screenshots/rootring-visual-debts16-island-lake.jpg,
+  map_shot phase island_lake_game added).  Not
+  published; morning build carries it.  Next: #1/#4
+  wait for the PostHog read key, #2 elites stopped,
+  music 6.2 MB ogg owner decision; winter shore row
+  tiles still read as messy stamped squares in frame.
+
 - Visual debts v15 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v15 pass): the winter
   backdrop ocean deep group (deep/sparkle/glint/ripple)

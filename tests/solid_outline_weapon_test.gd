@@ -757,6 +757,50 @@ func _run() -> void:
 		_check(sea_std > 0.012,
 				"winter sea %s flat (%f)"
 				% [sea_tile, sea_std])
+	# Visual debts v16 2026-12-26: the lake lily tiles
+	# (6,8)/(7,8) were the last summer water in the winter
+	# island -- bright cyan squares with green pads and a
+	# pink flower inside the frozen lake.  They must stay
+	# lake ice: mean a step above the deep group, no
+	# saturated cyan px, no summer-green px, motif grain
+	# kept (not flattened to plain ice).
+	for lily_tile: Vector2i in [Vector2i(6, 8),
+			Vector2i(7, 8)]:
+		var lily_total := 0.0
+		var lily_sq := 0.0
+		var lily_cyan := 0
+		var lily_green := 0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						lily_tile.x * 50 + x,
+						lily_tile.y * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				lily_total += v
+				lily_sq += v * v
+				var mx := maxf(c.r, maxf(c.g, c.b))
+				var sat := (mx - minf(c.r, minf(c.g, c.b))) \
+						/ maxf(mx, 0.004)
+				if sat > 0.30:
+					lily_cyan += 1
+				if c.g > c.r + 0.098 and c.g >= c.b - 0.02:
+					lily_green += 1
+		var lily_mean := lily_total / 2500.0
+		var lily_std := sqrt(maxf(
+				lily_sq / 2500.0 - lily_mean * lily_mean, 0.0))
+		_check(lily_mean > 0.54 and lily_mean < 0.64,
+				"winter lily %s mean (%f)"
+				% [lily_tile, lily_mean])
+		_check(lily_cyan < 50,
+				"winter lily %s cyan px %d"
+				% [lily_tile, lily_cyan])
+		_check(lily_green < 25,
+				"winter lily %s summer green px %d"
+				% [lily_tile, lily_green])
+		_check(lily_std > 0.016,
+				"winter lily %s motif flattened (%f)"
+				% [lily_tile, lily_std])
 	var sand_total := 0.0
 	var sand_sq := 0.0
 	for y in range(50):

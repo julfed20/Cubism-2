@@ -147,6 +147,23 @@ shadow-snow drifts (shape kept, flatness gone).  Cliff /
 dock tiles (7,0)/(8,0)/(4,6) get the green/teal pass
 only -- their grey is rock and stays rock.
 
+v15 (2026-12-26): the winter backdrop ocean deep group
+(deep/sparkle/glint/ripple) was bright flat cyan tiling
+the sea as a cyan checkerboard, foam was saturated cyan
+and the sand mound tile repeated as grey-brown blobs in
+rows.  The sea is frozen blue-grey ice now, foam bright
+desaturated ice lace, sand a faint drift.
+
+v16 (2026-12-26): the lake lily tiles (6,8)/(7,8) were
+the last summer water in the winter island -- bright
+cyan squares with green pads and a pink flower inside
+the frozen lake (v15 froze the deep group, not the
+lilies).  They are lake ice now: frozen-sea base a step
+lighter than the deep group, pads kept as dark frosted
+silhouettes under the ice (motif mask from the summer
+donor, the winterizer had washed it flat), flower pale
+frost.  No saturated cyan, no summer green.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -180,6 +197,7 @@ MARKER12 = ("rootring_visual_debts_v12", "v12-2026-12-26")
 MARKER13 = ("rootring_visual_debts_v13", "v13-2026-12-26")
 MARKER14 = ("rootring_visual_debts_v14", "v14-2026-12-26")
 MARKER15 = ("rootring_visual_debts_v15", "v15-2026-12-26")
+MARKER16 = ("rootring_visual_debts_v16", "v16-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1667,6 +1685,60 @@ def fix_island_v15():
     print(path, "v15 fixed deep group, foam, sand mound")
 
 
+# ------------------------------------------------------------ v16 pass
+def _frozen_lily(winter_rgb, summer_rgb, target):
+    """Lake lily tile as ice with the pads frozen under it.
+
+    The winterizer washed the motif flat (lum 157-184,
+    one teal hue), so the pad/flower masks come from the
+    summer donor: pads are where green beats blue, the
+    flower where red beats blue at high luminance.  Base
+    is the v15 frozen sea a step lighter (lake ice, not
+    open sea); pads stay as dark frosted silhouettes so
+    the tile still reads as lilies, flower is pale frost
+    instead of summer pink."""
+    base = _frozen_sea(winter_rgb, target, 0.12)
+    base_lum = lum(base)
+    slum = lum(summer_rgb)
+    pad = np.clip((summer_rgb[..., 1] - summer_rgb[..., 2]
+                   - 10.0) / 18.0, 0, 1)
+    flower = (np.clip((summer_rgb[..., 0]
+                       - summer_rgb[..., 2] - 12.0) / 25.0,
+                      0, 1)
+              * np.clip((slum - 120.0) / 40.0, 0, 1))
+    pad_rgb = np.clip(
+        (base_lum - 30.0 + (slum - 110.0) * 0.18
+         + _ice_texture(2.5))[..., None]
+        * np.array([0.80, 0.93, 0.96]), 0, 255)
+    flower_rgb = np.clip(
+        (182.0 + (slum - 190.0) * 0.22
+         + _ice_texture(2.0))[..., None]
+        * np.array([0.95, 0.98, 1.04]), 0, 255)
+    out = base * (1 - _feather(pad)) + pad_rgb * _feather(pad)
+    out = out * (1 - _feather(flower)) \
+        + flower_rgb * _feather(flower)
+    return out
+
+
+def fix_island_v16():
+    """Winter lake lilies frozen under ice -- v16."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER16[0]) == MARKER16[1] \
+            and "--force" not in sys.argv:
+        print(path, "v16 already done")
+        return
+    summer, _ = load("sprites/island_tiles.png")
+    sarr = np.array(summer).astype(float)
+    arr = np.array(im).astype(float)
+    for (tx, ty), target in [((6, 8), 160), ((7, 8), 149)]:
+        t = tile(arr, tx, ty)
+        t[..., :3] = _frozen_lily(
+            t[..., :3], tile(sarr, tx, ty)[..., :3], target)
+    _save_marked(arr, path, info, MARKER16)
+    print(path, "v16 fixed lake lily tiles")
+
+
 def check():
     ok = True
 
@@ -2058,6 +2130,27 @@ def check():
            and lum(sand).std() < 9,
            f"winter sand mound mean {lum(sand).mean():.1f} "
            f"std {lum(sand).std():.1f}")
+    # v16: lake lily tiles must read as ice with frosted
+    # pads -- lake-ice mean band, no saturated cyan, no
+    # summer green, alive grain (motif kept, not flat).
+    for tx, ty in [(6, 8), (7, 8)]:
+        t = tile(wi, tx, ty)[..., :3]
+        mx = t.max(-1)
+        sat = (mx - t.min(-1)) / np.maximum(mx, 1.0)
+        expect(138 < lum(t).mean() < 162,
+               f"winter lily ({tx},{ty}) mean "
+               f"{lum(t).mean():.1f}")
+        expect(float((sat > 0.30).mean()) < 0.02,
+               f"winter lily ({tx},{ty}) cyan frac "
+               f"{float((sat > 0.30).mean()):.3f}")
+        green = float(((t[..., 1] > t[..., 0] + 25)
+                       & (t[..., 1] >= t[..., 2] - 5)).mean())
+        expect(green < 0.01,
+               f"winter lily ({tx},{ty}) green frac "
+               f"{green:.3f}")
+        expect(lum(t).std() > 4,
+               f"winter lily ({tx},{ty}) std "
+               f"{lum(t).std():.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -2091,6 +2184,7 @@ def main():
     fix_island_v13()
     fix_island_v14()
     fix_island_v15()
+    fix_island_v16()
     return check()
 
 
