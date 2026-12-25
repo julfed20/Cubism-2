@@ -16,6 +16,30 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Menu logo clear of the subtitle pill + winter water grid
+  2026-12-25 (rotation lane cubism2, spec from the 16:45 run):
+  the ROOTRING root-ring logo (h 0.34, centre 0.182 of viewport
+  height) reached ~0.36 and slid under the subtitle pill, worse in
+  the web layout; now h 0.29 / centre 0.158, bottom edge ~0.31,
+  menu screenshot 2400x1080 checked by eye (logo fully above the
+  pill with a gap, Settings still on screen). Winter water at map
+  edges read as a square grid for three generator reasons: ice
+  floes on a regular 9x6 block hash (now two incommensurate hash
+  scales + rim dither + soft ramp, _floe_strength), snow caps
+  treating the atlas top as an object edge and whitening the top
+  rows of top-row tiles to near-white (atlas top is a tile seam;
+  pond water also added to the ground/water exemption), and the
+  water tiles' painted 2 px light border amplified by winterizing
+  (border lines now pulled 90% toward the tile interior).
+  Atlases regenerated (--atlases-only; island/city/tileset
+  changed, grass unchanged), water-tile field composite and island
+  screenshot checked by eye -- white seam lines gone, the lily
+  motif repetition itself is the source tiles (same in summer;
+  variant water tiles are a separate art task). Regression check
+  in winter_event_test (_check_no_water_tile_grid: top seam gap
+  ~15/255, was ~130). Not published; owner gate stands. Next:
+  music 6.2 MB ogg in pck (owner quality decision), juicy
+  screenshots/avatar/banner package for platforms.
 - Winter ground patches 2026-12-25 (rotation lane cubism2, next
   piece after slim web): dirt/obstacle tiles are painted on their
   own ground tones (olive shadow, pale dirt, forest floor) and the

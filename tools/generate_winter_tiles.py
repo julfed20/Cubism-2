@@ -43,6 +43,27 @@ def _mix(a, b, t):
     return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
 
 
+def _floe_strength(x, y):
+    """Ice-floe coverage 0..1 for winter water, irregular by design.
+
+    A single block hash (_hash(x//9, y//6) > 0.84) laid floes on a
+    regular 9x6 rectangle grid, and on the big water fields at map
+    edges that read as a checkerboard of squares.  Two incommensurate
+    hash scales (9x6 and 13x11, offset) are blended so floe shapes
+    break the grid lines, a finer 3x2 hash dithers the rim, and the
+    threshold is a soft ramp instead of a hard cut, so edges melt
+    into the water instead of ending on straight lines.
+    """
+    coarse = _hash(x // 9, y // 6)
+    mask = _hash(x // 13 + 7, y // 11 + 3)
+    v = coarse * 0.62 + mask * 0.38
+    strength = min(1.0, max(0.0, (v - 0.76) / 0.09))
+    if strength > 0.0:
+        rim = _hash(x // 3 + 31, y // 2 + 17)
+        strength *= 0.72 + 0.28 * rim
+    return strength
+
+
 def _snow_ground(r, g, b, x, y):
     """Ground background -> the snowfield floor palette.
 
@@ -73,8 +94,9 @@ def _winter_pixel(r, g, b, x, y):
     # Spruce canopy has blue far below green, so this cannot eat trees.
     if b >= g - 24 and b > r + 8 and g < 130 and r < 100:
         col = _mix((r, g, b), (150, 205, 240), 0.55)
-        if _hash(x // 9, y // 6) > 0.84:
-            col = _mix(col, (232, 246, 255), 0.55)  # ice floe
+        floe = _floe_strength(x, y)
+        if floe > 0.0:
+            col = _mix(col, (232, 246, 255), 0.55 * floe)  # ice floe
         return col
     # --- foliage / grass -------------------------------------------------
     if g > r + 12 and g >= b + 4:
@@ -146,9 +168,9 @@ def _winter_pixel(r, g, b, x, y):
     # --- water ------------------------------------------------------------
     if b > r + 28 and b > g + 8:
         col = _mix((r, g, b), (158, 212, 242), 0.34)
-        floe = _hash(x // 9, y // 6)
-        if floe > 0.84:
-            col = _mix(col, (232, 246, 255), 0.55)  # ice floe
+        floe = _floe_strength(x, y)
+        if floe > 0.0:
+            col = _mix(col, (232, 246, 255), 0.55 * floe)  # ice floe
         if n > 0.965:
             col = (245, 252, 255)  # frost crack sparkle
         return col
@@ -174,11 +196,15 @@ def _winter_pixel(r, g, b, x, y):
     return col
 
 
+def _is_pond_water(r, g, b):
+    return b >= g - 24 and b > r + 8 and g < 130 and r < 100
+
+
 def _is_ground_or_water(r, g, b):
     warm_meadow = (g >= 118 and g - r >= 18 and g - b >= 45
                    and r >= 70 and (g - b) / max(g, 1) <= 0.58)
     return ((g > r + 12 and g > 140 and r < 70) or warm_meadow
-            or (b > r + 28 and b > g + 8))
+            or (b > r + 28 and b > g + 8) or _is_pond_water(r, g, b))
 
 
 def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
@@ -215,7 +241,11 @@ def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
                     since_edge = 99
                     continue
                 if prev is None:
-                    since_edge = 0
+                    # Atlas top (y == 0) is a tile seam, not an object
+                    # edge: treating it as one whitened the top rows
+                    # of every top-row tile, and repeated water tiles
+                    # showed a white grid line at map edges.
+                    since_edge = 99 if y == 0 else 0
                 else:
                     diff = abs(r - prev[0]) + abs(g - prev[1]) + abs(b - prev[2])
                     if diff > 150 and y % 50 != 0:
@@ -228,6 +258,35 @@ def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
                     cr, cg, cb, ca = opx[x, y]
                     col = _mix((cr, cg, cb), (250, 252, 255), max(0.0, t))
                     opx[x, y] = (col[0], col[1], col[2], ca)
+    if snow_caps:
+        # Water/pond tiles carry a painted light edge on their top
+        # and left borders; winterizing amplifies it, and a field of
+        # repeated water tiles at a map edge reads as a square grid.
+        # Pull border pixels of water tiles toward the tile interior
+        # so neighbouring tiles meet without a seam line.  The
+        # painted highlight is 2 px wide, so both border lines are
+        # softened against a reference 4 px in.  Only atlas images
+        # (snow_caps) have the 50 px tile grid.
+        for y in range(h):
+            for x in range(w):
+                if x % 50 > 1 and y % 50 > 1:
+                    continue
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                ix = x + 4 if x % 50 <= 1 and x + 4 < w else x
+                iy = y + 4 if y % 50 <= 1 and y + 4 < h else y
+                # Classify by the interior pixel: the painted edge
+                # highlight itself is grey-green and fails the water
+                # tests, which is exactly the seam being removed.
+                sr, sg, sb, sa = px[ix, iy]
+                if sa == 0 or not (_is_pond_water(sr, sg, sb)
+                                   or (sb > sr + 28 and sb > sg + 8)):
+                    continue
+                cr, cg, cb, ca = opx[x, y]
+                ir, ig, ib, _ia = opx[ix, iy]
+                col = _mix((cr, cg, cb), (ir, ig, ib), 0.9)
+                opx[x, y] = (col[0], col[1], col[2], ca)
     os.makedirs(os.path.dirname(dst_path), exist_ok=True)
     if dst_path.endswith(".jpg"):
         out.convert("RGB").save(dst_path, quality=84)

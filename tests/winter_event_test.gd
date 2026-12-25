@@ -66,6 +66,7 @@ func _check_winter_art_exists() -> void:
 			"Winter sprite missing")
 	_check_no_summer_meadow_in_winter_atlases()
 	_check_no_square_ground_patches()
+	_check_no_water_tile_grid()
 	_check_decor_is_textured()
 	_check_hero_skin_is_warm()
 
@@ -204,6 +205,38 @@ func _check_no_square_ground_patches() -> void:
 		_check(worst <= 16.0,
 			"Winter ground tile %s is a square patch again: off by %d"
 			% [tile, int(worst)])
+
+
+func _check_no_water_tile_grid() -> void:
+	# Regression 2026-12-25 (QA frames): winter water at map edges
+	# read as a square grid.  Three causes in the generator: ice
+	# floes on a regular 9x6 block hash, snow caps treating the
+	# atlas top as an object edge (whitening the top rows of the
+	# top-row water tiles to near-white), and the tiles' painted
+	# 2 px light border amplified by winterizing.  The border lines
+	# of the island water tiles must now sit close to the tile
+	# interior brightness (was ~130/255 above it on the top row).
+	var tex: Texture2D = load(
+		"res://sprites/winter/island_tiles.png") as Texture2D
+	_check(tex != null, "Winter island atlas does not load")
+	if tex == null:
+		return
+	var img: Image = tex.get_image()
+	for tile_x: int in [3, 4]:
+		var sums: Array = [0.0, 0.0, 0.0, 0.0]
+		for i: int in 50:
+			sums[0] += img.get_pixel(tile_x * 50 + i, 0).get_luminance()
+			sums[1] += img.get_pixel(tile_x * 50 + i, 5).get_luminance()
+			sums[2] += img.get_pixel(tile_x * 50, i).get_luminance()
+			sums[3] += img.get_pixel(tile_x * 50 + 5, i).get_luminance()
+		var top_gap: float = (sums[0] - sums[1]) / 50.0 * 255.0
+		var left_gap: float = (sums[2] - sums[3]) / 50.0 * 255.0
+		_check(top_gap < 45.0,
+			"Winter water tile (%d,0) top seam is back: +%d"
+			% [tile_x, int(top_gap)])
+		_check(left_gap < 55.0,
+			"Winter water tile (%d,0) left seam is back: +%d"
+			% [tile_x, int(left_gap)])
 
 
 func _check_character_hats_in_sprites() -> void:

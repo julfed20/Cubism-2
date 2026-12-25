@@ -139,10 +139,15 @@ func _draw_hero(vp: Vector2) -> void:
 
 func _draw_logo(vp: Vector2, beat: float) -> void:
 	# ROOTRING root-ring logo, big at the top, gentle bob + glow pulse.
-	var h := vp.y * 0.34
+	# Sized/placed so the ring's bottom edge (~0.31 * vp.y with bob
+	# and pulse) stays clear of the subtitle pill below it: at
+	# h = 0.34 / centre 0.182 the bottom reached ~0.36 * vp.y and
+	# slid under the pill (worse in the web layout, where the
+	# online note pushes the column up).
+	var h := vp.y * 0.29
 	var w := h * float(LOGO.get_width()) / float(LOGO.get_height())
 	var centre := Vector2(vp.x * 0.5,
-		vp.y * 0.182 + sin(_time * 0.9) * vp.y * 0.006)
+		vp.y * 0.158 + sin(_time * 0.9) * vp.y * 0.006)
 	var pulse := 1.0 + beat * 0.012
 	var r := Rect2(centre - Vector2(w, h) * 0.5 * pulse,
 		Vector2(w, h) * pulse)
