@@ -16,6 +16,39 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts after iso obstacles 2026-12-25 (rotation lane
+  cubism2, tools/rootring_visual_debts.py): the four debts from
+  the iso frames are fixed. Desert wall tiles (0..2,1) were flat
+  brick rectangles with near-black borders -- now sandstone block
+  tops (soft warm mortar, lit bevel, warm shadow; cap slab and
+  cracked variant), path/floor (4,0)/(5,0) are soft-jointed stone
+  slabs instead of a black window grid, oasis water (7,0) is
+  rippled teal instead of flat bright green. City summer lawn
+  (row 6) was flat bright-green rectangles -- now textured warm
+  grass, eight variants, mean-normalised; winter lawn is shadowed
+  snow with dry tufts. Island foam (3,6) had been retextured
+  grass-green and dense pines (4,5) were plain grass, both
+  reading as platform rectangles: foam is pale aqua lace, dense
+  pines get an iso pine per cell (hash flip/scale) over dark
+  forest floor, and water/shore tiles (foam, row-8 deep variants,
+  oasis) no longer get a runtime rim/shadow/face in
+  SolidOutline; the rim itself is softer (alpha 0.38). Floor
+  variant groups (sand, asphalt, sidewalk, building tops, grass/
+  snow) are mean-normalised with dark grid lines blended and tile
+  edges cross-faded, so the checkerboard/seams are much weaker
+  (building-top and sand motif grids still faintly visible --
+  next visual piece if wanted). Promo harness clearing search no
+  longer counts iso-obstacle floor as open grass, so the winter
+  boss screenshot was retaken on open snow (boss and hero fully
+  visible). Regressions in solid_outline_weapon_test (dense-pine
+  iso mapping, water-tile predicate, no near-black desert walls,
+  lawn texture/variant spread, foam aqua). Screenshots 2400x1080
+  summer+winter checked by eye (goal hidden_files/
+  visual-debts-2212/shots/, tools/screenshots/
+  rootring-visual-debts-*.jpg). Not published; owner gate stands
+  (online PC+phone). Next: music 6.2 MB ogg owner decision,
+  #1/#4 wait for the PostHog read key, #2 elites stopped.
+
 - Local records panel + Battle Royale best 2026-12-25 (rotation
   lane cubism2, backlog #3 "local records first" -- leaderboards
   stay gated on a backend/privacy decision): solo BR runs now

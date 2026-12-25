@@ -1,0 +1,465 @@
+#!/usr/bin/env python3
+"""ROOTRING visual-debt pass (rotation lane cubism2, 2026-12-25).
+
+The isometric-obstacle pass left four visible debts on the
+2400x1080 frames (hidden_files/iso-obstacles-2101/shots-rebased/):
+
+1. Desert wall tiles (0..2,1) were flat brick rectangles with a
+   near-black border -- the black contour the owner removed
+   everywhere else.  They are now sandstone block tops: textured
+   stone, soft warm mortar, a lit bevel on the top/left edge and
+   a warm shadow on the bottom/right, so with the extruded face
+   from scripts/solid_outline.gd they read as raised blocks.
+   The walkable path/floor tiles (4,0)/(5,0) were a black window
+   grid; they are now soft-jointed stone slabs.  Oasis water
+   (7,0) was a flat bright-green square; it is rippled teal.
+2. City summer lawn (row 6) was flat bright green rectangles.
+   It is now textured warm grass (donor texture from the island
+   atlas, eight flip/roll variants, seamless edges); the winter
+   lawn is soft shadowed snow with dry tufts, not flat white.
+3. Island foam (3,6) had been retextured grass-green and dense
+   pines (4,5) were plain bright grass, so both read as flat
+   platform rectangles with a runtime rim.  Foam is pale aqua
+   lace again, dense-pine ground is dark forest floor (the pine
+   itself is now an iso sprite, see scripts/iso_obstacles.gd),
+   and water/shore tiles no longer get a runtime rim/face
+   (scripts/solid_outline.gd).
+4. Floor grid seams: variant tiles checkerboarded because their
+   mean luminance differed and tile edges carried dark lines.
+   Floor groups are mean-normalised, dark grid lines are blended
+   toward the local texture and tile edges are cross-faded.
+
+Layout, tile size, collision and navigation never change.
+Idempotent via a PNG text marker (other markers are preserved).
+Winter counterparts are painted here too; regenerating winter
+with tools/generate_winter_tiles.py from the new summer atlases
+keeps the same reading (lawn -> snow, foam -> ice).
+
+    python3 tools/rootring_visual_debts.py           # apply
+    python3 tools/rootring_visual_debts.py --check   # verify only
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, PngImagePlugin
+from scipy import ndimage
+
+ROOT = Path(__file__).resolve().parent.parent
+TILE = 50
+MARKER = ("rootring_visual_debts", "v1-2026-12-25")
+rng = np.random.default_rng(20261225)
+
+
+# ---------------------------------------------------------------- util
+def load(path):
+    im = Image.open(ROOT / path)
+    return im.convert("RGBA"), dict(im.info)
+
+
+def save(im, path, info):
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER)
+    im.save(ROOT / path, pnginfo=meta)
+
+
+def tile(arr, x, y):
+    return arr[y * TILE:(y + 1) * TILE, x * TILE:(x + 1) * TILE]
+
+
+def put(arr, x, y, rgb):
+    t = tile(arr, x, y)
+    t[..., :3] = np.clip(rgb, 0, 255)
+    t[..., 3] = 255
+
+
+def lum(rgb):
+    return rgb @ np.array([0.299, 0.587, 0.114])
+
+
+def noise_field(scale, amp):
+    """Toroidal multi-octave value noise, TILE x TILE, ~[-amp, amp]."""
+    out = np.zeros((TILE, TILE))
+    total = 0.0
+    for cells, weight in ((4, 1.0), (8, 0.55), (16, 0.3), (32, 0.16)):
+        grid = rng.normal(0, 1, (cells, cells))
+        up = np.array(Image.fromarray(
+            ((grid - grid.min()) / (np.ptp(grid) + 1e-6) * 255
+             ).astype(np.uint8)).resize((TILE, TILE), Image.BICUBIC),
+            dtype=float) / 255.0 - 0.5
+        # Make it tile seamlessly: cross-fade opposite edges.
+        w = np.linspace(0, 1, TILE)
+        fade = np.minimum(w, 1 - w) * 2
+        up = up * fade[None, :] + np.roll(up, TILE // 2, axis=1) \
+            * (1 - fade[None, :])
+        up = up * fade[:, None] + np.roll(up, TILE // 2, axis=0) \
+            * (1 - fade[:, None])
+        out += up * weight
+        total += weight
+    return out / total * 2 * amp * scale
+
+
+def seamless(rgb):
+    """Cross-fade a tile with its half-rolled copy at the edges so
+    neighbours never show a hard seam."""
+    out = rgb.copy()
+    w = np.linspace(0, 1, TILE)
+    fade = np.clip(np.minimum(w, 1 - w) * 5, 0, 1)
+    rolled = np.roll(rgb, (TILE // 2, TILE // 2), axis=(0, 1))
+    m = np.minimum(fade[None, :], fade[:, None])[..., None]
+    return out * (0.35 + 0.65 * m) + rolled * 0.65 * (1 - m)
+
+
+def donor_variant(donor, index):
+    """Flip/roll variant of a donor tile, seamless, mean kept."""
+    v = donor.copy()
+    if index & 1:
+        v = np.flip(v, axis=1)
+    if index & 2:
+        v = np.flip(v, axis=0)
+    v = np.roll(v, (index * 11 % TILE, index * 17 % TILE), axis=(0, 1))
+    return seamless(v)
+
+
+def bevel(rgb, light=26.0, shade=34.0, width=4):
+    """Lit top/left edge, warm shadow bottom/right: a raised slab
+    top, no black contour."""
+    out = rgb.copy()
+    for i in range(width):
+        f = (width - i) / width
+        out[i, :] += light * f * np.array([1.0, 0.92, 0.74])
+        out[:, i] += light * 0.7 * f * np.array([1.0, 0.92, 0.74])
+        out[TILE - 1 - i, :] -= shade * f * np.array([1.0, 0.82, 0.62])
+        out[:, TILE - 1 - i] -= shade * 0.8 * f \
+            * np.array([1.0, 0.82, 0.62])
+    return out
+
+
+def soften_grid(rgb, strength=0.68):
+    """Blend dark grid/ink lines toward the local texture."""
+    soft = ndimage.gaussian_filter(rgb, sigma=(1.6, 1.6, 0),
+                                   mode="wrap")
+    dark = np.clip((lum(soft) - lum(rgb) - 26) / 70, 0, 1)
+    w = (dark * strength)[..., None]
+    return rgb * (1 - w) + soft * w
+
+
+def edge_blend(rgb, strength=0.55):
+    """Pull the outermost rows/cols toward the interior so the
+    tile border stops reading as a drawn grid line."""
+    out = rgb.copy()
+    out[0] = out[0] * (1 - strength) + out[2] * strength
+    out[-1] = out[-1] * (1 - strength) + out[-3] * strength
+    out[:, 0] = out[:, 0] * (1 - strength) + out[:, 2] * strength
+    out[:, -1] = out[:, -1] * (1 - strength) + out[:, -3] * strength
+    return out
+
+
+def normalise_group(arr, tiles, pull=0.72):
+    """Pull each variant's mean luminance toward the group mean:
+    the checkerboard between light/dark floor variants dies,
+    the texture inside each tile survives."""
+    means = [lum(tile(arr, x, y)[..., :3]).mean() for x, y in tiles]
+    target = float(np.median(means))
+    for (x, y), mean in zip(tiles, means):
+        if mean <= 1:
+            continue
+        factor = 1.0 + (target / mean - 1.0) * pull
+        factor = float(np.clip(factor, 0.82, 1.22))
+        t = tile(arr, x, y)
+        t[..., :3] = np.clip(t[..., :3] * factor, 0, 255)
+
+
+def lift_blacks(rgb, floor=46.0):
+    l = np.maximum(lum(rgb), 4)
+    factor = np.clip(floor / l, 1, 3.2)
+    lifted = rgb * factor[..., None] + np.array([16, 10, 5.0])
+    t = np.clip((floor - l) / floor, 0, 1)[..., None]
+    return rgb * (1 - t) + np.clip(lifted, 0, 255) * t
+
+
+# ------------------------------------------------------------- painters
+def sandstone_wall(sand, cracked=False, cap=False):
+    mean = sand.reshape(-1, 3).mean(axis=0)
+    rgb = np.ones((TILE, TILE, 3)) * mean \
+        * np.array([0.97, 0.90, 0.76]) + np.array([8, 3, -2.0])
+    rgb += noise_field(1.0, 13)[..., None] * np.array([1.0, 0.92, 0.8])
+    speckle = np.clip((noise_field(1.0, 1.0) - 0.32) * 3, 0, 1)
+    rgb -= speckle[..., None] * np.array([22, 18, 12.0])
+    yy, xx = np.mgrid[0:TILE, 0:TILE]
+    if cap:
+        # One dressed cap slab: inset border, carved diamond.
+        inset = np.minimum(np.minimum(xx, TILE - 1 - xx),
+                           np.minimum(yy, TILE - 1 - yy))
+        border = np.exp(-((inset - 6) ** 2) / 3.0)
+        rgb -= border[..., None] * np.array([20, 15, 9.0])
+        diamond = np.abs(xx - 24.5) + np.abs(yy - 24.5)
+        carve = np.exp(-((diamond - 11) ** 2) / 2.5)
+        rgb -= carve[..., None] * np.array([13, 10, 6.0])
+        rgb += np.exp(-(diamond ** 2) / 30.0)[..., None] \
+            * np.array([14, 10, 4.0])
+    else:
+        # Brick courses with soft warm mortar (never black).
+        row_h = 12
+        row = yy // row_h
+        joint_y = np.minimum(yy % row_h, row_h - 1 - yy % row_h)
+        offset = (row % 2) * 13
+        joint_x = np.minimum((xx + offset) % 25,
+                             24 - (xx + offset) % 25)
+        mortar = np.maximum(np.exp(-(joint_y ** 2) / 1.6),
+                            np.exp(-(joint_x ** 2) / 1.6) * 0.9)
+        rgb -= mortar[..., None] * np.array([52, 40, 24.0])
+        # Per-brick tint so courses do not repeat flatly.
+        brick_id = row * 4 + (xx + offset) // 25
+        tints = rng.normal(0, 7, 32)
+        rgb += tints[brick_id % 32][..., None] \
+            * np.array([1.0, 0.9, 0.75])
+        # Lit top edge of every course.
+        lip = np.exp(-(((yy % row_h) - 1.5) ** 2) / 1.2)
+        rgb += lip[..., None] * np.array([16, 12, 6.0])
+    if cracked:
+        # Warm dark crack wandering down the block.
+        cx = 16 + np.cumsum(rng.normal(0, 1.6, TILE))
+        cx = np.clip(ndimage.gaussian_filter1d(cx, 2), 4, TILE - 5)
+        dist = np.abs(xx - cx[:, None])
+        crack = np.exp(-(dist ** 2) / 1.1)
+        rgb -= crack[..., None] * np.array([58, 44, 28.0])
+    return bevel(rgb, light=30, shade=40, width=4)
+
+
+def stone_slabs(sand, index):
+    base = donor_variant(sand, index)
+    rgb = base * np.array([0.94, 0.90, 0.80]) + np.array([8, 6, 2.0])
+    rgb += noise_field(1.0, 7)[..., None]
+    yy, xx = np.mgrid[0:TILE, 0:TILE]
+    joint = np.maximum(np.exp(-((np.minimum(xx, TILE - 1 - xx)) ** 2)
+                              / 2.2),
+                       np.exp(-((np.minimum(yy, TILE - 1 - yy)) ** 2)
+                              / 2.2))
+    joint = np.maximum(joint,
+                       np.exp(-(((xx - 24.5) ** 2)) / 2.2) * 0.8)
+    joint = np.maximum(joint,
+                       np.exp(-(((yy - 24.5) ** 2)) / 2.2) * 0.8)
+    rgb -= joint[..., None] * np.array([26, 22, 15.0])
+    quad = (yy // 25) * 2 + xx // 25
+    tints = rng.normal(0, 3.5, 4)
+    rgb += tints[quad][..., None]
+    return edge_blend(rgb, 0.35)
+
+
+def water_tile(deep, pale, foam=False):
+    field = noise_field(1.0, 1.0)
+    t = np.clip(0.5 + field * 0.9, 0, 1)[..., None]
+    rgb = deep[None, None] * (1 - t) + pale[None, None] * t
+    yy, xx = np.mgrid[0:TILE, 0:TILE]
+    # Ripple arcs.
+    for _ in range(4):
+        cx, cy, r = rng.uniform(4, 46), rng.uniform(4, 46), \
+            rng.uniform(4, 10)
+        dist = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+        arc = np.exp(-((dist - r) ** 2) / 1.4) \
+            * (yy > cy - r * 0.4)
+        rgb += arc[..., None] * np.array([11, 13, 12.0])
+    if foam:
+        lace = np.clip((noise_field(1.0, 1.0) - 0.30) * 2.0, 0, 1)
+        lace = ndimage.gaussian_filter(lace, 0.8, mode="wrap")
+        rgb = rgb * (1 - lace[..., None] * 0.6) \
+            + np.array([240, 248, 244.0]) * lace[..., None] * 0.6
+    return edge_blend(rgb, 0.4)
+
+
+def forest_floor(winter=False):
+    if winter:
+        base = np.array([196, 210, 226.0])
+        rgb = base[None, None] + noise_field(1.0, 13)[..., None] \
+            * np.array([0.8, 0.9, 1.0])
+        tuft = np.clip((noise_field(1.0, 1.0) - 0.30) * 3, 0, 1)
+        rgb = rgb * (1 - tuft[..., None] * 0.55) \
+            + np.array([70, 92, 84.0]) * tuft[..., None] * 0.55
+    else:
+        base = np.array([64, 92, 52.0])
+        rgb = base[None, None] + noise_field(1.0, 22)[..., None] \
+            * np.array([0.8, 1.0, 0.7])
+        needle = np.clip((noise_field(1.0, 1.0) - 0.25) * 3, 0, 1)
+        rgb = rgb * (1 - needle[..., None] * 0.5) \
+            + np.array([96, 74, 44.0]) * needle[..., None] * 0.5
+    for _ in range(90):
+        x, y = rng.integers(1, TILE - 1), rng.integers(1, TILE - 1)
+        rgb[y, x] *= rng.uniform(0.72, 1.28)
+    return edge_blend(rgb, 0.45)
+
+
+def snow_lawn(index):
+    base = np.array([228, 238, 248.0])
+    rgb = base[None, None] + noise_field(1.0, 9)[..., None] \
+        * np.array([0.85, 0.92, 1.0])
+    shadow = np.clip((noise_field(1.0, 1.0) - 0.22) * 2.2, 0, 1)
+    rgb = rgb * (1 - shadow[..., None] * 0.35) \
+        + np.array([168, 192, 224.0]) * shadow[..., None] * 0.35
+    # Dry tufts poking through, sparse and warm.
+    for _ in range(26):
+        x, y = rng.integers(2, TILE - 2), rng.integers(2, TILE - 2)
+        rgb[y - 1:y + 1, x] = np.array([150, 128, 84.0])
+    return edge_blend(rgb, 0.45)
+
+
+# ---------------------------------------------------------------- atlases
+def fix_desert():
+    path = "sprites/desert_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER[0]) == MARKER[1] and "--force" not in sys.argv:
+        print(path, "already done")
+        return
+    arr = np.array(im).astype(float)
+    sand = tile(arr, 0, 0)[..., :3].copy()
+    put(arr, 0, 1, sandstone_wall(sand))
+    put(arr, 1, 1, sandstone_wall(sand, cracked=True))
+    put(arr, 2, 1, sandstone_wall(sand, cap=True))
+    put(arr, 4, 0, stone_slabs(sand, 2))   # path
+    put(arr, 5, 0, stone_slabs(sand, 5))   # temple floor
+    put(arr, 7, 0, water_tile(np.array([38, 128, 132.0]),
+                              np.array([96, 188, 178.0])))  # oasis
+    # Remaining flat black-bordered solids: lift ink to warm shade.
+    for x, y in [(0, 2), (2, 2), (0, 3), (6, 0)]:
+        t = tile(arr, x, y)
+        t[..., :3] = bevel(lift_blacks(t[..., :3]), 18, 26, 3)
+    # Sand floor checkerboard + seams.
+    sand_tiles = [(0, 0), (1, 0), (2, 0), (3, 0), (8, 0),
+                  (5, 3), (6, 3), (7, 3), (7, 2), (8, 2), (1, 3)]
+    normalise_group(arr, sand_tiles)
+    for x, y in sand_tiles:
+        t = tile(arr, x, y)
+        t[..., :3] = edge_blend(t[..., :3], 0.5)
+    save(Image.fromarray(arr.astype(np.uint8), "RGBA"), path, info)
+    print(path, "fixed")
+
+
+def fix_city(winter=False):
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER[0]) == MARKER[1] and "--force" not in sys.argv:
+        print(path, "already done")
+        return
+    arr = np.array(im).astype(float)
+    if winter:
+        for x in range(8):
+            put(arr, x, 6, snow_lawn(x))
+    else:
+        island, _ = load("sprites/island_tiles.png")
+        donor = tile(np.array(island).astype(float), 0, 9)[..., :3]
+        # Warm, slightly desaturated city lawn, not acid green.
+        donor = donor * np.array([0.94, 0.92, 0.78]) \
+            + np.array([6, 2, -4.0])
+        for x in range(8):
+            lawn = donor_variant(donor, x)
+            lawn += noise_field(1.0, 58)[..., None] \
+                * np.array([0.7, 1.0, 0.6])
+            blades = np.clip((noise_field(1.0, 1.0) - 0.12) * 2.6, 0, 1)
+            lawn = lawn * (1 - blades[..., None] * 0.35) \
+                + np.array([74, 118, 58.0]) * blades[..., None] * 0.35
+            for _ in range(140):
+                bx, by = rng.integers(1, TILE - 1), rng.integers(1, TILE - 1)
+                lawn[by, bx] *= rng.uniform(0.68, 1.3)
+            for _ in range(5):
+                bx, by = rng.integers(2, TILE - 2), rng.integers(2, TILE - 2)
+                lawn[by, bx] = np.array([238, 232, 190.0])
+            put(arr, x, 6, edge_blend(lawn, 0.4))
+        normalise_group(arr, [(x, 6) for x in range(8)], pull=0.85)
+    # Grid seams on the big flat surfaces + variant checkerboard.
+    groups = [
+        [(0, 0), (1, 0)],                    # asphalt
+        [(6, 0), (7, 0), (8, 0)],            # sidewalk / plaza
+        [(x, 1) for x in range(9)],          # wooden building tops
+        [(x, 2) for x in range(9)],          # glass building tops
+        [(x, 4) for x in range(9)],          # pale sidewalk blocks
+    ]
+    for group in groups:
+        for x, y in group:
+            t = tile(arr, x, y)
+            t[..., :3] = edge_blend(soften_grid(t[..., :3]), 0.5)
+        normalise_group(arr, group, pull=0.6)
+    save(Image.fromarray(arr.astype(np.uint8), "RGBA"), path, info)
+    print(path, "fixed")
+
+
+def fix_island(winter=False):
+    path = "sprites/winter/island_tiles.png" if winter \
+        else "sprites/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER[0]) == MARKER[1] and "--force" not in sys.argv:
+        print(path, "already done")
+        return
+    arr = np.array(im).astype(float)
+    if not winter:
+        # Foam shore: pale aqua lace, not grass.
+        put(arr, 3, 6, water_tile(np.array([86, 168, 170.0]),
+                                  np.array([168, 220, 208.0]),
+                                  foam=True))
+    # Dense-pine ground under the iso pines: dark forest floor
+    # (summer) / shadowed snow (winter), not bright plain grass.
+    put(arr, 4, 5, forest_floor(winter=winter))
+    # Grass/snow variant checkerboard + seams (rows 6..14, col 0
+    # variants and their row neighbours that are plain ground).
+    ground = [(0, y) for y in range(6, 15)] + \
+        [(x, 7) for x in range(1, 9)] + [(x, 9) for x in range(1, 9)]
+    normalise_group(arr, ground, pull=0.9)
+    for x, y in ground:
+        t = tile(arr, x, y)
+        t[..., :3] = edge_blend(t[..., :3], 0.5)
+    save(Image.fromarray(arr.astype(np.uint8), "RGBA"), path, info)
+    print(path, "fixed")
+
+
+def check():
+    ok = True
+
+    def expect(cond, msg):
+        nonlocal ok
+        print(("OK  " if cond else "FAIL"), msg)
+        ok = ok and cond
+
+    desert, _ = load("sprites/desert_tiles.png")
+    d = np.array(desert).astype(float)
+    for x in range(3):
+        t = tile(d, x, 1)[..., :3]
+        black = int((t.max(-1) < 24).sum())
+        expect(black == 0, f"desert wall ({x},1) near-black px {black}")
+        expect(t.std() > 14, f"desert wall ({x},1) std {t.std():.1f}")
+    oasis = tile(d, 7, 0)[..., :3].mean(axis=(0, 1))
+    expect(oasis[2] > oasis[0] + 30, f"oasis water mean {oasis}")
+    city, _ = load("sprites/city_tiles.png")
+    c = np.array(city).astype(float)
+    lawn = [tile(c, x, 6)[..., :3] for x in range(8)]
+    expect(min(lum(t).std() for t in lawn) > 7,
+           f"city lawn min lum std {min(lum(t).std() for t in lawn):.1f}")
+    means = [lum(t).mean() for t in lawn]
+    expect(max(means) - min(means) < 14,
+           f"city lawn mean spread {max(means) - min(means):.1f}")
+    island, _ = load("sprites/island_tiles.png")
+    i = np.array(island).astype(float)
+    foam = tile(i, 3, 6)[..., :3].mean(axis=(0, 1))
+    expect(foam[2] > foam[0] + 25, f"island foam mean {foam}")
+    dense = tile(i, 4, 5)[..., :3].mean(axis=(0, 1))
+    expect(lum(dense[None, None])[0, 0] < 105,
+           f"dense pine floor mean {dense}")
+    print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
+    return 0 if ok else 1
+
+
+def main():
+    if "--check" in sys.argv:
+        return check()
+    fix_desert()
+    fix_city(winter=False)
+    fix_city(winter=True)
+    fix_island(winter=False)
+    fix_island(winter=True)
+    return check()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

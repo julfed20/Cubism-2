@@ -66,6 +66,10 @@ const FRAMES := {
 		Vector2i(7, 3): 9, Vector2i(8, 3): 10, Vector2i(8, 4): 11,
 		Vector2i(0, 5): 12, Vector2i(1, 5): 13, Vector2i(2, 5): 14,
 		Vector2i(3, 5): 15, Vector2i(5, 5): 16, Vector2i(6, 5): 17,
+		# Dense pines (4,5) were missed by the first iso pass and
+		# read as a plain grass platform rectangle; a pine per
+		# cell makes the forest mass, hash-varied below.
+		Vector2i(4, 5): 0,
 		Vector2i(7, 5): 18, Vector2i(8, 5): 19,
 		Vector2i(5, 6): 20, Vector2i(6, 6): 21, Vector2i(8, 6): 22,
 	},
@@ -123,6 +127,17 @@ static func build_for_map(map_instance: Node,
 			var alternative := layer.get_cell_alternative_tile(cell)
 			sprite.flip_h = bool(alternative
 				& TileSetAtlasSource.TRANSFORM_FLIP_H)
+			if source_id == 3 \
+					and layer.get_cell_atlas_coords(cell) \
+					== Vector2i(4, 5):
+				# Forest mass, not a row of identical pines:
+				# deterministic flip + slight scale per cell.
+				var hash_value := absi(cell.x * 73856093
+						^ cell.y * 19349663)
+				if hash_value % 2 == 0:
+					sprite.flip_h = not sprite.flip_h
+				var pine_scale := 0.92 + float(hash_value % 17) / 100.0
+				sprite.scale = Vector2(pine_scale, pine_scale)
 			var base_global := layer.to_global(
 				layer.map_to_local(cell)) + Vector2(0, BASE_DROP)
 			sprite.position = entities.to_local(base_global)

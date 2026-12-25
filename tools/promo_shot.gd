@@ -179,6 +179,15 @@ func _is_grass(game: Node, world_position: Vector2) -> bool:
 	var tile_data: TileData = tilemap.get_cell_tile_data(cell)
 	if tile_data == null:
 		return false
+	# Iso obstacle tiles are plain grass floor now, so surface
+	# alone counts a tree as open ground and the boss shot staged
+	# behind iso trees (observed 2026-12-25).  Solid or iso-object
+	# cells are not a clearing.
+	if tile_data.get_collision_polygons_count(0) > 0:
+		return false
+	if IsoObstacles.frame_for(tilemap.get_cell_source_id(cell),
+			tilemap.get_cell_atlas_coords(cell)) >= 0:
+		return false
 	if tilemap.tile_set.get_custom_data_layer_by_name("surface") >= 0:
 		return str(tile_data.get_custom_data("surface")) == "grass"
 	return game._is_spawn_point_clear(world_position)

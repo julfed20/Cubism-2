@@ -48,7 +48,7 @@ extends Node2D
 ## perimeters get no face: a lake is not a raised block.
 const OUTLINE_COLOR := Color(0.36, 0.24, 0.14, 0.55)
 const SHADOW_COLOR := Color(0.18, 0.14, 0.09, 0.32)
-const RIM_COLOR := Color(1.0, 0.93, 0.78, 0.55)
+const RIM_COLOR := Color(1.0, 0.93, 0.78, 0.38)
 const OUTLINE_WIDTH := 7.0
 const CHUNK_SIZE := 800.0
 ## Frontal face height in world px (a tile is 50): tall enough to
@@ -79,7 +79,8 @@ const BAKED_OUTLINE_TILES := {
 			Vector2i(7, 2), Vector2i(8, 2), Vector2i(7, 3),
 			Vector2i(8, 3), Vector2i(8, 4), Vector2i(0, 5),
 			Vector2i(1, 5), Vector2i(2, 5), Vector2i(3, 5),
-			Vector2i(5, 5), Vector2i(6, 5), Vector2i(7, 5),
+			Vector2i(4, 5), Vector2i(5, 5), Vector2i(6, 5),
+			Vector2i(7, 5),
 			Vector2i(8, 5), Vector2i(5, 6), Vector2i(6, 6),
 			Vector2i(8, 6)],
 	4: [Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1), Vector2i(6, 1),
@@ -194,6 +195,13 @@ static func perimeter_segments(layers: Array[TileMapLayer],
 			if is_baked_outline_tile(layer.get_cell_source_id(cell),
 					layer.get_cell_atlas_coords(cell)):
 				continue  # outline already drawn in the atlas texture
+			if is_water_tile(layer.get_cell_source_id(cell),
+					layer.get_cell_atlas_coords(cell)):
+				# A shoreline is not a raised block: no rim, no
+				# shadow, no face -- the shore/foam art carries it.
+				# (Foam and the row-8 water variants used to get a
+				# crisp platform rectangle around the water.)
+				continue
 			var center := layer.map_to_local(cell)
 			var alternative := layer.get_cell_alternative_tile(cell)
 			for polygon_index in polygon_count:
@@ -382,15 +390,20 @@ static func _merge_spans(spans: Array) -> Array[Vector2]:
 	return merged
 
 
-## Water/shore atlas tiles (source id -> predicate rows): their
-## perimeter is a shoreline, not a raised block, so no face hangs
-## over the beach.  Island source 3 rows 0-1 are sea/shore, city
-## source 2 row 3 is the canal/pool water.
-static func _is_water_tile(source_id: int, atlas_coords: Vector2i) -> bool:
+## Water/shore atlas tiles: their perimeter is a shoreline, not
+## a raised block, so no rim/shadow/face is drawn around them at
+## all.  Island source 3 rows 0-1 are sea/shore, (3,6) is foam,
+## row 8 x>=4 the deep-water variants; city source 2 row 3 is
+## the canal/pool water; desert (7,0) is oasis water.
+static func is_water_tile(source_id: int, atlas_coords: Vector2i) -> bool:
 	if source_id == 3:
-		return atlas_coords.y <= 1
+		# Sea/shore rows, foam (3,6), row-8 deep variants.
+		return atlas_coords.y <= 1 or atlas_coords == Vector2i(3, 6) \
+				or (atlas_coords.y == 8 and atlas_coords.x >= 4)
 	if source_id == 2:
 		return atlas_coords.y == 3
+	if source_id == 4:
+		return atlas_coords == Vector2i(7, 0)  # oasis water
 	return false
 
 
@@ -456,7 +469,7 @@ static func _solid_tile_is_water(layers: Array[TileMapLayer],
 		var data := layer.get_cell_tile_data(cell)
 		if data == null or data.get_collision_polygons_count(0) == 0:
 			continue
-		return _is_water_tile(source_id, layer.get_cell_atlas_coords(cell))
+		return is_water_tile(source_id, layer.get_cell_atlas_coords(cell))
 	return false
 
 

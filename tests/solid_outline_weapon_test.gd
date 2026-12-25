@@ -38,7 +38,11 @@ func _run() -> void:
 		_check(outline.z_index == -1,
 				"%s outline z is %d, expected -1 (above tiles, below hero)"
 				% [map_path, outline.z_index])
-		_check(outline.segment_count > 200,
+		# Island legitimately has few runtime segments now:
+		# obstacle objects are iso sprites and water/shore get
+		# no rim, so only hut/ruin walls remain (17 at 1.0.91).
+		var min_segments := 10 if map_path.contains("Island") else 200
+		_check(outline.segment_count > min_segments,
 				"%s outline has only %d segments" % [map_path,
 						outline.segment_count])
 		_check(outline.get_child_count() > 1,
@@ -173,7 +177,8 @@ func _run() -> void:
 		var inst: Node = load(map_path).instantiate()
 		arena.add_child(inst)
 		var face_outline := SolidOutline.build_for_map(inst)
-		_check(face_outline.face_count > 20,
+		var min_faces := 5 if map_path.contains("Island") else 20
+		_check(face_outline.face_count > min_faces,
 				"%s extruded only %d wall faces"
 				% [map_path, face_outline.face_count])
 		face_outline.free()
@@ -248,6 +253,75 @@ func _run() -> void:
 		entities.free()
 		inst.queue_free()
 		await process_frame
+
+	# Visual debts 2026-12-25 (tools/rootring_visual_debts.py):
+	# desert walls are sandstone block tops without near-black
+	# ink, city lawn is textured (not flat bright green), island
+	# foam is aqua again, dense pines get an iso pine per cell,
+	# and water/shore tiles get no runtime platform rectangle.
+	_check(IsoObstacles.frame_for(3, Vector2i(4, 5)) == 0,
+			"dense pines must map to the iso pine frame")
+	_check(SolidOutline.is_baked_outline_tile(3, Vector2i(4, 5)),
+			"dense pines must not get a runtime rectangle")
+	_check(SolidOutline.is_water_tile(3, Vector2i(3, 6)),
+			"foam tile must count as water (no rim/face)")
+	_check(SolidOutline.is_water_tile(3, Vector2i(5, 8)),
+			"row-8 deep variant must count as water")
+	_check(SolidOutline.is_water_tile(4, Vector2i(7, 0)),
+			"desert oasis must count as water")
+	_check(not SolidOutline.is_water_tile(3, Vector2i(0, 7)),
+			"grass must not count as water")
+	_check(SolidOutline.RIM_COLOR.a <= 0.45,
+			"rim is a crisp drawn rectangle again")
+	var desert_img: Image = (load("res://sprites/desert_tiles.png")
+			as Texture2D).get_image()
+	if desert_img.is_compressed():
+		desert_img.decompress()
+	for wall_x: int in [0, 1, 2]:
+		var ink := 0
+		for y in range(50):
+			for x in range(50):
+				var c := desert_img.get_pixel(wall_x * 50 + x, 50 + y)
+				if maxf(c.r, maxf(c.g, c.b)) < 0.10:
+					ink += 1
+		_check(ink == 0,
+				"desert wall (%d,1) has %d near-black px" % [wall_x, ink])
+	var city_img: Image = (load("res://sprites/city_tiles.png")
+			as Texture2D).get_image()
+	if city_img.is_compressed():
+		city_img.decompress()
+	var lawn_min := 1.0
+	var lawn_max := 0.0
+	for lawn_x: int in range(8):
+		var total := 0.0
+		var total_sq := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := city_img.get_pixel(lawn_x * 50 + x, 300 + y)
+				var v := (c.r + c.g + c.b) / 3.0
+				total += v
+				total_sq += v * v
+		var mean := total / 2500.0
+		var variance := total_sq / 2500.0 - mean * mean
+		_check(variance > 0.0008,
+				"city lawn (%d,6) is flat again (var %f)"
+				% [lawn_x, variance])
+		lawn_min = minf(lawn_min, mean)
+		lawn_max = maxf(lawn_max, mean)
+	_check(lawn_max - lawn_min < 0.06,
+			"city lawn variants checkerboard (%f..%f)"
+			% [lawn_min, lawn_max])
+	var island_img: Image = (load("res://sprites/island_tiles.png")
+			as Texture2D).get_image()
+	if island_img.is_compressed():
+		island_img.decompress()
+	var foam_total := Color(0, 0, 0)
+	for y in range(50):
+		for x in range(50):
+			foam_total += island_img.get_pixel(150 + x, 300 + y)
+	var foam_mean := foam_total / 2500.0
+	_check(foam_mean.b > foam_mean.r + 0.08,
+			"island foam is grass-green again (%s)" % foam_mean)
 
 	# --- 2. Weapon in front of armor. ---
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \
