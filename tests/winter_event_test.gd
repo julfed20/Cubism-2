@@ -65,6 +65,54 @@ func _check_winter_art_exists() -> void:
 		_check(sprite != null and sprite.get_width() > 0,
 			"Winter sprite missing")
 	_check_no_summer_meadow_in_winter_atlases()
+	_check_decor_is_textured()
+	_check_hero_skin_is_warm()
+
+
+func _check_decor_is_textured() -> void:
+	# Regression 2026-12-25: the Christmas tree / snowman decor was flat
+	# vector art (11 and 7 distinct colours) next to the generated
+	# ROOTRING koryagi and gift.  The repainted sprites are layered and
+	# volume-shaded; a flat redraw must fail here.  Sizes are pinned
+	# because winter_map_decor/br_drop placement assumes them.
+	for entry: Array in [[WinterTheme.CHRISTMAS_TREE, Vector2i(110, 140), 400],
+			[WinterTheme.SNOWMAN, Vector2i(72, 92), 250]]:
+		var tex: Texture2D = entry[0]
+		_check(tex.get_size() == Vector2(entry[1]),
+			"Winter decor size changed: %s" % tex.get_size())
+		var img: Image = tex.get_image()
+		var colours: Dictionary = {}
+		for y: int in img.get_height():
+			for x: int in img.get_width():
+				var c: Color = img.get_pixel(x, y)
+				if c.a > 0.15:
+					colours[c] = true
+		_check(colours.size() > int(entry[2]),
+			"Winter decor went flat again: %d colours" % colours.size())
+
+
+func _check_hero_skin_is_warm() -> void:
+	# Observed 2026-12-25: the hero's face looked greenish in a winter
+	# screenshot.  That was the cyan shield tint over the sprite, not
+	# the sheet -- pin the sheet itself: skin pixels stay warm
+	# (red clearly above green) so a real green-face regression fails.
+	var tex: Texture2D = load(WinterTheme.WINTER_HERO_SHEET) as Texture2D
+	_check(tex != null, "Winter hero sheet does not load")
+	if tex == null:
+		return
+	var img: Image = tex.get_image()
+	var skin: int = 0
+	var warm: int = 0
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			var c: Color = img.get_pixel(x, y)
+			if c.a > 0.8 and c.r > 0.66 and c.r > c.g + 0.06 \
+					and c.g > c.b + 0.04:
+				skin += 1
+				if c.r > c.g + 0.12:
+					warm += 1
+	_check(skin > 500 and float(warm) / float(maxi(skin, 1)) > 0.7,
+		"Winter hero skin is not warm: %d/%d" % [warm, skin])
 
 
 func _check_no_summer_meadow_in_winter_atlases() -> void:

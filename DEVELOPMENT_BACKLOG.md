@@ -16,6 +16,27 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- ROOTRING winter decor repaint 2026-12-25 (rotation lane cubism2,
+  next piece after winter floor atlas): the flat procedural Christmas
+  tree (11 colours) and snowman (7 colours) are repainted in the
+  textured ROOTRING style at 4x and downscaled -- layered spruce
+  branch clusters with needle strokes and snow caps, shaded baubles
+  and garland, gold star; volume-shaded snowman (light top-left,
+  blue shadow, scarf folds/fringe, twig arms, ridged carrot).  No
+  black outline; sizes unchanged (110x140 / 72x92) so decor
+  placement is untouched.  Generator: tools/generate_winter_tiles.py
+  --decor-only (gift.png is generated art and is no longer
+  overwritten by a full generator run).  The "greenish hero face"
+  from the winter screenshot was the cyan shield tint: promo_shot
+  staged a 30 s shield and captured through it -- the harness now
+  drops the shield before capture, and winter_event_test pins warm
+  skin on the winter hero sheet plus decor colour richness/size so
+  a flat redraw fails.  run_all ALL TESTS PASS (winter_event_test
+  included), screenshot 2400x1080 checked by eye:
+  hidden_files/winter-decor/screenshots/ +
+  tools/screenshots/rootring-winter-decor.jpg.  NOT published --
+  owner gate (online PC + phone first).
+
 - ROOTRING winter floor atlas fix 2026-12-25 (rotation lane cubism2,
   next piece after promo package): winter combat showed green
   checker floor and green-backed mountain tiles on snow because the

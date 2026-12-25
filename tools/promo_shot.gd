@@ -88,6 +88,11 @@ func _ready() -> void:
 		game.match_status = "BOSS! Wave 5 — dodge the stones!"
 	else:
 		game.match_status = "Wave 7 — hold the ring!"
+	# The staging shield tints the hero cyan (player._process_hurt);
+	# drop it before the capture so store shots show his real warm
+	# face instead of a greenish one (observed 2026-12-25).
+	player.set("_shield_timer", 0.0)
+	player.modulate = Color.WHITE
 	await get_tree().physics_frame
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()

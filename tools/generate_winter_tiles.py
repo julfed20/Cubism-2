@@ -4,7 +4,8 @@ Do NOT bake obstacle outlines back in: the owner removed the black
 outline everywhere on 2026-12-25; obstacles read by volume/shadow.
 Use --atlases-only to regenerate just the four map atlases without
 touching the ROOTRING promo cards/decor that replaced the generated
-previews, mode cards and hand-drawn winter sprites.
+previews and mode cards.  Use --decor-only to repaint just the
+textured christmas_tree.png / snowman.png decor sprites.
 
 Outputs (sprites/winter/):
   island_tiles.png, city_tiles.png, grass_tiles.png  -- winter map atlases
@@ -191,90 +192,299 @@ def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
 
 
 # --------------------------------------------------------------------------
-# Hand-drawn winter sprites (chunky, matching the cube art style)
+# Winter decor sprites (ROOTRING textured style, 2026-12-25)
+#
+# The first versions were flat vector triangles/ellipses with a dark
+# outline and stood out badly next to the generated koryagi/gift art.
+# These are painted at 4x and downscaled: layered spruce branch
+# clusters with needle strokes and snow caps, shaded ornaments and
+# garland, a volume-shaded snowman (light top-left, blue shadow
+# bottom-right, scarf folds/fringe, twig arms).  No black outline --
+# the owner removed it everywhere; form reads by volume and shadow.
+# Sizes are unchanged (tree 110x140, snowman 72x92) so decor
+# placement/scale in winter_map_decor.gd and br_drop.gd is untouched.
+# gift.png is generated art and is NOT regenerated here.
 # --------------------------------------------------------------------------
 
-INK = (24, 36, 61, 255)
+import random
+
+_SS = 4
+
+
+def _canvas(w, h):
+    img = Image.new("RGBA", (w * _SS, h * _SS), (0, 0, 0, 0))
+    return img, ImageDraw.Draw(img, "RGBA")
+
+
+def _finish(img, w, h, name):
+    img = img.resize((w, h), Image.LANCZOS)
+    img.save(os.path.join(OUT, name))
+    print("wrote sprites/winter/" + name, img.size)
+
+
+def _ell(d, cx, cy, rx, ry, fill):
+    d.ellipse([(cx - rx) * _SS, (cy - ry) * _SS,
+               (cx + rx) * _SS, (cy + ry) * _SS], fill=fill)
+
+
+def _line(d, pts, fill, width=1.0):
+    d.line([(x * _SS, y * _SS) for x, y in pts], fill=fill,
+           width=max(1, round(width * _SS)), joint="curve")
+
+
+def _poly(d, pts, fill):
+    d.polygon([(x * _SS, y * _SS) for x, y in pts], fill=fill)
+
+
+def _ball(d, cx, cy, r, dark, base, light):
+    """Shaded sphere: concentric discs drifting toward the light."""
+    steps = 14
+    for i in range(steps, -1, -1):
+        t = i / steps  # 1 = rim/shadow side, 0 = lit core
+        col = _mix(light, dark, t * t) if t > 0.45 else \
+            _mix(base, light, 1.0 - t / 0.45)
+        _ell(d, cx - r * 0.34 * (1 - t), cy - r * 0.38 * (1 - t),
+             r * (0.35 + 0.65 * t), r * (0.35 + 0.65 * t), col + (255,))
+    _ell(d, cx - r * 0.38, cy - r * 0.42, r * 0.20, r * 0.14,
+         (255, 255, 255, 210))
 
 
 def christmas_tree():
-    img = Image.new("RGBA", (110, 140), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rectangle([48, 116, 62, 136], fill=(110, 72, 44, 255), outline=INK, width=3)
-    tiers = [(55, 14, 26), (55, 44, 40), (55, 76, 52)]  # cx, top y, half width
-    for cx, top, half in tiers:
-        d.polygon([(cx - half, top + 44), (cx, top), (cx + half, top + 44)],
-                  fill=(24, 96, 70, 255), outline=INK)
-        d.polygon([(cx - half, top + 44), (cx, top), (cx, top + 44)],
-                  fill=(34, 124, 88, 255))
-        # Snow dusting on the tier edges.
-        for i in range(7):
-            t = i / 6.0
-            for sgn in (-1, 1):
-                px_ = cx + sgn * half * t
-                py_ = top + 44 * t
-                d.ellipse([px_ - 5, py_ - 4, px_ + 5, py_ + 3], fill=(244, 250, 255, 255))
-    # Garland + ornaments.
-    bulbs = [(255, 84, 84), (255, 205, 64), (84, 190, 255), (255, 130, 200), (140, 255, 150)]
-    k = 0
-    for cx, top, half in tiers:
-        for i in range(5):
-            t = 0.18 + 0.16 * i
-            px_ = cx - half + 2 * half * t
-            py_ = top + 16 + 22 * abs(t - 0.5) * 2
-            c = bulbs[k % len(bulbs)] + (255,)
-            d.ellipse([px_ - 5, py_ - 5, px_ + 5, py_ + 5], fill=c, outline=INK, width=2)
-            k += 1
-    # Gold star.
-    cx, cy, r1, r2 = 55, 12, 13, 5.5
-    star = []
-    for i in range(10):
-        ang = -math.pi / 2 + i * math.pi / 5
-        rad = r1 if i % 2 == 0 else r2
-        star.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
-    d.polygon(star, fill=(255, 212, 64, 255), outline=INK)
-    img.save(os.path.join(OUT, "christmas_tree.png"))
-    print("wrote sprites/winter/christmas_tree.png", img.size)
+    rng = random.Random(20261225)
+    w, h = 110, 140
+    img, d = _canvas(w, h)
+    cx = 55.0
+    # Soft snow mound grounding the trunk (decor shadow sits under it).
+    _ell(d, cx, 133, 34, 7, (196, 220, 242, 150))
+    _ell(d, cx - 3, 131.5, 27, 5.5, (240, 248, 255, 190))
+    # Trunk with bark strokes and root flare.
+    _poly(d, [(47, 112), (63, 112), (65, 134), (45, 134)],
+          (92, 58, 34, 255))
+    for i in range(9):
+        x = 48.5 + i * 1.7
+        _line(d, [(x, 114), (x + rng.uniform(-1, 1), 133)],
+              (64, 38, 22, 200) if i % 2 else (128, 86, 50, 200), 0.9)
+    _ell(d, cx, 116, 10, 3.2, (240, 248, 255, 220))  # snow on roots
+
+    # Spruce tiers, back to front.  Each tier is a dark scalloped
+    # silhouette filled with overlapping branch clusters; cluster
+    # tops catch snow, needle strokes give the texture.
+    tiers = [(16, 19), (40, 30), (66, 41), (90, 49)]  # top y, half width
+    dark = (18, 62, 46)
+    mid = (30, 96, 64)
+    lite = (58, 138, 86)
+    warm = (96, 158, 92)
+    for top, half in tiers:
+        bottom = top + 34
+        # Silhouette: triangle softened by scallops along the skirt.
+        _poly(d, [(cx - half, bottom), (cx, top - 4), (cx + half, bottom)],
+              dark + (255,))
+        scallops = max(5, int(half / 6))
+        for i in range(scallops + 1):
+            t = i / scallops
+            x = cx - half + 2 * half * t
+            y = bottom - 3.5 * math.sin(t * math.pi)
+            _ell(d, x, y, 8.5, 4.2, dark + (255,))
+        # Branch clusters in rows, wider/lower rows first.
+        rows = 5
+        for row in range(rows):
+            rt = row / (rows - 1)
+            y = top + 5 + rt * 25
+            row_half = half * (0.30 + 0.68 * rt)
+            count = max(3, int(row_half / 6))
+            for i in range(count + 1):
+                t = i / count if count else 0.5
+                x = cx - row_half + 2 * row_half * t \
+                    + rng.uniform(-2.2, 2.2)
+                yy = y + rng.uniform(-1.6, 1.6) \
+                    + 3.0 * abs(t - 0.5)  # skirt droops at the edges
+                shade = rng.random()
+                base = _mix(mid, lite, shade)
+                if x < cx:  # light from top-left
+                    base = _mix(base, warm, 0.35)
+                _ell(d, x, yy + 1.8, 10.5, 4.6, dark + (255,))
+                _ell(d, x - 0.8, yy, 9.8, 4.2, base + (255,))
+                _ell(d, x - 2.4, yy - 1.6, 7.0, 2.7,
+                     _mix(base, warm, 0.55) + (255,))
+                # Needle strokes fanning down-out of the cluster.
+                for _ in range(11):
+                    ang = rng.uniform(0.25, 2.9)
+                    ln = rng.uniform(2.4, 5.2)
+                    sx = x + rng.uniform(-5.5, 5.5)
+                    sy = yy + rng.uniform(-2.4, 2.4)
+                    _line(d, [(sx, sy),
+                              (sx + ln * math.cos(ang),
+                               sy + abs(ln * math.sin(ang)) * 0.75)],
+                          _mix(base, dark, rng.uniform(0.25, 0.7))
+                          + (190,), 0.55)
+                # Snow resting on upper clusters.
+                if rng.random() < 0.42:
+                    _ell(d, x - 1.8, yy - 2.9, rng.uniform(2.6, 4.6),
+                         rng.uniform(0.9, 1.5), (242, 249, 255, 205))
+                    _ell(d, x - 2.8, yy - 3.5, 2.0, 0.8,
+                         (255, 255, 255, 235))
+
+    # Garland: two swooping bead strings.
+    for gy, sag, gw in ((52, 8, 23), (82, 10, 35)):
+        pts = []
+        for i in range(25):
+            t = i / 24
+            pts.append((cx - gw + 2 * gw * t,
+                        gy + sag * math.sin(t * math.pi) - 4 * t))
+        _line(d, pts, (146, 96, 32, 200), 1.1)
+        for i in range(0, 25, 2):
+            x, y = pts[i]
+            _ball(d, x, y, 1.7, (146, 96, 32), (226, 170, 74),
+                  (255, 226, 150))
+
+    # Ornaments: shaded baubles with caps, warm ROOTRING palette.
+    baubles = [
+        (46, 34, (150, 44, 40), (214, 82, 70), (255, 168, 140)),
+        (63, 40, (24, 92, 110), (62, 156, 178), (178, 232, 244)),
+        (38, 58, (150, 96, 20), (228, 170, 64), (255, 232, 160)),
+        (56, 62, (150, 44, 40), (214, 82, 70), (255, 168, 140)),
+        (73, 56, (120, 58, 96), (196, 116, 158), (255, 205, 228)),
+        (30, 86, (24, 92, 110), (62, 156, 178), (178, 232, 244)),
+        (48, 90, (120, 58, 96), (196, 116, 158), (255, 205, 228)),
+        (66, 88, (150, 96, 20), (228, 170, 64), (255, 232, 160)),
+        (82, 82, (150, 44, 40), (214, 82, 70), (255, 168, 140)),
+        (24, 110, (150, 96, 20), (228, 170, 64), (255, 232, 160)),
+        (42, 114, (24, 92, 110), (62, 156, 178), (178, 232, 244)),
+        (62, 112, (150, 44, 40), (214, 82, 70), (255, 168, 140)),
+        (80, 108, (62, 120, 58), (128, 190, 104), (214, 244, 188)),
+        (93, 102, (150, 96, 20), (228, 170, 64), (255, 232, 160)),
+    ]
+    for x, y, dk, bs, lt in baubles:
+        _line(d, [(x, y - 6.5), (x, y - 3.6)], (120, 84, 40, 220), 0.8)
+        _ball(d, x, y, 4.4, dk, bs, lt)
+        _ell(d, x, y - 4.3, 1.7, 1.1, (196, 150, 74, 255))  # cap
+
+    # Gold star with glow and a warm core.
+    for gr, ga in ((16, 14), (13, 20), (10, 30)):
+        _ell(d, cx, 11, gr, gr, (255, 218, 110, ga))
+    for rad, col in ((12.5, (196, 132, 32)), (10.5, (244, 186, 62)),
+                     (7.0, (255, 220, 116))):
+        star = []
+        for i in range(10):
+            ang = -math.pi / 2 + i * math.pi / 5
+            rr = rad if i % 2 == 0 else rad * 0.46
+            star.append((cx + rr * math.cos(ang), 11 + rr * math.sin(ang)))
+        _poly(d, star, col + (255,))
+    _ball(d, cx, 11, 2.6, (170, 92, 24), (244, 176, 66), (255, 238, 180))
+    # Sparkles in the snow/needles.
+    for _ in range(26):
+        x = rng.uniform(14, 96)
+        y = rng.uniform(20, 122)
+        _ell(d, x, y, rng.uniform(0.5, 1.0), rng.uniform(0.5, 1.0),
+             (255, 255, 255, rng.randint(90, 190)))
+    _finish(img, w, h, "christmas_tree.png")
 
 
 def snowman():
-    img = Image.new("RGBA", (72, 92), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.ellipse([8, 52, 64, 90], fill=(246, 250, 255, 255), outline=INK, width=3)
-    d.ellipse([16, 22, 56, 60], fill=(250, 252, 255, 255), outline=INK, width=3)
-    d.ellipse([22, 2, 50, 30], fill=(255, 255, 255, 255), outline=INK, width=3)
-    # Scarf.
-    d.rounded_rectangle([20, 26, 52, 36], radius=5, fill=(216, 38, 52, 255), outline=INK, width=2)
-    d.rectangle([42, 34, 52, 52], fill=(216, 38, 52, 255), outline=INK, width=2)
-    # Face: coal eyes/smile, carrot nose.
-    d.ellipse([29, 11, 34, 16], fill=INK)
-    d.ellipse([39, 11, 44, 16], fill=INK)
-    d.polygon([(36, 16), (52, 19), (36, 21)], fill=(245, 130, 32, 255), outline=INK)
-    for bx, by in [(36, 44), (36, 54), (36, 68)]:
-        d.ellipse([bx - 3, by - 3, bx + 3, by + 3], fill=INK)
-    # Stick arms.
-    d.line([(18, 44), (2, 32)], fill=(110, 72, 44, 255), width=4)
-    d.line([(54, 44), (70, 30)], fill=(110, 72, 44, 255), width=4)
-    img.save(os.path.join(OUT, "snowman.png"))
-    print("wrote sprites/winter/snowman.png", img.size)
+    rng = random.Random(20261226)
+    w, h = 72, 92
+    img, d = _canvas(w, h)
+    cx = 36.0
+    # Grounding snow mound + soft contact shade.
+    _ell(d, cx, 88, 27, 5, (190, 214, 240, 160))
+    _ell(d, cx - 2, 86.5, 21, 4, (242, 249, 255, 200))
 
+    # Twig arms behind the body, branching fingers.
+    bark = (104, 68, 40, 255)
+    bark_dark = (70, 42, 26, 255)
+    for sgn, tip_y in ((-1, 30), (1, 27)):
+        base = (cx + sgn * 15, 47)
+        elbow = (cx + sgn * 24, 40)
+        tip = (cx + sgn * 33, tip_y)
+        _line(d, [base, elbow, tip], bark_dark, 2.6)
+        _line(d, [base, elbow, tip], bark, 1.5)
+        for fx, fy in ((30, -6), (33, -1), (28, 3)):
+            _line(d, [(cx + sgn * 27, tip_y + 7),
+                      (cx + sgn * fx, tip_y + 7 + fy)], bark, 1.1)
 
-def gift():
-    img = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([6, 16, 42, 44], radius=4, fill=(216, 38, 52, 255), outline=INK, width=3)
-    d.rectangle([20, 16, 28, 44], fill=(255, 212, 64, 255))
-    d.rounded_rectangle([3, 10, 45, 20], radius=4, fill=(238, 72, 84, 255), outline=INK, width=3)
-    d.rectangle([20, 10, 28, 20], fill=(255, 212, 64, 255))
-    d.ellipse([12, 0, 24, 12], outline=(255, 212, 64, 255), width=4)
-    d.ellipse([24, 0, 36, 12], outline=(255, 212, 64, 255), width=4)
-    img.save(os.path.join(OUT, "gift.png"))
-    print("wrote sprites/winter/gift.png", img.size)
+    # Snowballs with radial volume shading.
+    def snowball(cy, rx, ry):
+        steps = 22
+        for i in range(steps, -1, -1):
+            t = i / steps
+            col = _mix((252, 254, 255), (164, 194, 226), t * t * 0.95)
+            if t < 0.35:
+                col = _mix((255, 255, 255), col, t / 0.35)
+            _ell(d, cx - rx * 0.30 * (1 - t), cy - ry * 0.34 * (1 - t),
+                 rx * (0.38 + 0.62 * t), ry * (0.38 + 0.62 * t),
+                 col + (255,))
+        # Sparkle + packed-snow speckle inside the silhouette.
+        for _ in range(46):
+            ang = rng.uniform(0, math.tau)
+            rr = math.sqrt(rng.random()) * 0.92
+            x = cx + rx * rr * math.cos(ang)
+            y = cy + ry * rr * math.sin(ang)
+            _ell(d, x, y, rng.uniform(0.4, 0.9), rng.uniform(0.4, 0.9),
+                 (255, 255, 255, rng.randint(70, 170))
+                 if rng.random() < 0.6 else
+                 (176, 204, 234, rng.randint(60, 140)))
 
+    snowball(69, 24, 19.5)
+    snowball(47, 18.5, 16.5)
+    snowball(24, 14, 13)
+
+    # Scarf: shaded wrap with folds, hanging tail with stripes/fringe.
+    red_dark = (140, 40, 44)
+    red = (204, 62, 58)
+    red_lite = (238, 112, 96)
+    _poly(d, [(45, 38), (54, 40), (53, 62), (45, 60)], red_dark + (255,))
+    _poly(d, [(45.5, 38), (52.5, 40), (51.5, 61), (45.5, 59.5)],
+          red + (255,))
+    for sy in (47, 54):
+        _line(d, [(45.6, sy), (52.2, sy + 1.6)], red_lite + (255,), 2.0)
+    for i in range(5):
+        x = 46.2 + i * 1.5
+        _line(d, [(x, 60.5), (x - 0.4, 64.5)], red_dark + (255,), 0.9)
+    _ell(d, cx, 38.6, 15.5, 6.0, red_dark + (255,))
+    _ell(d, cx - 1, 37.4, 15.0, 5.3, red + (255,))
+    _ell(d, cx - 4, 35.7, 10.5, 2.8, red_lite + (220,))
+    for i in range(7):  # knit folds
+        x = 24.5 + i * 3.8
+        _line(d, [(x, 33.6), (x - 1.2, 40.6)], red_dark + (170,), 1.0)
+    _ell(d, 49, 38.5, 4.6, 3.6, _mix(red, red_lite, 0.4) + (255,))
+
+    # Face: coal eyes/smile with highlights, ridged carrot, cheeks.
+    _ell(d, 27.5, 28.5, 3.4, 2.2, (250, 160, 150, 110))
+    _ell(d, 45.5, 28.5, 3.4, 2.2, (250, 160, 150, 110))
+    for ex in (31.5, 41.5):
+        _ball(d, ex, 21.5, 2.2, (22, 26, 38), (48, 54, 72),
+              (150, 168, 196))
+    _poly(d, [(36, 24.5), (55, 28.5), (36.5, 30)], (232, 112, 34, 255))
+    _poly(d, [(36, 24.5), (55, 28.5), (37, 27.6)], (250, 150, 58, 255))
+    for t in (0.25, 0.5, 0.75):
+        x = 36 + 19 * t
+        _line(d, [(x, 25.6 + 2.6 * t), (x - 0.8, 29.4 - 0.6 * t)],
+              (196, 84, 28, 220), 0.8)
+    for i in range(5):
+        ang = math.radians(28 + i * 31)
+        _ell(d, 36.5 + 7.2 * math.cos(ang), 25.8 + 5.0 * math.sin(ang),
+             1.05, 1.05, (36, 42, 58, 255))
+    # Coal buttons.
+    for by in (46, 55, 68):
+        _ball(d, cx - 0.5, by, 2.3, (22, 26, 38), (52, 58, 76),
+              (160, 178, 204))
+    # A spruce sprig tucked by the scarf -- ROOTRING forest touch.
+    for i in range(6):
+        ang = math.radians(-115 + i * 17)
+        _line(d, [(24, 40),
+                  (24 + 7.5 * math.cos(ang), 40 + 7.5 * math.sin(ang))],
+              (36, 104, 68, 255), 1.0)
+    _ball(d, 23.5, 39.5, 1.8, (140, 40, 44), (214, 82, 70),
+          (255, 168, 140))
+    _finish(img, w, h, "snowman.png")
 
 def main():
     import sys
     os.makedirs(OUT, exist_ok=True)
+    if "--decor-only" in sys.argv:
+        christmas_tree()
+        snowman()
+        return
     winterize(os.path.join(ROOT, "sprites/island_tiles.png"),
               os.path.join(OUT, "island_tiles.png"), snow_caps=True)
     winterize(os.path.join(ROOT, "sprites/city_tiles.png"),
@@ -306,7 +516,7 @@ def main():
               gentle=0.25)
     christmas_tree()
     snowman()
-    gift()
+    # gift.png is generated ROOTRING art (64x64) -- not regenerated.
 
 
 if __name__ == "__main__":
