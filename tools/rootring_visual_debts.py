@@ -164,6 +164,17 @@ silhouettes under the ice (motif mask from the summer
 donor, the winterizer had washed it flat), flower pale
 frost.  No saturated cyan, no summer green.
 
+v19 (2026-12-26): the winter snow-ground tiles still
+carried small hard white dots -- row 14 (the summer
+flower clusters, up to 119 px >200 per tile) and (5,0)
+(65 px) against the shadow snow 177 -- and the root
+patch (1,6) read as a flat tan disc (centre RGB
+149/141/129, 895 warm px) instead of roots under snow.
+Dots dissolve into their own blurred snow (soft cap
+194), the root patch is rebuilt from the summer donor:
+only the dark log stays, as a frosted blue-grey root
+silhouette under shadow snow, no warm px left.
+
 v18 (2026-12-26): the last hard-white winter stamps on
 the island -- dirt/cliff/dock/rock tiles (1,0)/(2,0)/
 (7,0)/(8,0)/(4,6)/(7,6)/(4,7) carried hard-edged white
@@ -210,6 +221,7 @@ MARKER15 = ("rootring_visual_debts_v15", "v15-2026-12-26")
 MARKER16 = ("rootring_visual_debts_v16", "v16-2026-12-26")
 MARKER17 = ("rootring_visual_debts_v17", "v17-2026-12-26")
 MARKER18 = ("rootring_visual_debts_v18", "v18-2026-12-26")
+MARKER19 = ("rootring_visual_debts_v19", "v19b-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1923,6 +1935,80 @@ def fix_island_v18():
     print(path, "v18 softened earth/decor/bark stamps")
 
 
+# ------------------------------------------------------------ v19 pass
+def _dissolve_white_dots(rgb):
+    """Small hard white dots -> soft snow drifts.
+
+    Row 14 kept the summer flower clusters as white dot
+    clumps and (5,0) the grass speckles as white dots,
+    both glaring against the shadow snow (177).  Bright
+    pixels blend into the tile's own blurred snow so the
+    clump spreads into a faint drift, then a soft cap
+    keeps the brightest grain at snow-sparkle level.
+    Mean and texture stay (std 7-9 after)."""
+    lt = lum(rgb)
+    mask = np.clip((lt - 186.0) / 18.0, 0, 1)
+    blur = ndimage.gaussian_filter(rgb, (2.2, 2.2, 0),
+                                   mode="wrap")
+    m = (0.88 * mask)[..., None]
+    out = rgb * (1 - m) + blur * m
+    lt2 = lum(out)
+    cap = 194.0 + np.maximum(lt2 - 194.0, 0) * 0.25
+    out = out * np.minimum(1.0, cap / np.maximum(lt2, 1.0))[..., None]
+    return np.clip(out, 0, 255)
+
+
+def _frosted_root_patch(summer_rgb):
+    """Root patch (1,6): tan disc -> roots under snow.
+
+    The v17 radial fade left a flat beige circle (warm
+    wood tint over the whole centre).  Rebuild from the
+    summer donor instead: only the darkest log pixels
+    (soft lum < ~88) stay, as a frosted blue-grey root
+    silhouette, everything else is shadow snow shaded by
+    the donor; the radial edge still fades to snow at
+    the border so no disc repeats in rows."""
+    lt = lum(summer_rgb)
+    soft = ndimage.gaussian_filter(lt, 1.6, mode="wrap")
+    motif = np.clip((88.0 - soft) / 34.0, 0, 1)
+    motif = ndimage.gaussian_filter(
+        ndimage.median_filter(motif, 3, mode="nearest"),
+        1.0, mode="nearest")
+    yy, xx = np.mgrid[0:TILE, 0:TILE]
+    rad = np.sqrt(((xx - 24.5) / 23.0) ** 2
+                  + ((yy - 24.5) / 23.0) ** 2)
+    edge = np.clip((1.0 - rad) / 0.45, 0, 1) ** 1.5
+    motif = np.clip(motif * 1.25, 0, 1) * edge
+    snow = (177 + (soft - soft.mean()) * 0.10
+            + _ice_texture(3.2))[..., None] \
+        * np.array([0.90, 0.98, 1.10]) / 0.99
+    root = (122 + (soft - 70.0) * 0.25
+            + _ice_texture(2.5))[..., None] \
+        * np.array([0.86, 0.92, 1.04]) / 0.92
+    out = snow * (1 - motif[..., None]) + root * motif[..., None]
+    return np.clip(out, 0, 255)
+
+
+def fix_island_v19():
+    """Winter white snow dots dissolved, root disc cooled -- v19."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER19[0]) == MARKER19[1] \
+            and "--force" not in sys.argv:
+        print(path, "v19 already done")
+        return
+    summer, _ = load("sprites/island_tiles.png")
+    sarr = np.array(summer).astype(float)
+    arr = np.array(im).astype(float)
+    for tx, ty in [(5, 0)] + [(x, 14) for x in range(9)]:
+        t = tile(arr, tx, ty)
+        t[..., :3] = _dissolve_white_dots(t[..., :3].copy())
+    t = tile(arr, 1, 6)
+    t[..., :3] = _frosted_root_patch(tile(sarr, 1, 6)[..., :3])
+    _save_marked(arr, path, info, MARKER19)
+    print(path, "v19 dissolved snow dots, cooled root patch")
+
+
 def check():
     ok = True
 
@@ -2387,6 +2473,24 @@ def check():
         expect(lt.mean() < 115,
                f"winter bark v18 ({tx},4) mean "
                f"{lt.mean():.1f}")
+
+    # v19: snow-ground row 14 and (5,0) must carry no
+    # hard white dot clumps (snow-grain level only, mean
+    # stays shadow snow, texture alive); root patch
+    # (1,6) must not read tan -- no warm px, snow mean.
+    for tx, ty in [(5, 0)] + [(x, 14) for x in range(9)]:
+        lt = lum(tile(wi, tx, ty)[..., :3])
+        expect(int((lt > 200).sum()) < 25,
+               f"winter snow v19 ({tx},{ty}) white px "
+               f"{int((lt > 200).sum())}")
+        expect(168 < lt.mean() < 186 and lt.std() > 5,
+               f"winter snow v19 ({tx},{ty}) mean "
+               f"{lt.mean():.1f} std {lt.std():.1f}")
+    root = tile(wi, 1, 6)[..., :3]
+    warm = int((root[..., 0] > root[..., 2] + 5).sum())
+    expect(warm < 25, f"winter root v19 warm px {warm}")
+    expect(160 < lum(root).mean() < 182,
+           f"winter root v19 mean {lum(root).mean():.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -2423,6 +2527,7 @@ def main():
     fix_island_v16()
     fix_island_v17()
     fix_island_v18()
+    fix_island_v19()
     return check()
 
 

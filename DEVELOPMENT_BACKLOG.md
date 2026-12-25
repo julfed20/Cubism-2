@@ -16,6 +16,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v19 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v19 pass): the winter
+  snow-ground tiles still carried small hard white
+  dots -- row 14 kept the summer flower clusters as
+  white dot clumps (up to 119 px >200 per tile) and
+  (5,0) white grass dots (65 px) against the shadow
+  snow 177 -- and the root patch (1,6) read as a flat
+  tan disc (centre RGB 149/141/129, 895 warm px).
+  Dots dissolve into their own blurred snow with a
+  soft cap (white px >200: 119 -> 0 worst tile, means
+  stay 176-177, std 6.4-9.5); the root patch is
+  rebuilt from the summer donor, only the dark log
+  stays as a frosted blue-grey root silhouette under
+  shadow snow (warm px 895 -> 0, mean 159 -> 169).
+  Regressions in solid_outline_weapon_test + tool
+  --check; atlas frames checked by eye before/after.
+  Not published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision; remaining
+  snow sparkle rows 2/5 (~45 white px, grain level)
+  and foam tile (3,6) bright lace are the next
+  candidates if they glare in frame.
+
 - Visual debts v18 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v18 pass): the last
   hard-white winter stamps on the island -- dirt/cliff/

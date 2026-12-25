@@ -940,6 +940,63 @@ func _run() -> void:
 				"winter bark v18 (%d,4) mean (%f)"
 				% [bark_x, bark_v18_total / 2500.0])
 
+	# Visual debts v19 2026-12-26: snow-ground row 14
+	# kept the summer flower clusters as hard white dot
+	# clumps (up to 119 px >200) and (5,0) white grass
+	# dots against the shadow snow; the root patch (1,6)
+	# read as a flat tan disc (895 warm px).  Dots are
+	# dissolved snow drifts now, the root is a frosted
+	# blue-grey silhouette under snow, no warm px.
+	for snow_tile_v19: Vector2i in [Vector2i(5, 0),
+			Vector2i(0, 14), Vector2i(1, 14),
+			Vector2i(2, 14), Vector2i(3, 14),
+			Vector2i(4, 14), Vector2i(5, 14),
+			Vector2i(6, 14), Vector2i(7, 14),
+			Vector2i(8, 14)]:
+		var snow_white_v19 := 0
+		var snow_total_v19 := 0.0
+		var snow_sq_v19 := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						snow_tile_v19.x * 50 + x,
+						snow_tile_v19.y * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				snow_total_v19 += v
+				snow_sq_v19 += v * v
+				if v > 0.78:
+					snow_white_v19 += 1
+		var snow_mean_v19 := snow_total_v19 / 2500.0
+		var snow_std_v19 := sqrt(maxf(
+				snow_sq_v19 / 2500.0
+				- snow_mean_v19 * snow_mean_v19, 0.0))
+		_check(snow_white_v19 < 25,
+				"winter snow v19 %s white px %d"
+				% [snow_tile_v19, snow_white_v19])
+		_check(snow_mean_v19 > 0.66 and snow_mean_v19 < 0.73,
+				"winter snow v19 %s mean (%f)"
+				% [snow_tile_v19, snow_mean_v19])
+		_check(snow_std_v19 > 0.018,
+				"winter snow v19 %s flat (%f)"
+				% [snow_tile_v19, snow_std_v19])
+	var root_warm_v19 := 0
+	var root_total_v19 := 0.0
+	for y in range(50):
+		for x in range(50):
+			var c := winter_island_img.get_pixel(
+					50 + x, 300 + y)
+			root_total_v19 += 0.299 * c.r + 0.587 * c.g \
+					+ 0.114 * c.b
+			if c.r > c.b + 0.02:
+				root_warm_v19 += 1
+	_check(root_warm_v19 < 25,
+			"winter root v19 warm px %d" % root_warm_v19)
+	_check(root_total_v19 / 2500.0 > 0.62
+			and root_total_v19 / 2500.0 < 0.72,
+			"winter root v19 mean (%f)"
+			% (root_total_v19 / 2500.0))
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
