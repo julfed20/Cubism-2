@@ -156,5 +156,18 @@ func _run() -> void:
 		_check(presets.count(unused) >= preset_count,
 				"unused " + unused + " must stay out of exports")
 
+	# Slim slice 4, 2026-12-25: the Android launcher icons
+	# (icon_192 + adaptive pair, ~440 KB of PNG) were packed into
+	# the Web and Windows exports too, where nothing loads them
+	# (web export_icon uses icon.png). They stay in the Android
+	# preset, which references them as launcher_icons.
+	for android_icon: String in ["icon_192.png",
+			"icon_adaptive_foreground.png",
+			"icon_adaptive_background.png"]:
+		_check(presets.count(android_icon) >= 3,
+				android_icon + " must stay out of Web/Windows exports")
+	_check(presets.contains("launcher_icons/main_192x192"),
+			"Android preset must keep its launcher icons")
+
 	print("perf_assets failures: ", failures)
 	quit(0 if failures == 0 else 1)

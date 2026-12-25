@@ -604,6 +604,11 @@ func _on_control_mode_changed(_mode: String) -> void:
 ## caption in the HUD (exit lives in pause behind confirmation),
 ## and the 80x80 slot row slides left only as far as needed to
 ## clear the action-button cluster instead of shrinking.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_layout_hud()
+
+
 func _layout_hud() -> void:
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	if viewport_size.x <= 0.0:
@@ -684,17 +689,32 @@ func _layout_hud() -> void:
 	var gap: float = 12.0
 	var action_size: float = 120.0 if mobile else 104.0
 	var side_size: float = 96.0 if mobile else 84.0
+	# A long translated label (SAH dash) widens its button past the
+	# square side_size; measure the real minimums so the cluster
+	# layout -- and the slot row sliding clear of it -- uses the
+	# widths the player actually sees, not the assumed squares.
+	var dash_font: Font = dash_button.get_theme_font("font")
+	var dash_font_size: int = dash_button.get_theme_font_size("font_size")
+	var dash_text_width: float = dash_font.get_string_size(
+			tr("DASH"), HORIZONTAL_ALIGNMENT_LEFT, -1,
+			dash_font_size).x + 36.0
+	var action_width: float = maxf(action_size,
+			action_button.get_combined_minimum_size().x)
+	var reload_width: float = maxf(side_size,
+			reload_button.get_combined_minimum_size().x)
+	var dash_width: float = maxf(maxf(side_size, dash_text_width),
+			dash_button.get_combined_minimum_size().x)
 	var center_y: float = -(margin + action_size * 0.5)
-	action_button.offset_left = -(margin + action_size)
+	action_button.offset_left = -(margin + action_width)
 	action_button.offset_right = -margin
 	action_button.offset_top = center_y - action_size * 0.5
 	action_button.offset_bottom = center_y + action_size * 0.5
 	reload_button.offset_right = action_button.offset_left - gap
-	reload_button.offset_left = reload_button.offset_right - side_size
+	reload_button.offset_left = reload_button.offset_right - reload_width
 	reload_button.offset_top = center_y - side_size * 0.5
 	reload_button.offset_bottom = center_y + side_size * 0.5
 	dash_button.offset_right = reload_button.offset_left - gap
-	dash_button.offset_left = dash_button.offset_right - side_size
+	dash_button.offset_left = dash_button.offset_right - dash_width
 	dash_button.offset_top = reload_button.offset_top
 	dash_button.offset_bottom = reload_button.offset_bottom
 	if _pause_button != null:
@@ -721,7 +741,7 @@ func _layout_hud() -> void:
 	var slots_left: float = (viewport_size.x - slots_width) * 0.5
 	# Never slide under the action cluster (margin + action + gaps +
 	# dash/reload); slide the whole 80x80 row left instead.
-	var cluster_width: float = margin + action_size + gap * 2.0 + side_size * 2.0
+	var cluster_width: float = margin + action_width + gap * 2.0 + reload_width + dash_width
 	slots_left = minf(slots_left, viewport_size.x - cluster_width - 12.0 - slots_width)
 	slots_left = maxf(slots_left, 12.0)
 	slot_container.anchor_left = 0.0
@@ -763,8 +783,7 @@ static func compute_safe_insets(safe_rect: Rect2i, window_size: Vector2i,
 
 
 func _apply_safe_area() -> void:
-	apply_safe_area_insets(compute_safe_insets(DisplayServer.get_display_safe_area(),
-		DisplayServer.window_get_size(), get_viewport().get_visible_rect().size))
+	apply_safe_area_insets(SafeArea.current_insets(hud_root))
 
 
 func apply_safe_area_insets(insets: Vector4) -> void:
@@ -1484,6 +1503,12 @@ func _build_opening_action() -> void:
 	_fight_label.alignment = BoxContainer.ALIGNMENT_CENTER
 	_fight_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fight_label.set_anchors_preset(Control.PRESET_FULL_RECT, false)
+	# Inset vertically: the slam pop overshoots past scale 1, and a
+	# full-height container scaled about its centre poked ~10 px
+	# above the viewport (QA bot ring:hud_bounds). The glyphs sit
+	# mid-screen either way; the inset keeps the rect on screen.
+	_fight_label.offset_top = 32.0
+	_fight_label.offset_bottom = -32.0
 	_fight_label.add_theme_constant_override("separation", -36)
 	for line: Array in [["COME ON!", 255], ["FIGHT!", 170]]:
 		var font_size: int = int(line[1])

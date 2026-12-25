@@ -16,6 +16,34 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- QA gate on 1.0.87 + slim web package, fourth cut 2026-12-25
+  (rotation lane cubism2): run_all first failed 5 checks, all
+  real RU/SAH layout bugs the English layout hid -- the SAH dash
+  label widened its button into the slot bar (HUD cluster now
+  measures real translated minimums and the slot row slides
+  clear), mode cards were 564 vs 636 wide in RU/SAH (LevelSelect
+  equalizes all four cards to the widest minimum, also on
+  language switch), and perks_test hardcoded the English lesson
+  text (now compares the translated string). QA bot then caught
+  the FIGHT slam pop poking ~10 px above the viewport (container
+  inset vertically; glyphs unchanged) and a phantom desktop
+  safe-area inset (426 units under Xvfb/multi-monitor) crushing
+  menu grids -- safe-area insets now apply only on Android/iOS,
+  HUD included. Slim cut 4: asset audit against dynamic loaders
+  (shoot_%s/step_%s, zombie sheets, perk icons) found nothing
+  else dead; the Android launcher icons (icon_192 + adaptive
+  pair) were still packed into Web/Windows, now excluded there
+  only (Android keeps them). Measured A/B web export: pck
+  25,933,680 -> 25,574,872 bytes (-358,808), wasm unchanged;
+  perf_assets_test guards it. run_all ALL TESTS PASS; QA bot
+  full 41 passes / 2 fails (ring bounds + boss-wave timeout),
+  rerun ring+classic after fixes 23/0 incl. boss wave 5.
+  Screenshots 2400x1080 checked by eye (SAH mode cards equal and
+  centred, tools/screenshots/rootring-level-select-sah.jpg,
+  harness tools/level_select_shot.tscn; QA frames in goal
+  hidden_files/qa-gate-1087/screenshots/). Not published; owner
+  gate stands. Next: music 6.2 MB ogg (owner quality decision),
+  #1/#4 wait for the PostHog read key, #2 elites stopped.
 - Localization completeness gate 2026-12-25 (rotation lane cubism2):
   audit of every player-facing string against the RU/SAH dictionaries
   found silent English fallbacks -- SAH players got English DASH and

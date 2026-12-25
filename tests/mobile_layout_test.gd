@@ -40,6 +40,14 @@ func _run() -> void:
 	var bogus: Vector4 = SafeArea.compute_insets(
 		Rect2i(2000, 0, 340, 1080), Vector2i(2340, 1080), Vector2(1664, 768))
 	_check(bogus.x <= 1664.0 * 0.25 + 0.01, "inset cap broken: %s" % bogus)
+	# Desktop safe areas can be smaller than the window (phantom
+	# insets crushed the mode-card grid); only phones inset.
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		var probe := Control.new()
+		root.add_child(probe)
+		_check(SafeArea.current_insets(probe) == Vector4.ZERO,
+				"desktop must not inset for a phantom safe area")
+		probe.queue_free()
 
 	# HUD touch geometry at the narrowest possible viewport (1366).
 	var hud: Node = (load("res://scenes/ui/HUD.tscn") as PackedScene).instantiate()

@@ -3,6 +3,30 @@ extends Control
 func _ready() -> void:
 	SafeArea.apply_to(self)
 	preload("res://scripts/glow_button.gd").decorate_all(self)
+	_equalize_mode_cards()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_equalize_mode_cards()
+
+
+## Mode cards stay one size in every language: a long RU/SAH card
+## title used to widen only its grid column (564 vs 636), so the
+## 2x2 grid read crooked. Every card takes the widest minimum.
+func _equalize_mode_cards() -> void:
+	var cards: Array[Button] = []
+	for card_name: String in ["Level1", "Level2", "Level3", "Level4"]:
+		var card: Button = get_node_or_null(
+				"Center/Levels/" + card_name) as Button
+		if card != null:
+			card.custom_minimum_size.x = 560.0
+			cards.append(card)
+	var widest: float = 560.0
+	for card: Button in cards:
+		widest = maxf(widest, card.get_combined_minimum_size().x)
+	for card: Button in cards:
+		card.custom_minimum_size.x = widest
 
 func _on_level_1_pressed() -> void:
 	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)

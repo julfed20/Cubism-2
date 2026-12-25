@@ -261,13 +261,17 @@ func _run() -> void:
 				hud.call("_on_perk_offer", ["ricochet", "echo_amp",
 						"portal_dash"], 14.0)
 				var subtitle: Label = hud.get("_perk_subtitle_label")
-				_check(subtitle != null and "1 of 3" in subtitle.text,
+				# Compare against the translated lesson, not the
+				# English literal: the saved language may be RU/SAH.
+				var lesson: String = TranslationServer.translate(
+						"Choose 1 of 3 perks \u2014 it stays for this run!")
+				_check(subtitle != null and subtitle.text == lesson,
 						"perks: first offer must explain perks, got %s"
 						% (subtitle.text if subtitle != null else "none"))
 				GameState.mark_context_tip_done("perk_first")
 				hud.call("_on_perk_offer", ["ricochet", "echo_amp",
 						"portal_dash"], 14.0)
-				_check(not ("1 of 3" in subtitle.text),
+				_check(subtitle.text != lesson,
 						"perks: perk lesson must not repeat")
 				GameState.context_tips_done = saved_tips
 				GameState._save_progress()

@@ -30,6 +30,12 @@ static func compute_insets(safe_rect: Rect2i, window_size: Vector2i,
 
 
 static func current_insets(root: Control) -> Vector4:
+	# Notches live on phones/tablets. Desktop window managers can
+	# report a safe area smaller than the window (multi-monitor,
+	# Xvfb: a 426-unit phantom right inset crushed LevelSelect's
+	# card grid off the left edge), so never inset there.
+	if not (OS.has_feature("android") or OS.has_feature("ios")):
+		return Vector4.ZERO
 	return compute_insets(DisplayServer.get_display_safe_area(),
 		DisplayServer.window_get_size(), root.get_viewport_rect().size)
 
