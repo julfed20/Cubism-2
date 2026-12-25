@@ -93,11 +93,7 @@ def _winter_pixel(r, g, b, x, y):
     # --- pond water (dark teal-green, blue close to green) -------------
     # Spruce canopy has blue far below green, so this cannot eat trees.
     if b >= g - 24 and b > r + 8 and g < 130 and r < 100:
-        col = _mix((r, g, b), (150, 205, 240), 0.55)
-        floe = _floe_strength(x, y)
-        if floe > 0.0:
-            col = _mix(col, (232, 246, 255), 0.55 * floe)  # ice floe
-        return col
+        return _pond_winter(r, g, b, x, y)
     # --- foliage / grass -------------------------------------------------
     if g > r + 12 and g >= b + 4:
         # Meadow grass (the atlases' base green) -> snowfield, blade
@@ -200,6 +196,25 @@ def _is_pond_water(r, g, b):
     return b >= g - 24 and b > r + 8 and g < 130 and r < 100
 
 
+def _pond_winter(r, g, b, x, y, mix_t=0.55, floe_t=0.55):
+    """Pond water under ice: pale blue mix plus irregular floes.
+
+    Water-variant tiles pass a stronger mix and no floes: at the
+    plain pond values their pink flower stayed pink, the pads
+    stayed saturated green, and the floe hash at row 8 aligned
+    into hard-edged white bars across the tile at any strength
+    (checked by eye 2026-12-25).  Stronger ice mix alone leaves
+    pads/flower as pale silhouettes under calm ice, which is the
+    intent; floes still pattern the deep/sparkle tiles around
+    them.
+    """
+    col = _mix((r, g, b), (150, 205, 240), mix_t)
+    floe = _floe_strength(x, y)
+    if floe > 0.0:
+        col = _mix(col, (232, 246, 255), floe_t * floe)  # ice floe
+    return col
+
+
 def _is_ground_or_water(r, g, b):
     warm_meadow = (g >= 118 and g - r >= 18 and g - b >= 45
                    and r >= 70 and (g - b) / max(g, 1) <= 0.58)
@@ -207,7 +222,16 @@ def _is_ground_or_water(r, g, b):
             or (b > r + 28 and b > g + 8) or _is_pond_water(r, g, b))
 
 
-def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
+def winterize(src_path, dst_path, snow_caps=False, gentle=0.0,
+              max_size=None, water_variant_tiles=()):
+    # Water-variant tiles (island atlas row 8 + the classic lily):
+    # their pads/flower are green/pink, so per-colour rules would
+    # turn leaves into snow squares and leave the flower pink in
+    # winter.  Whole tiles go through the pond-water rule instead:
+    # pads/flower become pale silhouettes under the ice.  Only the
+    # island atlas passes this set -- the same coordinates mean
+    # stone/grass in the city/tileset atlases.
+    variant_tiles = set(water_variant_tiles)
     img = Image.open(src_path).convert("RGBA")
     if max_size is not None and (img.width > max_size[0] or img.height > max_size[1]):
         img = img.resize(max_size, Image.LANCZOS)
@@ -221,7 +245,10 @@ def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
             if a == 0:
                 opx[x, y] = (0, 0, 0, 0)
                 continue
-            col = _winter_pixel(r, g, b, x, y)
+            if (x // 50, y // 50) in variant_tiles:
+                col = _pond_winter(r, g, b, x, y, mix_t=0.72, floe_t=0.0)
+            else:
+                col = _winter_pixel(r, g, b, x, y)
             if gentle > 0.0:
                 col = _mix(col, (r, g, b), gentle)
             opx[x, y] = (col[0], col[1], col[2], a)
@@ -253,7 +280,8 @@ def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
                     else:
                         since_edge += 1
                 prev = (r, g, b)
-                if since_edge < depth and not _is_ground_or_water(r, g, b):
+                if since_edge < depth and not _is_ground_or_water(r, g, b) \
+                        and (x // 50, y // 50) not in variant_tiles:
                     t = 0.88 - 0.22 * since_edge
                     cr, cg, cb, ca = opx[x, y]
                     col = _mix((cr, cg, cb), (250, 252, 255), max(0.0, t))
@@ -280,7 +308,8 @@ def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
                 # highlight itself is grey-green and fails the water
                 # tests, which is exactly the seam being removed.
                 sr, sg, sb, sa = px[ix, iy]
-                if sa == 0 or not (_is_pond_water(sr, sg, sb)
+                if sa == 0 or not ((x // 50, y // 50) in variant_tiles
+                                   or _is_pond_water(sr, sg, sb)
                                    or (sb > sr + 28 and sb > sg + 8)):
                     continue
                 cr, cg, cb, ca = opx[x, y]
@@ -590,7 +619,9 @@ def main():
         snowman()
         return
     winterize(os.path.join(ROOT, "sprites/island_tiles.png"),
-              os.path.join(OUT, "island_tiles.png"), snow_caps=True)
+              os.path.join(OUT, "island_tiles.png"), snow_caps=True,
+              water_variant_tiles={(6, 0), (4, 8), (5, 8), (6, 8),
+                                   (7, 8)})
     winterize(os.path.join(ROOT, "sprites/city_tiles.png"),
               os.path.join(OUT, "city_tiles.png"), snow_caps=True)
     winterize(os.path.join(ROOT, "sprites/grass_tiles.png"),

@@ -1142,6 +1142,18 @@ texture_region_size = Vector2i(50, 50)
 4:7/0 = 0
 4:7/0/physics_layer_0/polygon_0/points = PackedVector2Array(-25, -25, 25, -25, 25, 25, -25, 25)
 4:7/0/custom_data_0 = "stone"
+4:8/0 = 0
+4:8/0/physics_layer_0/polygon_0/points = PackedVector2Array(-25, -25, 25, -25, 25, 25, -25, 25)
+4:8/0/custom_data_0 = "water"
+5:8/0 = 0
+5:8/0/physics_layer_0/polygon_0/points = PackedVector2Array(-25, -25, 25, -25, 25, 25, -25, 25)
+5:8/0/custom_data_0 = "water"
+6:8/0 = 0
+6:8/0/physics_layer_0/polygon_0/points = PackedVector2Array(-25, -25, 25, -25, 25, 25, -25, 25)
+6:8/0/custom_data_0 = "water"
+7:8/0 = 0
+7:8/0/physics_layer_0/polygon_0/points = PackedVector2Array(-25, -25, 25, -25, 25, 25, -25, 25)
+7:8/0/custom_data_0 = "water"
 
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_desert"]

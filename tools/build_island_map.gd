@@ -140,6 +140,22 @@ const T_FOAM := Vector2i(3, 6)
 const T_BARRELS := Vector2i(5, 6)
 const T_HAYSTACK := Vector2i(6, 6)
 const T_WELL := Vector2i(8, 6)
+# Water variants (tools/generate_water_variants.py): the retexture
+# left a big lily flower on sparkle that repeated across the sea, so
+# sparkle was repainted clean and row 8 gained glint/ripple water
+# plus two lake lily variants.  Lilies paint only inside the lake;
+# sea/river/backdrop draw from the deep group by hash with a
+# neighbour anti-repeat, so no motif tiles the ocean in a grid.
+const T_DEEP_GLINT := Vector2i(4, 8)
+const T_DEEP_RIPPLE := Vector2i(5, 8)
+const T_LILY_PADS := Vector2i(6, 8)
+const T_LILY_FLOWER := Vector2i(7, 8)
+const DEEP_GROUP: Array[Vector2i] = [T_DEEP, T_DEEP_GLINT,
+		T_DEEP_RIPPLE, T_SPARKLE]
+const LILY_GROUP: Array[Vector2i] = [T_LILY_FLOWER, T_LILY_PADS, T_LILY]
+const WATER_TILES: Array[Vector2i] = [T_DEEP, T_SPARKLE, T_SHALLOW,
+		T_LILY, T_FOAM, T_DEEP_GLINT, T_DEEP_RIPPLE, T_LILY_PADS,
+		T_LILY_FLOWER]
 
 const RIVER: Array[Vector2] = [
 	Vector2(13, 10), Vector2(8, 8), Vector2(3, 9), Vector2(-3, 11),
@@ -212,10 +228,46 @@ func _paint(tm: TileMapLayer, cell: Vector2i, tile: Vector2i,
 
 func _tile(tm: TileMapLayer, cell: Vector2i) -> Vector2i:
 	# Nature tile at the cell, or (-1, -1) for plain grass (rows 7+).
+	# Row-8 water variants are real tiles, not grass: without the
+	# WATER_TILES exception the shore ring and scatter would treat
+	# them as meadow and leave them unpainted against the foam.
 	if tm.get_cell_source_id(cell) != SRC_NATURE:
 		return Vector2i(-1, -1)
 	var atlas := tm.get_cell_atlas_coords(cell)
-	return atlas if atlas.y < 7 else Vector2i(-1, -1)
+	return atlas if atlas.y < 7 or atlas in WATER_TILES \
+			else Vector2i(-1, -1)
+
+
+func _variant_tile(tm: TileMapLayer, cell: Vector2i,
+		group: Array[Vector2i], index: int) -> Vector2i:
+	# Neighbour anti-repeat: painting runs in scan order (y, x), so
+	# the left and upper cells are already final.  The hash alone
+	# clusters, and two identical motifs side by side are exactly
+	# the grid repetition the variants exist to break; step to the
+	# next variant of the same group instead.
+	var tile := group[index]
+	var guard := 0
+	while guard < group.size() and (tile == _tile(tm, cell + Vector2i.LEFT)
+			or tile == _tile(tm, cell + Vector2i.UP)):
+		index = (index + 1) % group.size()
+		tile = group[index]
+		guard += 1
+	return tile
+
+
+func _deep_group_tile(tm: TileMapLayer, cell: Vector2i,
+		salt: int) -> Vector2i:
+	# Sea / river / backdrop water mix: deep 45 / glint 25 /
+	# ripple 18 / sparkle 12.  No lilies outside the lake.
+	var roll := _hash(cell, salt) % 100
+	var index := 0
+	if roll >= 88:
+		index = 3
+	elif roll >= 70:
+		index = 2
+	elif roll >= 45:
+		index = 1
+	return _variant_tile(tm, cell, DEEP_GROUP, index)
 
 
 func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
@@ -302,8 +354,7 @@ func _paint_base(tm: TileMapLayer) -> void:
 						Vector2i(0, 7 + _grass_variant(cell)))
 			else:
 				_water[cell] = true
-				_paint(tm, cell, T_SPARKLE if _hash(cell, 5) % 9 == 0
-						else T_DEEP)
+				_paint(tm, cell, _deep_group_tile(tm, cell, 5))
 
 
 func _paint_coast(tm: TileMapLayer) -> void:
@@ -394,12 +445,22 @@ func _paint_lake_and_river(tm: TileMapLayer) -> void:
 			if lake_d < 1.0 or river_d <= 1.05:
 				_water[cell] = true
 				_land.erase(cell)
-				var roll := _hash(cell, 11) % 10
-				var tile := T_DEEP
-				if lake_d < 0.8 and roll == 0:
-					tile = T_LILY
-				elif roll <= 2:
-					tile = T_SPARKLE
+				# Lilies only inside the lake (flower 3 / pads 5 /
+				# classic lily 4 of every 100 cells); the rest of
+				# the lake and the river use the sea mix under a
+				# different salt so the pattern does not match the
+				# ocean cell for cell.
+				var roll := _hash(cell, 11) % 100
+				var tile: Vector2i
+				if lake_d < 0.8 and roll < 12:
+					var index := 0
+					if roll >= 8:
+						index = 2
+					elif roll >= 3:
+						index = 1
+					tile = _variant_tile(tm, cell, LILY_GROUP, index)
+				else:
+					tile = _deep_group_tile(tm, cell, 23)
 				_paint(tm, cell, tile)
 			elif lake_d < 1.22 or river_d <= 1.75:
 				# Sandy shore ring around lake and river banks.
@@ -464,7 +525,7 @@ func _paint_shores(tm: TileMapLayer) -> void:
 	# instead of jumping from pale beach water to dark blue.
 	var ring: Array[Vector2i] = []
 	for cell in _water.keys():
-		if _tile(tm, cell) not in [T_DEEP, T_SPARKLE]:
+		if _tile(tm, cell) not in DEEP_GROUP:
 			continue
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
@@ -738,9 +799,8 @@ func _make_backdrop(tm: TileMapLayer) -> TileMapLayer:
 			if dist <= 1:
 				backdrop.set_cell(cell, SRC_NATURE, T_FOAM)
 				continue
-			var sparkle := posmod(x * 31 + y * 17 + x * y * 7, 9973) % 9 == 0
 			backdrop.set_cell(cell, SRC_NATURE,
-					Vector2i(4, 0) if sparkle else Vector2i(3, 0))
+					_deep_group_tile(backdrop, cell, 5))
 	return backdrop
 
 

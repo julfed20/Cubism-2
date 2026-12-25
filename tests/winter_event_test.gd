@@ -67,6 +67,7 @@ func _check_winter_art_exists() -> void:
 	_check_no_summer_meadow_in_winter_atlases()
 	_check_no_square_ground_patches()
 	_check_no_water_tile_grid()
+	_check_water_tile_variants()
 	_check_decor_is_textured()
 	_check_hero_skin_is_warm()
 
@@ -222,21 +223,146 @@ func _check_no_water_tile_grid() -> void:
 	if tex == null:
 		return
 	var img: Image = tex.get_image()
-	for tile_x: int in [3, 4]:
+	# Deep/sparkle plus the row-8 water variants (glint/ripple/pads/
+	# flower): a variant tile repeated across the sea must not grow
+	# a bright border grid either.
+	for tile: Vector2i in [Vector2i(3, 0), Vector2i(4, 0),
+			Vector2i(4, 8), Vector2i(5, 8), Vector2i(6, 8),
+			Vector2i(7, 8)]:
 		var sums: Array = [0.0, 0.0, 0.0, 0.0]
 		for i: int in 50:
-			sums[0] += img.get_pixel(tile_x * 50 + i, 0).get_luminance()
-			sums[1] += img.get_pixel(tile_x * 50 + i, 5).get_luminance()
-			sums[2] += img.get_pixel(tile_x * 50, i).get_luminance()
-			sums[3] += img.get_pixel(tile_x * 50 + 5, i).get_luminance()
+			sums[0] += img.get_pixel(
+				tile.x * 50 + i, tile.y * 50).get_luminance()
+			sums[1] += img.get_pixel(
+				tile.x * 50 + i, tile.y * 50 + 5).get_luminance()
+			sums[2] += img.get_pixel(
+				tile.x * 50, tile.y * 50 + i).get_luminance()
+			sums[3] += img.get_pixel(
+				tile.x * 50 + 5, tile.y * 50 + i).get_luminance()
 		var top_gap: float = (sums[0] - sums[1]) / 50.0 * 255.0
 		var left_gap: float = (sums[2] - sums[3]) / 50.0 * 255.0
 		_check(top_gap < 45.0,
-			"Winter water tile (%d,0) top seam is back: +%d"
-			% [tile_x, int(top_gap)])
+			"Winter water tile %s top seam is back: +%d"
+			% [tile, int(top_gap)])
 		_check(left_gap < 55.0,
-			"Winter water tile (%d,0) left seam is back: +%d"
-			% [tile_x, int(left_gap)])
+			"Winter water tile %s left seam is back: +%d"
+			% [tile, int(left_gap)])
+
+
+func _check_water_tile_variants() -> void:
+	# Regression 2026-12-25: the ROOTRING retexture left a big white
+	# lily flower on the sparkle tile, repeating on every sparkle
+	# cell of the sea, and deep was one texture across the whole
+	# ocean.  Sparkle is repainted clean and row 8 of the island
+	# atlas holds glint/ripple/pads/flower variants
+	# (tools/generate_water_variants.py), placed by hash with a
+	# neighbour anti-repeat (tools/build_island_map.gd); lilies
+	# paint only inside the lake.  Pin: variants are distinct,
+	# textured art in both atlases, solid water in the TileSet, and
+	# actually mixed across the Island map + backdrop without
+	# same-variant neighbours dominating.
+	var variants: Array[Vector2i] = [Vector2i(4, 8), Vector2i(5, 8),
+			Vector2i(6, 8), Vector2i(7, 8)]
+	for entry: Array in [["res://sprites/island_tiles.png", 8.0],
+			["res://sprites/winter/island_tiles.png", 2.5]]:
+		var tex: Texture2D = load(entry[0]) as Texture2D
+		_check(tex != null, "Island atlas does not load: " + entry[0])
+		if tex == null:
+			continue
+		var img: Image = tex.get_image()
+		for tile: Vector2i in variants:
+			var colours: Dictionary = {}
+			for y: int in 50:
+				for x: int in 50:
+					colours[img.get_pixel(
+						tile.x * 50 + x, tile.y * 50 + y)] = true
+			_check(colours.size() > 50,
+				"Water variant %s went flat in %s: %d colours"
+				% [tile, entry[0], colours.size()])
+		for i: int in variants.size():
+			for j: int in range(i + 1, variants.size()):
+				var a: Vector2i = variants[i]
+				var b: Vector2i = variants[j]
+				var diff: float = 0.0
+				for y: int in 50:
+					for x: int in 50:
+						var ca: Color = img.get_pixel(
+							a.x * 50 + x, a.y * 50 + y)
+						var cb: Color = img.get_pixel(
+							b.x * 50 + x, b.y * 50 + y)
+						diff += (absf(ca.r - cb.r)
+							+ absf(ca.g - cb.g)
+							+ absf(ca.b - cb.b)) / 3.0
+				diff = diff / 2500.0 * 255.0
+				_check(diff > float(entry[1]),
+					"Water variants %s/%s too alike in %s: %.1f"
+					% [a, b, entry[0], diff])
+	# TileSet: full collision + surface=water, like deep/sparkle,
+	# or the shore sealing and border checks see walkable water.
+	var tile_set: TileSet = load(
+		"res://tilemaps/tileset.tres") as TileSet
+	_check(tile_set != null, "TileSet does not load")
+	if tile_set != null:
+		var source := tile_set.get_source(3) as TileSetAtlasSource
+		_check(source != null, "Nature TileSet source missing")
+		if source != null:
+			for tile: Vector2i in variants:
+				var data: TileData = source.get_tile_data(tile, 0)
+				_check(data != null
+					and data.get_collision_polygons_count(0) > 0,
+					"Water variant %s lost collision" % tile)
+				_check(data != null and str(
+					data.get_custom_data("surface")) == "water",
+					"Water variant %s surface is not water" % tile)
+	# Placement: Island + Backdrop mix.
+	var packed: PackedScene = load(
+		"res://scenes/maps/Island.tscn") as PackedScene
+	_check(packed != null, "Island scene does not load")
+	if packed == null:
+		return
+	var island: Node = packed.instantiate()
+	var deep_group: Array[Vector2i] = [Vector2i(3, 0), Vector2i(4, 8),
+			Vector2i(5, 8), Vector2i(4, 0)]
+	var counts: Dictionary = {}
+	var pairs: int = 0
+	var same_pairs: int = 0
+	for layer_name: String in ["TileMapLayer", "Backdrop"]:
+		var layer := island.get_node_or_null(layer_name) \
+				as TileMapLayer
+		_check(layer != null, "Island %s missing" % layer_name)
+		if layer == null:
+			continue
+		for cell: Vector2i in layer.get_used_cells():
+			var atlas: Vector2i = layer.get_cell_atlas_coords(cell)
+			counts[atlas] = int(counts.get(atlas, 0)) + 1
+			if atlas in deep_group:
+				for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+					var near: Vector2i = layer.get_cell_atlas_coords(
+						cell + step)
+					if near in deep_group:
+						pairs += 1
+						if near == atlas:
+							same_pairs += 1
+	island.free()
+	var deep_total: int = 0
+	for tile: Vector2i in deep_group:
+		deep_total += int(counts.get(tile, 0))
+	for tile: Vector2i in deep_group:
+		_check(int(counts.get(tile, 0)) >= 20,
+			"Deep variant %s barely painted: %d"
+			% [tile, int(counts.get(tile, 0))])
+		_check(deep_total == 0 or float(counts.get(tile, 0))
+			<= 0.6 * float(deep_total),
+			"Deep variant %s dominates the sea" % tile)
+	_check(int(counts.get(Vector2i(7, 8), 0))
+		< int(counts.get(Vector2i(6, 8), 0)),
+		"Lily flower must be rarer than lily pads")
+	_check(int(counts.get(Vector2i(6, 8), 0))
+		< int(counts.get(Vector2i(4, 8), 0)),
+		"Lily pads must be rarer than deep glint")
+	_check(pairs > 0 and float(same_pairs) / float(pairs) < 0.4,
+		"Same-variant water neighbours dominate: %d/%d"
+		% [same_pairs, pairs])
 
 
 func _check_character_hats_in_sprites() -> void:

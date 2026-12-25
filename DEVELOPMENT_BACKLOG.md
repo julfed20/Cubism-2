@@ -16,6 +16,44 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Water tile variants 2026-12-25 (rotation lane cubism2, spec
+  hidden_files/lane-20261225-1900/water-tile-variants-spec.md):
+  the ROOTRING retexture had left a big white lily flower on the
+  sparkle tile (4,0), repeating on every sparkle cell of the sea,
+  and deep (3,0) was one texture across the whole ocean.  New
+  tools/generate_water_variants.py repaints only five tiles in
+  sprites/island_tiles.png (atlas size unchanged, shallow/shore/
+  foam untouched): sparkle is clean glinting water again, and
+  row 8 gained (4,8) deep glint, (5,8) deep ripple, (6,8) lily
+  pads, (7,8) lily pad + pink flower (classic (6,0) lily stays
+  as third lake variant).  Bases are quilts of clean-water
+  patches sampled from deep itself -- a rolled crop carried
+  deep's own pad/petal motif into every variant (caught by eye
+  on a simulated sea field).  TileSet nature source: 4 variants
+  with full collision + surface=water.  build_island_map.gd:
+  sea/river/backdrop mix deep 45/glint 25/ripple 18/sparkle 12
+  by hash, lilies only inside the lake (flower 3/pads 5/lily 4),
+  neighbour anti-repeat in scan order, _tile() and the shore
+  medium-water ring know the row-8 variants; Island rebuilt
+  (bounds 79x52 unchanged).  Winter: generate_winter_tiles.py
+  water_variant_tiles (island atlas only) sends variant tiles
+  whole through the pond-ice rule with a stronger mix and no
+  floes -- at plain pond values the flower stayed pink and the
+  floe hash at row 8 aligned into hard white bars (both caught
+  by eye); pads/flower are now pale silhouettes under calm ice.
+  Regressions: winter_event_test seam check extended to the
+  variants + _check_water_tile_variants (distinct/textured in
+  both atlases, TileSet collision/surface, map+backdrop counts,
+  flower<pads<glint, same-variant neighbours <40%),
+  map_variety_test water counter includes glint/ripple.
+  run_all ALL TESTS PASS, screenshots 2400x1080 summer+winter
+  lake/sea checked by eye (hidden_files/water-tile-variants/
+  screenshots/, tools/screenshots/rootring-water-variants-
+  lake.jpg): no flower on the sea, no motif grid, no seams, no
+  pink/squares in winter.  Not published; owner gate stands
+  (online PC+phone).  Next: music 6.2 MB ogg owner decision;
+  #1/#4 wait for the PostHog read key, #2 elites stopped.
+
 - Daily streak + contracts screen scroll fix 2026-12-25
   (rotation lane cubism2, backlog #3): consecutive UTC days with a
   played daily challenge now count as a streak (same day keeps it,

@@ -137,8 +137,12 @@ func _run() -> void:
 		_check(sources.size() == 1 and sources.has(3),
 				"Island must use one atlas source for batching, got %s"
 				% str(sources.keys()))
+		# Deep group incl. row-8 glint/ripple variants: the sea mix
+		# spreads over four tiles now, so count them all.
 		var water := int(counts.get(Vector2i(3, 0), 0)) \
-				+ int(counts.get(Vector2i(4, 0), 0))
+				+ int(counts.get(Vector2i(4, 0), 0)) \
+				+ int(counts.get(Vector2i(4, 8), 0)) \
+				+ int(counts.get(Vector2i(5, 8), 0))
 		_check(water > 500, "Island sea/lake too small: %d" % water)
 		_check(int(counts.get(Vector2i(0, 0), 0)) > 100,
 				"Island beaches missing")
