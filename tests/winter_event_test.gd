@@ -134,6 +134,7 @@ func _check_no_summer_meadow_in_winter_atlases() -> void:
 		var img: Image = tex.get_image()
 		var opaque: int = 0
 		var meadow: int = 0
+		var olive: int = 0
 		for y: int in range(0, img.get_height(), 2):
 			for x: int in range(0, img.get_width(), 2):
 				var c: Color = img.get_pixel(x, y)
@@ -146,9 +147,21 @@ func _check_no_summer_meadow_in_winter_atlases() -> void:
 				if g >= 118.0 and g - r >= 18.0 and g - b >= 45.0 \
 						and r >= 70.0 and (g - b) / maxf(g, 1.0) <= 0.58:
 					meadow += 1
+				# Regression 2026-12-25 (later the same day):
+				# obstacle tiles are painted on dark olive ground
+				# (red nearly equals green, about 80-112/80-112/
+				# 32-48), which slipped past the foliage rules and
+				# showed as square green obstacle tiles on snow.
+				if absf(g - r) <= 14.0 and g > b + 28.0 \
+						and r > b + 28.0 and b >= 28.0 \
+						and g >= 75.0 and g < 150.0 and r < 155.0:
+					olive += 1
 		_check(opaque > 0 and float(meadow) / float(opaque) < 0.005,
 			"Winter atlas still has summer meadow floor: %s %d/%d"
 			% [winter_path, meadow, opaque])
+		_check(opaque > 0 and float(olive) / float(opaque) < 0.005,
+			"Winter atlas still has olive obstacle ground: %s %d/%d"
+			% [winter_path, olive, opaque])
 
 
 

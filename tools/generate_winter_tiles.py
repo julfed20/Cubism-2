@@ -101,6 +101,25 @@ def _winter_pixel(r, g, b, x, y):
         if n > 0.93:
             col = _mix(col, (255, 255, 255), 0.7)
         return col
+    # --- olive forest floor / canopy shadow -------------------------------
+    # Obstacle tiles are painted on a dark olive ground (about
+    # 80-112, 80-112, 32-48: red nearly equals green), so they slip
+    # past the foliage branch above (which needs g > r + 12) and
+    # winter maps showed square green obstacle tiles on the snow.
+    # Ground keeps some blue (b >= 28) -> snow in shadow, texture
+    # and path shading preserved.  Canopy shadow is near-black-blue
+    # (b < 28) -> frosted spruce, so trees keep volume instead of
+    # turning into white blobs.  Bark/wood has r clearly above g
+    # and is untouched.
+    if g >= r - 22 and g > b + 28 and r > b + 28 and g < 150 \
+            and r < 155:
+        if b >= 28:
+            return _mix((r, g, b), (233, 244, 252), 0.90)
+        if g >= 85:
+            col = _mix((r, g, b), (60, 124, 98), 0.65)
+            if _hash(x // 2, y // 2) > 0.90:
+                col = _mix(col, (240, 248, 255), 0.50)
+            return col
     # --- water ------------------------------------------------------------
     if b > r + 28 and b > g + 8:
         col = _mix((r, g, b), (158, 212, 242), 0.34)

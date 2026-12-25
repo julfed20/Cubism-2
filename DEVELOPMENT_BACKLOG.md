@@ -16,6 +16,24 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- ROOTRING winter obstacle tiles 2026-12-25 (rotation lane cubism2,
+  next piece after promo reshoot): winter combat still showed
+  square green obstacle tiles on the snow -- obstacle tiles are
+  painted on dark olive ground (about 80-112/80-112/32-48, red
+  nearly equals green), which slipped past the winter generator's
+  foliage rules (they need g > r + 12). Generator now maps olive
+  ground (b >= 28) to snow-in-shadow keeping path texture, and
+  olive canopy shadow (b < 28) to frosted spruce so trees keep
+  volume; bark/wood (r clearly above g) untouched, no black
+  outline. All four winter atlases regenerated (--atlases-only);
+  olive signature in winter atlases down from 3.2% to under 0.3%,
+  regression pinned in winter_event_test (<0.5%). Screenshots
+  2400x1080 + 1080x1920 checked by eye:
+  hidden_files/winter-obstacle-tiles/screenshots/. NOT published
+  -- owner gate (online PC + phone first); phone/online not
+  checked by this lane. Next: reshoot promo 04 perks / 05
+  parachute on current art, or winter bush sprite check.
+
 - ROOTRING winter decor repaint 2026-12-25 (rotation lane cubism2,
   next piece after winter floor atlas): the flat procedural Christmas
   tree (11 colours) and snowman (7 colours) are repainted in the
