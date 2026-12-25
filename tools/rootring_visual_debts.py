@@ -66,6 +66,15 @@ Only that edge fringe takes the nearest clean opaque colour
 (alpha kept); interior magenta is real art (pink soccer goal,
 flowers, red cars) and stays.
 
+v7 (2026-12-26): city roof rows 2-4 were retextured by colour
+family, not by meaning -- teal roofs became flat grass, slate
+roofs became pond water with lotus flowers (a 3x3 "pond" in
+the commercial district of the BR landing frame, winter
+version a white/teal pixel mosaic), mustard roofs became
+sand.  All three rows are bark/moss roofs now, tinted from
+the row-1 donor per column (parapet layout kept): moss,
+slate and amber variants, winter with soft snow dusting.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -90,6 +99,7 @@ MARKER3 = ("rootring_visual_debts_v3", "v3-2026-12-26")
 MARKER4 = ("rootring_visual_debts_v4", "v4-2026-12-26")
 MARKER5 = ("rootring_visual_debts_v5", "v5c-2026-12-26")
 MARKER6 = ("rootring_visual_debts_v6", "v6b-2026-12-26")
+MARKER7 = ("rootring_visual_debts_v7", "v7-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -876,6 +886,61 @@ def fix_city_v6():
     print(path, "v6 fixed")
 
 
+def fix_city_v7(winter=False):
+    """Roof rows 2-4 from the row-1 bark donor, tinted per row.
+
+    The colour-family retexture turned teal roofs into grass,
+    slate roofs into pond water with lotus flowers and mustard
+    roofs into sand.  Same column = same parapet piece, so the
+    donor keeps the building layout; tints keep districts apart
+    (moss / slate / amber) without leaving the forest palette.
+    """
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER7[0]) == MARKER7[1] and "--force" not in sys.argv:
+        print(path, "v7 already done")
+        return
+    arr = np.array(im).astype(float)
+    # row -> (tint multiply, tint add, grey mix).  Grey mix keeps
+    # the warm cartoon palette: raw tints went acid green/orange.
+    tints = {
+        2: (np.array([0.78, 1.00, 0.72]), np.array([6, 10, 4.0]), 0.32),
+        3: (np.array([0.86, 0.94, 1.10]), np.array([10, 12, 16.0]), 0.55),
+        4: (np.array([1.08, 0.98, 0.78]), np.array([6, 4, 0.0]), 0.28),
+    }
+    if winter:
+        # Winter moss must read spruce-under-snow, not olive
+        # summer meadow (winter_event_test guards that palette).
+        tints[2] = (np.array([0.70, 0.90, 0.80]),
+                    np.array([2, 6, 10.0]), 0.48)
+    for row, (mul, add, grey_mix) in tints.items():
+        for x in range(9):
+            donor = tile(arr, x, 1)[..., :3].copy()
+            grey = lum(donor)[..., None]
+            donor = donor * (1 - grey_mix) + grey * grey_mix
+            rgb = donor * mul + add
+            rgb += noise_field(1.0, 5.0)[..., None] \
+                * np.array([0.9, 1.0, 0.85])
+            if winter:
+                rgb = soft_cap(rgb, 118, 172)
+                dust = np.clip((noise_field(1.0, 1.0) - 0.05) * 1.6,
+                               0, 1)
+                dust = ndimage.gaussian_filter(dust, 1.4, mode="wrap")
+                rgb = rgb * (1 - dust[..., None] * 0.42) \
+                    + np.array([172, 186, 204.0]) * dust[..., None] * 0.42
+            put(arr, x, row, edge_blend(rgb, 0.45))
+        normalise_group(arr, [(x, row) for x in range(9)], pull=0.7)
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER7)
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8),
+                    "RGBA").save(ROOT / path, pnginfo=meta)
+    print(path, "v7 fixed")
+
+
 def check():
     ok = True
 
@@ -1002,6 +1067,35 @@ def check():
     lawn6 = [lum(tile(wc, x, 6)[..., :3]).mean() for x in range(8)]
     expect(max(lawn6) < 204,
            f"winter city snow lawn v6 mean {max(lawn6):.1f}")
+    # v7: city roof rows 2-4 must be bark roofs, not grass /
+    # pond water with lotus / sand; winter rows carry no hard
+    # white mosaic and the three rows stay distinct.
+    for name, a in (("summer", c), ("winter", wc)):
+        row_means = []
+        for y in (2, 3, 4):
+            row = a[y * TILE:(y + 1) * TILE]
+            teal = float(((row[..., 2] > row[..., 1] + 15)
+                          & (row[..., 1] > row[..., 0] + 15)).mean())
+            pink = float(((row[..., 0] > 170) & (row[..., 2] > 130)
+                          & (row[..., 1] > 100)
+                          & (row[..., 1] < 200)).mean())
+            white = float((lum(row[..., :3]) > 225).mean())
+            mean = row[..., :3].mean(axis=(0, 1))
+            row_means.append(mean)
+            expect(teal < 0.01,
+                   f"city {name} roof row {y} pond-teal frac {teal:.3f}")
+            expect(pink < 0.002,
+                   f"city {name} roof row {y} lotus-pink frac {pink:.3f}")
+            expect(white < 0.02,
+                   f"city {name} roof row {y} white frac {white:.3f}")
+            expect(45 < lum(mean[None, None])[0, 0] < 165,
+                   f"city {name} roof row {y} mean {mean}")
+        for i in range(3):
+            for j in range(i + 1, 3):
+                diff = float(np.abs(row_means[i] - row_means[j]).mean())
+                expect(diff > 6,
+                       f"city {name} roof rows {i + 2}/{j + 2} "
+                       f"mean diff {diff:.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1025,6 +1119,8 @@ def main():
     for iso_path in ISO_ATLASES:
         decontaminate_iso_fringe(iso_path)
     fix_city_v6()
+    fix_city_v7(winter=False)
+    fix_city_v7(winter=True)
     return check()
 
 

@@ -16,6 +16,27 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v7 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v7 pass): city roof rows
+  2-4 were retextured by colour family, not by meaning --
+  teal roofs flat grass, slate roofs pond water with lotus
+  flowers (a 3x3 "pond" building in the commercial district
+  of the BR landing frame; winter a white/teal pixel
+  mosaic, 10.7% white px), mustard roofs sand.  All three
+  rows are bark/moss roofs now, tinted from the row-1 donor
+  per column so parapet layout survives: moss / slate /
+  amber, grey-mixed against the acid palette, winter with
+  soft snow dusting.  Pond-teal and lotus-pink fractions 0
+  in both atlases, rows stay distinct (mean diff > 22).
+  Regressions in solid_outline_weapon_test + tool --check;
+  frame 2400x1080 checked by eye before/after
+  (tools/screenshots/rootring-visual-debts7-city-landing.jpg;
+  first after-shot caught the stale .godot import cache --
+  reimport before shooting atlas changes).  Not published;
+  morning build carries it.  Next: #1/#4 wait for the
+  PostHog read key, #2 elites stopped, music 6.2 MB ogg
+  owner decision; winter parking bay lines still read as
+  white square outlines in the landing frame.
 - Visual debts v6 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v6 pass): the winter city
   floor still checkerboarded in the iso frame -- the plain

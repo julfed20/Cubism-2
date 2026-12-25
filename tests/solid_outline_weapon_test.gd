@@ -451,6 +451,52 @@ func _run() -> void:
 				"winter city snow lawn (%d,6) glares (%f)"
 				% [lawn_x, lawn_total / 2500.0])
 
+	# Visual debts v7 2026-12-26: city roof rows 2-4 were
+	# retextured by colour family -- grass, pond water with
+	# lotus flowers, sand -- so a slate-roof building read as
+	# a pond in the commercial district.  Rows 2-4 must stay
+	# bark roofs (moss/slate/amber tints of row 1): almost no
+	# pond-teal or lotus-pink pixels, no white mosaic, and the
+	# three rows must remain distinct from each other.
+	for roof_img: Image in [city_img, winter_city_img]:
+		var row_means: Array = []
+		for roof_y: int in [2, 3, 4]:
+			var teal := 0
+			var pink := 0
+			var white := 0
+			var mean := Color(0, 0, 0)
+			for y in range(50):
+				for x in range(450):
+					var c := roof_img.get_pixel(x, roof_y * 50 + y)
+					mean += c
+					if c.b > c.g + 0.06 and c.g > c.r + 0.06:
+						teal += 1
+					if c.r > 0.67 and c.b > 0.51 \
+							and c.g > 0.39 and c.g < 0.78:
+						pink += 1
+					if (c.r + c.g + c.b) / 3.0 > 0.88:
+						white += 1
+			mean /= 22500.0
+			row_means.append(mean)
+			_check(teal < 225,
+					"city roof row %d pond water is back (%d px)"
+					% [roof_y, teal])
+			_check(pink < 45,
+					"city roof row %d lotus flowers are back (%d px)"
+					% [roof_y, pink])
+			_check(white < 450,
+					"city roof row %d white mosaic (%d px)"
+					% [roof_y, white])
+		for i in range(3):
+			for j in range(i + 1, 3):
+				var a: Color = row_means[i]
+				var b: Color = row_means[j]
+				var diff := (absf(a.r - b.r) + absf(a.g - b.g)
+						+ absf(a.b - b.b)) / 3.0
+				_check(diff > 0.024,
+						"city roof rows %d/%d merged (%f)"
+						% [i + 2, j + 2, diff])
+
 	# Visual debts v4 2026-12-26: island decor patches (1,3)
 	# brown mushrooms and (6,3) small stones sat on dark ground
 	# (mean lum 91 vs grass 141) and read as hard dark squares;
