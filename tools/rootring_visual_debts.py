@@ -164,6 +164,18 @@ silhouettes under the ice (motif mask from the summer
 donor, the winterizer had washed it flat), flower pale
 frost.  No saturated cyan, no summer green.
 
+v20 (2026-12-26): the winter foam/ice tile (3,6) was
+the last glare left in the winter island atlas -- mean
+187.5 against the shadow snow 177 with 292 px over 200,
+hard white crescents repeating along the shore.  A
+pointwise tone curve pulls it to 179.7 (still brighter
+and bluer than snow, so the shoreline reads), soft-caps
+the crescents (white px 292 -> 0) and keeps the lace
+texture (std 8.6); pointwise, so tiling stays seamless.
+The rows 2/5 snow sparkle (~45 white px) audited the
+same as every other snow row -- uniform grain, left as
+is for consistency.
+
 v19 (2026-12-26): the winter snow-ground tiles still
 carried small hard white dots -- row 14 (the summer
 flower clusters, up to 119 px >200 per tile) and (5,0)
@@ -222,6 +234,7 @@ MARKER16 = ("rootring_visual_debts_v16", "v16-2026-12-26")
 MARKER17 = ("rootring_visual_debts_v17", "v17-2026-12-26")
 MARKER18 = ("rootring_visual_debts_v18", "v18-2026-12-26")
 MARKER19 = ("rootring_visual_debts_v19", "v19b-2026-12-26")
+MARKER20 = ("rootring_visual_debts_v20", "v20-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2009,6 +2022,32 @@ def fix_island_v19():
     print(path, "v19 dissolved snow dots, cooled root patch")
 
 
+# ------------------------------------------------------------ v20 pass
+def fix_island_v20():
+    """Winter foam/ice crescents soft-capped -- v20."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER20[0]) == MARKER20[1] \
+            and "--force" not in sys.argv:
+        print(path, "v20 already done")
+        return
+    arr = np.array(im).astype(float)
+    t = tile(arr, 3, 6)
+    rgb = t[..., :3].copy()
+    lt = lum(rgb)
+    # Pointwise only: pull the mean toward the shadow
+    # snow, soft-cap the white crescents, keep the lace
+    # contrast and the blue-ice tint; seams untouched.
+    target = 180.5 + (lt - lt.mean())
+    capped = np.where(target > 193.0,
+                      193.0 + (target - 193.0) * 0.2, target)
+    t[..., :3] = np.clip(
+        rgb * (capped / np.maximum(lt, 1.0))[..., None],
+        0, 255)
+    _save_marked(arr, path, info, MARKER20)
+    print(path, "v20 foam crescents soft-capped")
+
+
 def check():
     ok = True
 
@@ -2277,13 +2316,13 @@ def check():
                 flat_white += 1
     expect(flat_white == 0,
            f"winter tileset flat-white tiles {flat_white}")
-    # v12: winter foam/ice (3,6) must be ice lace -- mean
-    # between the shadow snow and the old bleached 239,
+    # v12: winter foam/ice (3,6) must be ice lace --
     # bluer than snow, alive texture, no near-white strip,
-    # no leftover green speckles.
+    # no leftover green speckles.  Mean band tightened by
+    # v20 (crescents still glared at 187.5).
     wfoam = tile(wi, 3, 6)[..., :3]
     wfoam_lum = lum(wfoam)
-    expect(182 < wfoam_lum.mean() < 205,
+    expect(174 < wfoam_lum.mean() < 185,
            f"winter foam mean {wfoam_lum.mean():.1f}")
     expect(wfoam_lum.std() > 6,
            f"winter foam std {wfoam_lum.std():.1f}")
@@ -2491,6 +2530,18 @@ def check():
     expect(warm < 25, f"winter root v19 warm px {warm}")
     expect(160 < lum(root).mean() < 182,
            f"winter root v19 mean {lum(root).mean():.1f}")
+    # v20: winter foam/ice (3,6) must not glare -- mean
+    # just above shadow snow, no white crescents, lace
+    # texture and blue tint alive.
+    foam20 = tile(wi, 3, 6)[..., :3]
+    fl = lum(foam20)
+    expect(int((fl > 200).sum()) < 25,
+           f"winter foam v20 white px {int((fl > 200).sum())}")
+    expect(174 < fl.mean() < 185 and fl.std() > 6,
+           f"winter foam v20 mean {fl.mean():.1f} "
+           f"std {fl.std():.1f}")
+    expect(foam20[..., 2].mean() > foam20[..., 0].mean() + 30,
+           "winter foam v20 lost blue ice tint")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -2528,6 +2579,7 @@ def main():
     fix_island_v17()
     fix_island_v18()
     fix_island_v19()
+    fix_island_v20()
     return check()
 
 

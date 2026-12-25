@@ -16,6 +16,28 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v20 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v20 pass): the winter
+  foam/ice tile (3,6) was the last glare in the winter
+  island atlas -- mean 187.5 against the shadow snow
+  177, 292 px over 200, hard white crescents repeating
+  along the shore.  A pointwise tone curve pulls it to
+  mean 179.0 (still brighter and bluer than snow, so
+  the shoreline reads), soft-caps the crescents (white
+  px 292 -> 0) and keeps the lace texture (std 8.6);
+  pointwise, so tiling stays seamless.  The rows 2/5
+  snow sparkle (~45 white px) audited the same as
+  every other snow row -- uniform grain, left as is.
+  Regressions in solid_outline_weapon_test + tool
+  --check; run_all ALL TESTS PASS after reimport;
+  atlas frame checked by eye before/after
+  (tools/screenshots/rootring-visual-debts20-foam.jpg).
+  Not published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision; winter
+  island atlas glare queue is now empty -- next visual
+  audit target is another atlas/map in frame.
+
 - Visual debts v19 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v19 pass): the winter
   snow-ground tiles still carried small hard white

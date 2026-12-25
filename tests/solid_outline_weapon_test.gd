@@ -598,7 +598,7 @@ func _run() -> void:
 	var wfoam_std := sqrt(maxf(
 			wfoam_sq / 2500.0 - wfoam_mean_v * wfoam_mean_v, 0.0))
 	wfoam_rgb /= 2500.0
-	_check(wfoam_mean_v > 0.70 and wfoam_mean_v < 0.81,
+	_check(wfoam_mean_v > 0.68 and wfoam_mean_v < 0.73,
 			"winter foam mean glares or sinks (%f)" % wfoam_mean_v)
 	_check(wfoam_std > 0.023,
 			"winter foam flat (%f)" % wfoam_std)
@@ -996,6 +996,42 @@ func _run() -> void:
 			and root_total_v19 / 2500.0 < 0.72,
 			"winter root v19 mean (%f)"
 			% (root_total_v19 / 2500.0))
+
+	# Visual debts v20 2026-12-26: winter foam/ice (3,6)
+	# was the last glare in the winter island atlas --
+	# mean 187.5 against the shadow snow 177, 292 px
+	# over 200, hard white crescents repeating along the
+	# shore.  It must stay just above the snow, bluer,
+	# lace texture alive, no white crescents.
+	var foam_white_v20 := 0
+	var foam_total_v20 := 0.0
+	var foam_sq_v20 := 0.0
+	var foam_rgb_v20 := Color(0, 0, 0)
+	for y in range(50):
+		for x in range(50):
+			var c := winter_island_img.get_pixel(
+					150 + x, 300 + y)
+			var v := 0.299 * c.r + 0.587 * c.g \
+					+ 0.114 * c.b
+			foam_total_v20 += v
+			foam_sq_v20 += v * v
+			foam_rgb_v20 += c
+			if v > 0.78:
+				foam_white_v20 += 1
+	var foam_mean_v20 := foam_total_v20 / 2500.0
+	var foam_std_v20 := sqrt(maxf(
+			foam_sq_v20 / 2500.0
+			- foam_mean_v20 * foam_mean_v20, 0.0))
+	foam_rgb_v20 /= 2500.0
+	_check(foam_white_v20 < 25,
+			"winter foam v20 white px %d" % foam_white_v20)
+	_check(foam_mean_v20 > 0.68 and foam_mean_v20 < 0.73,
+			"winter foam v20 mean (%f)" % foam_mean_v20)
+	_check(foam_std_v20 > 0.023,
+			"winter foam v20 flat (%f)" % foam_std_v20)
+	_check(foam_rgb_v20.b > foam_rgb_v20.r + 0.11,
+			"winter foam v20 not blue ice (%s)"
+			% foam_rgb_v20)
 
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
