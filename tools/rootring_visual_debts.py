@@ -48,6 +48,7 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parent.parent
 TILE = 50
 MARKER = ("rootring_visual_debts", "v1-2026-12-25")
+MARKER2 = ("rootring_visual_debts_v2", "v2-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -414,6 +415,89 @@ def fix_island(winter=False):
     print(path, "fixed")
 
 
+# ------------------------------------------------------------- v2 pass
+def save2(im, path, info):
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER)
+    meta.add_text(*MARKER2)
+    im.save(ROOT / path, pnginfo=meta)
+
+
+def degrid(rgb, noise_amp=0.0):
+    """Kill the faint tile grid left after v1: roof borders were
+    ~5 lum brighter than the tile mean (light grid lines soften_grid
+    never touched, it only blends dark ink), and sand variants
+    repeated one light/dark motif stamp.  Cross-fade edges with the
+    half-rolled copy, pull borders to the interior, and lay a
+    per-tile noise field so neighbours stop reading as stamps."""
+    out = seamless(rgb)
+    out = edge_blend(out, 0.72)
+    # Second ring too: the grid line is 2 px wide on the roofs.
+    out[1] = out[1] * 0.45 + out[3] * 0.55
+    out[-2] = out[-2] * 0.45 + out[-4] * 0.55
+    out[:, 1] = out[:, 1] * 0.45 + out[:, 3] * 0.55
+    out[:, -2] = out[:, -2] * 0.45 + out[:, -4] * 0.55
+    if noise_amp:
+        out = out + noise_field(1.0, noise_amp)[..., None] \
+            * np.array([1.0, 0.94, 0.82])
+    return out
+
+
+def fix_city_v2(winter=False):
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER2[0]) == MARKER2[1] and "--force" not in sys.argv:
+        print(path, "v2 already done")
+        return
+    arr = np.array(im).astype(float)
+    groups = [
+        [(0, 0), (1, 0)],
+        [(6, 0), (7, 0), (8, 0)],
+        [(x, 1) for x in range(9)],   # bark building tops: grid
+        [(x, 2) for x in range(9)],   # mossy building tops
+        [(x, 4) for x in range(9)],
+    ]
+    for group in groups:
+        for x, y in group:
+            t = tile(arr, x, y)
+            t[..., :3] = degrid(t[..., :3], noise_amp=5.0)
+        normalise_group(arr, group, pull=0.92)
+    save2(Image.fromarray(arr.astype(np.uint8), "RGBA"), path, info)
+    print(path, "v2 fixed")
+
+
+def fix_desert_v2():
+    path = "sprites/desert_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER2[0]) == MARKER2[1] and "--force" not in sys.argv:
+        print(path, "v2 already done")
+        return
+    arr = np.array(im).astype(float)
+    sand_tiles = [(0, 0), (1, 0), (2, 0), (3, 0), (8, 0),
+                  (5, 3), (6, 3), (7, 3), (7, 2), (8, 2), (1, 3)]
+    for x, y in sand_tiles:
+        t = tile(arr, x, y)
+        t[..., :3] = degrid(t[..., :3], noise_amp=9.0)
+    normalise_group(arr, sand_tiles, pull=0.95)
+    # (3..8,1) and (3..6,2) were ten identical mirrored motif
+    # stamps; make each a flip/roll variant with its own noise.
+    donor = tile(arr, 3, 1)[..., :3].copy()
+    stamps = [(x, 1) for x in range(3, 9)] + \
+        [(x, 2) for x in range(3, 7)]
+    for i, (x, y) in enumerate(stamps):
+        v = donor_variant(donor, i + 1)
+        v = v + noise_field(1.0, 9.0)[..., None] \
+            * np.array([1.0, 0.94, 0.82])
+        put(arr, x, y, edge_blend(v, 0.6))
+    normalise_group(arr, stamps, pull=0.95)
+    save2(Image.fromarray(arr.astype(np.uint8), "RGBA"), path, info)
+    print(path, "v2 fixed")
+
+
 def check():
     ok = True
 
@@ -446,6 +530,23 @@ def check():
     dense = tile(i, 4, 5)[..., :3].mean(axis=(0, 1))
     expect(lum(dense[None, None])[0, 0] < 105,
            f"dense pine floor mean {dense}")
+    # v2: roof border must not read as a light grid line, sand
+    # motif stamps must differ from each other.
+    for x in range(9):
+        t = tile(c, x, 1)[..., :3]
+        border = np.concatenate([t[0], t[-1], t[:, 0], t[:, -1]])
+        gap = lum(border).mean() - lum(t).mean()
+        expect(gap < 3.0, f"city roof ({x},1) border gap {gap:.1f}")
+    stamps = [tile(d, x, 1)[..., :3] for x in range(3, 9)]
+    diffs = [np.abs(stamps[i] - stamps[0]).mean()
+             for i in range(1, len(stamps))]
+    expect(min(diffs) > 4.0,
+           f"desert motif stamps min diff {min(diffs):.1f}")
+    sand = [(0, 0), (1, 0), (2, 0), (3, 0), (8, 0), (5, 3), (6, 3),
+            (7, 3), (7, 2), (8, 2), (1, 3)]
+    smeans = [lum(tile(d, x, y)[..., :3]).mean() for x, y in sand]
+    expect(max(smeans) - min(smeans) < 8,
+           f"desert sand mean spread {max(smeans) - min(smeans):.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -458,6 +559,9 @@ def main():
     fix_city(winter=True)
     fix_island(winter=False)
     fix_island(winter=True)
+    fix_city_v2(winter=False)
+    fix_city_v2(winter=True)
+    fix_desert_v2()
     return check()
 
 

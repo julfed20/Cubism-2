@@ -16,6 +16,27 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v2 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v2 pass): the faint grids the v1
+  pass left are gone. City bark/mossy building tops (rows 1-2,
+  summer+winter) carried a light grid -- tile borders ~5 lum
+  brighter than the tile mean, which soften_grid never touched
+  (it only blends dark ink); borders now sit at the tile mean
+  (gap < 2.4) via seamless edge cross-fade + two-ring border
+  pull + per-tile noise. Desert sand variants checkerboarded on
+  one repeated light/dark motif: mean spread 9 -> 0.7 lum,
+  per-tile noise breaks the stamp, and the ten identical
+  mirrored motif tiles (3..8,1)/(3..6,2) are now flip/roll
+  variants (min pairwise diff 10.4). Regressions in
+  solid_outline_weapon_test (roof border gap, sand mean spread,
+  motif stamps differ); run_all ALL TESTS PASS; screenshots
+  2400x1080 city+desert checked by eye
+  (tools/screenshots/rootring-visual-debts2-*.jpg; winter event
+  snow/tree visible, date-driven). Not published; morning build
+  carries it. Next: reshoot promo frames 01/03-06 of
+  rootring-screenshots-20261225 on current art, music 6.2 MB ogg
+  owner decision, #1/#4 wait for the PostHog read key, #2 elites
+  stopped.
 - Visual debts after iso obstacles 2026-12-25 (rotation lane
   cubism2, tools/rootring_visual_debts.py): the four debts from
   the iso frames are fixed. Desert wall tiles (0..2,1) were flat

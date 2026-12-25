@@ -323,6 +323,56 @@ func _run() -> void:
 	_check(foam_mean.b > foam_mean.r + 0.08,
 			"island foam is grass-green again (%s)" % foam_mean)
 
+	# Visual debts v2 2026-12-26: city bark roofs carried a faint
+	# light grid (border ~5/255 brighter than the tile mean) and
+	# desert sand variants checkerboarded / repeated one motif
+	# stamp.  Borders must sit at the tile mean, sand means must
+	# match, motif stamps must differ.
+	for roof_x: int in range(9):
+		var roof_total := 0.0
+		var border_total := 0.0
+		var border_n := 0
+		for y in range(50):
+			for x in range(50):
+				var c := city_img.get_pixel(roof_x * 50 + x, 50 + y)
+				var v := (c.r + c.g + c.b) / 3.0
+				roof_total += v
+				if x == 0 or y == 0 or x == 49 or y == 49:
+					border_total += v
+					border_n += 1
+		var gap := border_total / border_n - roof_total / 2500.0
+		_check(gap < 0.012,
+				"city roof (%d,1) light grid is back (gap %f)"
+				% [roof_x, gap])
+	var sand_min := 1.0
+	var sand_max := 0.0
+	for sand_tile: Vector2i in [Vector2i(0, 0), Vector2i(1, 0),
+			Vector2i(2, 0), Vector2i(3, 0), Vector2i(8, 0),
+			Vector2i(5, 3), Vector2i(6, 3), Vector2i(7, 3),
+			Vector2i(7, 2), Vector2i(8, 2), Vector2i(1, 3)]:
+		var sand_total := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := desert_img.get_pixel(
+						sand_tile.x * 50 + x, sand_tile.y * 50 + y)
+				sand_total += (c.r + c.g + c.b) / 3.0
+		var sand_mean := sand_total / 2500.0
+		sand_min = minf(sand_min, sand_mean)
+		sand_max = maxf(sand_max, sand_mean)
+	_check(sand_max - sand_min < 0.032,
+			"desert sand variants checkerboard (%f..%f)"
+			% [sand_min, sand_max])
+	var stamp_diff := 0.0
+	for y in range(50):
+		for x in range(50):
+			var a := desert_img.get_pixel(150 + x, 50 + y)
+			var b := desert_img.get_pixel(200 + x, 50 + y)
+			stamp_diff += absf(a.r - b.r) + absf(a.g - b.g) \
+					+ absf(a.b - b.b)
+	_check(stamp_diff / 2500.0 > 0.04,
+			"desert motif stamps identical again (%f)"
+			% (stamp_diff / 2500.0))
+
 	# --- 2. Weapon in front of armor. ---
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \
 			.instantiate() as GamePlayer
