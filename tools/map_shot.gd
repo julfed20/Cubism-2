@@ -68,6 +68,9 @@ func _ready() -> void:
 			# Lake shore: lily/foam/shallow water tiles in frame
 			# through the real Game scene (winter swap applies).
 			"island_lake_game": Vector2(560, 430),
+		# Hut: bark wall/window + dirt tiles in frame
+		# through the real Game scene (winter swap).
+		"island_hut_game": Vector2(-520, -330),
 			"desert_temple_game": Vector2(25, -350),
 			# BR: pulled-in NW portal end + chest just inside the zone ring.
 			"desert_royale_loot": Vector2(-1100, -620),

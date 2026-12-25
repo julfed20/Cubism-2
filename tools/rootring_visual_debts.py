@@ -164,6 +164,16 @@ silhouettes under the ice (motif mask from the summer
 donor, the winterizer had washed it flat), flower pale
 frost.  No saturated cyan, no summer green.
 
+v18 (2026-12-26): the last hard-white winter stamps on
+the island -- dirt/cliff/dock/rock tiles (1,0)/(2,0)/
+(7,0)/(8,0)/(4,6)/(7,6)/(4,7) carried hard-edged white
+snow blotches, decor row 3 white circles, and bark row 4
+a glaring white window with dotted white columns.  Bright
+low-saturation pixels dissolve into feathered shadow-snow
+drifts (earth/decor) or a dim warm glow (bark window and
+dots stay readable, no longer white); the red mushroom
+and dark bark obstacle reading stay.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -199,6 +209,7 @@ MARKER14 = ("rootring_visual_debts_v14", "v14-2026-12-26")
 MARKER15 = ("rootring_visual_debts_v15", "v15-2026-12-26")
 MARKER16 = ("rootring_visual_debts_v16", "v16-2026-12-26")
 MARKER17 = ("rootring_visual_debts_v17", "v17-2026-12-26")
+MARKER18 = ("rootring_visual_debts_v18", "v18-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1851,6 +1862,67 @@ def fix_island_v17():
     print(path, "v17 fixed shore row, pond, stamps, pine floor")
 
 
+# ------------------------------------------------------------ v18 pass
+def _soften_hard_bright(rgb, thresh, mean, tint, blur=1.3,
+                        sat_max=0.30, strength=1.05):
+    """Hard bright low-saturation stamps -> feathered fill.
+
+    The winterizer left hard-edged white blotches/circles
+    (and a white window on the bark row).  Bright pixels
+    with low saturation are the stamps -- saturated art
+    (red mushroom) is exempt.  The mask is median-filtered
+    and blurred so the stamp outline dissolves, and the
+    fill is textured shadow snow (earth/decor) or a dim
+    warm glow (bark), modulated by the tile's own soft
+    luminance so the motif still shades."""
+    lt = lum(rgb)
+    _, sat = _hue_sat(rgb)
+    mask = np.clip((lt - thresh) / 30.0, 0, 1) \
+        * np.clip((sat_max - sat) / 0.18, 0, 1)
+    mask = ndimage.gaussian_filter(
+        ndimage.median_filter(mask, 3, mode="nearest"),
+        blur, mode="nearest")
+    mask = np.clip(mask * strength, 0, 1)
+    soft = ndimage.gaussian_filter(lt, 2.0, mode="wrap")
+    tint = np.array(tint, dtype=float)
+    tint = tint / (tint @ np.array([0.299, 0.587, 0.114]))
+    fill = (mean + (soft - soft.mean()) * 0.10
+            + _ice_texture(3.0))[..., None] * tint
+    m = mask[..., None]
+    out = rgb * (1 - m) + fill * m
+    over = np.clip((lum(out) - 196.0) / 24.0, 0, 1)
+    out = out * (1 - over[..., None] * 0.35)
+    return np.clip(out, 0, 255)
+
+
+def fix_island_v18():
+    """Winter hard-white stamps softened -- v18."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER18[0]) == MARKER18[1] \
+            and "--force" not in sys.argv:
+        print(path, "v18 already done")
+        return
+    arr = np.array(im).astype(float)
+    snow_tint = (0.90, 0.98, 1.10)
+    for tx, ty in [(1, 0), (2, 0), (7, 0), (8, 0),
+                   (4, 6), (7, 6), (4, 7)]:
+        t = tile(arr, tx, ty)
+        t[..., :3] = _soften_hard_bright(
+            t[..., :3].copy(), 165.0, 160.0, snow_tint, blur=2.8)
+    for tx in range(9):
+        t = tile(arr, tx, 3)
+        t[..., :3] = _soften_hard_bright(
+            t[..., :3].copy(), 190.0, 176.0, snow_tint, blur=1.8)
+    for tx in range(8):
+        t = tile(arr, tx, 4)
+        t[..., :3] = _soften_hard_bright(
+            t[..., :3].copy(), 135.0, 132.0,
+            (1.10, 0.88, 0.58), blur=1.0, sat_max=0.45, strength=1.7)
+    _save_marked(arr, path, info, MARKER18)
+    print(path, "v18 softened earth/decor/bark stamps")
+
+
 def check():
     ok = True
 
@@ -2290,6 +2362,31 @@ def check():
     expect(135 < pine.mean() < 160 and pine.std() > 4,
            f"winter pine floor mean {pine.mean():.1f} "
            f"std {pine.std():.1f}")
+
+    # v18: no hard-white stamps left on winter earth /
+    # decor / bark tiles; bark stays dark (obstacle).
+    for tx, ty in [(1, 0), (2, 0), (7, 0), (8, 0),
+                   (4, 6), (7, 6), (4, 7)]:
+        lt = lum(tile(wi, tx, ty)[..., :3])
+        expect(int((lt > 200).sum()) < 25,
+               f"winter earth v18 ({tx},{ty}) white px "
+               f"{int((lt > 200).sum())}")
+        expect(lt.std() > 8,
+               f"winter earth v18 ({tx},{ty}) std "
+               f"{lt.std():.1f}")
+    for tx in range(9):
+        lt = lum(tile(wi, tx, 3)[..., :3])
+        expect(int((lt > 205).sum()) < 25,
+               f"winter decor v18 ({tx},3) white px "
+               f"{int((lt > 205).sum())}")
+    for tx in range(8):
+        lt = lum(tile(wi, tx, 4)[..., :3])
+        expect(int((lt > 175).sum()) < 25,
+               f"winter bark v18 ({tx},4) white px "
+               f"{int((lt > 175).sum())}")
+        expect(lt.mean() < 115,
+               f"winter bark v18 ({tx},4) mean "
+               f"{lt.mean():.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -2325,6 +2422,7 @@ def main():
     fix_island_v15()
     fix_island_v16()
     fix_island_v17()
+    fix_island_v18()
     return check()
 
 

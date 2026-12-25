@@ -888,6 +888,58 @@ func _run() -> void:
 	_check(sand_std < 0.035,
 			"winter sand mound stamp back (%f)" % sand_std)
 
+	# Visual debts v18 2026-12-26: the last hard-white
+	# winter stamps -- dirt/cliff/dock/rock blotches,
+	# decor row 3 white circles, bark row 4 white window
+	# and dotted columns.  Bright stamps are feathered
+	# shadow-snow drifts / a dim warm glow now; bark
+	# stays dark (obstacle reading).
+	for earth_tile: Vector2i in [Vector2i(1, 0),
+			Vector2i(2, 0), Vector2i(7, 0), Vector2i(8, 0),
+			Vector2i(4, 6), Vector2i(7, 6), Vector2i(4, 7)]:
+		var earth_white := 0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						earth_tile.x * 50 + x,
+						earth_tile.y * 50 + y)
+				if 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b > 0.78:
+					earth_white += 1
+		_check(earth_white < 25,
+				"winter earth v18 %s white px %d"
+				% [earth_tile, earth_white])
+	for decor_x in range(9):
+		var decor_white := 0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						decor_x * 50 + x, 150 + y)
+				if 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b > 0.80:
+					decor_white += 1
+		_check(decor_white < 25,
+				"winter decor v18 (%d,3) white px %d"
+				% [decor_x, decor_white])
+	for bark_x in range(8):
+		var bark_white := 0
+		var bark_v18_total := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						bark_x * 50 + x, 200 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				bark_v18_total += v
+				if v > 0.69:
+					bark_white += 1
+		_check(bark_white < 25,
+				"winter bark v18 (%d,4) white px %d"
+				% [bark_x, bark_white])
+		_check(bark_v18_total / 2500.0 < 0.45,
+				"winter bark v18 (%d,4) mean (%f)"
+				% [bark_x, bark_v18_total / 2500.0])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

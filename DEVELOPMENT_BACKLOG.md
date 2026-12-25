@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v18 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v18 pass): the last
+  hard-white winter stamps on the island -- dirt/cliff/
+  dock/rock tiles (1,0)/(2,0)/(7,0)/(8,0)/(4,6)/(7,6)/
+  (4,7) carried hard-edged white snow blotches, decor
+  row 3 white circles, bark row 4 a glaring white window
+  with dotted white columns.  Bright low-saturation
+  pixels dissolve into feathered shadow-snow drifts
+  (earth/decor, white px >200: 75 -> 0 on the worst
+  tile) or a dim warm glow (bark window/dots readable,
+  not white; red mushroom exempt, bark stays dark).
+  Regressions in solid_outline_weapon_test + tool
+  --check; atlas frames checked by eye before/after.
+  Not published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision; winter
+  snow-ground speckles row 14 and (5,0) still carry
+  small white dots, root circle (1,6) reads tan.
+
 - Visual debts v17 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v17 pass): the winter
   shore row still read as ragged stamped squares in
