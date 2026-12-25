@@ -451,6 +451,37 @@ func _run() -> void:
 				"winter city snow lawn (%d,6) glares (%f)"
 				% [lawn_x, lawn_total / 2500.0])
 
+	# Visual debts v9 2026-12-26: snow-lawn plazas sat at
+	# ~194 lum against ~72 asphalt -- pale checker squares
+	# dotted with hard brown tuft speckles.  Shadowed snow
+	# now: mean in a narrow band well under the old glare,
+	# almost no brown speckle pixels, texture alive.
+	for lawn_x: int in range(8):
+		var lawn_total := 0.0
+		var lawn_sq := 0.0
+		var brown := 0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_city_img.get_pixel(
+						lawn_x * 50 + x, 300 + y)
+				var v := (c.r + c.g + c.b) / 3.0
+				lawn_total += v
+				lawn_sq += v * v
+				if c.r > c.b + 0.10 and v < 0.63:
+					brown += 1
+		var lawn_mean := lawn_total / 2500.0
+		var lawn_std := sqrt(maxf(
+				lawn_sq / 2500.0 - lawn_mean * lawn_mean, 0.0))
+		_check(lawn_mean > 0.50 and lawn_mean < 0.65,
+				"winter city snow lawn (%d,6) v9 mean (%f)"
+				% [lawn_x, lawn_mean])
+		_check(brown < 15,
+				"winter city snow lawn (%d,6) brown speckle px %d"
+				% [lawn_x, brown])
+		_check(lawn_std > 0.02,
+				"winter city snow lawn (%d,6) flat again (%f)"
+				% [lawn_x, lawn_std])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

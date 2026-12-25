@@ -85,6 +85,15 @@ grey-mixed, cool-tinted, highlights soft-capped, soft snow
 dusting (heaviest on the facade ledge), so doors/windows,
 bay lines and markings stay readable without hard white.
 
+v9 (2026-12-26): the winter snow-lawn plazas (city row 6)
+still checkerboarded against the street -- mean lum ~194
+against ~72 asphalt, so every lawn tile read as a pale
+square, dotted with hard brown dry-tuft speckles (2.2% of
+px).  The row is shadowed blue-grey snow now (mean ~150,
+the same lawn/street value step as summer), mottled with
+soft spruce and shadow patches, tufts sparse and blended
+instead of stamped brown dots.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -111,6 +120,7 @@ MARKER5 = ("rootring_visual_debts_v5", "v5c-2026-12-26")
 MARKER6 = ("rootring_visual_debts_v6", "v6b-2026-12-26")
 MARKER7 = ("rootring_visual_debts_v7", "v7-2026-12-26")
 MARKER8 = ("rootring_visual_debts_v8", "v8-2026-12-26")
+MARKER9 = ("rootring_visual_debts_v9", "v9-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1016,6 +1026,65 @@ def fix_city_v8():
     print(path, "v8 fixed")
 
 
+# ------------------------------------------------------------- v9 pass
+def shadowed_snow_lawn():
+    """One winter lawn tile: snow in shadow, not a pale stamp.
+
+    Mean lum ~150 keeps the summer lawn/street value step
+    (126 vs 64) instead of the old 194 vs 72 glare; soft
+    spruce patches say lawn-under-snow, dry tufts are sparse
+    blended strokes, never hard brown dots."""
+    base = np.array([142, 158, 178.0])
+    rgb = base[None, None] + noise_field(1.0, 105)[..., None] \
+        * np.array([0.85, 0.92, 1.0])
+    shadow = np.clip((noise_field(1.0, 1.0) + 0.05) * 2.4, 0, 1)
+    shadow = ndimage.gaussian_filter(shadow, 1.6, mode="wrap")
+    rgb = rgb * (1 - shadow[..., None] * 0.62) \
+        + np.array([86, 104, 132.0]) * shadow[..., None] * 0.62
+    spruce = np.clip((noise_field(1.0, 1.0) - 0.05) * 3.0, 0, 1)
+    spruce = ndimage.gaussian_filter(spruce, 1.3, mode="wrap")
+    rgb = rgb * (1 - spruce[..., None] * 0.55) \
+        + np.array([78, 102, 88.0]) * spruce[..., None] * 0.55
+    light = np.clip((noise_field(1.0, 1.0) - 0.15) * 3.0, 0, 1)
+    light = ndimage.gaussian_filter(light, 1.4, mode="wrap")
+    rgb = rgb * (1 - light[..., None] * 0.42) \
+        + np.array([178, 192, 210.0]) * light[..., None] * 0.42
+    rgb = soft_cap(rgb, 158, 190)
+    rgb += rng.normal(0, 8.5, (TILE, TILE, 1)) \
+        * np.array([0.9, 0.95, 1.0])
+    # Dry tufts: few, short, half-blended into the snow.
+    tuft = np.array([122, 114, 86.0])
+    for _ in range(13):
+        x = int(rng.integers(2, TILE - 2))
+        y = int(rng.integers(2, TILE - 2))
+        rgb[y, x] = rgb[y, x] * 0.45 + tuft * 0.55
+        rgb[y - 1, x] = rgb[y - 1, x] * 0.65 + tuft * 0.35
+    rgb += noise_field(1.0, 3.5)[..., None] \
+        * np.array([0.9, 0.95, 1.0])
+    return edge_blend(rgb, 0.5)
+
+
+def fix_city_v9():
+    """Winter snow-lawn row 6 rebuilt in shadow -- v9 note."""
+    path = "sprites/winter/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER9[0]) == MARKER9[1] and "--force" not in sys.argv:
+        print(path, "v9 already done")
+        return
+    arr = np.array(im).astype(float)
+    for x in range(8):
+        put(arr, x, 6, shadowed_snow_lawn())
+    normalise_group(arr, [(x, 6) for x in range(8)], pull=0.85)
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER9)
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8),
+                    "RGBA").save(ROOT / path, pnginfo=meta)
+    print(path, "v9 fixed")
+
+
 def check():
     ok = True
 
@@ -1186,6 +1255,31 @@ def check():
     expect(lum(arrow).max() > lum(arrow).mean() + 45,
            f"winter city arrow contrast "
            f"{lum(arrow).max() - lum(arrow).mean():.1f}")
+    # v9: snow-lawn plazas must sit in shadow -- no pale
+    # checker squares against the asphalt, no brown speckle
+    # stamps, variants even, texture alive.
+    lawn9 = [tile(wc, x, 6)[..., :3] for x in range(8)]
+    means9 = [lum(t).mean() for t in lawn9]
+    expect(128 < min(means9) and max(means9) < 164,
+           f"winter city snow lawn v9 means "
+           f"{min(means9):.1f}..{max(means9):.1f}")
+    expect(max(means9) - min(means9) < 8,
+           f"winter city snow lawn v9 spread "
+           f"{max(means9) - min(means9):.1f}")
+    brown9 = [float(((t[..., 0] > t[..., 2] + 25)
+                     & (lum(t) < 160)).mean()) for t in lawn9]
+    expect(max(brown9) < 0.006,
+           f"winter city snow lawn brown speckle {max(brown9):.3f}")
+    bright9 = [float((lum(t) > 200).mean()) for t in lawn9]
+    expect(max(bright9) < 0.01,
+           f"winter city snow lawn bright frac {max(bright9):.3f}")
+    expect(min(lum(t).std() for t in lawn9) > 7,
+           f"winter city snow lawn min std "
+           f"{min(lum(t).std() for t in lawn9):.1f}")
+    asphalt_mean = lum(tile(wc, 0, 5)[..., :3]).mean()
+    expect(min(means9) > asphalt_mean + 45,
+           f"winter city snow lawn vs asphalt "
+           f"{min(means9):.1f} vs {asphalt_mean:.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1212,6 +1306,7 @@ def main():
     fix_city_v7(winter=False)
     fix_city_v7(winter=True)
     fix_city_v8()
+    fix_city_v9()
     return check()
 
 

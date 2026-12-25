@@ -16,6 +16,20 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v9 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v9 pass): the winter
+  snow-lawn plazas (city row 6) still checkerboarded
+  against the street -- mean lum ~194 against ~72 asphalt,
+  every lawn tile a pale square dotted with hard brown
+  dry-tuft speckles (2.2% of px).  The row is shadowed
+  blue-grey snow now (means 141.6-146.3, spread 4.7, the
+  summer lawn/street value step), mottled with soft spruce
+  and shadow patches, tufts sparse and half-blended (brown
+  speckle 0.0%), texture std > 7.  Regressions in
+  solid_outline_weapon_test + tool --check.  Not
+  published; morning build carries it.  Next: #1/#4 wait
+  for the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision.
 - Visual debts v8 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v8 pass): winter city rows
   7-9 were the last untreated atlas rows -- hard white
