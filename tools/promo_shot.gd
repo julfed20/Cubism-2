@@ -6,7 +6,10 @@ extends Node
 ## only enemy placement, wave number and camera zoom are staged.
 ## Usage: xvfb-run godot --path . --resolution 2400x1080 \
 ##   res://tools/promo_shot.tscn -- phase=ring|boss out=/abs/shot.png
-## Add --no-winter-event for the warm-season variant.
+## Add --no-winter-event for the warm-season variant. Portrait
+## 1080x1920 needs zoom=3.4 (ring) / zoom=3.0 camx=70 (boss):
+## the stretch scales by width, so the landscape zoom leaves the
+## hero tiny in portrait (observed 2026-12-25).
 
 func _ready() -> void:
 	var args := {}
@@ -16,7 +19,20 @@ func _ready() -> void:
 			args[parts[0]] = parts[1]
 	var phase := str(args.get("phase", "ring"))
 	var out := str(args.get("out", "/tmp/promo-shot.png"))
+	var zoom_override := float(args.get("zoom", "0"))
+	var camx := float(args.get("camx", "0"))
+	var camy := float(args.get("camy", "0"))
+	# compact scales staging offsets (portrait width crops the
+	# landscape ring/boss distances).
+	var compact := float(args.get("compact", "1"))
 	SettingsManager.control_mode = "mobile"
+	# A first-time context tip (dash vs boss windup) darkens the
+	# whole frame with an arrow; store shots show a veteran run.
+	# Set the dict directly so no progress file is written.
+	for tip_id in ["dash_boss", "dash_runner", "dash_spitter",
+			"dash_exploder", "storm", "eclipse", "reload",
+			"reload_empty", "shield_flank", "low_hp"]:
+		GameState.context_tips_done[tip_id] = true
 	GameState.current_mode = "classic"
 	GameState.current_level = 1
 	var game: Node = load("res://scenes/Game.tscn").instantiate()
@@ -31,6 +47,32 @@ func _ready() -> void:
 		push_error("promo_shot: local player not found")
 		get_tree().quit(1)
 		return
+	# Spawn is random and often lands by the shore/walls, which
+	# fills portrait frames with water and square wall tiles.
+	# Stage on the most open ground the map offers instead: grid
+	# search scoring clear points around each candidate.
+	var best_spot := player.global_position
+	var best_score := -1
+	for gx in range(-12, 13):
+		for gy in range(-12, 13):
+			var cand := Vector2(gx * 90.0, gy * 90.0)
+			if not game._is_spawn_point_clear(cand):
+				continue
+			var score := 0
+			for ox in range(-6, 7):
+				for oy in range(-6, 7):
+					# Grass surface only: stone/wood floors count
+					# as "clear" for spawning but read as square
+					# wall tiles in a store shot.
+					if _is_grass(game,
+							cand + Vector2(ox * 90.0, oy * 90.0)):
+						score += 1
+			if score > best_score:
+				best_score = score
+				best_spot = cand
+	player.global_position = best_spot
+	player.camera.reset_smoothing()
+	await get_tree().physics_frame
 	var initial_enemies := get_tree().get_nodes_in_group("enemy")
 	player.set("_shield_timer", 30.0)
 	var entities: Node2D = game.get_node("MapContainer/Entities")
@@ -38,17 +80,19 @@ func _ready() -> void:
 		game.wave_number = 5
 		game.match_status = "BOSS! Wave 5 — dodge the stones!"
 		var boss: GameZombie = game._make_wave_zombie("promo_boss",
-				player.global_position + Vector2(215, 10),
+				player.global_position + Vector2(215, 10) * compact,
 				game.boss_hp(5, false), game.boss_speed(), false,
 				game.boss_bat_damage(5), true)
 		entities.add_child(boss, true)
-		_add_koryaga(game, entities, player, Vector2(-215, 70), "promo_w1")
-		_add_koryaga(game, entities, player, Vector2(-150, -120),
-				"promo_w2")
-		player.camera.zoom = Vector2(2.0, 2.0)
+		_add_koryaga(game, entities, player, Vector2(-215, 70) * compact, "promo_w1")
+		_add_koryaga(game, entities, player,
+				Vector2(-150, -120) * compact, "promo_w2")
+		var bz := zoom_override if zoom_override > 0.0 else 2.0
+		player.camera.zoom = Vector2(bz, bz)
+		player.camera.offset = Vector2(camx, camy)
 		player.camera.reset_smoothing()
 		await get_tree().create_timer(0.7).timeout
-		boss.global_position = player.global_position + Vector2(215, 40)
+		boss.global_position = player.global_position + Vector2(215, 40) * compact
 		boss.speed = 0.0
 		boss.set("_throw_cooldown", 99.0)
 		boss.set("_can_attack", true)
@@ -75,10 +119,12 @@ func _ready() -> void:
 		]
 		var i: int = 0
 		for entry in ring:
-			_add_koryaga(game, entities, player, entry[0],
+			_add_koryaga(game, entities, player, entry[0] * compact,
 					"promo_ring_%d" % i, entry[1], entry[2], entry[3])
 			i += 1
-		player.camera.zoom = Vector2(2.2, 2.2)
+		var rz := zoom_override if zoom_override > 0.0 else 2.2
+		player.camera.zoom = Vector2(rz, rz)
+		player.camera.offset = Vector2(camx, camy)
 		player.camera.reset_smoothing()
 		await get_tree().create_timer(0.55).timeout
 	for node in initial_enemies:
@@ -91,8 +137,17 @@ func _ready() -> void:
 	# The staging shield tints the hero cyan (player._process_hurt);
 	# drop it before the capture so store shots show his real warm
 	# face instead of a greenish one (observed 2026-12-25).
+	# Portal countdown toast is staging noise in a store shot; the
+	# HUD re-shows it every update but never resets modulate, so
+	# fade it out instead of hiding (harness only).
+	var toast := game.find_child("PortalToast", true, false)
+	if toast != null:
+		(toast as CanvasItem).modulate = Color(1, 1, 1, 0)
 	player.set("_shield_timer", 0.0)
 	player.modulate = Color.WHITE
+	# Staging enemies may have chewed the hero during the wait;
+	# a store shot starts at full HP.
+	player.heal(9999.0)
 	await get_tree().physics_frame
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
@@ -108,4 +163,22 @@ func _add_koryaga(game: Node, entities: Node2D, player: GamePlayer,
 	var zombie: GameZombie = game._make_wave_zombie(zombie_id,
 			player.global_position + offset, 60.0, 26.0, is_runner,
 			10.0, false, is_spitter, false, is_shieldbearer)
+	# Frozen staging: walkers otherwise reach the hero during the
+	# boss-windup wait and the shot catches a red hurt flash.
+	zombie.speed = 0.0
 	entities.add_child(zombie, true)
+
+
+func _is_grass(game: Node, world_position: Vector2) -> bool:
+	var tilemap := get_tree().get_first_node_in_group(
+			"ground_tiles") as TileMapLayer
+	if tilemap == null or tilemap.tile_set == null:
+		return game._is_spawn_point_clear(world_position)
+	var cell: Vector2i = tilemap.local_to_map(
+			tilemap.to_local(world_position))
+	var tile_data: TileData = tilemap.get_cell_tile_data(cell)
+	if tile_data == null:
+		return false
+	if tilemap.tile_set.get_custom_data_layer_by_name("surface") >= 0:
+		return str(tile_data.get_custom_data("surface")) == "grass"
+	return game._is_spawn_point_clear(world_position)
