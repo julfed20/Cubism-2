@@ -65,6 +65,7 @@ func _check_winter_art_exists() -> void:
 		_check(sprite != null and sprite.get_width() > 0,
 			"Winter sprite missing")
 	_check_no_summer_meadow_in_winter_atlases()
+	_check_no_square_ground_patches()
 	_check_decor_is_textured()
 	_check_hero_skin_is_warm()
 
@@ -163,6 +164,46 @@ func _check_no_summer_meadow_in_winter_atlases() -> void:
 			"Winter atlas still has olive obstacle ground: %s %d/%d"
 			% [winter_path, olive, opaque])
 
+
+
+func _check_no_square_ground_patches() -> void:
+	# Regression 2026-12-25 (QA-bot frames): dirt/obstacle tiles are
+	# painted on their own ground tones (olive shadow, pale dirt),
+	# and the winter generator blended those only part-way to white,
+	# so every such tile showed as a flat grey/cream square with
+	# hard edges on the blue-white snow floor.  The ground corners
+	# of those island tiles must now sit inside the floor palette
+	# (about 239,247,253) -- median of the 5x5 corner, so a mud
+	# streak crossing the corner does not count as background.
+	var tex: Texture2D = load(
+		"res://sprites/winter/island_tiles.png") as Texture2D
+	_check(tex != null, "Winter island atlas does not load")
+	if tex == null:
+		return
+	var img: Image = tex.get_image()
+	var floor_col := Vector3(239.0, 247.0, 253.0)
+	for tile: Vector2i in [Vector2i(4, 2), Vector2i(6, 2),
+			Vector2i(7, 2), Vector2i(1, 3), Vector2i(6, 3),
+			Vector2i(8, 3), Vector2i(0, 5), Vector2i(1, 5),
+			Vector2i(2, 5), Vector2i(1, 6), Vector2i(3, 6),
+			Vector2i(5, 6), Vector2i(6, 6)]:
+		var channels: Array = [[], [], []]
+		for dy: int in 5:
+			for dx: int in 5:
+				var c: Color = img.get_pixel(
+					tile.x * 50 + dx, tile.y * 50 + dy)
+				channels[0].append(c.r * 255.0)
+				channels[1].append(c.g * 255.0)
+				channels[2].append(c.b * 255.0)
+		var worst: float = 0.0
+		for i: int in 3:
+			var values: Array = channels[i]
+			values.sort()
+			worst = maxf(worst,
+				absf(float(values[values.size() / 2]) - floor_col[i]))
+		_check(worst <= 16.0,
+			"Winter ground tile %s is a square patch again: off by %d"
+			% [tile, int(worst)])
 
 
 func _check_character_hats_in_sprites() -> void:

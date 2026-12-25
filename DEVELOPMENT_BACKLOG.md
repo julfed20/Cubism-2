@@ -16,6 +16,23 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Winter ground patches 2026-12-25 (rotation lane cubism2, next
+  piece after slim web): dirt/obstacle tiles are painted on their
+  own ground tones (olive shadow, pale dirt, forest floor) and the
+  winter generator blended those only part-way to white, so QA-bot
+  frames showed flat grey/cream squares with hard edges around
+  every such tile on the blue-white snow floor. Generator now
+  snaps every ground category into the floor palette itself
+  (`_snow_ground`: 236-248/245-252/252-255, summer tone survives
+  as 2% texture + drift shading/sparkle); sand/dirt is snowfield,
+  not warm cream, brown mud streaks stay. Atlases regenerated
+  (--atlases-only; island/city/tileset, grass unchanged), ground
+  tile corners now within 7/255 of the floor colour (was up to
+  ~40), regression check in winter_event_test
+  (_check_no_square_ground_patches), island screenshot 2400x1080
+  checked by eye. Not published; owner gate stands. Next: music /
+  hero art in pck for the slim package; water-tile grid at map
+  edges still reads as squares.
 - Slim web package, first cut 2026-12-25 (rotation lane cubism2,
   CrazyGames <50 MB): measured a real Web release export --
   76 MB unpacked (wasm 38 + pck 37), 45 MB zip. Biggest pck chunk

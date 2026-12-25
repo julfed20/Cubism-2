@@ -43,6 +43,29 @@ def _mix(a, b, t):
     return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
 
 
+def _snow_ground(r, g, b, x, y):
+    """Ground background -> the snowfield floor palette.
+
+    Obstacle/dirt tiles are painted on their own ground tones (olive
+    shadow, pale dirt, forest floor).  Blending those only part-way
+    to white left a flat grey/cream square around every such tile on
+    the blue-white snow floor (owner-visible 2026-12-25 QA frames).
+    Ground must land inside the floor's own palette (about
+    233-250, 243-252, 252-255); the summer tone survives only as a
+    whisper of texture, plus the same drift shading/sparkle the
+    meadow rule uses, so tile edges disappear into the floor.
+    """
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    t = min(1.0, max(0.0, (lum - 30.0) / 190.0))
+    col = _mix((236, 245, 252), (248, 252, 255), t)
+    col = _mix(col, (r, g, b), 0.02)
+    if _hash(x, y) > 0.98:
+        col = (255, 255, 255)  # sparkle
+    elif _hash(x // 3, y // 2) < 0.08:
+        col = _mix(col, (205, 226, 245), 0.16)  # fine drift shading
+    return col
+
+
 def _winter_pixel(r, g, b, x, y):
     n = _hash(x, y)
     lum = 0.299 * r + 0.587 * g + 0.114 * b
@@ -80,12 +103,12 @@ def _winter_pixel(r, g, b, x, y):
                 col = _mix(col, (255, 255, 255), 0.65)
             return col
         if g >= 112 and r >= 44:
-            # Forest floor under the pines/mountains -> snow in shadow.
-            return _mix((r, g, b), (224, 240, 249), 0.85)
+            # Forest floor under the pines/mountains -> snowfield.
+            return _snow_ground(r, g, b, x, y)
         if g < 118 and r >= 44 and g - r <= 28 and b < 48:
             # Dark forest-floor shadow painted around stumps/rocks:
             # muted olive, not canopy (canopy green leads red by more).
-            return _mix((r, g, b), (222, 238, 248), 0.82)
+            return _snow_ground(r, g, b, x, y)
         if r < 85 and b < 110:
             # Dark/mid tree green -> deep spruce with snow dusting.
             # Blend instead of replacing: a flat spruce fill turned
@@ -114,7 +137,7 @@ def _winter_pixel(r, g, b, x, y):
     if g >= r - 22 and g > b + 28 and r > b + 28 and g < 150 \
             and r < 155:
         if b >= 28:
-            return _mix((r, g, b), (233, 244, 252), 0.90)
+            return _snow_ground(r, g, b, x, y)
         if g >= 85:
             col = _mix((r, g, b), (60, 124, 98), 0.65)
             if _hash(x // 2, y // 2) > 0.90:
@@ -130,9 +153,12 @@ def _winter_pixel(r, g, b, x, y):
             col = (245, 252, 255)  # frost crack sparkle
         return col
     # --- sand / pale dirt ---------------------------------------------------
+    # Snow-covered sand/dirt is snowfield, not warm cream: the cream
+    # read as a beige square wherever a dirt patch tile sat on the
+    # blue-white floor.  The brown mud streaks painted on those
+    # tiles stay (wood/brown rule below), like trampled mud.
     if r > 175 and g > 145 and r > b + 38:
-        shade = min(1.0, lum / 235.0)
-        return _mix((214, 222, 232), (250, 248, 240), shade)
+        return _snow_ground(r, g, b, x, y)
     # --- wood / brown -------------------------------------------------------
     if r > g > b and r < 205:
         col = _mix((r, g, b), (96, 104, 124), 0.16)
