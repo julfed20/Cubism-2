@@ -134,6 +134,19 @@ curve, snow-dusted in feathered patches; near-white
 blotches take shadow snow.  Bark obstacle row 4 stays
 dark: dark still means obstacle.
 
+v14 (2026-12-26): the winter shore row still carried
+summer in it -- saturated teal water patches, dark-green
+grass remnants along the waterline and flat grey stamp
+blobs -- and the pond tiles (3,0)/(4,0)/(6,0) were open
+teal/cyan water with lily pads against the shadow snow.
+Hue separates them from snow (snow hue ~210, sat ~0.19;
+summer remnants hue <195 or sat >0.26): green remnants
+become frosted dark snow edge, teal/saturated water
+becomes pale blue ice, flat grey stamps become textured
+shadow-snow drifts (shape kept, flatness gone).  Cliff /
+dock tiles (7,0)/(8,0)/(4,6) get the green/teal pass
+only -- their grey is rock and stays rock.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -165,6 +178,7 @@ MARKER10 = ("rootring_visual_debts_v10", "v10-2026-12-26")
 MARKER11 = ("rootring_visual_debts_v11", "v11-2026-12-26")
 MARKER12 = ("rootring_visual_debts_v12", "v12-2026-12-26")
 MARKER13 = ("rootring_visual_debts_v13", "v13-2026-12-26")
+MARKER14 = ("rootring_visual_debts_v14", "v14-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1493,6 +1507,96 @@ def fix_island_v13():
     _save_marked(tarr, tpath, tinfo, MARKER13)
     print(tpath, "v13 fixed", fixed, "plank/dirt tiles")
 
+# ------------------------------------------------------------ v14 pass
+def _hue_sat(rgb):
+    mx = rgb.max(-1)
+    mn = rgb.min(-1)
+    d = mx - mn
+    sat = d / np.maximum(mx, 1.0)
+    hue = np.full(mx.shape, 210.0)
+    m = (d > 4) & (mx == rgb[..., 2])
+    hue[m] = 60 * ((rgb[..., 0] - rgb[..., 1])[m] / d[m]) + 240
+    m = (d > 4) & (mx == rgb[..., 1])
+    hue[m] = 60 * ((rgb[..., 2] - rgb[..., 0])[m] / d[m]) + 120
+    m = (d > 4) & (mx == rgb[..., 0])
+    hue[m] = (60 * ((rgb[..., 1] - rgb[..., 2])[m] / d[m])) % 360
+    return hue, sat
+
+
+def _feather(mask):
+    mask = ndimage.gaussian_filter(mask, 0.8, mode="nearest")
+    return np.clip(mask * 1.7, 0, 1)[..., None]
+
+
+def _frozen_shore(rgb, grey_stamps=True):
+    """Summer remnants on a winter shore tile, frozen.
+
+    Snow is hue ~210 at sat ~0.19, so hue/sat separate the
+    leftovers cleanly: dark-green grass (hue 100-175)
+    becomes a frosted dark snow edge, teal or over-
+    saturated water becomes pale blue ice near the foam
+    value, and flat grey stamp blobs (sat <0.10) become
+    textured shadow-snow drifts -- the shape stays as
+    shading, the flat grey reading goes."""
+    out = rgb.copy()
+    hue, sat = _hue_sat(out)
+    lt = lum(out)
+    tex = noise_field(1.0, 7.0) + rng.normal(0, 2.5, lt.shape)
+    green = (np.clip((175 - hue) / 25.0, 0, 1)
+             * np.clip((hue - 100) / 20.0, 0, 1)
+             * np.clip((sat - 0.13) / 0.12, 0, 1))
+    edge = (118 + lt * 0.38 + tex)[..., None] \
+        * np.array([0.90, 0.97, 1.08])
+    mask = _feather(green)
+    out = out * (1 - mask) + edge * mask
+    lt = lum(out)
+    teal = np.maximum(
+        np.clip((200 - hue) / 18.0, 0, 1)
+        * np.clip((hue - 160) / 15.0, 0, 1),
+        np.clip((sat - 0.26) / 0.08, 0, 1)
+        * np.clip((225 - hue) / 20.0, 0, 1)
+        * np.clip((200 - lt) / 30.0, 0, 1))
+    teal = teal * np.clip((sat - 0.16) / 0.10, 0, 1)
+    ice_lum = np.clip(166 + (lt - 140) * 0.32 + tex, 150, 192)
+    ice = ice_lum[..., None] * np.array([0.88, 0.97, 1.10])
+    mask = _feather(teal)
+    out = out * (1 - mask) + ice * mask
+    if grey_stamps:
+        lt = lum(out)
+        _, sat2 = _hue_sat(out)
+        grey = (np.clip((0.10 - sat2) / 0.05, 0, 1)
+                * np.clip((lt - 90) / 20.0, 0, 1)
+                * np.clip((190 - lt) / 25.0, 0, 1))
+        drift = (lt + 10 + tex * 1.4)[..., None] \
+            * np.array([0.90, 0.98, 1.10])
+        mask = _feather(grey)
+        out = out * (1 - mask) + drift * mask
+    return out
+
+
+def fix_island_v14():
+    """Winter shore/pond frozen, no summer remnants -- v14."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER14[0]) == MARKER14[1] \
+            and "--force" not in sys.argv:
+        print(path, "v14 already done")
+        return
+    arr = np.array(im).astype(float)
+    # Shore row + pond tiles: full frozen-shore pass.
+    treated = [(x, 1) for x in range(arr.shape[1] // TILE)]
+    treated += [(3, 0), (4, 0), (6, 0)]
+    for tx, ty in treated:
+        t = tile(arr, tx, ty)
+        t[..., :3] = _frozen_shore(t[..., :3])
+    # Cliff/dock edges: green/teal only, grey rock stays.
+    for tx, ty in [(7, 0), (8, 0), (4, 6)]:
+        t = tile(arr, tx, ty)
+        t[..., :3] = _frozen_shore(t[..., :3], grey_stamps=False)
+    _save_marked(arr, path, info, MARKER14)
+    print(path, "v14 fixed", len(treated), "shore/pond tiles")
+
+
 
 def check():
     ok = True
@@ -1821,6 +1925,40 @@ def check():
             wt_brown_max = max(wt_brown_max, brown)
     expect(wt_brown_max < 0.5,
            f"winter tileset max brown frac {wt_brown_max:.3f}")
+    # v14: winter shore row + pond tiles must carry no
+    # summer remnants -- no dark-green grass, no saturated
+    # teal/cyan open water, no flat grey stamp blobs --
+    # while the shore still reads darker/textured against
+    # the open snow and cliff grey rock stays grey.
+    shore14 = [(x, 1) for x in range(9)] + [(3, 0), (4, 0),
+                                            (6, 0)]
+    for tx, ty in shore14:
+        t = tile(wi, tx, ty)[..., :3]
+        green = float(((t[..., 1] > t[..., 0] + 25)
+                       & (t[..., 1] >= t[..., 2] - 5)).mean())
+        expect(green < 0.01,
+               f"winter shore ({tx},{ty}) green frac {green:.3f}")
+        mx = t.max(-1)
+        sat = (mx - t.min(-1)) / np.maximum(mx, 1.0)
+        teal = float(((sat > 0.30) & (lum(t) < 200)).mean())
+        expect(teal < 0.02,
+               f"winter shore ({tx},{ty}) saturated frac {teal:.3f}")
+        grey = float(((sat < 0.08) & (lum(t) > 95)
+                      & (lum(t) < 185)).mean())
+        expect(grey < 0.03,
+               f"winter shore ({tx},{ty}) grey stamp {grey:.3f}")
+    shore_means = [lum(tile(wi, x, 1)[..., :3]).mean()
+                   for x in range(9)]
+    expect(150 < min(shore_means) and max(shore_means) < 185,
+           f"winter shore means {min(shore_means):.1f}.."
+           f"{max(shore_means):.1f}")
+    cliff = tile(wi, 4, 6)[..., :3]
+    cmx = cliff.max(-1)
+    csat = (cmx - cliff.min(-1)) / np.maximum(cmx, 1.0)
+    cgrey = float(((csat < 0.10) & (lum(cliff) > 90)
+                   & (lum(cliff) < 170)).mean())
+    expect(cgrey > 0.25,
+           f"winter cliff grey rock kept {cgrey:.3f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1852,6 +1990,7 @@ def main():
     fix_island_v11()
     fix_island_v12()
     fix_island_v13()
+    fix_island_v14()
     return check()
 
 

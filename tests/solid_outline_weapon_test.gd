@@ -657,6 +657,67 @@ func _run() -> void:
 			"winter bark row lost obstacle dark (%f)"
 			% (bark_total / 2500.0))
 
+	# Visual debts v14 2026-12-26: the winter shore row and
+	# pond tiles still carried summer -- saturated teal
+	# water, dark-green grass remnants, flat grey stamp
+	# blobs -- against the shadow snow.  They must stay
+	# frozen: almost no green-dominant or over-saturated
+	# px, no flat grey stamps, shore means in the snow
+	# band; cliff grey rock (4,6) stays grey.
+	var shore_tiles: Array = []
+	for shore_x: int in range(9):
+		shore_tiles.append(Vector2i(shore_x, 1))
+	shore_tiles.append_array([Vector2i(3, 0), Vector2i(4, 0),
+			Vector2i(6, 0)])
+	for shore_tile: Vector2i in shore_tiles:
+		var green := 0
+		var saturated := 0
+		var grey := 0
+		var shore_total := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						shore_tile.x * 50 + x,
+						shore_tile.y * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				shore_total += v
+				var mx := maxf(c.r, maxf(c.g, c.b))
+				var sat := (mx - minf(c.r, minf(c.g, c.b))) \
+						/ maxf(mx, 0.004)
+				if c.g > c.r + 0.098 and c.g >= c.b - 0.02:
+					green += 1
+				if sat > 0.30 and v < 0.78:
+					saturated += 1
+				if sat < 0.08 and v > 0.37 and v < 0.73:
+					grey += 1
+		_check(green < 25,
+				"winter shore %s summer green px %d"
+				% [shore_tile, green])
+		_check(saturated < 50,
+				"winter shore %s open teal water px %d"
+				% [shore_tile, saturated])
+		_check(grey < 75,
+				"winter shore %s grey stamp px %d"
+				% [shore_tile, grey])
+		if shore_tile.y == 1:
+			var shore_mean := shore_total / 2500.0
+			_check(shore_mean > 0.59 and shore_mean < 0.73,
+					"winter shore %s mean (%f)"
+					% [shore_tile, shore_mean])
+	var cliff_grey := 0
+	for y in range(50):
+		for x in range(50):
+			var c := winter_island_img.get_pixel(200 + x, 300 + y)
+			var v := 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+			var mx := maxf(c.r, maxf(c.g, c.b))
+			var sat := (mx - minf(c.r, minf(c.g, c.b))) \
+					/ maxf(mx, 0.004)
+			if sat < 0.10 and v > 0.35 and v < 0.67:
+				cliff_grey += 1
+	_check(cliff_grey > 625,
+			"winter cliff grey rock lost (%d px)" % cliff_grey)
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

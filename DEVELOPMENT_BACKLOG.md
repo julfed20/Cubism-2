@@ -16,6 +16,28 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v14 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v14 pass): the winter
+  shore row still carried summer -- saturated teal water
+  patches, dark-green grass remnants along the waterline
+  and flat grey stamp blobs -- and pond tiles
+  (3,0)/(4,0)/(6,0) were open teal/cyan water with lily
+  pads against the shadow snow.  Hue/sat separates them
+  from snow (hue ~210, sat ~0.19): green remnants are a
+  frosted dark snow edge now, teal/saturated water is
+  pale blue ice, grey stamps are textured shadow-snow
+  drifts (shape kept, flatness gone); cliff/dock tiles
+  got the green/teal pass only, grey rock stays rock
+  (grey frac 0.64 kept).  Shore green/saturated frac 0,
+  grey stamp <0.002, shore means 166-170.  Regressions
+  in solid_outline_weapon_test + tool --check; frames
+  2400x1080 checked by eye before/after
+  (tools/screenshots/rootring-visual-debts14-island-winter.jpg).
+  Not published; morning build carries it.  Next: #1/#4
+  wait for the PostHog read key, #2 elites stopped,
+  music 6.2 MB ogg owner decision; winter backdrop ocean
+  tiles still read bright cyan checker and mound tile
+  (0,0) repeats as grey-brown blobs in rows.
 - Visual debts v13 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v13 pass): against the
   shadow snow (177) the winter island dirt/mound/dock/
