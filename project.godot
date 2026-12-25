@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="ROOTRING"
 config/description="ROOTRING — Arena Survival. Break the ring of koryagi, loot, upgrade and survive."
-config/version="1.0.110"
+config/version="1.0.111"
 run/main_scene="res://scenes/Boot.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 run/max_fps=60
