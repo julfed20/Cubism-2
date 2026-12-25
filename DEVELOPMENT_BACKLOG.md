@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- QA bot full player path + SafeArea freed-lambda fix 2026-12-25
+  (rotation lane cubism2): after the 1.0.87 layout fixes only
+  ring+classic had been re-run, so the bot played the whole path
+  again at 2400x1080 -- ring win/death, tutorial incl. empty-mag
+  auto-reload and full-inventory medkit lesson, Classic to boss
+  wave 5 (bat windup/swing/damage, killable), death/respawn, solo
+  BR plane/parachute/landing, menu, settings scroll: 50 passes /
+  0 fails, frames checked by eye (goal hidden_files/
+  qa-fullpath-2053/screenshots/). The log exposed a real bug the
+  steps did not: SafeArea.apply_to captured the menu root by value
+  in a lambda bound to the viewport's size_changed, so the first
+  resize after a scene change logged "Lambda capture was freed"
+  (phone flip after leaving a menu) and dead lambdas piled up on
+  the viewport. The binding now captures a WeakRef; new
+  tests/safe_area_test.gd covers insets math/cap, bleed children,
+  bind-once and resize-after-free. run_all ALL TESTS PASS, QA
+  menu+settings rerun 4/0 with no lambda error. Not published;
+  owner gate stands. Next: music 6.2 MB ogg owner decision,
+  #1/#4 wait for the PostHog read key, #2 elites stopped.
 - QA gate on 1.0.87 + slim web package, fourth cut 2026-12-25
   (rotation lane cubism2): run_all first failed 5 checks, all
   real RU/SAH layout bugs the English layout hid -- the SAH dash

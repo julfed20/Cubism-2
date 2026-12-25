@@ -51,9 +51,15 @@ static func apply_to(root: Control) -> void:
 		# Viewport resize (phone flip swaps the notch side), not the
 		# root's own resized: applying insets resizes the root, and
 		# recomputing then would fight the values just applied.
+		# Capture a WeakRef, not root itself: the viewport outlives
+		# every menu scene, and a by-value capture of a freed root
+		# makes the engine log "Lambda capture was freed" on the
+		# next resize before any is_instance_valid check can run.
+		var root_ref: WeakRef = weakref(root)
 		root.get_viewport().size_changed.connect(func() -> void:
-			if is_instance_valid(root) and root.is_inside_tree():
-				apply_insets(root, current_insets(root)))
+			var live_root: Control = root_ref.get_ref() as Control
+			if live_root != null and live_root.is_inside_tree():
+				apply_insets(live_root, current_insets(live_root)))
 
 
 static func apply_insets(root: Control, insets: Vector4) -> void:
