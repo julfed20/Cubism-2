@@ -6,8 +6,12 @@ name: Build ROOTRING (Web / Android debug / Windows)
 # it back with a skip-ci marker so the bump itself does not retrigger, then
 # builds and publishes a GitHub Release tagged v<new version>-<short sha>
 # with the Web/Windows/Android files and change notes/screenshots.
-# Debug APK only: release signing needs the owner's keystore secrets
-# (see release.yml, manual) and is intentionally not set up here.
+# Debug APK only, signed with the owner's STABLE debug keystore from
+# GitHub secrets (ANDROID_DEBUG_KEYSTORE_BASE64 / ANDROID_DEBUG_KEY_ALIAS /
+# ANDROID_DEBUG_KEYSTORE_PASSWORD / ANDROID_DEBUG_KEY_PASSWORD) so every
+# build installs over the previous one. Until those secrets are set, CI
+# falls back to a freshly generated debug keystore and logs a warning.
+# Release signing stays manual (see release.yml).
 
 on:
   push:
@@ -102,7 +106,12 @@ jobs:
           (cd build/windows && zip -r ../ROOTRING-windows.zip .)
           echo "::warning::windows-ok $(du -h build/ROOTRING-windows.zip | cut -f1)"
 
-      - name: Configure Android SDK + debug keystore
+      - name: Configure Android SDK + stable debug keystore
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+          ANDROID_DEBUG_KEY_ALIAS: ${{ secrets.ANDROID_DEBUG_KEY_ALIAS }}
+          ANDROID_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEYSTORE_PASSWORD }}
+          ANDROID_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEY_PASSWORD }}
         run: |
           trap 'echo "::error::android-config failed at line $LINENO"' ERR
           echo "::warning::env ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT JAVA_HOME=$JAVA_HOME"
@@ -113,11 +122,24 @@ jobs:
             "platform-tools" "build-tools;35.0.0" "platforms;android-35" > /tmp/sdk.log 2>&1 || { tail -15 /tmp/sdk.log | while IFS= read -r l; do echo "::error::sdk: $l"; done; exit 1; }
           mkdir -p ~/.config/godot ~/.local/share/godot/keystores
           rm -f ~/.local/share/godot/keystores/debug.keystore
-          "$JAVA_HOME/bin/keytool" -genkeypair -v \
-            -keystore ~/.local/share/godot/keystores/debug.keystore \
-            -storepass android -alias androiddebugkey -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US" > /tmp/keytool.log 2>&1 || { cat /tmp/keytool.log | while IFS= read -r l; do echo "::error::keytool: $l"; done; ls -la "$JAVA_HOME/bin/keytool" 2>&1 | while IFS= read -r l; do echo "::error::ls: $l"; done; exit 1; }
+          DEBUG_ALIAS="${ANDROID_DEBUG_KEY_ALIAS:-androiddebugkey}"
+          # Godot's debug signing uses one password for store and key, so the
+          # stable debug keystore keeps key password == store password.
+          DEBUG_PASS="${ANDROID_DEBUG_KEYSTORE_PASSWORD:-android}"
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.local/share/godot/keystores/debug.keystore
+            chmod 600 ~/.local/share/godot/keystores/debug.keystore
+            echo "::warning::debug-keystore: using stable keystore from GitHub secrets (alias $DEBUG_ALIAS)"
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 secret is EMPTY - generating a throwaway debug keystore for this run only. The APK will NOT install over builds signed with the stable debug key. Set the ANDROID_DEBUG_* secrets to fix."
+            DEBUG_ALIAS="androiddebugkey"
+            DEBUG_PASS="android"
+            "$JAVA_HOME/bin/keytool" -genkeypair -v \
+              -keystore ~/.local/share/godot/keystores/debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" > /tmp/keytool.log 2>&1 || { cat /tmp/keytool.log | while IFS= read -r l; do echo "::error::keytool: $l"; done; ls -la "$JAVA_HOME/bin/keytool" 2>&1 | while IFS= read -r l; do echo "::error::ls: $l"; done; exit 1; }
+          fi
           cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
           [gd_resource type="EditorSettings" format=3]
 
@@ -125,8 +147,8 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           export/android/android_sdk_path = "$ANDROID_HOME"
           export/android/debug_keystore = "$HOME/.local/share/godot/keystores/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
+          export/android/debug_keystore_user = "$DEBUG_ALIAS"
+          export/android/debug_keystore_pass = "$DEBUG_PASS"
           EOF
           echo "::warning::android-config-ok sdk=$ANDROID_HOME java=$JAVA_HOME"
 
@@ -171,7 +193,7 @@ jobs:
           ## Files
           - ROOTRING-web.zip — Web build (index.html at archive root)
           - ROOTRING-windows.zip — Windows build (exe + pck)
-          - ROOTRING.apk — Android APK, DEBUG-signed: it will not install over a release-signed build. Release signing stays manual (see release.yml)."
+          - ROOTRING.apk — Android APK, DEBUG-signed with the stable debug keystore (GitHub secrets): installs over previous debug builds, but not over a release-signed build. Release signing stays manual (see release.yml)."
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" build/ROOTRING-web.zip build/ROOTRING-windows.zip build/ROOTRING.apk --clobber
           else

@@ -1,7 +1,18 @@
-name: Build Android APK
+name: Build Android APK (release-signed)
+
+# Manual only: builds the Android APK signed with the owner's RELEASE
+# keystore from GitHub secrets:
+#   ANDROID_KEYSTORE_BASE64      base64 of the release .keystore file
+#   ANDROID_KEY_ALIAS            key alias inside the keystore
+#   ANDROID_KEYSTORE_PASSWORD    keystore password
+#   ANDROID_KEY_PASSWORD         key password (Godot's Android preset has a
+#                                single password field, so the key password
+#                                must equal the keystore password)
+# version/code and version/name come from export_presets.cfg, which
+# build.yml bumps on every push to main - no date-based override here,
+# so release and debug builds of the same commit share one version.
 
 on:
-  # Только ручной запуск (через бота или кнопку в GitHub)
   workflow_dispatch:
     inputs:
       reason:
@@ -15,6 +26,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,31 +38,94 @@ jobs:
           use-dotnet: false
           include-templates: true
 
-      - name: Restore Keystore
-        run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+      - name: Setup JDK 17 (Android export)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
-      - name: Configure Keystore
+      - name: Restore release keystore from secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if ! grep -q "keystore/release=" export_presets.cfg; then
-            sed -i '/^package\/unique_name=/a keystore/release=""\nkeystore/release_user=""\nkeystore/release_password=""' export_presets.cfg
+          missing=""
+          [ -z "$ANDROID_KEYSTORE_BASE64" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -z "$ANDROID_KEY_ALIAS" ] && missing="$missing ANDROID_KEY_ALIAS"
+          [ -z "$ANDROID_KEYSTORE_PASSWORD" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$ANDROID_KEY_PASSWORD" ] && missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub secrets:$missing - set them in Settings > Secrets and variables > Actions, then re-run."
+            exit 1
           fi
-          sed -i "s|keystore/release=\".*\"|keystore/release=\"$(pwd)/release.keystore\"|g" export_presets.cfg
-          sed -i "s|keystore/release_user=\".*\"|keystore/release_user=\"${{ secrets.ANDROID_KEY_ALIAS }}\"|g" export_presets.cfg
-          sed -i "s|keystore/release_password=\".*\"|keystore/release_password=\"${{ secrets.ANDROID_KEYSTORE_PASSWORD }}\"|g" export_presets.cfg
+          if [ "$ANDROID_KEY_PASSWORD" != "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEY_PASSWORD must equal ANDROID_KEYSTORE_PASSWORD: Godot's Android export preset carries a single keystore password, so the release key must use the same password for store and key."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+          chmod 600 release.keystore
+          echo "::warning::release-keystore restored (alias $ANDROID_KEY_ALIAS)"
 
-      - name: Auto-increment version
+      - name: Configure Android SDK + editor settings
         run: |
-          VERSION_CODE=$(date -u +%Y%m%d%H%M)
-          sed -i "s/^version\/code=.*/version\/code=${VERSION_CODE}/g" export_presets.cfg
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "build-tools;35.0.0" "platforms;android-35" > /tmp/sdk.log 2>&1 || { tail -15 /tmp/sdk.log | while IFS= read -r l; do echo "::error::sdk: $l"; done; exit 1; }
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
 
-      - name: Import Project
-        run: godot --headless --import || true
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+          echo "::warning::android-config-ok sdk=$ANDROID_HOME java=$JAVA_HOME"
 
-      - name: Build APK
+      - name: Configure release keystore in export preset
+        env:
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          python3 - <<'PYEOF'
+          import os, pathlib, re
+          p = pathlib.Path("export_presets.cfg")
+          t = p.read_text(encoding="utf-8")
+          fields = {
+              "keystore/release": str(pathlib.Path("release.keystore").resolve()),
+              "keystore/release_user": os.environ["ANDROID_KEY_ALIAS"],
+              "keystore/release_password": os.environ["ANDROID_KEYSTORE_PASSWORD"],
+          }
+          for key, value in fields.items():
+              line = f'{key}="{value}"'
+              if re.search(rf'^{re.escape(key)}=', t, flags=re.M):
+                  t = re.sub(rf'^{re.escape(key)}=.*$', lambda m: line, t, flags=re.M)
+              else:
+                  t = re.sub(r'^package/unique_name=.*$',
+                             lambda m: m.group(0) + "\n" + line, t, count=1, flags=re.M)
+          p.write_text(t, encoding="utf-8")
+          print("export preset configured for release signing")
+          PYEOF
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Build release APK
         run: |
           mkdir -p builds
-          godot --headless --export-release "Android" builds/game.apk
+          godot --headless --path . --export-release "Android" builds/ROOTRING-release.apk 2>&1 | tee /tmp/apk.log || { tail -20 /tmp/apk.log | while IFS= read -r l; do echo "::error::apk: $l"; done; exit 1; }
+          test -f builds/ROOTRING-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs builds/ROOTRING-release.apk
+          echo "::warning::release-apk-ok $(du -h builds/ROOTRING-release.apk | cut -f1)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootring-release-apk-${{ github.sha }}
+          path: builds/ROOTRING-release.apk
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -58,4 +133,4 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Build #${{ github.run_number }}
           generate_release_notes: true
-          files: builds/game.apk
+          files: builds/ROOTRING-release.apk
