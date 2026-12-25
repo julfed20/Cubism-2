@@ -406,6 +406,51 @@ func _run() -> void:
 				"winter city snow roof (%d,2) blank white (%f)"
 				% [snow_roof_x, snow_total / 2500.0])
 
+	# Visual debts v6 2026-12-26: winter city plain-asphalt
+	# stamp rows (5, 10-12) were one identical tile with a hard
+	# white bird-shaped snow blob repeated every 50 px -- the
+	# floor checkerboard in the iso frame.  Stamp tiles must
+	# carry almost no bright pixels and must differ from each
+	# other; snow lawn must not glare against the asphalt.
+	var stamp_first: Array = []
+	var stamp_is_first := true
+	for stamp_y: int in [5, 10, 11, 12]:
+		for stamp_x: int in range(9):
+			if stamp_x == 6 and stamp_y == 12:
+				continue
+			var bright := 0
+			var v6_stamp_diff := 0.0
+			for y in range(50):
+				for x in range(50):
+					var c := winter_city_img.get_pixel(
+							stamp_x * 50 + x, stamp_y * 50 + y)
+					if (c.r + c.g + c.b) / 3.0 > 0.67:
+						bright += 1
+					if stamp_is_first:
+						stamp_first.append(c)
+					else:
+						var a: Color = stamp_first[y * 50 + x]
+						v6_stamp_diff += absf(a.r - c.r) \
+								+ absf(a.g - c.g) + absf(a.b - c.b)
+			stamp_is_first = false
+			_check(bright < 125,
+					"winter city stamp (%d,%d) white motif px %d"
+					% [stamp_x, stamp_y, bright])
+			if v6_stamp_diff > 0.0:
+				_check(v6_stamp_diff / 2500.0 > 0.03,
+						"winter city stamp (%d,%d) identical again (%f)"
+						% [stamp_x, stamp_y, v6_stamp_diff / 2500.0])
+	for lawn_x: int in range(8):
+		var lawn_total := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_city_img.get_pixel(
+						lawn_x * 50 + x, 300 + y)
+				lawn_total += (c.r + c.g + c.b) / 3.0
+		_check(lawn_total / 2500.0 < 0.80,
+				"winter city snow lawn (%d,6) glares (%f)"
+				% [lawn_x, lawn_total / 2500.0])
+
 	# Visual debts v4 2026-12-26: island decor patches (1,3)
 	# brown mushrooms and (6,3) small stones sat on dark ground
 	# (mean lum 91 vs grass 141) and read as hard dark squares;

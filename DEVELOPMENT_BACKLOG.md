@@ -16,6 +16,28 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v6 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v6 pass): the winter city
+  floor still checkerboarded in the iso frame -- the plain
+  asphalt stamp rows (5, 10-12, floor under iso obstacles
+  and street fill) were one identical tile whose light
+  mottling the winterizer had turned into a hard white
+  bird-shaped blob (11.8% bright px) repeated every 50 px.
+  Now 37 distinct snowy-asphalt variants from the summer
+  donor (blue-grey lift, contrast squashed, soft snow
+  dusting, bright px 0%, mean spread 1.0, min variant diff
+  7.7); sidewalk snow patches capped lower (the map
+  alternates sidewalk/asphalt), pale-block patches
+  highlight-compressed (white frac 16% -> 0%), markings
+  muted but readable, snow lawn shadowed 212 -> 196 lum so
+  plazas stop glaring against ~89 asphalt. Regressions in
+  solid_outline_weapon_test + tool --check; run_all ALL
+  TESTS PASS; frame 2400x1080 checked by eye
+  (tools/screenshots/rootring-visual-debts6-city-winter.jpg).
+  Not published; morning build carries it. Next: #1/#4 wait
+  for the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision; lawn/asphalt plaza checker is
+  map layout, snow vs asphalt by design.
 - Visual debts v5 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v5 pass): the iso obstacle
   atlases carried the bush's magenta chroma fringe --

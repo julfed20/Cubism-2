@@ -47,6 +47,17 @@ a second bush sliced by a straight vertical cut (x151-199,
 full height) rode beside the main canopy; only the main bush
 stays, centred on its stealth circle.
 
+v6 (2026-12-26): the winter city floor still checkerboarded
+in the iso frame -- the plain-asphalt stamp rows (5, 10-12,
+floor under the iso obstacles and the street fill) were one
+identical tile whose light mottling the winterizer had turned
+into a hard white bird-shaped blob, repeated every 50 px.
+Those tiles are now distinct snowy-asphalt variants (summer
+donor, blue-grey lift, soft snow dusting, no hard white), the
+sidewalk/pale-block snow patches are highlight-compressed,
+markings stay readable but muted, and the snow lawn sits in
+shadow instead of glaring against the asphalt.
+
 v5 (2026-12-26): the iso obstacle atlases carried the same
 magenta chroma fringe as the bush -- thousands of purple px,
 almost all semi-transparent (mean alpha ~50) within 2 px of
@@ -78,6 +89,7 @@ MARKER2 = ("rootring_visual_debts_v2", "v2-2026-12-26")
 MARKER3 = ("rootring_visual_debts_v3", "v3-2026-12-26")
 MARKER4 = ("rootring_visual_debts_v4", "v4-2026-12-26")
 MARKER5 = ("rootring_visual_debts_v5", "v5c-2026-12-26")
+MARKER6 = ("rootring_visual_debts_v6", "v6b-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -774,6 +786,96 @@ def decontaminate_iso_fringe(path):
     print(path, "v5 fixed, fringe px", int(fringe.sum()))
 
 
+# ------------------------------------------------------------- v6 pass
+def soft_cap(rgb, knee, cap):
+    """Compress luminance above knee toward cap, hue kept: hard
+    white snow blobs become shadowed snow, texture survives."""
+    l = np.maximum(lum(rgb), 1.0)
+    slope = (cap - knee) / max(255.0 - knee, 1.0)
+    target = np.where(l > knee, knee + (l - knee) * slope, l)
+    return rgb * (target / l)[..., None]
+
+
+def snowy_asphalt(donor, index):
+    """One distinct winter street tile from the summer plain
+    asphalt donor: blue-grey lift, highlights compressed, soft
+    low-contrast snow dusting -- never the hard white stamp the
+    winterizer made of the donor mottling."""
+    v = donor_variant(donor, index)
+    grey = lum(v)[..., None]
+    rgb = (v * 0.55 + grey * 0.45) * np.array([0.92, 0.98, 1.10]) \
+        + np.array([6, 8, 12.0])
+    rgb = soft_cap(rgb, 95, 150)
+    # Squash donor contrast too: its dark crack motif otherwise
+    # repeats as a diagonal stamp in every variant.
+    rgb = rgb.mean(axis=(0, 1), keepdims=True) \
+        + (rgb - rgb.mean(axis=(0, 1), keepdims=True)) * 0.74
+    dust = np.clip((noise_field(1.0, 1.0) - 0.02) * 1.7, 0, 1)
+    dust = ndimage.gaussian_filter(dust, 1.4, mode="wrap")
+    rgb = rgb * (1 - dust[..., None] * 0.38) \
+        + np.array([168, 182, 200.0]) * dust[..., None] * 0.38
+    rgb += noise_field(1.0, 4.0)[..., None] \
+        * np.array([0.9, 0.95, 1.0])
+    return edge_blend(rgb, 0.5)
+
+
+def fix_city_v6():
+    path = "sprites/winter/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER6[0]) == MARKER6[1] and "--force" not in sys.argv:
+        print(path, "v6 already done")
+        return
+    arr = np.array(im).astype(float)
+    summer, _ = load("sprites/city_tiles.png")
+    donor = tile(np.array(summer).astype(float), 0, 5)[..., :3].copy()
+    # Plain street / obstacle-floor stamp rows + plain asphalt:
+    # one identical hard-white-motif tile becomes 37 variants.
+    stamps = [(x, y) for y in (5, 10, 11, 12) for x in range(9)
+              if (x, y) != (6, 12)] + [(0, 0), (1, 0)]
+    for i, (x, y) in enumerate(stamps):
+        put(arr, x, y, snowy_asphalt(donor, i + 1))
+    normalise_group(arr, stamps, pull=0.92)
+    # Sidewalk (6..8,0) and pale blocks (row 4): snow patches
+    # were hard-edged and varied 24-44% coverage between block
+    # variants, checkerboarding against each other.
+    for x, y in [(x, 0) for x in (6, 7, 8)] + [(x, 4) for x in range(9)]:
+        t = tile(arr, x, y)
+        # Sidewalk alternates with asphalt in the map, so its
+        # snow patches cap lower or the band checkerboards.
+        rgb = soft_cap(t[..., :3], 105, 148) if y == 0 \
+            else soft_cap(t[..., :3], 118, 172)
+        soft = ndimage.gaussian_filter(rgb, sigma=(1.0, 1.0, 0),
+                                       mode="wrap")
+        edge = np.clip(np.abs(lum(rgb) - lum(soft)) / 48, 0, 1)
+        rgb = rgb * (1 - edge[..., None] * 0.5) \
+            + soft * edge[..., None] * 0.5
+        rgb += noise_field(1.0, 3.5)[..., None] \
+            * np.array([0.9, 0.95, 1.0])
+        t[..., :3] = edge_blend(rgb, 0.5)
+    normalise_group(arr, [(x, 4) for x in range(9)], pull=0.85)
+    # Markings (dash 2..3,0 / crosswalk 4..5,0) and the odd
+    # (6,12) tile: muted, still readable as markings.
+    for x, y in [(2, 0), (3, 0), (4, 0), (5, 0), (6, 12)]:
+        t = tile(arr, x, y)
+        t[..., :3] = edge_blend(soft_cap(t[..., :3], 128, 192), 0.45)
+    # Snow lawn plazas (row 6, mean ~211) glared as white
+    # checker squares against ~89 asphalt; shadowed snow now.
+    for x in range(8):
+        t = tile(arr, x, 6)
+        rgb = t[..., :3] * 0.93 + np.array([-4, -1, 5.0])
+        rgb += noise_field(1.0, 5.0)[..., None] \
+            * np.array([0.85, 0.92, 1.0])
+        t[..., :3] = edge_blend(rgb, 0.5)
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER6)
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8),
+                    "RGBA").save(ROOT / path, pnginfo=meta)
+    print(path, "v6 fixed")
+
+
 def check():
     ok = True
 
@@ -876,6 +978,30 @@ def check():
     interior = int((purple_mask(ca) & (cdist > 2)).sum())
     expect(interior > 1500,
            f"city iso interior magenta art px {interior}")
+    # v6: winter city floor stamp rows must carry no hard white
+    # motif, variants must differ, lawn must not glare.
+    stamps = [(x, y) for y in (5, 10, 11, 12) for x in range(9)
+              if (x, y) != (6, 12)] + [(0, 0), (1, 0)]
+    swhite = [float((lum(tile(wc, x, y)[..., :3]) > 170).mean())
+              for x, y in stamps]
+    expect(max(swhite) < 0.05,
+           f"winter city stamp white frac {max(swhite):.3f}")
+    smeans = [lum(tile(wc, x, y)[..., :3]).mean() for x, y in stamps]
+    expect(max(smeans) - min(smeans) < 7,
+           f"winter city stamp mean spread "
+           f"{max(smeans) - min(smeans):.1f}")
+    first = tile(wc, *stamps[0])[..., :3]
+    sdiffs = [np.abs(tile(wc, x, y)[..., :3] - first).mean()
+              for x, y in stamps[1:]]
+    expect(min(sdiffs) > 2.5,
+           f"winter city stamp variants min diff {min(sdiffs):.1f}")
+    bwhite = [float((lum(tile(wc, x, 4)[..., :3]) > 190).mean())
+              for x in range(9)]
+    expect(max(bwhite) < 0.03,
+           f"winter city block white frac {max(bwhite):.3f}")
+    lawn6 = [lum(tile(wc, x, 6)[..., :3]).mean() for x in range(8)]
+    expect(max(lawn6) < 204,
+           f"winter city snow lawn v6 mean {max(lawn6):.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -898,6 +1024,7 @@ def main():
     decontaminate_fringe("sprites/winter/bush.png")
     for iso_path in ISO_ATLASES:
         decontaminate_iso_fringe(iso_path)
+    fix_city_v6()
     return check()
 
 
