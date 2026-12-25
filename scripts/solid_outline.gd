@@ -33,11 +33,31 @@ extends Node2D
 ## from volume instead: contact shadow, warm side face (height),
 ## light top rim. OUTLINE_COLOR kept as the warm side-face colour
 ## for API/test compatibility; it is not black and not an outline.
+##
+## Owner later the same day: "Давай еще объемнее" -- a gradient and
+## a 7 px warm line still read flat, so full-solid blocks now get a
+## REAL extruded face: along every south/east perimeter run of a
+## building/wall block this layer draws a textured frontal/side
+## face FACE_HEIGHT px tall (bark/root/stone strata, lit ledge on
+## top, shaded base; snow ledge in winter) hanging over the ground
+## in front of the block, with the contact shadow under it.  The
+## block's own tiles stay the lit top surface.  Obstacle-object
+## tiles (trees/cars/rocks) carry the same extrusion baked into
+## their atlas art (tools/rootring_extrude_obstacles.py) and are
+## excluded here, so nothing gets a double face.  Water/shore
+## perimeters get no face: a lake is not a raised block.
 const OUTLINE_COLOR := Color(0.36, 0.24, 0.14, 0.55)
 const SHADOW_COLOR := Color(0.18, 0.14, 0.09, 0.32)
 const RIM_COLOR := Color(1.0, 0.93, 0.78, 0.55)
 const OUTLINE_WIDTH := 7.0
 const CHUNK_SIZE := 800.0
+## Frontal face height in world px (a tile is 50): tall enough to
+## read as a wall at phone zoom, short enough to never hide the
+## hero standing in front of the block (faces draw at z -1, hero 0).
+const FACE_HEIGHT := 16.0
+const FACE_TEXTURE: Texture2D = preload("res://sprites/obstacle_face.png")
+const FACE_TEXTURE_WINTER: Texture2D = \
+		preload("res://sprites/winter/obstacle_face.png")
 
 ## Atlas tiles whose obstacle outline is baked into the texture
 ## (source id -> atlas coords). Keep in sync with
@@ -76,8 +96,13 @@ static func is_baked_outline_tile(source_id: int,
 ## Segments this node draws itself (chunk children only; the root
 ## built by build_for_map() just holds the chunks).
 var segments: Array[Vector4] = []
+## Extruded faces this chunk draws: {a, b, offset} dictionaries,
+## the face quad is a -> b -> b + offset -> a + offset.
+var faces: Array[Dictionary] = []
 ## Total merged perimeter segments across all chunks (tests/QA).
 var segment_count: int = 0
+## Total extruded faces across all chunks (tests/QA).
+var face_count: int = 0
 
 
 ## Build the outline for a loaded map instance and return the root
@@ -100,6 +125,8 @@ static func build_for_map(map_instance: Node) -> SolidOutline:
 			layers.append(layer)
 	var merged := merge_collinear(perimeter_segments(layers, map_instance))
 	root.segment_count = merged.size()
+	var all_faces := _extruded_faces(merged, layers, map_instance)
+	root.face_count = all_faces.size()
 	var chunks: Dictionary = {}
 	for segment: Vector4 in merged:
 		var mid := Vector2((segment.x + segment.z) * 0.5,
@@ -107,18 +134,32 @@ static func build_for_map(map_instance: Node) -> SolidOutline:
 		var key := Vector2i(floori(mid.x / CHUNK_SIZE),
 				floori(mid.y / CHUNK_SIZE))
 		if not chunks.has(key):
-			chunks[key] = [] as Array[Vector4]
-		(chunks[key] as Array[Vector4]).append(segment)
+			chunks[key] = {"segments": [] as Array[Vector4],
+					"faces": [] as Array[Dictionary]}
+		(chunks[key]["segments"] as Array[Vector4]).append(segment)
+	for face: Dictionary in all_faces:
+		var mid: Vector2 = ((face["a"] as Vector2)
+				+ (face["b"] as Vector2)) * 0.5
+		var key := Vector2i(floori(mid.x / CHUNK_SIZE),
+				floori(mid.y / CHUNK_SIZE))
+		if not chunks.has(key):
+			chunks[key] = {"segments": [] as Array[Vector4],
+					"faces": [] as Array[Dictionary]}
+		(chunks[key]["faces"] as Array[Dictionary]).append(face)
 	for key: Vector2i in chunks:
 		var chunk := SolidOutline.new()
 		chunk.name = "Chunk_%d_%d" % [key.x, key.y]
-		chunk.segments = chunks[key]
+		chunk.segments = chunks[key]["segments"]
+		chunk.faces = chunks[key]["faces"]
 		chunk.segment_count = chunk.segments.size()
+		chunk.face_count = chunk.faces.size()
+		# Face UVs run past the strip width on long walls.
+		chunk.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		root.add_child(chunk)
 		# Let the renderer cull off-screen chunks instead of
 		# submitting the whole map perimeter every frame.
 		var rect := Rect2(Vector2(key) * CHUNK_SIZE,
-				Vector2(CHUNK_SIZE, CHUNK_SIZE)).grow(OUTLINE_WIDTH)
+				Vector2(CHUNK_SIZE, CHUNK_SIZE)).grow(FACE_HEIGHT + 8.0)
 		RenderingServer.canvas_item_set_custom_rect(
 				chunk.get_canvas_item(), true, rect)
 	return root
@@ -341,27 +382,120 @@ static func _merge_spans(spans: Array) -> Array[Vector2]:
 	return merged
 
 
+## Water/shore atlas tiles (source id -> predicate rows): their
+## perimeter is a shoreline, not a raised block, so no face hangs
+## over the beach.  Island source 3 rows 0-1 are sea/shore, city
+## source 2 row 3 is the canal/pool water.
+static func _is_water_tile(source_id: int, atlas_coords: Vector2i) -> bool:
+	if source_id == 3:
+		return atlas_coords.y <= 1
+	if source_id == 2:
+		return atlas_coords.y == 3
+	return false
+
+
+## For every merged perimeter run, decide which side is solid and
+## extrude a face on the sides a top-down camera can see: south
+## (frontal, full height) and east (side, shorter and diagonal).
+## North/west runs are the block's top edge -- rim light only.
+static func _extruded_faces(merged: Array[Vector4],
+		layers: Array[TileMapLayer], map_instance: Node) \
+		-> Array[Dictionary]:
+	var transforms: Array[Transform2D] = []
+	var from_map := Transform2D.IDENTITY
+	if map_instance is Node2D:
+		from_map = (map_instance as Node2D).get_global_transform()
+	for layer: TileMapLayer in layers:
+		transforms.append(layer.get_global_transform().affine_inverse()
+				* from_map)
+	var result: Array[Dictionary] = []
+	for segment: Vector4 in merged:
+		var a := Vector2(segment.x, segment.y)
+		var b := Vector2(segment.z, segment.w)
+		if a.distance_to(b) < 6.0:
+			continue
+		var normal := (b - a).normalized().orthogonal()
+		# Vote along the run: a merged wall can pass a junction.
+		var solid_plus := 0
+		var solid_minus := 0
+		for t: float in [0.2, 0.5, 0.8]:
+			var point := a.lerp(b, t)
+			if _is_solid_point(layers, transforms, point + normal * 3.0):
+				solid_plus += 1
+			if _is_solid_point(layers, transforms, point - normal * 3.0):
+				solid_minus += 1
+		if solid_plus == solid_minus:
+			continue  # buried or free-standing sliver: no clear side
+		var outward := -normal if solid_plus > solid_minus else normal
+		var offset := Vector2.ZERO
+		if outward.y > 0.55:
+			offset = Vector2(4.0, FACE_HEIGHT)       # frontal face
+		elif outward.x > 0.55 and outward.y > -0.55:
+			offset = Vector2(11.0, 8.0)              # east side face
+		elif outward.y > 0.25 and outward.x > 0.25:
+			offset = Vector2(8.0, FACE_HEIGHT - 2.0)  # diagonal corner
+		else:
+			continue  # north/west top edge
+		# Shoreline check: sample the solid tile behind the run.
+		var inside := a.lerp(b, 0.5) - outward * 14.0
+		if _solid_tile_is_water(layers, transforms, inside):
+			continue
+		result.append({"a": a, "b": b, "offset": offset})
+	return result
+
+
+static func _solid_tile_is_water(layers: Array[TileMapLayer],
+		transforms: Array[Transform2D], map_point: Vector2) -> bool:
+	for index in layers.size():
+		var layer := layers[index]
+		var local := transforms[index] * map_point
+		var cell := layer.local_to_map(local)
+		var source_id := layer.get_cell_source_id(cell)
+		if source_id < 0:
+			continue
+		var data := layer.get_cell_tile_data(cell)
+		if data == null or data.get_collision_polygons_count(0) == 0:
+			continue
+		return _is_water_tile(source_id, layer.get_cell_atlas_coords(cell))
+	return false
+
+
 func _draw() -> void:
-	# Volume, not contour (owner 2026-12-25): a soft contact shadow
-	# cast down-right, a warm side face below the perimeter (the
-	# wall's height), and a light rim on the top edge. Obstacles
-	# read as raised 3D objects standing on the floor.
+	# Real height, not contour (owner 2026-12-25, "еще объемнее"):
+	# a soft contact shadow cast down-right under the block, the
+	# textured frontal/side face extruded along its south/east
+	# perimeter, and a light rim on the top edge.  The block's own
+	# tiles are the lit top surface; the face hangs over the ground
+	# in front of it, so the building/wall stands on the floor.
 	for segment: Vector4 in segments:
 		var a := Vector2(segment.x, segment.y)
 		var b := Vector2(segment.z, segment.w)
-		draw_line(a + Vector2(5, 10), b + Vector2(5, 10),
-			SHADOW_COLOR, 10.0, true)
-		draw_circle(a + Vector2(5, 10), 5.0, SHADOW_COLOR)
-		draw_circle(b + Vector2(5, 10), 5.0, SHADOW_COLOR)
-	for segment: Vector4 in segments:
-		var a := Vector2(segment.x, segment.y)
-		var b := Vector2(segment.z, segment.w)
-		draw_line(a + Vector2(2, 6), b + Vector2(2, 6),
-			OUTLINE_COLOR, OUTLINE_WIDTH, true)
-		draw_circle(a + Vector2(2, 6), OUTLINE_WIDTH * 0.5, OUTLINE_COLOR)
-		draw_circle(b + Vector2(2, 6), OUTLINE_WIDTH * 0.5, OUTLINE_COLOR)
+		draw_line(a + Vector2(6, FACE_HEIGHT + 3),
+				b + Vector2(6, FACE_HEIGHT + 3),
+				Color(SHADOW_COLOR, 0.20), 9.0, true)
+	var face_texture: Texture2D = FACE_TEXTURE_WINTER \
+			if WinterTheme.is_active() else FACE_TEXTURE
+	for face: Dictionary in faces:
+		var a: Vector2 = face["a"]
+		var b: Vector2 = face["b"]
+		var offset: Vector2 = face["offset"]
+		# UVs are normalized (0..1 across the strip; pixel-space
+		# UVs wrapped the snow ledge into venetian blinds, seen in
+		# game).  u repeats along the wall, offset by position so
+		# neighbouring walls do not share one motif; v maps the
+		# strip's top half (ledge -> shaded base) onto the face.
+		var u0 := fposmod(a.x * 0.37 + a.y * 0.91, 256.0) / 256.0
+		var u1 := u0 + a.distance_to(b) * 0.55 / 256.0
+		var points := PackedVector2Array([a, b, b + offset, a + offset])
+		var uvs := PackedVector2Array([Vector2(u0, 0), Vector2(u1, 0),
+				Vector2(u1, 0.47), Vector2(u0, 0.47)])
+		draw_polygon(points, PackedColorArray([Color.WHITE]), uvs,
+				face_texture)
+		# Shaded base line where the face meets the ground.
+		draw_line(a + offset, b + offset,
+				Color(0.16, 0.11, 0.07, 0.35), 3.0, true)
 	for segment: Vector4 in segments:
 		var a := Vector2(segment.x, segment.y)
 		var b := Vector2(segment.z, segment.w)
 		draw_line(a + Vector2(-1, -2), b + Vector2(-1, -2),
-			RIM_COLOR, 3.0, true)
+				RIM_COLOR, 3.0, true)
