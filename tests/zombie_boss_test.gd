@@ -75,7 +75,7 @@ func _run() -> void:
 	await physics_frame
 
 	# Look: huge, geared, named, fat HP.
-	_check(boss.animated_sprite.scale.x >= 1.3, "boss: sprite must be huge")
+	_check(boss.animated_sprite.scale.x >= 1.1, "boss: sprite must be huge")
 	_check(boss.get_node_or_null("BossShadow") != null, "boss: ground shadow missing")
 	_check(boss.get_node_or_null("BossGear") == null,
 			"boss: vector gear must be gone, sprite sheets only")
@@ -84,8 +84,8 @@ func _run() -> void:
 				"boss: sprite sheet animation missing: " + anim)
 	var idle_frame: Texture2D = boss.animated_sprite.sprite_frames \
 			.get_frame_texture("idle", 0)
-	_check(idle_frame.get_width() == 128 and idle_frame.get_height() == 128,
-			"boss: sprite frames must be 128px")
+	_check(idle_frame.get_width() == 192 and idle_frame.get_height() == 192,
+			"boss: sprite frames must be 192px")
 	# Walk cycle must really step (owner playtest 2026-12-23: the
 	# generated sheet's four walk poses were near-identical, so the
 	# boss glided with frozen legs). 8 frames, and the leg zone of
@@ -96,16 +96,16 @@ func _run() -> void:
 	for sheet_path: String in ["res://sprites/zombie/boss_walk.png",
 			"res://sprites/winter/characters/boss_walk.png"]:
 		var sheet_img: Image = (load(sheet_path) as Texture2D).get_image()
-		_check(sheet_img.get_width() == 8 * 128
-				and sheet_img.get_height() == 128,
-				"boss: walk sheet must be 8x128px: " + sheet_path)
+		_check(sheet_img.get_width() == 8 * 192
+				and sheet_img.get_height() == 192,
+				"boss: walk sheet must be 8x192px: " + sheet_path)
 		for pair: Array in [[0, 4], [0, 2], [2, 6]]:
 			var leg_diff: int = 0
 			for y: int in range(96, 126):
-				for x: int in range(128):
-					if sheet_img.get_pixel(int(pair[0]) * 128 + x, y) \
+				for x: int in range(192):
+					if sheet_img.get_pixel(int(pair[0]) * 192 + x, y) \
 							!= sheet_img.get_pixel(
-									int(pair[1]) * 128 + x, y):
+									int(pair[1]) * 192 + x, y):
 						leg_diff += 1
 			_check(leg_diff > 600,
 					"boss: walk frames %d/%d legs barely differ (%d px) in %s"

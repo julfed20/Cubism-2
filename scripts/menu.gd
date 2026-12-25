@@ -23,6 +23,12 @@ func _ready() -> void:
 	UISoundManager.bind_buttons(self)
 	UISoundManager.play_ui_sound("menu_open.wav")
 	_build_title_extrude()
+	# The painted ROOTRING root-ring logo (menu_background) is the
+	# title now; the Label stays as its layout spacer (and keeps the
+	# text for tests/accessibility), just not drawn twice.
+	title.modulate.a = 0.0
+	# Spacer height for the painted logo above the ribbon/buttons.
+	title.custom_minimum_size.y = 200.0
 	# Gentle title sway + ribbon pop; buttons bounce in via glow_button.
 	title.pivot_offset = title.size * 0.5
 	title.resized.connect(func() -> void:

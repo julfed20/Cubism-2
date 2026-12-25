@@ -91,9 +91,9 @@ func _run() -> void:
 		for i in frames.get_frame_count(anim):
 			var img := _frame_image(frames, anim, i)
 			var used := img.get_used_rect()
-			_check(used.position.x > 0 and used.end.x < 64,
+			_check(used.position.x > 0 and used.end.x < 96,
 					"%s frame %d bleeds to the frame edge %s" % [anim, i, used])
-			_check(used.end.y >= 60 and used.end.y <= 63,
+			_check(used.end.y >= 90 and used.end.y <= 95,
 					"%s frame %d feet off baseline %s" % [anim, i, used])
 
 	# Attack timing matches the combat clock: frames 0-1 fill the

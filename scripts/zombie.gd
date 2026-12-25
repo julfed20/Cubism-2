@@ -47,7 +47,7 @@ const ESCAPE_TIMEOUT: float = 1.6
 # pulls a stone out of the backpack and lobs it in an arc onto a
 # marked ring the hero can dash out of. Below 35% HP it enrages:
 # faster, and throws three stones at once.
-const BOSS_SCALE: float = 1.35
+const BOSS_SCALE: float = 1.15
 const BOSS_TINT := Color.WHITE
 const BOSS_BAT_RANGE: float = 168.0
 const BOSS_BAT_STRIKE_RANGE: float = 196.0
@@ -4400,13 +4400,12 @@ func _spawn_leap_ghost() -> void:
 func _apply_spitter_look() -> void:
 	if _spitter_mark != null:
 		return
-	if WinterTheme.is_active() and animated_sprite != null:
-		# Winter spitter sheets bake the body tint in, so the acid-
-		# stained hat keeps its true colours (no modulate over it).
-		animated_sprite.sprite_frames = _winter_zombie_frames("spitter")
-		_base_modulate = Color.WHITE
-	else:
-		_base_modulate = SPITTER_TINT
+	if animated_sprite != null:
+		# Dedicated bulky spitter tree with the acid-orb belly in
+		# both seasons; winter wears the Santa hat.
+		animated_sprite.sprite_frames = _koryaga_frames(
+				"spitter", WinterTheme.is_active())
+	_base_modulate = Color.WHITE
 	_base_sprite_scale = 1.08
 	modulate = _base_modulate
 	if animated_sprite != null:
@@ -6253,13 +6252,12 @@ func _apply_runner_look() -> void:
 	# Runners bite softer than the wave's normal zombie (10 -> 8 at
 	# wave 1) at every wave, instead of a flat 8 forever.
 	attack_damage *= 0.8
-	if WinterTheme.is_active() and animated_sprite != null:
-		# Winter runner sheets bake the orange body tint in, so the
-		# swept-back hat keeps its true colours.
-		animated_sprite.sprite_frames = _winter_zombie_frames("runner")
-		_base_modulate = Color.WHITE
-	else:
-		_base_modulate = RUNNER_TINT
+	if animated_sprite != null:
+		# Dedicated lean runner tree in both seasons; winter wears
+		# the Santa hat painted into its sheets.
+		animated_sprite.sprite_frames = _koryaga_frames(
+				"runner", WinterTheme.is_active())
+	_base_modulate = Color.WHITE
 	_base_sprite_scale = 0.92
 	modulate = _base_modulate
 	if animated_sprite != null:
@@ -6551,8 +6549,16 @@ static var _winter_frames_cache: Dictionary = {}
 
 
 static func _winter_zombie_frames(prefix: String) -> SpriteFrames:
-	if _winter_frames_cache.has(prefix):
-		return _winter_frames_cache[prefix] as SpriteFrames
+	return _koryaga_frames(prefix, true)
+
+
+## Dedicated generated-art sheets per type (tools/slice_koryaga_studio.py):
+## runner and spitter have their own adult tree bodies in both seasons,
+## not a tinted walker.  96 px frames, same timing as ZombieFrames.tres.
+static func _koryaga_frames(prefix: String, winter: bool) -> SpriteFrames:
+	var cache_key := prefix + ("_winter" if winter else "_summer")
+	if _winter_frames_cache.has(cache_key):
+		return _winter_frames_cache[cache_key] as SpriteFrames
 	var frames := SpriteFrames.new()
 	frames.remove_animation("default")
 	var sheets: Dictionary = {
@@ -6572,10 +6578,10 @@ static func _winter_zombie_frames(prefix: String) -> SpriteFrames:
 		for i: int in int(spec[0]):
 			var atlas := AtlasTexture.new()
 			atlas.atlas = sheet
-			atlas.region = Rect2(i * 64, 0, 64, 64)
+			atlas.region = Rect2(i * 96, 0, 96, 96)
 			frames.add_frame(anim_name, atlas,
 					float(durations[i]) if i < durations.size() else 1.0)
-	_winter_frames_cache[prefix] = frames
+	_winter_frames_cache[cache_key] = frames
 	return frames
 
 
@@ -6587,7 +6593,7 @@ const BOSS_DEATH_SHEET: Texture2D = preload("res://sprites/zombie/boss_death.png
 static var _boss_frames_cache: Dictionary = {}
 
 
-## Boss sprite sheets (128 px frames, tools/generate_boss_sprites.py):
+## Boss sprite sheets (192 px frames, tools/slice_koryaga_studio.py):
 ## one integrated character -- stone backpack, bat, no crown -- with
 ## idle/walk/bat/throw/death animations. The walk sheet is a full
 ## Creative Studio regeneration (tools/boss_walk_studio_source.jpg,
@@ -6628,7 +6634,7 @@ static func _boss_sprite_frames() -> SpriteFrames:
 		for i: int in int(spec[1]):
 			var atlas := AtlasTexture.new()
 			atlas.atlas = spec[0]
-			atlas.region = Rect2(i * 128, 0, 128, 128)
+			atlas.region = Rect2(i * 192, 0, 192, 192)
 			frames.add_frame(anim_name, atlas,
 					float(durations[i]) if i < durations.size() else 1.0)
 	_boss_frames_cache[winter] = frames
