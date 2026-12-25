@@ -186,7 +186,11 @@ func _label(value: String, font_size: int, color: Color = Color.WHITE) -> Label:
 
 
 func _build_secrets_shelf() -> void:
-	var content: VBoxContainer = $Margin/Content
+	# Cards and shelf share one vertical scroll under the fixed
+	# header: with 22 secrets the shelf alone is taller than the
+	# phone screen, and as a sibling of the scroll it squeezed the
+	# contract cards (and the daily Play button) off screen.
+	var content: VBoxContainer = $Margin/Content/Scroll/Column
 	var old: Node = content.get_node_or_null("SecretsShelf")
 	if old != null:
 		content.remove_child(old)
@@ -221,7 +225,6 @@ func _build_secrets_shelf() -> void:
 			column.add_child(row)
 		row.add_child(_secret_card(GameState.SECRET_IDS[index]))
 	content.add_child(shelf)
-	content.move_child(shelf, reset_label.get_index())
 
 
 func _secret_card(secret_id: String) -> PanelContainer:
@@ -280,7 +283,9 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	panel.add_theme_stylebox_override("panel", card_box)
 	cards.add_child(panel)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 4)
+	# The daily card carries a second progress line when a streak is
+	# alive; tighter separation keeps both 88 px buttons on screen.
+	content.add_theme_constant_override("separation", 2 if is_daily else 4)
 	panel.add_child(content)
 	if is_daily:
 		# Reward rides the kicker line: the daily card has two big
@@ -298,7 +303,7 @@ func _create_card(contract: Dictionary, index: int) -> void:
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	content.add_child(description)
-	var progress_text := _label("", 26)
+	var progress_text := _label("", 24 if is_daily else 26)
 	content.add_child(progress_text)
 	var progress := ProgressBar.new()
 	progress.custom_minimum_size.y = 18
@@ -378,10 +383,20 @@ func _refresh() -> void:
 		progress.max_value = target
 		progress.value = current
 		if id == "daily_challenge":
-			# Progress IS today's best wave; the all-time record rides
-			# the same line so the card fits the phone height.
-			progress_text.text = tr("Wave %d / %d • Record: wave %d") % [
-					current, target, GameState.daily_best_wave_ever]
+			# Progress IS today's best wave; the all-time record and
+			# the day streak ride the same line so the card fits the
+			# phone height. A one-day streak is not news yet.
+			var streak: int = GameState.daily_streak_current()
+			if streak >= 2:
+				progress_text.text = tr(
+					"Wave %d / %d • Record: wave %d • Streak: %d days") % [
+						current, target, GameState.daily_best_wave_ever,
+						streak]
+			else:
+				progress_text.text = tr("Wave %d / %d • Record: wave %d") % [
+						current, target, GameState.daily_best_wave_ever]
+			progress_text.add_theme_color_override("font_color",
+					GOLD if streak >= 3 else Color.WHITE)
 		else:
 			progress_text.text = "%d / %d" % [current, target]
 		claim.disabled = claimed or current < target

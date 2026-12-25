@@ -16,6 +16,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Daily streak + contracts screen scroll fix 2026-12-25
+  (rotation lane cubism2, backlog #3): consecutive UTC days with a
+  played daily challenge now count as a streak (same day keeps it,
+  next day grows it, a missed day restarts at 1; counted for
+  showing up, not for the wave), saved in settings.cfg [daily]
+  streak/streak_last_date/streak_best, shown on the gold daily
+  card from 2 days ("Wave x / y - Record: wave z - Streak: n
+  days", gold from 3, RU/EN/SAH) and sent with daily_run
+  analytics (daily_streak/daily_streak_best). A dead streak
+  displays as 0, never as a live series. Screenshot check caught
+  a real layout bug: with 22 secrets the shelf alone is taller
+  than the phone screen and, sitting outside the scroll, it
+  squeezed the contract cards and the daily Play button off
+  screen entirely; cards + shelf now share one vertical scroll
+  under the fixed header, daily card fully on the first screen
+  at 1366x768 and 2400x1080 (screenshots checked by eye,
+  hidden_files/daily-streak/screenshots/ in the goal workspace).
+  Regression: daily_challenge_test streak math/display, and
+  secrets_shelf_test now asserts the Play button fits the first
+  screen. Not published; owner gate stands. Next: cosmetic
+  streak reward only if daily_run analytics show returns (#3
+  remainder), music 6.2 MB ogg owner decision, #1/#4 wait for
+  the PostHog read key, #2 elites stopped for the rebrand.
 - QA gate on 1.0.82 + slim web package, third cut 2026-12-25
   (rotation lane cubism2): full QA bot first run 34/4 -- two
   fails were a real bug, two were a cold/slow VM (classic hit
@@ -2834,8 +2857,8 @@ next game.
 3. [Return tomorrow, remainder] Daily challenge slice and secret
    collection tracking done 2026-12-24 (see Completed). Remainder:
    secrets shelf + second secret done 2026-12-24 (see Completed);
-   a streak
-   counter / cosmetic reward if daily_run analytics show players
+   streak counter done 2026-12-25 (see Completed); cosmetic
+   streak reward only if daily_run analytics show players
    returning for it; more mutators only when the five prove out
    (dash-only damage and double boss are the named candidates).
    Leaderboards only after a backend + privacy decision (same gate

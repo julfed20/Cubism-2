@@ -64,7 +64,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var shelf: Node = screen.get_node_or_null(
-			"Margin/Content/SecretsShelf")
+			"Margin/Content/Scroll/Column/SecretsShelf")
 	_check(shelf != null, "contracts screen must show the secrets shelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
@@ -94,6 +94,17 @@ func _run() -> void:
 				and not text.contains("WHIRLPOOL")
 				and not text.contains("WILDFIRE"),
 				"locked secret names must not be spoiled")
+	# Layout: the daily card's Play button must be on the first
+	# screen (the shelf scrolls below it, never squeezes it out).
+	var play_daily: Control = screen.find_child(
+			"PlayDaily", true, false) as Control
+	_check(play_daily != null, "daily card must have a Play button")
+	if play_daily != null:
+		var rect: Rect2 = play_daily.get_global_rect()
+		_check(rect.position.y >= 0.0
+				and rect.position.y + rect.size.y <= play_daily.get_viewport_rect().size.y + 1.0,
+				"daily Play button must fit the first screen, rect=%s viewport=%s"
+				% [rect, play_daily.get_viewport_rect().size])
 	screen.queue_free()
 	await process_frame
 
@@ -116,7 +127,7 @@ func _run() -> void:
 	root.add_child(screen)
 	await process_frame
 	await process_frame
-	shelf = screen.get_node_or_null("Margin/Content/SecretsShelf")
+	shelf = screen.get_node_or_null("Margin/Content/Scroll/Column/SecretsShelf")
 	if shelf != null:
 		var text: String = _labels_text(shelf)
 		_check(text.contains("22 / 22"), "full shelf must show 22 / 22")

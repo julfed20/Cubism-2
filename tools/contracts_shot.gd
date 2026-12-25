@@ -12,6 +12,10 @@ func _ready() -> void:
 	# In-memory only, so the record line is visible in the shot.
 	GameState.daily_best_wave_today = 4
 	GameState.daily_best_wave_ever = 9
+	var now: int = int(Time.get_unix_time_from_system())
+	GameState.daily_streak = 5
+	GameState.daily_streak_best = 5
+	GameState.daily_streak_last_date = now - now % GameState.CONTRACT_PERIOD_SECONDS
 	var contracts: Node = load("res://scenes/Contracts.tscn").instantiate()
 	add_child(contracts)
 	await get_tree().create_timer(0.8).timeout

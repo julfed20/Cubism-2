@@ -97,6 +97,13 @@ var daily_active_mutator: String = ""
 var daily_best_wave_today: int = 0
 var daily_best_wave_ever: int = 0
 var daily_record_date: int = 0
+# Streak of consecutive UTC days with a played daily challenge.
+# daily_streak_last_date is the period_start of the last played day;
+# the saved counter is only rewritten by the next run, display goes
+# through daily_streak_current() so a dead streak never looks alive.
+var daily_streak: int = 0
+var daily_streak_last_date: int = 0
+var daily_streak_best: int = 0
 # Permanent upgrades bought with banked coins (the coin sink): each level
 # costs base_cost * (level + 1), capped at max_level.
 const UPGRADE_DEFINITIONS: Array[Dictionary] = [
@@ -150,6 +157,9 @@ func load_settings() -> void:
 		daily_best_wave_today = maxi(0, int(config.get_value("daily", "best_wave_today", 0)))
 		daily_best_wave_ever = maxi(0, int(config.get_value("daily", "best_wave_ever", 0)))
 		daily_record_date = maxi(0, int(config.get_value("daily", "record_date", 0)))
+		daily_streak = maxi(0, int(config.get_value("daily", "streak", 0)))
+		daily_streak_last_date = maxi(0, int(config.get_value("daily", "streak_last_date", 0)))
+		daily_streak_best = maxi(0, int(config.get_value("daily", "streak_best", 0)))
 		for definition: Dictionary in UPGRADE_DEFINITIONS:
 			var upgrade_id: String = definition["id"]
 			upgrades[upgrade_id] = clampi(
@@ -385,8 +395,32 @@ func is_daily_mutator(mutator_id: String) -> bool:
 			and daily_active_mutator == mutator_id
 
 
+## Pure streak step: playing again the same UTC day keeps the
+## streak, playing the day after grows it, any gap restarts at 1.
+static func daily_streak_after(last_date: int, streak: int,
+		period_start: int, period_seconds: int) -> int:
+	if last_date == period_start:
+		return maxi(streak, 1)
+	if last_date == period_start - period_seconds:
+		return streak + 1
+	return 1
+
+
+## The streak as the player should see it today: a series whose
+## last played day is older than yesterday is already dead, even
+## though the saved counter is only rewritten by the next run.
+func daily_streak_current() -> int:
+	var now: int = int(Time.get_unix_time_from_system())
+	var period_start: int = now - now % CONTRACT_PERIOD_SECONDS
+	if daily_streak_last_date < period_start - CONTRACT_PERIOD_SECONDS:
+		return 0
+	return daily_streak
+
+
 ## The daily run ended at this wave: update today's and all-time
-## best, advance the daily contract to the best wave reached.
+## best, advance the daily contract to the best wave reached, and
+## step the day streak (counted for showing up, not for the wave:
+## the streak is about coming back tomorrow).
 ## Returns true on a new all-time record. No-op without an armed
 ## challenge, so normal matches can call it unconditionally.
 func record_daily_run(wave: int) -> bool:
@@ -396,6 +430,12 @@ func record_daily_run(wave: int) -> bool:
 	var new_record: bool = wave > daily_best_wave_ever
 	daily_best_wave_today = maxi(daily_best_wave_today, wave)
 	daily_best_wave_ever = maxi(daily_best_wave_ever, wave)
+	var now: int = int(Time.get_unix_time_from_system())
+	var period_start: int = now - now % CONTRACT_PERIOD_SECONDS
+	daily_streak = daily_streak_after(daily_streak_last_date,
+			daily_streak, period_start, CONTRACT_PERIOD_SECONDS)
+	daily_streak_last_date = period_start
+	daily_streak_best = maxi(daily_streak_best, daily_streak)
 	for contract: Dictionary in contracts:
 		if contract["id"] == "daily_challenge":
 			contract["progress"] = clampi(
@@ -593,6 +633,9 @@ func _save_progress() -> Error:
 	config.set_value("daily", "best_wave_today", daily_best_wave_today)
 	config.set_value("daily", "best_wave_ever", daily_best_wave_ever)
 	config.set_value("daily", "record_date", daily_record_date)
+	config.set_value("daily", "streak", daily_streak)
+	config.set_value("daily", "streak_last_date", daily_streak_last_date)
+	config.set_value("daily", "streak_best", daily_streak_best)
 	for definition: Dictionary in UPGRADE_DEFINITIONS:
 		var upgrade_id: String = definition["id"]
 		config.set_value("upgrades", upgrade_id, get_upgrade_level(upgrade_id))

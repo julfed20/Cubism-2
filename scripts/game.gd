@@ -4661,13 +4661,15 @@ func _finish_match(won: bool, reason: String, winner_id: int = -1) -> void:
 		if not GameState.daily_active_mutator.is_empty():
 			var mutator: Dictionary = GameState.daily_mutator_by_id(
 					GameState.daily_active_mutator)
+			GameState.record_daily_run(wave_number)
 			Analytics.track("daily_run", {
 				"mutator": GameState.daily_active_mutator,
 				"wave": wave_number,
 				"target_wave": int(mutator.get("target_wave", 0)),
 				"reached": wave_number >= int(mutator.get("target_wave", 0)),
+				"daily_streak": GameState.daily_streak,
+				"daily_streak_best": GameState.daily_streak_best,
 			})
-			GameState.record_daily_run(wave_number)
 			GameState.clear_daily_challenge()
 	_bank_match_coins()
 	for pair: PortalPair in _portal_pairs.values():

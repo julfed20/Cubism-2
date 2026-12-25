@@ -34,6 +34,9 @@ func _run() -> void:
 	var saved_best_today: int = GameState.daily_best_wave_today
 	var saved_best_ever: int = GameState.daily_best_wave_ever
 	var saved_record_date: int = GameState.daily_record_date
+	var saved_streak: int = GameState.daily_streak
+	var saved_streak_last: int = GameState.daily_streak_last_date
+	var saved_streak_best: int = GameState.daily_streak_best
 	var saved_mode: String = GameState.current_mode
 	var saved_level: int = GameState.current_level
 	NetworkManager.set_mode(NetworkManager.Mode.SINGLE)
@@ -68,6 +71,34 @@ func _run() -> void:
 	_check(int(contract.get("reward", 0)) == int(today["reward"]),
 			"daily contract reward must come from today's mutator")
 
+	# Streak math (pure): same day keeps, yesterday grows, gap or
+	# first ever run restarts at 1.
+	var period: int = GameState.CONTRACT_PERIOD_SECONDS
+	var today_start: int = int(Time.get_unix_time_from_system())
+	today_start -= today_start % period
+	_check(GameState.daily_streak_after(today_start, 4, today_start, period) == 4,
+			"second run the same day must not grow the streak")
+	_check(GameState.daily_streak_after(
+			today_start - period, 4, today_start, period) == 5,
+			"playing the next day must grow the streak")
+	_check(GameState.daily_streak_after(
+			today_start - 2 * period, 4, today_start, period) == 1,
+			"a missed day must restart the streak")
+	_check(GameState.daily_streak_after(0, 0, today_start, period) == 1,
+			"first ever daily run must start the streak at 1")
+	# A dead streak (last played before yesterday) displays as 0
+	# even though the saved counter still holds the old series.
+	GameState.daily_streak = 6
+	GameState.daily_streak_last_date = today_start - 2 * period
+	_check(GameState.daily_streak_current() == 0,
+			"streak older than yesterday must display as dead")
+	GameState.daily_streak_last_date = today_start - period
+	_check(GameState.daily_streak_current() == 6,
+			"yesterday's streak is still alive today")
+	GameState.daily_streak = 0
+	GameState.daily_streak_last_date = 0
+	GameState.daily_streak_best = 0
+
 	# Recording without an armed challenge is a no-op (normal match).
 	GameState.daily_best_wave_today = 0
 	GameState.daily_best_wave_ever = 0
@@ -93,10 +124,15 @@ func _run() -> void:
 	_check(GameState.daily_best_wave_today == 3
 			and GameState.daily_best_wave_ever == 3,
 			"best wave today/ever must track the run")
+	_check(GameState.daily_streak == 1 and GameState.daily_streak_best == 1
+			and GameState.daily_streak_current() == 1,
+			"first recorded run must start the streak")
 	_check(int(_daily_contract()["progress"]) == mini(3, int(today["target_wave"])),
 			"daily contract progress must follow the best wave")
 	_check(not GameState.record_daily_run(2),
 			"a worse run must not claim a new record")
+	_check(GameState.daily_streak == 1,
+			"second run the same day must not grow the streak")
 	_check(GameState.daily_best_wave_today == 3,
 			"a worse run must not lower today's best")
 	GameState.record_daily_run(int(today["target_wave"]) + 4)
@@ -171,6 +207,9 @@ func _run() -> void:
 	GameState.daily_best_wave_today = saved_best_today
 	GameState.daily_best_wave_ever = saved_best_ever
 	GameState.daily_record_date = saved_record_date
+	GameState.daily_streak = saved_streak
+	GameState.daily_streak_last_date = saved_streak_last
+	GameState.daily_streak_best = saved_streak_best
 	GameState.current_mode = saved_mode
 	GameState.current_level = saved_level
 	GameState._save_progress()
