@@ -29,6 +29,11 @@ The isometric-obstacle pass left four visible debts on the
    Floor groups are mean-normalised, dark grid lines are blended
    toward the local texture and tile edges are cross-faded.
 
+v3 (2026-12-26): winter city street checkerboarded with
+hard-edged pure-white snow blobs (winterized markings/sidewalk)
+and snow roofs were flat white rectangles; both are shadowed
+blue-grey snow now.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -49,6 +54,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TILE = 50
 MARKER = ("rootring_visual_debts", "v1-2026-12-25")
 MARKER2 = ("rootring_visual_debts_v2", "v2-2026-12-26")
+MARKER3 = ("rootring_visual_debts_v3", "v3-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -498,6 +504,71 @@ def fix_desert_v2():
     print(path, "v2 fixed")
 
 
+# ------------------------------------------------------------- v3 pass
+def mute_snow_patches(rgb):
+    """Winterize turned road markings and sidewalk highlights into
+    hard-edged pure-white blobs; alternating 60/70 sidewalk tiles
+    then checkerboard the whole winter city (promo frames
+    04/05/06, 2026-12-26).  Pull near-white pixels down to
+    shadowed blue-grey snow and soften the patch borders so the
+    street reads as one snowy surface, markings still visible."""
+    out = rgb.copy()
+    l = lum(out)
+    excess = np.clip((l - 164) / 78, 0, 1)[..., None]
+    shadowed = out * 0.78 + np.array([-8, -2, 12.0])
+    out = out * (1 - excess * 0.92) + shadowed * excess * 0.92
+    soft = ndimage.gaussian_filter(out, sigma=(1.1, 1.1, 0),
+                                   mode="wrap")
+    edge = np.clip(np.abs(lum(out) - lum(soft)) / 55, 0, 1)
+    w = (edge * 0.55)[..., None]
+    out = out * (1 - w) + soft * w
+    out += noise_field(1.0, 4.0)[..., None] \
+        * np.array([0.9, 0.95, 1.0])
+    return edge_blend(out, 0.55)
+
+
+def fix_city_v3():
+    path = "sprites/winter/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER3[0]) == MARKER3[1] and "--force" not in sys.argv:
+        print(path, "v3 already done")
+        return
+    arr = np.array(im).astype(float)
+    # Street floor: asphalt/markings (row 0) and pale sidewalk
+    # blocks (row 4) carry the white-blob checkerboard.
+    for y in (0, 4):
+        for x in range(9):
+            t = tile(arr, x, y)
+            t[..., :3] = mute_snow_patches(t[..., :3])
+    # Snow lawn plazas (row 6, lum ~232) glare as white
+    # rectangles against asphalt in the BR frames; shadow them
+    # toward the street snow so the city reads as one surface.
+    for x in range(8):
+        t = tile(arr, x, 6)
+        rgb = t[..., :3] * 0.92 + np.array([-6, -2, 6.0])
+        t[..., :3] = edge_blend(rgb, 0.55)
+    normalise_group(arr, [(x, 0) for x in range(9)], pull=0.30)
+    normalise_group(arr, [(x, 4) for x in range(9)], pull=0.60)
+    # Snow roofs (row 2) were flat lum-239 rectangles in the BR
+    # flight frame: shadowed snow with texture, no blank white.
+    for x in range(9):
+        t = tile(arr, x, 2)
+        rgb = t[..., :3] * 0.87 + np.array([-10, -4, 8.0])
+        rgb += noise_field(1.0, 7.0)[..., None] \
+            * np.array([0.85, 0.92, 1.0])
+        t[..., :3] = degrid(rgb, noise_amp=3.0)
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER)
+    meta.add_text(*MARKER2)
+    meta.add_text(*MARKER3)
+    Image.fromarray(arr.astype(np.uint8), "RGBA").save(
+        ROOT / path, pnginfo=meta)
+    print(path, "v3 fixed")
+
+
 def check():
     ok = True
 
@@ -547,6 +618,23 @@ def check():
     smeans = [lum(tile(d, x, y)[..., :3]).mean() for x, y in sand]
     expect(max(smeans) - min(smeans) < 8,
            f"desert sand mean spread {max(smeans) - min(smeans):.1f}")
+    # v3: winter city street must not checkerboard with
+    # pure-white snow blobs, snow roofs must not be blank white.
+    wcity, _ = load("sprites/winter/city_tiles.png")
+    wc = np.array(wcity).astype(float)
+    for y in (0, 4):
+        white = [float((lum(tile(wc, x, y)[..., :3]) > 225).mean())
+                 for x in range(9)]
+        expect(max(white) < 0.02,
+               f"winter city row {y} white-blob frac {max(white):.3f}")
+    roof_means = [lum(tile(wc, x, 2)[..., :3]).mean()
+                  for x in range(9)]
+    lawn_means = [lum(tile(wc, x, 6)[..., :3]).mean()
+                  for x in range(8)]
+    expect(max(lawn_means) < 224,
+           f"winter city snow lawn mean {max(lawn_means):.1f}")
+    expect(max(roof_means) < 228,
+           f"winter city snow roof mean {max(roof_means):.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -562,6 +650,7 @@ def main():
     fix_city_v2(winter=False)
     fix_city_v2(winter=True)
     fix_desert_v2()
+    fix_city_v3()
     return check()
 
 

@@ -52,7 +52,7 @@ func _ready() -> void:
 	# Stage on the most open ground the map offers instead: grid
 	# search scoring clear points around each candidate.
 	var best_spot := player.global_position
-	var best_score := -1
+	var best_score := -100000
 	for gx in range(-12, 13):
 		for gy in range(-12, 13):
 			var cand := Vector2(gx * 90.0, gy * 90.0)
@@ -67,9 +67,15 @@ func _ready() -> void:
 					if _is_grass(game,
 							cand + Vector2(ox * 90.0, oy * 90.0)):
 						score += 1
+					elif abs(oy) <= 3:
+						# Non-grass inside the landscape frame (house
+						# floor at the left edge, 2026-12-26 reshoot)
+						# must outweigh extra grass outside it.
+						score -= 12
 			if score > best_score:
 				best_score = score
 				best_spot = cand
+	print("PROMOSHOT spot ", best_spot, " score ", best_score)
 	player.global_position = best_spot
 	player.camera.reset_smoothing()
 	await get_tree().physics_frame

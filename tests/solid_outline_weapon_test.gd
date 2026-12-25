@@ -373,6 +373,39 @@ func _run() -> void:
 			"desert motif stamps identical again (%f)"
 			% (stamp_diff / 2500.0))
 
+	# Visual debts v3 2026-12-26: winter city street checkerboarded
+	# with hard-edged pure-white snow blobs (winterized markings /
+	# sidewalk) and snow roofs were flat white rectangles.  Street
+	# tiles must carry almost no near-white pixels, roofs must sit
+	# at shadowed-snow luminance.
+	var winter_city_img: Image = (load(
+			"res://sprites/winter/city_tiles.png")
+			as Texture2D).get_image()
+	if winter_city_img.is_compressed():
+		winter_city_img.decompress()
+	for street_y: int in [0, 4]:
+		for street_x: int in range(9):
+			var white := 0
+			for y in range(50):
+				for x in range(50):
+					var c := winter_city_img.get_pixel(
+							street_x * 50 + x, street_y * 50 + y)
+					if (c.r + c.g + c.b) / 3.0 > 0.88:
+						white += 1
+			_check(white < 50,
+					"winter city (%d,%d) white-blob px %d"
+					% [street_x, street_y, white])
+	for snow_roof_x: int in range(9):
+		var snow_total := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_city_img.get_pixel(
+						snow_roof_x * 50 + x, 100 + y)
+				snow_total += (c.r + c.g + c.b) / 3.0
+		_check(snow_total / 2500.0 < 0.89,
+				"winter city snow roof (%d,2) blank white (%f)"
+				% [snow_roof_x, snow_total / 2500.0])
+
 	# --- 2. Weapon in front of armor. ---
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \
 			.instantiate() as GamePlayer
