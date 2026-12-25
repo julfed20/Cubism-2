@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Localization completeness gate 2026-12-25 (rotation lane cubism2):
+  audit of every player-facing string against the RU/SAH dictionaries
+  found silent English fallbacks -- SAH players got English DASH and
+  JUMP! buttons, the landing-shield label, the noise-lure HUD line and
+  the FPS placeholder; RU+SAH both missed "Now playing:", the
+  exploder ring warning, the Amber coin name and the four armor
+  descriptions. All filled in (SAH dash is now \u042b\u0421\u0422\u0410\u041d\u042b\u042b). New
+  tests/localization_completeness_test.gd scans tr()/
+  translate_message()/TranslationServer.translate() literals,
+  match_status assignments, scene text properties and the
+  item/perk/contract name-description tables, and fails run_all if
+  any key is missing or empty in RU or SAH (358 keys, allowlist:
+  ROOTRING brand, HUD placeholder, version label). run_all ALL
+  TESTS PASS; screenshots 2400x1080 checked by eye (Settings RU with
+  no English fallback, HUD SAH with the dash button in Sakha,
+  hidden_files/localization-gate/screenshots/ in the goal workspace,
+  harness tools/localization_shot.tscn). Not published; owner gate
+  stands (online PC+phone). Next: music 6.2 MB ogg owner decision;
+  #1/#4 wait for the PostHog read key, #2 elites stopped.
+
 - Water tile variants 2026-12-25 (rotation lane cubism2, spec
   hidden_files/lane-20261225-1900/water-tile-variants-spec.md):
   the ROOTRING retexture had left a big white lily flower on the
