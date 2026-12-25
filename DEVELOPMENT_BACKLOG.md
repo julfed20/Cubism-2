@@ -16,6 +16,20 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Slim web package, first cut 2026-12-25 (rotation lane cubism2,
+  CrazyGames <50 MB): measured a real Web release export --
+  76 MB unpacked (wasm 38 + pck 37), 45 MB zip. Biggest pck chunk
+  was the two photographic menu backdrops imported lossless:
+  menu_bg_warm 2.93 MB + menu_bg_winter 2.77 MB in the package
+  from 0.7 MB source JPGs. Both now lossy import (mode=1, q0.85;
+  0.58/0.52 MB), desert_preview card lossy q0.8 (0.43 -> 0.09 MB,
+  it was the only preview not VRAM/lossy). Re-export: pck 33 MB,
+  zip 40 MB, unpacked 71 MB. Menu screenshot 2400x1080 checked by
+  eye -- no visible artifacts behind UI. perf_assets_test guards
+  the lossy modes; run_all ALL TESTS PASS. Remainder for later
+  cuts: music (~4 MB of ogg in pck), menu hero/boss art, tilesets
+  stay lossless (measured VRAM blow-up 2026-12-23). Not published;
+  owner gate (online PC+phone) still stands.
 - Web online gate in the menu 2026-12-25 (rotation lane cubism2,
   next piece after analytics attribution): the browser build has
   no online transport, but the main menu still showed live Find

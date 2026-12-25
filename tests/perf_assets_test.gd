@@ -95,6 +95,19 @@ func _run() -> void:
 				lossless_path + ".import")
 		_check(import_text.contains("compress/mode=0"),
 				lossless_path + " must stay lossless (mode=0)")
+	# Full-screen menu backdrops and the desert card are photographic:
+	# lossless import shipped them at 2.93 + 2.77 MB in the web .pck
+	# (source JPGs are 0.7 MB), the biggest single chunk of the
+	# 37 MB package CrazyGames wants slim. Lossy (mode=1, q0.85/0.8)
+	# keeps them behind UI/cards where WebP artifacts do not read.
+	for lossy_path: String in [
+			"res://sprites/ui/menu_bg_warm.jpg",
+			"res://sprites/ui/menu_bg_winter.jpg",
+			"res://sprites/maps/desert_preview.png"]:
+		var import_text: String = FileAccess.get_file_as_string(
+				lossy_path + ".import")
+		_check(import_text.contains("compress/mode=1"),
+				lossy_path + " must stay lossy (mode=1, web package size)")
 	# Web ships both VRAM variants: mobile browsers often lack S3TC.
 	_check(presets.contains(
 			"vram_texture_compression/for_mobile=true"),
