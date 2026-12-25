@@ -62,33 +62,17 @@ func _run() -> void:
 			"application/run/max_fps", 0)) == 60,
 			"max_fps must stay 60 (battery/heat on 120 Hz phones)")
 
-	# VRAM compression (ETC2/ASTC on Android, S3TC/BPTC on desktop)
-	# only where it shrinks the shipped package: opaque photo-like
-	# backdrops/cards/previews and the glowing portal sheet. Flat
-	# pixel-art atlases, the plane and UI icons stay lossless --
+	# No VRAM compression (mode=2) anywhere since 2026-12-25: the
+	# web package ships BOTH VRAM variants (S3TC + ETC2, BPTC +
+	# ASTC), so the lobby backdrops alone cost 2.71 MB in the .pck
+	# and the portal sheet 1.33 MB. Photo/painted art is lossy
+	# (below); flat pixel-art atlases and UI icons stay lossless --
 	# measured 2026-12-23, ASTC made tileset.png 161 KB -> 1.29 MB
 	# in the package because block compression ignores flat colour.
-	for vram_path: String in [
-			"res://sprites/lobby_bg.jpg",
-			"res://sprites/winter/lobby_bg.jpg",
-			"res://sprites/maps/city_preview.png",
-			"res://sprites/winter/city_preview.png",
-			"res://sprites/maps/island_preview.png",
-			"res://sprites/winter/island_preview.png",
-			"res://sprites/modes/classic.png",
-			"res://sprites/modes/battle_royale.png",
-			"res://sprites/winter/classic.png",
-			"res://sprites/winter/battle_royale.png",
-			"res://sprites/effects/portal_animation.png"]:
-		var import_text: String = FileAccess.get_file_as_string(
-				vram_path + ".import")
-		_check(import_text.contains("compress/mode=2"),
-				vram_path + " must stay VRAM-compressed (mode=2)")
 	for lossless_path: String in [
 			"res://sprites/tileset.png",
 			"res://sprites/city_tiles.png",
 			"res://sprites/island_tiles.png",
-			"res://sprites/plane_top.png",
 			"res://sprites/ui/mobile_controls_icons.png",
 			"res://sprites/hero_sheet.png"]:
 		var import_text: String = FileAccess.get_file_as_string(
@@ -100,10 +84,35 @@ func _run() -> void:
 	# (source JPGs are 0.7 MB), the biggest single chunk of the
 	# 37 MB package CrazyGames wants slim. Lossy (mode=1, q0.85/0.8)
 	# keeps them behind UI/cards where WebP artifacts do not read.
+	# Second slim slice 2026-12-25 (measured .pck 33.6 -> 26.8 MB):
+	# lobby backdrops and map/mode cards q0.85; portal sheet, menu
+	# hero/logo/boss art and the BR plane q0.9. Menu screenshot
+	# checked at 2400x1080 -- no visible artifacts behind UI.
 	for lossy_path: String in [
 			"res://sprites/ui/menu_bg_warm.jpg",
 			"res://sprites/ui/menu_bg_winter.jpg",
-			"res://sprites/maps/desert_preview.png"]:
+			"res://sprites/maps/desert_preview.png",
+			"res://sprites/lobby_bg.jpg",
+			"res://sprites/winter/lobby_bg.jpg",
+			"res://sprites/maps/city_preview.png",
+			"res://sprites/winter/city_preview.png",
+			"res://sprites/maps/island_preview.png",
+			"res://sprites/winter/island_preview.png",
+			"res://sprites/modes/classic.png",
+			"res://sprites/winter/classic.png",
+			"res://sprites/modes/battle_royale.png",
+			"res://sprites/winter/battle_royale.png",
+			"res://sprites/effects/portal_animation.png",
+			"res://sprites/ui/menu_hero.png",
+			"res://sprites/ui/menu_hero_winter.png",
+			"res://sprites/ui/rootring_logo.png",
+			"res://sprites/ui/menu_logo.png",
+			"res://sprites/ui/menu_boss.png",
+			"res://sprites/ui/menu_boss_winter.png",
+			"res://sprites/plane_top.png",
+			"res://sprites/winter/plane_top.png",
+			"res://sprites/plane_side.png",
+			"res://sprites/winter/plane_side.png"]:
 		var import_text: String = FileAccess.get_file_as_string(
 				lossy_path + ".import")
 		_check(import_text.contains("compress/mode=1"),

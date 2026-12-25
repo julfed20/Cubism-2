@@ -3,23 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buk8gwo3eqklx"
-path.s3tc="res://.godot/imported/battle_royale.png-0f1aefa8f2ef2828d83352967ba990f5.s3tc.ctex"
-path.etc2="res://.godot/imported/battle_royale.png-0f1aefa8f2ef2828d83352967ba990f5.etc2.ctex"
+path="res://.godot/imported/battle_royale.png-0f1aefa8f2ef2828d83352967ba990f5.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://sprites/modes/battle_royale.png"
-dest_files=["res://.godot/imported/battle_royale.png-0f1aefa8f2ef2828d83352967ba990f5.s3tc.ctex", "res://.godot/imported/battle_royale.png-0f1aefa8f2ef2828d83352967ba990f5.etc2.ctex"]
+dest_files=["res://.godot/imported/battle_royale.png-0f1aefa8f2ef2828d83352967ba990f5.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
