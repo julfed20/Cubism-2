@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- ROOTRING winter floor atlas fix 2026-12-25 (rotation lane cubism2,
+  next piece after promo package): winter combat showed green
+  checker floor and green-backed mountain tiles on snow because the
+  warm ROOTRING floor (about 125,160,87) slipped past
+  tools/generate_winter_tiles.py's old acid-green thresholds.
+  Generator now classifies the warm meadow (saturation-capped, so
+  canopy stays spruce), dark forest-floor shadow around stumps, and
+  dark teal pond water (icy, floes); canopy blends toward spruce
+  instead of a flat teal fill; snowfield shading is fine-grained
+  (no dash wallpaper). All four winter atlases regenerated from the
+  current summer atlases (--atlases-only, promo cards/decor
+  untouched, no black outline baked back). Regression in
+  tests/winter_event_test.gd: warm-meadow pixels <0.5% of each
+  winter atlas. Screenshot 2400x1080 checked by eye:
+  hidden_files/winter-floor-atlas/screenshots/ +
+  tools/screenshots/rootring-winter-floor.jpg. Observed, not fixed
+  here: flat procedural Christmas tree decor and greenish hero
+  face on the winter sheet stand out against the new art.
+  NOT published -- owner gate (online PC + phone first).
+
 - ROOTRING promo package 2026-12-25 (rotation lane cubism2, owner
   queue after graphics redo 8989704 / v1.0.70): juicy store-style
   screenshots from real renders (winter menu, koryagi ring combat

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Generate the New Year / winter event art from the summer art.
-After regenerating, re-run tools/bake_obstacle_outlines.py so the
-black silhouette outlines are painted back into the atlas.
+Do NOT bake obstacle outlines back in: the owner removed the black
+outline everywhere on 2026-12-25; obstacles read by volume/shadow.
+Use --atlases-only to regenerate just the four map atlases without
+touching the ROOTRING promo cards/decor that replaced the generated
+previews, mode cards and hand-drawn winter sprites.
 
 Outputs (sprites/winter/):
   island_tiles.png, city_tiles.png, grass_tiles.png  -- winter map atlases
@@ -42,17 +45,32 @@ def _mix(a, b, t):
 def _winter_pixel(r, g, b, x, y):
     n = _hash(x, y)
     lum = 0.299 * r + 0.587 * g + 0.114 * b
+    # --- pond water (dark teal-green, blue close to green) -------------
+    # Spruce canopy has blue far below green, so this cannot eat trees.
+    if b >= g - 24 and b > r + 8 and g < 130 and r < 100:
+        col = _mix((r, g, b), (150, 205, 240), 0.55)
+        if _hash(x // 9, y // 6) > 0.84:
+            col = _mix(col, (232, 246, 255), 0.55)  # ice floe
+        return col
     # --- foliage / grass -------------------------------------------------
     if g > r + 12 and g >= b + 4:
-        if g > 140 and r < 70:
-            # Meadow grass (the atlases' base green) -> snowfield,
-            # blade texture kept as pale blue shading.
-            t = min(1.0, max(0.0, (g - 140) / 60.0))
-            col = _mix((205, 230, 248), (249, 252, 255), t)
+        # Meadow grass (the atlases' base green) -> snowfield, blade
+        # texture kept as pale blue shading. Two palettes exist: the
+        # old acid green (g>140, r<70) and the ROOTRING warm floor
+        # (about 125,160,87: mid saturation, g-r>=18, g-b>=45).
+        # Canopy leaves are darker and more saturated, so the warm
+        # rule's saturation cap keeps trees spruce instead of snow.
+        warm_meadow = (g >= 118 and g - r >= 18 and g - b >= 45
+                       and r >= 70 and (g - b) / max(g, 1) <= 0.58)
+        if (g > 140 and r < 70) or warm_meadow:
+            t = min(1.0, max(0.0, (g - 118) / 82.0))
+            col = _mix((228, 241, 251), (249, 252, 255), t)
             if n > 0.98:
                 col = (255, 255, 255)  # sparkle
-            elif _hash(x // 6, y // 4) < 0.10:
-                col = _mix(col, (176, 206, 236), 0.45)  # drift shadow
+            elif _hash(x // 3, y // 2) < 0.08:
+                # Fine drift shading only: coarse blocks read as a
+                # regular dash wallpaper on the snowfield.
+                col = _mix(col, (196, 220, 242), 0.20)
             return col
         if g > 140:
             # Light deciduous canopy -> frosted, snow-laden tree.
@@ -62,13 +80,20 @@ def _winter_pixel(r, g, b, x, y):
             return col
         if g >= 112 and r >= 44:
             # Forest floor under the pines/mountains -> snow in shadow.
-            return _mix((r, g, b), (220, 238, 248), 0.58)
+            return _mix((r, g, b), (224, 240, 249), 0.85)
+        if g < 118 and r >= 44 and g - r <= 28 and b < 48:
+            # Dark forest-floor shadow painted around stumps/rocks:
+            # muted olive, not canopy (canopy green leads red by more).
+            return _mix((r, g, b), (222, 238, 248), 0.82)
         if r < 85 and b < 110:
             # Dark/mid tree green -> deep spruce with snow dusting.
+            # Blend instead of replacing: a flat spruce fill turned
+            # hedge/canopy obstacle tiles into textureless teal slabs.
             scale = 0.55 + lum / 220.0
-            col = (int(26 * scale), int(92 * scale), int(74 * scale))
-            if _hash(x // 2, y // 2) > 0.93:
-                col = _mix(col, (240, 248, 255), 0.7)
+            spruce = (int(26 * scale), int(92 * scale), int(74 * scale))
+            col = _mix((r, g, b), spruce, 0.45)
+            if _hash(x // 2, y // 2) > 0.90:
+                col = _mix(col, (240, 248, 255), 0.55)
             return col
         # Mid grass / bushes -> frosted mint snow.
         col = _mix((r, g, b), (214, 238, 238), 0.62)
@@ -104,7 +129,10 @@ def _winter_pixel(r, g, b, x, y):
 
 
 def _is_ground_or_water(r, g, b):
-    return (g > r + 12 and g > 140 and r < 70) or (b > r + 28 and b > g + 8)
+    warm_meadow = (g >= 118 and g - r >= 18 and g - b >= 45
+                   and r >= 70 and (g - b) / max(g, 1) <= 0.58)
+    return ((g > r + 12 and g > 140 and r < 70) or warm_meadow
+            or (b > r + 28 and b > g + 8))
 
 
 def winterize(src_path, dst_path, snow_caps=False, gentle=0.0, max_size=None):
@@ -245,6 +273,7 @@ def gift():
 
 
 def main():
+    import sys
     os.makedirs(OUT, exist_ok=True)
     winterize(os.path.join(ROOT, "sprites/island_tiles.png"),
               os.path.join(OUT, "island_tiles.png"), snow_caps=True)
@@ -254,6 +283,8 @@ def main():
               os.path.join(OUT, "grass_tiles.png"), snow_caps=False)
     winterize(os.path.join(ROOT, "sprites/tileset.png"),
               os.path.join(OUT, "tileset.png"), snow_caps=True)
+    if "--atlases-only" in sys.argv:
+        return
     winterize(os.path.join(ROOT, "sprites/maps/island_preview.png"),
               os.path.join(OUT, "island_preview.png"), gentle=0.15)
     winterize(os.path.join(ROOT, "sprites/maps/city_preview.png"),

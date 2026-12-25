@@ -64,6 +64,43 @@ func _check_winter_art_exists() -> void:
 			WinterTheme.SNOWMAN, WinterTheme.GIFT]:
 		_check(sprite != null and sprite.get_width() > 0,
 			"Winter sprite missing")
+	_check_no_summer_meadow_in_winter_atlases()
+
+
+func _check_no_summer_meadow_in_winter_atlases() -> void:
+	# Regression 2026-12-25: the ROOTRING warm floor (about
+	# 125,160,87) slipped past the winter generator's old acid-green
+	# thresholds, so winter maps showed green checker floor and
+	# green-backed mountain tiles on the snow. The winter atlases
+	# must contain almost no warm-meadow pixels (spruce canopy is
+	# darker/more saturated and does not match this rule).
+	for winter_path: String in [
+			"res://sprites/winter/island_tiles.png",
+			"res://sprites/winter/tileset.png",
+			"res://sprites/winter/city_tiles.png",
+			"res://sprites/winter/grass_tiles.png"]:
+		var tex: Texture2D = load(winter_path) as Texture2D
+		_check(tex != null, "Winter atlas does not load: " + winter_path)
+		if tex == null:
+			continue
+		var img: Image = tex.get_image()
+		var opaque: int = 0
+		var meadow: int = 0
+		for y: int in range(0, img.get_height(), 2):
+			for x: int in range(0, img.get_width(), 2):
+				var c: Color = img.get_pixel(x, y)
+				if c.a <= 0.04:
+					continue
+				opaque += 1
+				var r: float = c.r * 255.0
+				var g: float = c.g * 255.0
+				var b: float = c.b * 255.0
+				if g >= 118.0 and g - r >= 18.0 and g - b >= 45.0 \
+						and r >= 70.0 and (g - b) / maxf(g, 1.0) <= 0.58:
+					meadow += 1
+		_check(opaque > 0 and float(meadow) / float(opaque) < 0.005,
+			"Winter atlas still has summer meadow floor: %s %d/%d"
+			% [winter_path, meadow, opaque])
 
 
 
