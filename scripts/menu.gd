@@ -49,6 +49,7 @@ func _ready() -> void:
 	pop.parallel().tween_property(subtitle, "scale", Vector2.ONE * 1.06, 0.18) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	pop.tween_property(subtitle, "scale", Vector2.ONE, 0.09)
+	_apply_online_availability(NetworkManager.online_supported())
 
 
 func _build_title_extrude() -> void:
@@ -77,10 +78,38 @@ func _build_title_extrude() -> void:
 func _on_compaign_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/LevelSelect.tscn")
 
+## Browser build has no online transport (ENet/UDP do not exist in a
+## Godot web export): say so right in the menu instead of letting the
+## player tap Find Match / Create Room into a dead screen. The note
+## label carries the same translated string the room screens use.
+func _apply_online_availability(supported: bool) -> void:
+	for button_name: String in ["JoinRoom", "CreateRoom"]:
+		var button := get_node_or_null(
+			"Center/Buttons/RowOnline/" + button_name) as Button
+		if button != null:
+			button.disabled = not supported
+			button.tooltip_text = "" if supported else tr(
+				NetworkManager.STATUS_WEB_UNSUPPORTED)
+			# CandyFace ignores the disabled state, so dim the whole
+			# button (rgb only -- the entrance tween owns alpha).
+			button.modulate = Color.WHITE if supported \
+				else Color(0.52, 0.55, 0.6)
+	var note := get_node_or_null("Center/Buttons/OnlineNote") as Label
+	if note != null:
+		note.visible = not supported
+	# The note row must not push Settings off the bottom on a
+	# 1080-tall screen: give its height back from the logo spacer.
+	title.custom_minimum_size.y = 200.0 if supported else 165.0
+
+
 func _on_join_room_pressed() -> void:
+	if not NetworkManager.online_supported():
+		return
 	get_tree().change_scene_to_file("res://scenes/JoinRoom.tscn")
 
 func _on_create_room_pressed() -> void:
+	if not NetworkManager.online_supported():
+		return
 	get_tree().change_scene_to_file("res://scenes/CreateRoom.tscn")
 
 func _on_settings_pressed() -> void:

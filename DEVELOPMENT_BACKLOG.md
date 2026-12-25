@@ -16,6 +16,28 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Web online gate in the menu 2026-12-25 (rotation lane cubism2,
+  next piece after analytics attribution): the browser build has
+  no online transport, but the main menu still showed live Find
+  Match / Create Room buttons leading into dead room screens;
+  JoinRoom let the player tap mode/map cards and Play, and
+  CreateRoom's network-error handler re-enabled Create on web.
+  Now the menu itself disables and dims both online buttons
+  (CandyFace ignores the disabled state, so rgb dimming) with a
+  one-line translated note under them ("Online play: Windows /
+  Android version", RU/SAH added; logo spacer shrinks so Settings
+  stays on a 1080-tall screen), JoinRoom disables every card and
+  Play (Back stays live, status explanation survives language
+  switches), and CreateRoom disables the whole form and only
+  re-enables Create after an error where online can work.
+  Regression checks in main_menu_test + online_reliability_test,
+  run_all ALL TESTS PASS, screenshot 2400x1080 checked by eye
+  (tools/screenshots/rootring-web-online-gate.jpg, harness
+  tools/web_online_gate_shot). NOT published -- owner gate
+  (online PC + phone first); phone/online not checked by this
+  lane. Next: slim web export <50 MB for CrazyGames
+  (deadline 2027-01-10), QA bot on current main.
+
 - Analytics early-stage attribution 2026-12-25 (rotation lane
   cubism2, owner plan analytics-attribution-plan.md): every event
   now carries a random per-launch `session` id and a `source` tag

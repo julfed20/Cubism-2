@@ -62,6 +62,26 @@ func _run() -> void:
 			_check(settings.modulate.a > 0.99,
 				"Settings entrance stuck at alpha %.2f under pause"
 				% settings.modulate.a)
+		# Browser build has no online: Find Match / Create Room must
+		# be off in the menu itself, with the translated explanation
+		# visible -- not tappable into a dead room screen.
+		var join_button := menu.find_child("JoinRoom", true, false) as Button
+		var create_button := menu.find_child("CreateRoom", true, false) as Button
+		var online_note := menu.find_child("OnlineNote", true, false) as Label
+		_check(join_button != null and create_button != null,
+			"Online buttons missing from menu")
+		_check(online_note != null, "OnlineNote label missing from menu")
+		if join_button != null and create_button != null and online_note != null:
+			menu.call("_apply_online_availability", false)
+			_check(join_button.disabled, "Find Match stays live on web")
+			_check(create_button.disabled, "Create Room stays live on web")
+			_check(online_note.visible, "Web online note not shown")
+			_check(online_note.text.length() > 20,
+				"Web online note lost its explanation: " + online_note.text)
+			menu.call("_apply_online_availability", true)
+			_check(not join_button.disabled, "Find Match off on desktop")
+			_check(not create_button.disabled, "Create Room off on desktop")
+			_check(not online_note.visible, "Web online note shown on desktop")
 		menu.queue_free()
 	print("Main menu regression failures: %d" % failures)
 	quit(1 if failures > 0 else 0)

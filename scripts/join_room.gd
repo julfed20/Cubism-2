@@ -29,8 +29,22 @@ func _ready() -> void:
 	map_option.add_item("Desert")
 	map_option.select(0)
 	_show_modes()
-	if not NetworkManager.online_supported():
-		status_label.text = tr(NetworkManager.STATUS_WEB_UNSUPPORTED)
+	_apply_online_gate(NetworkManager.online_supported())
+
+
+## Browser build: online cannot work at all, so the mode/map cards
+## and Play must be visibly off (Back stays live) and the status
+## line must keep saying why -- _show_modes/_show_maps used to wipe
+## the explanation and leave tappable cards leading to a dead Play.
+func _apply_online_gate(supported: bool) -> void:
+	if supported:
+		return
+	for node: Node in find_children("*", "BaseButton", true, false):
+		var button := node as BaseButton
+		if button.name != "Back":
+			button.disabled = true
+	map_option.disabled = true
+	status_label.text = tr(NetworkManager.STATUS_WEB_UNSUPPORTED)
 
 
 func _on_island_pressed() -> void:
@@ -56,6 +70,9 @@ func _on_battle_royale_pressed() -> void:
 
 
 func _on_play_pressed() -> void:
+	if not NetworkManager.online_supported():
+		_apply_online_gate(false)
+		return
 	var selected_map: String = map_option.get_item_text(map_option.selected)
 	print("[JoinRoom] Play pressed. mode=", selected_mode, " map=", selected_map)
 	if selected_mode.is_empty():
@@ -122,3 +139,6 @@ func _on_language_changed(_language_code: String) -> void:
 		_show_modes()
 	if searching:
 		status_label.text = tr("Searching for players…")
+	# _show_modes/_show_maps rewrite the status line; on web the
+	# unsupported explanation must win, in the new language.
+	_apply_online_gate(NetworkManager.online_supported())

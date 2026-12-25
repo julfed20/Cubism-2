@@ -49,6 +49,7 @@ func _run() -> void:
 		"Waiting for players… Friend: Find Match → %s → %s → Play",
 		"Connected! Waiting for the host to start…",
 		"Players ready: %d. Press Start Game!",
+		"Online play: Windows / Android version",
 	]
 	var translations: Dictionary = LanguageManager.TRANSLATIONS
 	for lang: String in ["ru", "sah"]:
@@ -69,4 +70,48 @@ func _run() -> void:
 		"create_room guards empty OID")
 	_check(not nm_source.contains("_reconnect_attempted"),
 		"old infinite-reconnect flag is gone")
+	# Web gate on the room screens themselves: every control that
+	# starts online play is off, Back stays live, and a network
+	# error must not resurrect Create (it used to re-enable it).
+	var join_scene: PackedScene = load("res://scenes/JoinRoom.tscn")
+	_check(join_scene != null, "JoinRoom scene failed to load")
+	if join_scene != null:
+		var join_room: Control = join_scene.instantiate() as Control
+		root.add_child(join_room)
+		await process_frame
+		join_room.call("_apply_online_gate", false)
+		for node: Node in join_room.find_children("*", "BaseButton", true, false):
+			var button := node as BaseButton
+			if button.name == "Back":
+				_check(not button.disabled, "JoinRoom Back disabled on web")
+			else:
+				_check(button.disabled,
+					"JoinRoom %s stays live on web" % button.name)
+		var join_status := join_room.get_node_or_null("Status") as Label
+		_check(join_status != null and join_status.text.length() > 20,
+			"JoinRoom web status explanation missing")
+		join_room.queue_free()
+		await process_frame
+	var create_scene: PackedScene = load("res://scenes/CreateRoom.tscn")
+	_check(create_scene != null, "CreateRoom scene failed to load")
+	if create_scene != null:
+		var create_room: Control = create_scene.instantiate() as Control
+		root.add_child(create_room)
+		await process_frame
+		create_room.call("_apply_online_gate", false)
+		var create_button := create_room.find_child("Create", true, false) as Button
+		var back_button := create_room.find_child("Back", true, false) as Button
+		_check(create_button != null and create_button.disabled,
+			"Create stays live on web")
+		_check(back_button != null and not back_button.disabled,
+			"CreateRoom Back disabled on web")
+		# The error handler re-enables Create only where online
+		# can work; pin that line (desktop test cannot fake web).
+		var create_source: String = FileAccess.get_file_as_string(
+			"res://scripts/create_room.gd")
+		_check(create_source.contains(
+			"create_button.disabled = not NetworkManager.online_supported()"),
+			"CreateRoom error handler can resurrect Create on web")
+		create_room.queue_free()
+		await process_frame
 	quit(0 if failures == 0 else 1)

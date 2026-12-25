@@ -27,13 +27,27 @@ func _ready() -> void:
 	NetworkManager.network_error.connect(_on_network_error)
 	NetworkManager.status_changed.connect(_on_status_changed)
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	if not NetworkManager.online_supported():
-		status_label.text = tr(NetworkManager.STATUS_WEB_UNSUPPORTED)
-		create_button.disabled = true
+	_apply_online_gate(NetworkManager.online_supported())
 	LanguageManager.language_changed.connect(_on_language_changed)
 
 
+## Browser build: the whole form is off (Back stays live) and the
+## status line says why. _on_network_error must never re-enable
+## Create here -- it used to, resurrecting a dead button on web.
+func _apply_online_gate(supported: bool) -> void:
+	if supported:
+		return
+	create_button.disabled = true
+	room_name_input.editable = false
+	mode_option.disabled = true
+	map_option.disabled = true
+	status_label.text = tr(NetworkManager.STATUS_WEB_UNSUPPORTED)
+
+
 func _on_create_pressed() -> void:
+	if not NetworkManager.online_supported():
+		_apply_online_gate(false)
+		return
 	create_button.disabled = true
 	NetworkManager.room_name = room_name_input.text.strip_edges()
 	var selected_map: String = map_option.get_item_text(map_option.selected)
@@ -62,7 +76,9 @@ func _on_status_changed(key: String, args: Array) -> void:
 
 func _on_network_error(message: String) -> void:
 	status_label.text = LanguageManager.translate_message(message)
-	create_button.disabled = false
+	# Retry only where online can work at all; on web the gate wins.
+	create_button.disabled = not NetworkManager.online_supported()
+	_apply_online_gate(NetworkManager.online_supported())
 
 
 func _on_language_changed(_language_code: String) -> void:
@@ -71,6 +87,7 @@ func _on_language_changed(_language_code: String) -> void:
 	mode_option.add_item(tr("Classic mode"))
 	mode_option.add_item(tr("Battle Royale mode"))
 	mode_option.select(clampi(previous_selection, 0, 1))
+	_apply_online_gate(NetworkManager.online_supported())
 
 
 func _on_back_pressed() -> void:
