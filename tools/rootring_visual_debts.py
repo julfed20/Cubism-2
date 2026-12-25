@@ -198,6 +198,7 @@ MARKER13 = ("rootring_visual_debts_v13", "v13-2026-12-26")
 MARKER14 = ("rootring_visual_debts_v14", "v14-2026-12-26")
 MARKER15 = ("rootring_visual_debts_v15", "v15-2026-12-26")
 MARKER16 = ("rootring_visual_debts_v16", "v16-2026-12-26")
+MARKER17 = ("rootring_visual_debts_v17", "v17-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1738,6 +1739,117 @@ def fix_island_v16():
     _save_marked(arr, path, info, MARKER16)
     print(path, "v16 fixed lake lily tiles")
 
+# ------------------------------------------------------------ v17 pass
+def _frozen_shore_v17(summer_rgb):
+    """Winter shore tile rebuilt from summer semantics.
+
+    v14 froze the colours but kept the rectangular frame
+    outline, speckle dots and hard waterline, with sand
+    and water both pale -- only the stamped square read.
+    Classify the summer donor instead (sand warm, water
+    blue-dominant, pads green-dominant), median-filter the
+    masks so speckles/frames vanish, then paint shadow
+    snow on the sand side, darker frozen ice on the water
+    side and pads as frost silhouettes under the ice."""
+    r = summer_rgb[..., 0]
+    g = summer_rgb[..., 1]
+    b = summer_rgb[..., 2]
+    lt = lum(summer_rgb)
+    water = np.clip((b - r - 5.0) / 30.0, 0, 1) \
+        * np.clip((lt - 25.0) / 25.0, 0, 1)
+    pad = np.clip((g - b - 2.0) / 22.0, 0, 1) \
+        * np.clip((g - r - 8.0) / 25.0, 0, 1)
+    water = ndimage.gaussian_filter(
+        ndimage.median_filter(water, 5, mode="nearest"),
+        1.2, mode="nearest")
+    pad = ndimage.gaussian_filter(
+        ndimage.median_filter(pad, 5, mode="nearest"),
+        1.2, mode="nearest")
+    water = np.clip(water * 1.25, 0, 1)
+    pad = np.clip(pad * 1.3, 0, 1)
+    soft = ndimage.gaussian_filter(lt, 2.0, mode="wrap")
+    snow = (177 + (soft - soft.mean()) * 0.10
+            + _ice_texture(3.2))[..., None] \
+        * np.array([0.90, 0.98, 1.10]) / 0.99
+    ice = (160 + (soft - soft.mean()) * 0.16
+           + _ice_texture(4.2))[..., None] \
+        * np.array([0.84, 0.94, 1.10]) / 0.93
+    pad_rgb = (134 + (soft - 110.0) * 0.15
+               + _ice_texture(2.5))[..., None] \
+        * np.array([0.78, 0.92, 1.00]) / 0.90
+    out = snow * (1 - _feather(water)) \
+        + ice * _feather(water)
+    out = out * (1 - _feather(pad)) + pad_rgb * _feather(pad)
+    return np.clip(out, 0, 255)
+
+
+def _stamp_into_snow(summer_rgb, winter_rgb, keep):
+    """Brown stamp tile faded radially into the snow.
+
+    The root patch (1,6) and driftwood (2,6) repeated as
+    brown oval stamps in rows along the shore.  Motif is
+    the warm/dark part of the summer donor; it keeps a
+    muted frozen-wood tone at the centre and fades to
+    shadow snow at the tile border, so no square or oval
+    stamp repeats."""
+    lt = lum(summer_rgb)
+    soft = ndimage.gaussian_filter(lt, 1.6, mode="wrap")
+    warm = np.clip(((summer_rgb[..., 0]
+                     - summer_rgb[..., 2]) - 2.0) / 25.0, 0, 1)
+    motif = np.clip((150.0 - soft) / 70.0, 0, 1) * np.maximum(
+        warm, np.clip((90.0 - soft) / 40.0, 0, 1))
+    motif = ndimage.gaussian_filter(
+        ndimage.median_filter(motif, 3, mode="nearest"),
+        1.0, mode="nearest")
+    yy, xx = np.mgrid[0:TILE, 0:TILE]
+    rad = np.sqrt(((xx - 24.5) / 23.0) ** 2
+                  + ((yy - 24.5) / 23.0) ** 2)
+    edge = np.clip((1.0 - rad) / 0.45, 0, 1) ** 1.5
+    motif = np.clip(motif * 1.2, 0, 1) * edge
+    snow = (177 + _ice_texture(3.2))[..., None] \
+        * np.array([0.90, 0.98, 1.10]) / 0.99
+    wl = lum(winter_rgb)
+    wood = np.clip(
+        (keep + (wl - wl.mean()) * 0.35
+         + _ice_texture(2.5))[..., None]
+        * np.array([1.02, 0.96, 0.88]), 0, 255)
+    return np.clip(snow * (1 - _feather(motif))
+                   + wood * _feather(motif), 0, 255)
+
+
+def fix_island_v17():
+    """Winter shore rebuilt, stamps faded -- v17."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER17[0]) == MARKER17[1] \
+            and "--force" not in sys.argv:
+        print(path, "v17 already done")
+        return
+    summer, _ = load("sprites/island_tiles.png")
+    sarr = np.array(summer).astype(float)
+    arr = np.array(im).astype(float)
+    for tx in range(arr.shape[1] // TILE):
+        t = tile(arr, tx, 1)
+        t[..., :3] = _frozen_shore_v17(
+            tile(sarr, tx, 1)[..., :3])
+    t = tile(arr, 6, 0)
+    t[..., :3] = _frozen_shore_v17(tile(sarr, 6, 0)[..., :3])
+    for (tx, ty), keep in [((1, 6), 146), ((2, 6), 140)]:
+        t = tile(arr, tx, ty)
+        t[..., :3] = _stamp_into_snow(
+            tile(sarr, tx, ty)[..., :3], t[..., :3].copy(), keep)
+    # Dense-pine floor (4,5): flat grey with speckles ->
+    # textured shadow snow a step darker than open snow.
+    t = tile(arr, 4, 5)
+    slt = lum(tile(sarr, 4, 5)[..., :3])
+    soft = ndimage.gaussian_filter(slt, 2.0, mode="wrap")
+    t[..., :3] = np.clip(
+        (148 + (soft - soft.mean()) * 0.18
+         + _ice_texture(7.0))[..., None]
+        * np.array([0.86, 0.96, 1.08]) / 0.96, 0, 255)
+    _save_marked(arr, path, info, MARKER17)
+    print(path, "v17 fixed shore row, pond, stamps, pine floor")
+
 
 def check():
     ok = True
@@ -2151,6 +2263,33 @@ def check():
         expect(lum(t).std() > 4,
                f"winter lily ({tx},{ty}) std "
                f"{lum(t).std():.1f}")
+
+    # v17: shore row rebuilt from summer semantics -- no
+    # frame/speckle stamps (low high-frequency energy), ice
+    # side darker than snow side so the waterline reads,
+    # stamps (1,6)/(2,6) faded at the border, pine floor
+    # textured shadow snow, not flat grey.
+    for tx in range(9):
+        t = tile(wi, tx, 1)[..., :3]
+        lt = lum(t)
+        hf = float(np.abs(lt - ndimage.median_filter(
+            lt, 3, mode="nearest")).mean())
+        expect(hf < 3.0,
+               f"winter shore v17 ({tx},1) speckle {hf:.2f}")
+        expect(lt.std() > 8,
+               f"winter shore v17 ({tx},1) std {lt.std():.1f}")
+    for tx, ty in [(1, 6), (2, 6)]:
+        t = lum(tile(wi, tx, ty)[..., :3])
+        border = np.concatenate(
+            [t[0], t[-1], t[:, 0], t[:, -1]]).mean()
+        expect(border > 165,
+               f"winter stamp ({tx},{ty}) border {border:.1f}")
+        expect(150 < t.mean() < 176,
+               f"winter stamp ({tx},{ty}) mean {t.mean():.1f}")
+    pine = lum(tile(wi, 4, 5)[..., :3])
+    expect(135 < pine.mean() < 160 and pine.std() > 4,
+           f"winter pine floor mean {pine.mean():.1f} "
+           f"std {pine.std():.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -2185,6 +2324,7 @@ def main():
     fix_island_v14()
     fix_island_v15()
     fix_island_v16()
+    fix_island_v17()
     return check()
 
 

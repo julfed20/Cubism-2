@@ -801,6 +801,77 @@ func _run() -> void:
 		_check(lily_std > 0.016,
 				"winter lily %s motif flattened (%f)"
 				% [lily_tile, lily_std])
+	# Visual debts v17 2026-12-26: the winter shore row
+	# read as ragged stamped squares -- rectangular frame
+	# outline, speckle dots, hard waterline, sand and
+	# water both pale.  Rebuilt from summer semantics:
+	# shadow snow / darker ice / frost pads.  Shore tiles
+	# must stay textured with a real value step (std) and
+	# no saturated summer px; the root/driftwood stamps
+	# (1,6)/(2,6) must fade to snow at the border; the
+	# dense-pine floor (4,5) is textured shadow snow.
+	for shore_x in range(9):
+		var shore_total := 0.0
+		var shore_sq := 0.0
+		var shore_sat := 0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						shore_x * 50 + x, 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				shore_total += v
+				shore_sq += v * v
+				var mx := maxf(c.r, maxf(c.g, c.b))
+				var sat := (mx - minf(c.r, minf(c.g, c.b))) \
+						/ maxf(mx, 0.004)
+				if sat > 0.30:
+					shore_sat += 1
+		var shore_mean := shore_total / 2500.0
+		var shore_std := sqrt(maxf(
+				shore_sq / 2500.0 - shore_mean * shore_mean, 0.0))
+		_check(shore_mean > 0.56 and shore_mean < 0.70,
+				"winter shore v17 (%d,1) mean (%f)"
+				% [shore_x, shore_mean])
+		_check(shore_std > 0.030,
+				"winter shore v17 (%d,1) flat (%f)"
+				% [shore_x, shore_std])
+		_check(shore_sat < 50,
+				"winter shore v17 (%d,1) saturated px %d"
+				% [shore_x, shore_sat])
+	for stamp_tile: Vector2i in [Vector2i(1, 6),
+			Vector2i(2, 6), Vector2i(4, 5)]:
+		var stamp_total := 0.0
+		var stamp_sq := 0.0
+		var border_total := 0.0
+		var border_n := 0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						stamp_tile.x * 50 + x,
+						stamp_tile.y * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				stamp_total += v
+				stamp_sq += v * v
+				if x == 0 or y == 0 or x == 49 or y == 49:
+					border_total += v
+					border_n += 1
+		var stamp_mean := stamp_total / 2500.0
+		var stamp_std := sqrt(maxf(
+				stamp_sq / 2500.0 - stamp_mean * stamp_mean, 0.0))
+		if stamp_tile == Vector2i(4, 5):
+			_check(stamp_mean > 0.55 and stamp_mean < 0.67,
+					"winter pine floor mean (%f)" % stamp_mean)
+			_check(stamp_std > 0.015,
+					"winter pine floor flat (%f)" % stamp_std)
+		else:
+			_check(border_total / border_n > 0.64,
+					"winter stamp %s border not snow (%f)"
+					% [stamp_tile, border_total / border_n])
+			_check(stamp_mean > 0.58 and stamp_mean < 0.72,
+					"winter stamp %s mean (%f)"
+					% [stamp_tile, stamp_mean])
 	var sand_total := 0.0
 	var sand_sq := 0.0
 	for y in range(50):

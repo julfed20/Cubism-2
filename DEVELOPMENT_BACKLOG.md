@@ -16,6 +16,28 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v17 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v17 pass): the winter
+  shore row still read as ragged stamped squares in
+  frame -- v14 froze the colours but kept the
+  rectangular frame outline, speckle dots and hard
+  waterline, sand and water both pale.  Shore row +
+  pond (6,0) are rebuilt from the summer donor
+  semantics now (sand = shadow snow, water = darker
+  frozen ice, pads = frost silhouettes under the ice,
+  speckles/frames median-filtered out of the masks;
+  shore means 153-167, speckle energy 4-6 -> 0.3).
+  Root patch (1,6) / driftwood (2,6) brown oval stamps
+  fade radially into the snow, dense-pine floor (4,5)
+  is textured shadow snow (mean 162 flat -> 143,
+  std 6.9).  Regressions in solid_outline_weapon_test
+  + tool --check.  Not published; morning build
+  carries it.  Next: #1/#4 wait for the PostHog read
+  key, #2 elites stopped, music 6.2 MB ogg owner
+  decision; winter dirt/cliff tiles (1,0)/(2,0)/(7,0)/
+  (8,0) and decor row 3 still carry hard white
+  blotches/circles, bark row 4 white speckles/window.
+
 - Visual debts v16 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v16 pass): the lake
   lily tiles (6,8)/(7,8) were the last summer water in
