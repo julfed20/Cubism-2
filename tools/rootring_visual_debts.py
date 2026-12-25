@@ -94,6 +94,13 @@ the same lawn/street value step as summer), mottled with
 soft spruce and shadow patches, tufts sparse and blended
 instead of stamped brown dots.
 
+v10 (2026-12-26): the desert temple walls (0..2,1) were
+still flat orange procedural brick/cap tiles in the temple
+frame, and tile (2,2) carried a cyan chroma strip along its
+top edge, visible in game.  Walls/cap are textured sandstone
+from the sand donor now (brick courses, per-brick tint, sand
+dusting, chips), and the cyan strip is gone.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -121,6 +128,7 @@ MARKER6 = ("rootring_visual_debts_v6", "v6b-2026-12-26")
 MARKER7 = ("rootring_visual_debts_v7", "v7-2026-12-26")
 MARKER8 = ("rootring_visual_debts_v8", "v8-2026-12-26")
 MARKER9 = ("rootring_visual_debts_v9", "v9-2026-12-26")
+MARKER10 = ("rootring_visual_debts_v10", "v10-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1085,6 +1093,99 @@ def fix_city_v9():
     print(path, "v9 fixed")
 
 
+# ------------------------------------------------------------ v10 pass
+def textured_sandstone(sand, index, cracked=False, cap=False):
+    """Temple wall/cap from the real sand donor texture.
+
+    v1 painted these from a flat mean colour + weak noise, so
+    at player view the temple read as flat orange brick and a
+    flat diamond cap.  The donor grain carries the stone now:
+    contrast-expanded, tinted darker/warmer than loose sand,
+    brick courses or a carved cap over it, sand dusting and
+    chips on top, bevel for the raised block reading."""
+    base = donor_variant(sand, index)
+    mean = base.reshape(-1, 3).mean(axis=0)
+    rgb = mean + (base - mean) * 1.35
+    rgb = rgb * np.array([0.98, 0.91, 0.77]) \
+        + np.array([12, 6, -2.0])
+    yy, xx = np.mgrid[0:TILE, 0:TILE]
+    if cap:
+        inset = np.minimum(np.minimum(xx, TILE - 1 - xx),
+                           np.minimum(yy, TILE - 1 - yy))
+        border = np.exp(-((inset - 6) ** 2) / 3.0)
+        rgb -= border[..., None] * np.array([30, 23, 14.0])
+        lip = np.exp(-((inset - 9) ** 2) / 2.0)
+        rgb += lip[..., None] * np.array([18, 14, 7.0])
+        diamond = np.abs(xx - 24.5) + np.abs(yy - 24.5)
+        carve = np.exp(-((diamond - 11) ** 2) / 2.5)
+        rgb -= carve[..., None] * np.array([26, 20, 12.0])
+        rgb += np.exp(-(diamond ** 2) / 30.0)[..., None] \
+            * np.array([16, 11, 4.0])
+    else:
+        row_h = 12
+        row = yy // row_h
+        joint_y = np.minimum(yy % row_h, row_h - 1 - yy % row_h)
+        offset = (row % 2) * 13
+        joint_x = np.minimum((xx + offset) % 25,
+                             24 - (xx + offset) % 25)
+        mortar = np.maximum(np.exp(-(joint_y ** 2) / 1.6),
+                            np.exp(-(joint_x ** 2) / 1.6) * 0.9)
+        rgb -= mortar[..., None] * np.array([54, 42, 26.0])
+        brick_id = row * 4 + (xx + offset) // 25
+        tints = rng.normal(0, 13, 32)
+        rgb += tints[brick_id % 32][..., None] \
+            * np.array([1.0, 0.9, 0.75])
+        lip = np.exp(-(((yy % row_h) - 1.5) ** 2) / 1.2)
+        rgb += lip[..., None] * np.array([20, 15, 7.0])
+    if cracked:
+        cx = 16 + np.cumsum(rng.normal(0, 1.6, TILE))
+        cx = np.clip(ndimage.gaussian_filter1d(cx, 2), 4, TILE - 5)
+        dist = np.abs(xx - cx[:, None])
+        crack = np.exp(-(dist ** 2) / 1.1)
+        rgb -= crack[..., None] * np.array([62, 47, 30.0])
+    # Sand dusting settled on the stone + dark chips/pits.
+    dust = np.clip((noise_field(1.0, 1.0) - 0.02) * 2.6, 0, 1)
+    dust = ndimage.gaussian_filter(dust, 1.5, mode="wrap")
+    rgb = rgb * (1 - dust[..., None] * 0.5) \
+        + (mean * np.array([1.02, 0.98, 0.9])) \
+        * dust[..., None] * 0.5
+    chips = np.clip((noise_field(1.0, 1.0) - 0.42) * 4, 0, 1)
+    rgb -= chips[..., None] * np.array([24, 19, 13.0])
+    rgb += rng.normal(0, 6.0, (TILE, TILE, 1)) \
+        * np.array([1.0, 0.92, 0.8])
+    return bevel(rgb, light=30, shade=42, width=4)
+
+
+def fix_desert_v10():
+    """Textured temple walls/cap, cyan strip off (2,2) -- v10."""
+    path = "sprites/desert_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER10[0]) == MARKER10[1] \
+            and "--force" not in sys.argv:
+        print(path, "v10 already done")
+        return
+    arr = np.array(im).astype(float)
+    sand = tile(arr, 0, 0)[..., :3].copy()
+    put(arr, 0, 1, textured_sandstone(sand, 3))
+    put(arr, 1, 1, textured_sandstone(sand, 6, cracked=True))
+    put(arr, 2, 1, textured_sandstone(sand, 5, cap=True))
+    # Cyan chroma strip along the top of (2,2): repaint those
+    # pixels from the sand donor, the gem tile itself stays.
+    t = tile(arr, 2, 2)
+    cyan = (t[..., 1] > 180) & (t[..., 2] > 110) \
+        & (t[..., 0] < 80)
+    donor = donor_variant(sand, 2)
+    t[..., :3] = np.where(cyan[..., None], donor, t[..., :3])
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER10)
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8),
+                    "RGBA").save(ROOT / path, pnginfo=meta)
+    print(path, "v10 fixed")
+
+
 def check():
     ok = True
 
@@ -1280,6 +1381,24 @@ def check():
     expect(min(means9) > asphalt_mean + 45,
            f"winter city snow lawn vs asphalt "
            f"{min(means9):.1f} vs {asphalt_mean:.1f}")
+    # v10: temple walls/cap must carry real texture inside the
+    # bevel (not flat orange), sit near the sand value, and
+    # tile (2,2) must carry no cyan chroma strip.
+    for x in range(3):
+        t = tile(d, x, 1)[..., :3]
+        inner = lum(t[6:-6, 6:-6])
+        expect(inner.std() > 11,
+               f"desert wall ({x},1) inner std {inner.std():.1f}")
+    sand_mean = lum(tile(d, 0, 0)[..., :3]).mean()
+    wall_means = [lum(tile(d, x, 1)[..., :3]).mean()
+                  for x in range(3)]
+    expect(max(abs(m - sand_mean) for m in wall_means) < 30,
+           f"desert wall means vs sand {wall_means} vs "
+           f"{sand_mean:.1f}")
+    gem = tile(d, 2, 2)[..., :3]
+    cyan = int(((gem[..., 1] > 180) & (gem[..., 2] > 110)
+                & (gem[..., 0] < 80)).sum())
+    expect(cyan == 0, f"desert (2,2) cyan px {cyan}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1307,6 +1426,7 @@ def main():
     fix_city_v7(winter=True)
     fix_city_v8()
     fix_city_v9()
+    fix_desert_v10()
     return check()
 
 

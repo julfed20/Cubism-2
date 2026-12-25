@@ -482,6 +482,35 @@ func _run() -> void:
 				"winter city snow lawn (%d,6) flat again (%f)"
 				% [lawn_x, lawn_std])
 
+	# Visual debts v10 2026-12-26: desert temple walls/cap
+	# (0..2,1) were flat orange procedural brick, and tile
+	# (2,2) carried a cyan chroma strip visible in game.
+	# Textured sandstone now: inner variance alive, no cyan.
+	for wall_x: int in [0, 1, 2]:
+		var wall_total := 0.0
+		var wall_sq := 0.0
+		for y in range(6, 44):
+			for x in range(6, 44):
+				var c := desert_img.get_pixel(
+						wall_x * 50 + x, 50 + y)
+				var v := (c.r + c.g + c.b) / 3.0
+				wall_total += v
+				wall_sq += v * v
+		var wall_mean := wall_total / 1444.0
+		var wall_std := sqrt(maxf(
+				wall_sq / 1444.0 - wall_mean * wall_mean, 0.0))
+		_check(wall_std > 0.04,
+				"desert wall (%d,1) flat again (%f)"
+				% [wall_x, wall_std])
+	var cyan_px := 0
+	for y in range(50):
+		for x in range(50):
+			var c := desert_img.get_pixel(100 + x, 100 + y)
+			if c.g > 0.70 and c.b > 0.43 and c.r < 0.31:
+				cyan_px += 1
+	_check(cyan_px == 0, "desert (2,2) cyan strip is back (%d px)"
+			% cyan_px)
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

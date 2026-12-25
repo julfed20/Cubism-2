@@ -16,6 +16,21 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v10 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v10 pass): the desert
+  temple walls/cap (0..2,1) were still flat orange
+  procedural brick in the temple frame, and tile (2,2)
+  carried a cyan chroma strip along its top edge, visible
+  in game on both temple gem tiles.  Walls/cap are
+  textured sandstone from the sand donor now (brick
+  courses, per-brick tint, sand dusting, chips; inner
+  lum std 25.7-35.4, means 139-155 against sand 164.5),
+  cyan px 0.  Regressions in solid_outline_weapon_test +
+  tool --check; frame 2400x1080 checked by eye before/after
+  (tools/screenshots/rootring-visual-debts10-desert-temple.jpg).
+  Not published; morning build carries it.  Next: #1/#4
+  wait for the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision.
 - Visual debts v9 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v9 pass): the winter
   snow-lawn plazas (city row 6) still checkerboarded
