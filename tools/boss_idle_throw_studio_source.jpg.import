@@ -3,15 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b3jdwahav7gyu"
-path="res://.godot/imported/boss_idle_throw_studio_source.jpg-249761f8df5b43f51838ecc805ef3215.ctex"
-metadata={
-"vram_texture": false
-}
+valid=false
 
 [deps]
 
 source_file="res://tools/boss_idle_throw_studio_source.jpg"
-dest_files=["res://.godot/imported/boss_idle_throw_studio_source.jpg-249761f8df5b43f51838ecc805ef3215.ctex"]
 
 [params]
 

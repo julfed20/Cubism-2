@@ -5,11 +5,11 @@ extends Control
 ## text (its styleboxes are transparent), so text always stays on top.
 ## Also used in gloss_only mode as a shine overlay for HUD plates.
 
-const INK := Color(0.098, 0.165, 0.235) # #18243D
+const INK := Color(0.18, 0.13, 0.09) # bark ink
 
-var top_color: Color = Color("73b5d4")
-var bottom_color: Color = Color("4883a8")
-var face_color: Color = Color("325f7b")
+var top_color: Color = Color("c79a5b")
+var bottom_color: Color = Color("8a5f36")
+var face_color: Color = Color("5f3f22")
 var glow_color: Color = Color(0.408, 0.671, 0.89)
 var icon_kind: String = ""
 var gloss_only: bool = false
@@ -78,6 +78,7 @@ func _draw() -> void:
 		Vector2(size.x, size.y - face_depth + 4.0)), radius, face)
 	var main_rect := Rect2(Vector2(0, press_offset), Vector2(size.x, size.y - face_depth))
 	_draw_gradient_rounded(main_rect, radius, top, bottom)
+	_draw_wood_grain(main_rect, radius, bottom)
 	_draw_gloss(main_rect, radius)
 	_draw_rounded_outline(main_rect, radius, INK, 5.0)
 	# Bright inner rim along the top edge.
@@ -90,6 +91,40 @@ func _draw() -> void:
 		var center := Vector2(16.0 + icon_size * 0.5,
 			press_offset + main_rect.size.y * 0.5)
 		_draw_icon(icon_kind, center, icon_size, disabled)
+
+
+## ROOTRING wood: wavy grain lines + moss tufts + a tiny mushroom on
+## the top-right rim, so every button reads as a bark plank, not candy.
+func _draw_wood_grain(rect: Rect2, radius: float, base: Color) -> void:
+	var grain := Color(base.darkened(0.28), 0.35)
+	var light := Color(base.lightened(0.22), 0.30)
+	for i in range(4):
+		var y := rect.position.y + rect.size.y * (0.22 + 0.19 * float(i))
+		var pts := PackedVector2Array()
+		for j in range(17):
+			var t := float(j) / 16.0
+			pts.append(Vector2(rect.position.x + radius * 0.6
+					+ t * (rect.size.x - radius * 1.2),
+					y + sin(t * 9.0 + float(i) * 1.7) * 2.2))
+		draw_polyline(pts, grain if i % 2 == 0 else light, 2.4, true)
+	# Moss tufts along the bottom edge.
+	var moss := Color(0.36, 0.55, 0.27, 0.85)
+	for i in range(5):
+		var mx := rect.position.x + rect.size.x * (0.08 + 0.21 * float(i))
+		draw_circle(Vector2(mx, rect.position.y + rect.size.y - 4.0),
+				5.0 + float(i % 3) * 1.6, moss)
+	# Tiny mushroom sprouting from the top-right corner.
+	var stem_base := Vector2(rect.position.x + rect.size.x - radius * 0.9,
+			rect.position.y + 3.0)
+	draw_rect(Rect2(stem_base + Vector2(-2.5, -9.0), Vector2(5.0, 9.0)),
+			Color(0.96, 0.90, 0.78))
+	var cap := PackedVector2Array()
+	for i in range(9):
+		var a := PI + PI * float(i) / 8.0
+		cap.append(stem_base + Vector2(cos(a) * 10.0, -9.0 + sin(a) * 7.0))
+	draw_colored_polygon(cap, Color(0.78, 0.32, 0.24))
+	draw_circle(stem_base + Vector2(-3.5, -13.0), 1.8, Color.WHITE)
+	draw_circle(stem_base + Vector2(3.0, -11.5), 1.4, Color.WHITE)
 
 
 func _rounded_points(rect: Rect2, radius: float) -> PackedVector2Array:

@@ -23,7 +23,7 @@ const INK := Color(0.098, 0.165, 0.235)
 
 
 func _ready() -> void:
-	var bottom := accent_color if accent_color.a > 0.0 else Color("4883a8")
+	var bottom := accent_color if accent_color.a > 0.0 else Color("8a5f36")
 	var top := gradient_top if gradient_top.a > 0.0 else bottom.lightened(0.28)
 	var face := face_color if face_color.a > 0.0 else bottom.darkened(0.42)
 	decorate(self, top, bottom, face, glow_color, icon_kind, breathing,
@@ -202,9 +202,9 @@ static func decorate_all(root: Node) -> void:
 	var buttons: Array[Button] = []
 	_collect_buttons(root, buttons)
 	var cycle: Array[Array] = [
-		[Color("73b5d4"), Color("4883a8"), Color("325f7b")],
-		[Color("66b09b"), Color("428771"), Color("2e6354")],
-		[Color("45d2b9"), Color("208f80"), Color("135b56")],
+		[Color("c79a5b"), Color("8a5f36"), Color("5f3f22")],
+		[Color("8fbf5a"), Color("5d9440"), Color("3d6629")],
+		[Color("e2b773"), Color("c98a3d"), Color("96621f")],
 	]
 	for i in range(buttons.size()):
 		var button := buttons[i]
@@ -215,7 +215,7 @@ static func decorate_all(root: Node) -> void:
 		var breathe := false
 		if key.contains("back") or key.contains("exit") or key.contains("close") \
 				or key.contains("cancel") or key.contains("settings"):
-			palette = [Color("8ea8b6"), Color("5f7a8a"), Color("425a69")]
+			palette = [Color("a08a6d"), Color("7d6750"), Color("574636")]
 		elif key.contains("start") or key.contains("create") or key.contains("play") \
 				or key.contains("resume") or key.contains("claim") or key.contains("buy"):
 			palette = [Color("80bf69"), Color("5ea450"), Color("427738")]

@@ -39,10 +39,10 @@ const COIN_MAGNET_MAX_SPEED: float = 560.0
 # order pistol < SMG < shotgun < rifle, close to the in-hand size
 # (scale 1.0) but still readable on grass.
 const WEAPON_GROUND_SCALES: Dictionary = {
-	"pistol": 1.6,
-	"smg": 1.0,
-	"shotgun": 1.5,
-	"rifle": 1.6,
+	"pistol": 0.5,
+	"smg": 0.5,
+	"shotgun": 0.58,
+	"rifle": 0.58,
 }
 
 

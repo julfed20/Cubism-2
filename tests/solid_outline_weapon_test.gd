@@ -202,7 +202,9 @@ func _run() -> void:
 				if pixel.a < 0.5:
 					continue
 				opaque += 1
-				if pixel.b > 0.8 and pixel.g > 0.7 and pixel.r < 0.5:
+				# ROOTRING rifle scope is an amber resin lens, not cyan glass.
+				if pixel.r > 0.85 and pixel.g > 0.45 and pixel.g < 0.85 \
+						and pixel.b < 0.35:
 					cyan += 1
 				if pixel.r > 0.45 and pixel.g > 0.25 and pixel.b < 0.3:
 					wood += 1
@@ -214,7 +216,7 @@ func _run() -> void:
 				% [item_id, wood])
 		if item_id == "rifle":
 			_check(cyan >= 4,
-					"rifle scope lens is missing (%d cyan px)" % cyan)
+					"rifle amber scope lens is missing (%d amber px)" % cyan)
 
 	print("Solid outline + weapon readability failures: %d" % failures)
 	quit(1 if failures > 0 else 0)

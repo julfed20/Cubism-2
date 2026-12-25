@@ -22,9 +22,9 @@ extends RefCounted
 ## констант и HSL-трансформ по категориям); генераторы в tools/
 ## используют эти же значения. Менять палитру — здесь и в скрипте.
 
-const INK := Color("2a3247") # контур/чернила: глубокий сине-серый
-const PANEL := Color("24344d") # глубокая панель под белый текст
-const PANEL_BORDER := Color("5b84ae")
+const INK := Color("2e2118") # контур/чернила: глубокий сине-серый
+const PANEL := Color("3a2a1c") # глубокая панель под белый текст
+const PANEL_BORDER := Color("8a6a44")
 const PAPER := Color("fff8ec") # тёплый белый текст/блики
 
 const SKY_TOP := Color("4e8fc4")
@@ -42,8 +42,8 @@ const WATER_DEEP := Color("337a9c")
 const WOOD := Color("a9744f")
 const WOOD_DARK := Color("7a5138")
 
-const ASPHALT := Color("4c5260")
-const SIDEWALK := Color("b5afa4")
+const ASPHALT := Color("6b5138")
+const SIDEWALK := Color("c9b18a")
 const MARKING := Color("f3ead2")
 
 const HERO_JACKET := Color("e07b45")
@@ -54,20 +54,20 @@ const ZOMBIE_SHIRT := Color("5e7a72")
 
 ## Кнопки: градиент верх/низ + тёмная 3D-грань. Primary — зелёная,
 ## secondary — синяя семья, акценты — золото и коралл, тихая — сланец.
-const UI_PRIMARY := [Color("74c365"), Color("4ca85c"), Color("357a45")]
-const UI_BLUE := [Color("6fa8d8"), Color("4477ac"), Color("2f567e")]
-const UI_TEAL := [Color("63b3a6"), Color("3f8a7d"), Color("2c655c")]
+const UI_PRIMARY := [Color("8fbf5a"), Color("5d9440"), Color("3d6629")]
+const UI_BLUE := [Color("b5854f"), Color("8a5f36"), Color("5f3f22")]
+const UI_TEAL := [Color("7fae6d"), Color("557f47"), Color("3a5c30")]
 const UI_GOLD := [Color("f2c063"), Color("de9a3c"), Color("a96f28")]
 const UI_CORAL := [Color("ee9a7e"), Color("d96c52"), Color("a34a38")]
-const UI_SLATE := [Color("8ca3b8"), Color("5d748c"), Color("40556b")]
+const UI_SLATE := [Color("a08a6d"), Color("7d6750"), Color("574636")]
 
 const HEALTH := Color("62b96f")
 const GOLD := Color("e9b44c")
 const DANGER := Color("de5b4d")
-const INFO := Color("7fb6d9")
+const INFO := Color("e0aa54")
 const ACID := Color("a8c256") # кислота плевуна: жёлто-оливковая, не неон
 const PORTAL := Color("9a86c8") # пыльный фиолет порталов
-const ZONE := Color("6fc3df")
+const ZONE := Color("d99a3d")
 
 const SNOW := Color("edf4f8")
 const SNOW_SHADE := Color("c7dcec")

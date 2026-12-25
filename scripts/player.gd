@@ -1066,6 +1066,8 @@ func _update_weapon_sprite() -> void:
 		sprite_path = "res://sprites/weapons/%s.png" % item_id
 	if ResourceLoader.exists(sprite_path):
 		weapon_sprite.texture = load(sprite_path) as Texture2D
+		# ROOTRING weapon art is larger/chunkier; scale to hero hands.
+		weapon_sprite.scale = Vector2.ONE * 0.62
 		weapon_sprite.visible = weapon_sprite.texture != null
 	else:
 		push_warning("Weapon sprite not found: %s" % sprite_path)

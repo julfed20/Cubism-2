@@ -82,8 +82,17 @@ func _run() -> void:
 	# Entering the attack must not pop: attack frame 0 == idle frame 0.
 	var idle0 := _frame_image(frames, &"idle", 0)
 	var attack0 := _frame_image(frames, &"attack", 0)
-	_check(idle0.get_data() == attack0.get_data(),
-			"attack frame 0 differs from idle frame 0 (visible pop)")
+	# Compare visible pixels only: import fix_alpha_border rewrites RGB
+	# under transparent pixels from neighbours, which cannot pop.
+	var visible_diff := 0
+	for y in idle0.get_height():
+		for x in idle0.get_width():
+			var a := idle0.get_pixel(x, y)
+			var b := attack0.get_pixel(x, y)
+			if (a.a > 0.05 or b.a > 0.05) and not a.is_equal_approx(b):
+				visible_diff += 1
+	_check(visible_diff == 0,
+			"attack frame 0 differs from idle frame 0 (%d visible px)" % visible_diff)
 
 	# No frame bleed / clipped claws: nothing touches the left/right
 	# frame edges, feet stay on the walk baseline.

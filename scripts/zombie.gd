@@ -6502,10 +6502,15 @@ func _update_animation(moving: bool) -> void:
 	# 1.45x cycle speed would land the swipe before the damage does.
 	# Enraged boss moves 1.35x faster, so its steps speed up too --
 	# otherwise the feet slide against the ground.
-	animated_sprite.speed_scale = 1.0 if is_attacking else \
-			(1.45 if is_runner else (0.9 if is_spitter else \
-			(1.5 if is_split_mini else (0.85 if is_splitter else \
-			(1.35 if is_boss and boss_enraged else 1.0)))))
+	# Walk cycle rate follows the REAL ground speed (velocity), so feet
+	# plant instead of sliding when slowed, hasted or enraged.  The
+	# per-type factor is the rate at that type's cruise speed.
+	var cruise := 1.45 if is_runner else (0.9 if is_spitter else \
+			(1.5 if is_split_mini else (0.85 if is_splitter else 1.0)))
+	var ground_speed := velocity.length()
+	if moving and ground_speed > 4.0 and speed > 1.0:
+		cruise *= clampf(ground_speed / speed, 0.45, 1.9)
+	animated_sprite.speed_scale = 1.0 if is_attacking else cruise
 	if is_attacking and is_boss:
 		# Bat and stone throw have their own sheets, timed to the
 		# windup clocks; during recovery the action code clears, so
@@ -6569,8 +6574,10 @@ static func _koryaga_frames(prefix: String, winter: bool) -> SpriteFrames:
 	}
 	for anim_name: String in sheets:
 		var spec: Array = sheets[anim_name]
-		var sheet := load("res://sprites/winter/characters/%s_%s.png"
-			% [prefix, anim_name]) as Texture2D
+		var sheet_path := ("res://sprites/winter/characters/%s_%s.png"
+				if winter else "res://sprites/zombie/%s_%s.png") \
+				% [prefix, anim_name]
+		var sheet := load(sheet_path) as Texture2D
 		frames.add_animation(anim_name)
 		frames.set_animation_loop(anim_name, bool(spec[1]))
 		frames.set_animation_speed(anim_name, float(spec[2]))

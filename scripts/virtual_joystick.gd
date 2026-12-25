@@ -74,18 +74,18 @@ func _draw() -> void:
 		if is_ghost_visible():
 			var ghost_center: Vector2 = _zone_rect().get_center()
 			draw_circle(ghost_center, radius, Color(0.039, 0.063, 0.078, 0.16))
-			draw_arc(ghost_center, radius, 0.0, TAU, 64, Color(0.561, 0.729, 0.808, 0.30), 3.0, true)
-			draw_circle(ghost_center, knob_radius, Color(0.882, 0.953, 0.976, 0.28))
-			draw_arc(ghost_center, knob_radius, 0.0, TAU, 48, Color(0.169, 0.306, 0.373, 0.35), 3.0, true)
+			draw_arc(ghost_center, radius, 0.0, TAU, 64, Color(0.85, 0.62, 0.32, 0.30), 3.0, true)
+			draw_circle(ghost_center, knob_radius, Color(0.98, 0.90, 0.76, 0.28))
+			draw_arc(ghost_center, knob_radius, 0.0, TAU, 48, Color(0.35, 0.24, 0.15, 0.35), 3.0, true)
 		return
 	var outer_color := Color(0.039, 0.063, 0.078, 0.58)
-	var ring_color := Color(0.561, 0.729, 0.808, 0.82)
-	var knob_color := Color(0.882, 0.953, 0.976, 0.9)
+	var ring_color := Color(0.85, 0.62, 0.32, 0.82)
+	var knob_color := Color(0.98, 0.90, 0.76, 0.9)
 	draw_circle(_base_position, radius + 4.0, Color(0.012, 0.024, 0.031, 0.32))
 	draw_circle(_base_position, radius, outer_color)
 	draw_arc(_base_position, radius, 0.0, TAU, 64, ring_color, 3.0, true)
 	draw_circle(_base_position + value * radius * 0.62, knob_radius, knob_color)
-	draw_arc(_base_position + value * radius * 0.62, knob_radius, 0.0, TAU, 48, Color(0.169, 0.306, 0.373, 0.95), 3.0, true)
+	draw_arc(_base_position + value * radius * 0.62, knob_radius, 0.0, TAU, 48, Color(0.35, 0.24, 0.15, 0.95), 3.0, true)
 
 
 func _gui_input(event: InputEvent) -> void:

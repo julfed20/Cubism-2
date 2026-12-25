@@ -220,9 +220,9 @@ func _ready() -> void:
 		get_viewport().size_changed.connect(_apply_safe_area)
 	_layout_hud()
 	_apply_safe_area()
-	_normal_style = _make_panel_style(Color(0.082, 0.22, 0.337, 0.90), Color(0.275, 0.675, 0.827, 1.0), 3)
-	_selected_style = _make_panel_style(Color(0.145, 0.392, 0.533, 0.98), Color(0.863, 0.702, 0.259, 1.0), 5)
-	_health_bg_style = _make_panel_style(Color(0.031, 0.086, 0.137, 0.92), Color(0.098, 0.165, 0.235, 1.0), 4)
+	_normal_style = _make_panel_style(Color(0.23, 0.16, 0.11, 0.90), Color(0.85, 0.62, 0.32, 1.0), 3)
+	_selected_style = _make_panel_style(Color(0.42, 0.28, 0.16, 0.98), Color(0.863, 0.702, 0.259, 1.0), 5)
+	_health_bg_style = _make_panel_style(Color(0.16, 0.11, 0.07, 0.92), Color(0.35, 0.24, 0.15, 1.0), 4)
 	_health_fill_style = _make_panel_style(Color(0.455, 0.714, 0.396, 1.0), Color(0.455, 0.714, 0.396, 1.0), 0)
 	_style_hud_labels()
 	health_background.add_theme_stylebox_override("panel", _health_bg_style)
@@ -236,10 +236,10 @@ func _ready() -> void:
 	# Space is the dash key; a focused HUD button would eat it instead.
 	for hud_button: Button in [dash_button, reload_button, action_button]:
 		hud_button.focus_mode = Control.FOCUS_NONE
-	_style_round_button(dash_button, Color("438daa"), Color("1f3946"), Color("5fa9c0"), Color("ffffff"), 48)
+	_style_round_button(dash_button, Color("8a5f36"), Color("3a2a1c"), Color("c79a5b"), Color("ffffff"), 48)
 	action_button.pressed.connect(_on_action_pressed)
 	_load_action_icons()
-	_style_round_button(reload_button, Color("438daa"), Color("1f3946"), Color("5fa9c0"), Color("ffffff"), 48)
+	_style_round_button(reload_button, Color("8a5f36"), Color("3a2a1c"), Color("c79a5b"), Color("ffffff"), 48)
 	_style_round_button(action_button, Color("d59445"), Color("68471d"), Color("e2b773"), Color("ffffff"), 56)
 	reload_button.icon = _get_action_icon("reload")
 	reload_button.tooltip_text = tr("Reload weapon")
@@ -247,9 +247,9 @@ func _ready() -> void:
 	action_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	reload_button.add_theme_constant_override("icon_max_width", 50)
 	action_button.add_theme_constant_override("icon_max_width", 60)
-	match_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.059, 0.157, 0.251, 0.94), Color(0.263, 0.722, 0.839, 1.0), 3))
-	coins_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.059, 0.157, 0.251, 0.94), Color(0.867, 0.655, 0.282, 1.0), 3))
-	portal_toast.add_theme_stylebox_override("panel", _make_panel_style(Color("2b3249"), Color("898fc5"), 3))
+	match_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.20, 0.14, 0.09, 0.94), Color(0.85, 0.62, 0.32, 1.0), 3))
+	coins_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.20, 0.14, 0.09, 0.94), Color(0.867, 0.655, 0.282, 1.0), 3))
+	portal_toast.add_theme_stylebox_override("panel", _make_panel_style(Color("3a2a1c"), Color("c9a86a"), 3))
 	debug_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.024, 0.039, 0.051, 0.9), Color(0.267, 0.604, 0.663, 0.9), 1))
 	# Below the shop button / armor plate instead of covering them.
 	debug_panel.offset_top = 340.0
@@ -317,7 +317,7 @@ func _build_armor_panel() -> void:
 	armor_panel.size = Vector2(340, 52)
 	armor_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	armor_panel.add_theme_stylebox_override("panel",
-			_make_panel_style(Color(0.059, 0.157, 0.251, 0.94),
+			_make_panel_style(Color(0.20, 0.14, 0.09, 0.94),
 					Color(0.42, 0.843, 0.878, 1.0), 3))
 	armor_label = Label.new()
 	armor_label.name = "ArmorLabel"
@@ -1428,7 +1428,7 @@ func _build_opening_action() -> void:
 	_opening_panel.name = "OpeningActionPanel"
 	_opening_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_opening_panel.add_theme_stylebox_override("panel",
-			_make_panel_style(Color(0.05, 0.13, 0.26, 0.92),
+			_make_panel_style(Color(0.20, 0.14, 0.09, 0.92),
 					Color(1.0, 0.72, 0.15, 1.0), 3))
 	_opening_panel.visible = false
 	hud_root.add_child(_opening_panel)
@@ -1469,8 +1469,8 @@ func _build_opening_action() -> void:
 	_opening_menu_button.offset_right = -124.0
 	_opening_menu_button.offset_bottom = 104.0
 	_opening_menu_button.add_theme_font_size_override("font_size", 30)
-	_style_round_button(_opening_menu_button, Color("1d3a52"),
-			Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 22)
+	_style_round_button(_opening_menu_button, Color("3a2a1c"),
+			Color("2e2118"), Color("6b4a2c"), Color("e0aa54"), 22)
 	_opening_menu_button.visible = false
 	_opening_menu_button.pressed.connect(_on_opening_menu_pressed)
 	hud_root.add_child(_opening_menu_button)
@@ -1891,8 +1891,8 @@ func _build_tutorial() -> void:
 	_tutorial_skip_button.offset_top = 16.0
 	_tutorial_skip_button.offset_bottom = 96.0
 	_tutorial_skip_button.add_theme_font_size_override("font_size", 30)
-	_style_round_button(_tutorial_skip_button, Color("1d3a52"),
-			Color("0a1c2c"), Color("2a5578"), Color("7fd4ff"), 22)
+	_style_round_button(_tutorial_skip_button, Color("3a2a1c"),
+			Color("2e2118"), Color("6b4a2c"), Color("e0aa54"), 22)
 	_tutorial_skip_button.pressed.connect(finish_tutorial.bind(true))
 	_tutorial_overlay.add_child(_tutorial_skip_button)
 	# "The game reloads for you" feedback (owner 2026-12-24): big
@@ -2681,7 +2681,7 @@ func _build_pause_button() -> void:
 	_pause_button.offset_right = -24.0
 	_pause_button.offset_bottom = 104.0
 	_pause_button.add_theme_font_size_override("font_size", 34)
-	_style_round_button(_pause_button, Color("2e4756"), Color("172c39"), Color("477087"), Color("abe1e9"), 22)
+	_style_round_button(_pause_button, Color("5f3f22"), Color("3a2a1c"), Color("8a5f36"), Color("e8c98a"), 22)
 	_pause_button.pressed.connect(func() -> void: open_pause(false))
 	hud_root.add_child(_pause_button)
 
@@ -2838,8 +2838,8 @@ func _build_pause_overlay() -> void:
 	_pause_exit_button.focus_mode = Control.FOCUS_NONE
 	_pause_exit_button.pressed.connect(_on_pause_exit_pressed)
 	box.add_child(_pause_exit_button)
-	GlowButton.decorate(_pause_exit_button, Color("8ea8b6"), Color("5f7a8a"),
-		Color("425a69"), Color(0.518, 0.706, 0.886), "", false, 0.05)
+	GlowButton.decorate(_pause_exit_button, Color("a08a6d"), Color("7d6750"),
+		Color("574636"), Color(0.518, 0.706, 0.886), "", false, 0.05)
 	add_child(_pause_overlay)
 
 
