@@ -108,14 +108,19 @@ func remove_item(item_id: String, amount: int = 1) -> bool:
 	return true
 
 ## Remove from one exact slot (drag-drop throws that stack, not
-## whichever stack remove_item would drain first).
+## whichever stack remove_item would drain first). Asking for more
+## than the stack holds empties the slot instead of failing --
+## "remove the whole stack" callers pass a huge amount, and the
+## old exact-match rule silently kept the items (QA bot medkit
+## setup, 2026-12-25: hero looted 3 medkits, remove 9999 failed,
+## the lesson then had no chest target).
 func remove_from_slot(index: int, amount: int) -> bool:
 	if index < 0 or index >= max_slots or amount <= 0:
 		return false
 	var stored: int = int(slots[index].get("amount", 0))
-	if stored < amount:
+	if stored <= 0:
 		return false
-	if stored == amount:
+	if amount >= stored:
 		slots[index] = {}
 	else:
 		slots[index]["amount"] = stored - amount

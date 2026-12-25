@@ -101,6 +101,19 @@ func _run() -> void:
 	_check(hud.virtual_joystick.visible and hud.dash_button.visible, "Touch controls (incl. dash button) should show in mobile mode")
 	SettingsManager.control_mode = saved_control_mode
 
+	# remove_from_slot with more than the stack holds empties the
+	# slot (2026-12-25 QA bot: remove 9999 silently kept 3 looted
+	# medkits and the medkit lesson lost its chest target).
+	_check(player.inventory.add_item("medkit", 3),
+			"Could not add medkits for remove_from_slot check")
+	var medkit_slot: int = _slot_with_item(player, "medkit")
+	_check(medkit_slot >= 0
+			and player.inventory.remove_from_slot(medkit_slot, 9999)
+			and _slot_with_item(player, "medkit") == -1,
+			"remove_from_slot(9999) must empty a smaller stack")
+	_check(not player.inventory.remove_from_slot(medkit_slot, 1),
+			"remove_from_slot on an empty slot must fail")
+
 	await process_frame
 	print("Inventory action regression failures: %d" % failures)
 	quit(1 if failures > 0 else 0)

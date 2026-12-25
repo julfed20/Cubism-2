@@ -105,7 +105,6 @@ func _run() -> void:
 			"res://sprites/effects/portal_animation.png",
 			"res://sprites/ui/menu_hero.png",
 			"res://sprites/ui/menu_hero_winter.png",
-			"res://sprites/ui/rootring_logo.png",
 			"res://sprites/ui/menu_logo.png",
 			"res://sprites/ui/menu_boss.png",
 			"res://sprites/ui/menu_boss_winter.png",
@@ -124,6 +123,38 @@ func _run() -> void:
 	_check(presets.count("sprites/menu_screen_default1.jpg")
 			>= preset_count,
 			"unused menu_screen_default1.jpg must stay out of exports")
+	# Slim slice 3, 2026-12-25: assets no game code/scene loads
+	# (checked against dynamic loaders too: shoot_%s.wav,
+	# step_%s.wav, sprites/zombie/%s_%s.png, perk icons) stay in
+	# the repo for promo/generator tools but out of every export.
+	# rootring_logo.png is promo-only (tools/compose_promo.py; the
+	# menu draws menu_logo.png), parachute_hero.png is drawn
+	# procedurally in br_drop, entities/zombie/zombie_*.png are
+	# generator sheets (zombie.png itself ships -- menu/winter
+	# mapping), the item SVGs lost to their PNG twins
+	# (sentry_tower.svg ships: SentryTower.tscn uses it).
+	for unused: String in [
+			"sprites/ui/rootring_logo.png",
+			"sprites/parachute_hero.png",
+			"sprites/glowing_lamp_sheet.png",
+			"sprites/entities/zombie/zombie_*.png",
+			"sprites/ui/health_bar.png",
+			"sprites/ui/ready_icon.png",
+			"sprites/ui/not_ready_icon.png",
+			"sprites/items/ammo_pistol.svg",
+			"sprites/items/ammo_rifle.svg",
+			"sprites/items/ammo_shotgun.svg",
+			"sprites/items/ammo_smg.svg",
+			"sprites/items/coin.svg",
+			"sprites/items/medkit.svg",
+			"sprites/items/noise_lure.svg",
+			"sprites/items/pulse_beacon.svg",
+			"sprites/items/tar_bomb.svg",
+			"tilemaps/*.json",
+			"tilesets/top-down-shooter.tres",
+			"settings/**"]:
+		_check(presets.count(unused) >= preset_count,
+				"unused " + unused + " must stay out of exports")
 
 	print("perf_assets failures: ", failures)
 	quit(0 if failures == 0 else 1)

@@ -16,6 +16,36 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- QA gate on 1.0.82 + slim web package, third cut 2026-12-25
+  (rotation lane cubism2): full QA bot first run 34/4 -- two
+  fails were a real bug, two were a cold/slow VM (classic hit
+  its 480 s wall deadline at wave 3; rerun after the fix:
+  tutorial 17/0 in 22 s, classic 18/0 in 81 s, perk + boss
+  fine). The real bug: Inventory.remove_from_slot refused
+  amounts larger than the stack, so "remove the whole stack"
+  (9999) silently kept 3 looted medkits and the medkit lesson
+  lost its chest target; it now clamps to the stack size,
+  regression in inventory_action_regression_test. Slim cut 3:
+  assets no game code/scene loads (checked against dynamic
+  loaders shoot_%s.wav / step_%s.wav / zombie_%s_%s sheets /
+  perk icons) excluded from all three export presets, files
+  stay in repo for promo/generator tools: rootring_logo.png
+  (promo-only, menu draws menu_logo.png), parachute_hero.png
+  (drawn procedurally), glowing_lamp_sheet, entities/zombie
+  zombie_*.png generator sheets (zombie.png ships),
+  health/ready/not_ready icons, item SVGs (sentry_tower.svg
+  ships), tilemaps/*.json, tilesets/top-down-shooter.tres,
+  legacy settings/** registries. Measured A/B web export:
+  pck 26,756,640 -> 25,894,104 bytes (-862,536, -3.2%), wasm
+  unchanged 39,514,754; perf_assets_test guards the exclude
+  list. Also wired the shipped-but-silent disconnect.wav into
+  NetworkManager._on_peer_disconnected (joining already plays
+  connect.wav). run_all ALL TESTS PASS, menu screenshot
+  2400x1080 checked by eye (logo clear of the pill, Settings
+  on screen, tools/screenshots/rootring-qa-gate-menu.jpg).
+  Not published; owner gate stands. Next: music 6.2 MB ogg
+  (owner quality decision), #1/#4 wait for the PostHog read
+  key, #2 elites stopped for the rebrand.
 - Menu logo clear of the subtitle pill + winter water grid
   2026-12-25 (rotation lane cubism2, spec from the 16:45 run):
   the ROOTRING root-ring logo (h 0.34, centre 0.182 of viewport

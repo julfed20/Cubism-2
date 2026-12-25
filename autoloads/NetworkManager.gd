@@ -815,6 +815,9 @@ func _on_peer_connected(peer_id: int) -> void:
 func _on_peer_disconnected(peer_id: int) -> void:
 	var peer_data: Dictionary = room_players.get(peer_id, {}) as Dictionary
 	print("[ENet] Disconnected: %s (#%d)" % [str(peer_data.get("nickname", "Player")), peer_id])
+	# Someone leaving was silent while joining plays connect.wav;
+	# disconnect.wav shipped unused until 2026-12-25.
+	UISoundManager.play_ui_sound("disconnect.wav")
 	room_players.erase(peer_id)
 	if is_host:
 		_sync_roster.rpc(room_players)
