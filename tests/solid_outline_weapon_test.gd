@@ -609,6 +609,54 @@ func _run() -> void:
 	_check(wfoam_green == 0,
 			"winter foam green speckles %d" % wfoam_green)
 
+	# Visual debts v13 2026-12-26: winter dirt/mound/dock/
+	# cliff/rock tiles were raw brown checker squares
+	# (means 86-128, up to 76% brown px) against the
+	# shadow snow, with hard white blotches.  They must
+	# stay frozen snow-dusted earth: almost no raw-brown
+	# px, dirt/dock means lifted but still darker than
+	# open snow, no white chunks; bark row 4 stays dark.
+	var earth_tiles := [Vector2i(0, 0), Vector2i(1, 0),
+			Vector2i(2, 0), Vector2i(7, 0), Vector2i(8, 0),
+			Vector2i(6, 3), Vector2i(1, 6), Vector2i(2, 6),
+			Vector2i(4, 6), Vector2i(7, 6), Vector2i(4, 7)]
+	for earth_tile: Vector2i in earth_tiles:
+		var brown := 0
+		var white := 0
+		var total := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						earth_tile.x * 50 + x,
+						earth_tile.y * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+				total += v
+				if c.r - c.b > 0.098 and c.r > c.g and v < 0.63:
+					brown += 1
+				if v > 0.87:
+					white += 1
+		_check(brown < 150,
+				"winter earth %s raw brown px %d"
+				% [earth_tile, brown])
+		_check(white < 25,
+				"winter earth %s white px %d"
+				% [earth_tile, white])
+		if earth_tile in [Vector2i(1, 0), Vector2i(2, 0),
+				Vector2i(7, 0), Vector2i(8, 0),
+				Vector2i(4, 6), Vector2i(4, 7)]:
+			var mean_v := total / 2500.0
+			_check(mean_v > 0.44 and mean_v < 0.64,
+					"winter dirt/dock %s mean (%f)"
+					% [earth_tile, mean_v])
+	var bark_total := 0.0
+	for y in range(50):
+		for x in range(50):
+			var c := winter_island_img.get_pixel(200 + x, 200 + y)
+			bark_total += 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+	_check(bark_total / 2500.0 < 0.37,
+			"winter bark row lost obstacle dark (%f)"
+			% (bark_total / 2500.0))
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

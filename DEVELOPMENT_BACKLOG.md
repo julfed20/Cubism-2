@@ -16,6 +16,26 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v13 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v13 pass): against the
+  shadow snow (177) the winter island dirt/mound/dock/
+  cliff/rock tiles still read as raw brown checker
+  squares (means 86-128, up to 76% brown px) with hard
+  white blotches, and 56 winter-tileset plank/dirt
+  blocks were never winterized.  Brown pixels are
+  frozen snow-dusted earth now (desaturated, lifted on
+  a soft curve, feathered snow dust; dirt/dock means
+  120-140, brown frac ~0, white frac 0), near-white
+  blotches take shadow snow, bark obstacle row 4 stays
+  dark.  Regressions in solid_outline_weapon_test +
+  tool --check; frames 2400x1080 checked by eye
+  before/after
+  (tools/screenshots/rootring-visual-debts13-island-winter.jpg).
+  Not published; morning build carries it.  Next: #1/#4
+  wait for the PostHog read key, #2 elites stopped,
+  music 6.2 MB ogg owner decision; winter shore row
+  still carries teal/green summer remnants and grey
+  stamp shapes.
 - Visual debts v12 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v12 pass): winter
   foam/ice (3,6), the one tile v11 spared, was flat

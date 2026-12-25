@@ -124,6 +124,16 @@ donor: blue-aqua mean ~190 (brighter and bluer than the
 snow, so the shoreline still reads), foam arcs as pale
 capped highlights, no green speckles, no near-white.
 
+v13 (2026-12-26): against the new shadow snow (177) the
+winter island dirt/mound/dock/cliff/rock tiles still read
+as raw brown checker squares (means 86-128, up to 76%
+brown px) with hard white blotches, and the winter tileset
+plank blocks were never winterized at all.  Brown pixels
+are frozen earth now -- desaturated, lifted on a soft
+curve, snow-dusted in feathered patches; near-white
+blotches take shadow snow.  Bark obstacle row 4 stays
+dark: dark still means obstacle.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -154,6 +164,7 @@ MARKER9 = ("rootring_visual_debts_v9", "v9-2026-12-26")
 MARKER10 = ("rootring_visual_debts_v10", "v10-2026-12-26")
 MARKER11 = ("rootring_visual_debts_v11", "v11-2026-12-26")
 MARKER12 = ("rootring_visual_debts_v12", "v12-2026-12-26")
+MARKER13 = ("rootring_visual_debts_v13", "v13-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1394,6 +1405,95 @@ def fix_island_v12():
     print(path, "v12 fixed foam/ice (3,6)")
 
 
+# ------------------------------------------------------------ v13 pass
+def _frozen_earth(rgb, snow_amt=0.72):
+    """Brown pixels -> frozen, snow-dusted earth, in place.
+
+    Only warm-brown pixels move (water, lily, snow ground
+    and grey rock keep their reading): desaturate toward
+    luminance, lift on a soft curve (lum 60 -> ~113,
+    100 -> ~130, 140 -> ~147, still well under the 177
+    shadow snow so dirt/dock/cliff stay darker ground),
+    tint a breath blue, then feathered snow-dust patches.
+    Hard near-white blotches on the same tile take shadow
+    snow instead of glaring white chunks."""
+    lt = lum(rgb)
+    warm = np.clip((rgb[..., 0] - rgb[..., 2] - 6) / 22.0, 0, 1)
+    dark = np.clip((185 - lt) / 45.0, 0, 1)
+    mask = warm * dark
+    mask = ndimage.gaussian_filter(mask, 0.8, mode="nearest")
+    mask = np.clip(mask * 1.6, 0, 1)[..., None]
+    new_lum = 88 + lt * 0.42
+    frozen = new_lum[..., None] * np.array([0.99, 1.0, 1.05])
+    # Keep a whisper of the original hue variation.
+    frozen = frozen * 0.92 + (rgb * (new_lum / np.maximum(lt, 1))
+                              [..., None]) * 0.08
+    dust = np.clip((noise_field(1.0, 1.0) + 0.08) * 2.0, 0, 1)
+    dust = ndimage.gaussian_filter(dust, 1.4, mode="wrap")
+    dust = (dust * snow_amt)[..., None]
+    snow = np.array([164, 181, 202.0])[None, None] \
+        + noise_field(1.0, 6.0)[..., None]
+    frozen = frozen * (1 - dust) + snow * dust
+    out = rgb * (1 - mask) + frozen * mask
+    white = np.clip((lt - 205) / 18.0, 0, 1)
+    white = ndimage.gaussian_filter(white, 0.9, mode="nearest")
+    white = np.clip(white * 1.6, 0, 1)[..., None]
+    out = out * (1 - white) + snow * white
+    return out
+
+
+def fix_island_v13():
+    """Winter dirt/mound/dock/cliff/rock frozen -- v13."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER13[0]) == MARKER13[1] \
+            and "--force" not in sys.argv:
+        print(path, "v13 already done")
+    else:
+        arr = np.array(im).astype(float)
+        # Mound, dirt, dock, decor/log smears, cliff, rock.
+        # Bark obstacle row 4 is deliberately not touched.
+        treated = [(0, 0), (1, 0), (2, 0), (7, 0), (8, 0),
+                   (6, 3), (1, 6), (2, 6), (4, 6), (7, 6),
+                   (4, 7)]
+        for tx, ty in treated:
+            t = tile(arr, tx, ty)
+            t[..., :3] = _frozen_earth(t[..., :3])
+        # Shore row: only the brown speckles, lighter dust.
+        for tx in range(arr.shape[1] // TILE):
+            t = tile(arr, tx, 1)
+            t[..., :3] = _frozen_earth(t[..., :3], snow_amt=0.3)
+        _save_marked(arr, path, info, MARKER13)
+        print(path, "v13 fixed", len(treated), "earth tiles")
+    # Winter tileset: plank/dirt blocks that are still
+    # majority raw brown were never winterized.
+    tpath = "sprites/winter/tileset.png"
+    tim, tinfo = load(tpath)
+    if tinfo.get(MARKER13[0]) == MARKER13[1] \
+            and "--force" not in sys.argv:
+        print(tpath, "v13 already done")
+        return
+    tarr = np.array(tim).astype(float)
+    stride = TILE + 1
+    fixed = 0
+    for ty in range(tarr.shape[0] // stride):
+        for tx in range(tarr.shape[1] // stride):
+            y0, x0 = ty * stride, tx * stride
+            t = tarr[y0:y0 + TILE, x0:x0 + TILE]
+            if t[..., 3].mean() < 200:
+                continue
+            rgb = t[..., :3]
+            brown = ((rgb[..., 0] - rgb[..., 2] > 25)
+                     & (rgb[..., 0] > rgb[..., 1])
+                     & (lum(rgb) < 160)).mean()
+            if brown < 0.5:
+                continue
+            t[..., :3] = _frozen_earth(rgb, snow_amt=0.6)
+            fixed += 1
+    _save_marked(tarr, tpath, tinfo, MARKER13)
+    print(tpath, "v13 fixed", fixed, "plank/dirt tiles")
+
+
 def check():
     ok = True
 
@@ -1681,6 +1781,46 @@ def check():
     green = int(((wfoam[..., 1] > wfoam[..., 0] + 25)
                  & (wfoam[..., 2] < wfoam[..., 1])).sum())
     expect(green == 0, f"winter foam green speckles {green}")
+    # v13: winter dirt/mound/dock/cliff/rock must be frozen
+    # earth -- no raw-brown checker squares against the
+    # shadow snow, means lifted but still darker than the
+    # open ground, no hard white blotches.  Bark row 4
+    # stays dark (obstacle reading).
+    earth13 = [(0, 0), (1, 0), (2, 0), (7, 0), (8, 0),
+               (6, 3), (1, 6), (2, 6), (4, 6), (7, 6), (4, 7)]
+    for tx, ty in earth13:
+        t = tile(wi, tx, ty)[..., :3]
+        brown = float(((t[..., 0] - t[..., 2] > 25)
+                       & (t[..., 0] > t[..., 1])
+                       & (lum(t) < 160)).mean())
+        expect(brown < 0.06,
+               f"winter earth ({tx},{ty}) brown frac {brown:.3f}")
+        expect(float((lum(t) > 222).mean()) < 0.01,
+               f"winter earth ({tx},{ty}) white frac "
+               f"{float((lum(t) > 222).mean()):.3f}")
+    dirt_means = [lum(tile(wi, x, y)[..., :3]).mean()
+                  for x, y in [(1, 0), (2, 0), (7, 0), (8, 0),
+                               (4, 6), (4, 7)]]
+    expect(112 < min(dirt_means) and max(dirt_means) < 162,
+           f"winter dirt/dock means "
+           f"{min(dirt_means):.1f}..{max(dirt_means):.1f}")
+    bark_mean = lum(tile(wi, 4, 4)[..., :3]).mean()
+    expect(bark_mean < 95,
+           f"winter bark row stays dark {bark_mean:.1f}")
+    wt_brown_max = 0.0
+    for ty in range(wt.shape[0] // stride):
+        for tx in range(wt.shape[1] // stride):
+            t = wt[ty * stride:ty * stride + TILE,
+                   tx * stride:tx * stride + TILE]
+            if t[..., 3].mean() < 200:
+                continue
+            rgb = t[..., :3]
+            brown = float(((rgb[..., 0] - rgb[..., 2] > 25)
+                           & (rgb[..., 0] > rgb[..., 1])
+                           & (lum(rgb) < 160)).mean())
+            wt_brown_max = max(wt_brown_max, brown)
+    expect(wt_brown_max < 0.5,
+           f"winter tileset max brown frac {wt_brown_max:.3f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1711,6 +1851,7 @@ def main():
     fix_desert_v10()
     fix_island_v11()
     fix_island_v12()
+    fix_island_v13()
     return check()
 
 
