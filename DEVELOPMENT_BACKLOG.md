@@ -16,6 +16,23 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- ROOTRING promo package 2026-12-25 (rotation lane cubism2, owner
+  queue after graphics redo 8989704 / v1.0.70): juicy store-style
+  screenshots from real renders (winter menu, koryagi ring combat
+  and boss close-ups via new tools/promo_shot harness with zoomed
+  camera, perk choice RU, BR parachute, warm menu/ring; portrait
+  1080x1920 menu/ring/boss rendered directly), new bright icon
+  (hero + koryaga boss on warm forest, readable at 64/32 px;
+  icon.png 512, icon_192, adaptive foreground/background 432
+  replaced in repo) and banner set winter+warm (itch 1260x1000
+  and 630x500, wide 1920x1080, square 1080x1080) composed from
+  the game's own menu sprites/logo by tools/compose_promo.py.
+  Package in hidden_files/rootring-promo/ (screenshots/,
+  banner-package/ with README, avatar-1024x1024.png); best shots
+  in tools/screenshots/rootring-promo-*.jpg. NOT published to
+  itch/Game Jolt/profiles -- owner gate: he checks online
+  PC + phone first. Phone/online not checked by this lane.
+
 - Elite ember + twenty-second secret Wildfire 2026-12-25
   (rotation lane cubism2, backlog #2): an ember-orange zombie
   with a flame mark (classic wave 21+, slot %59==43, cap 1-2;
