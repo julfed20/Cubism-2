@@ -16,6 +16,24 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v15 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v15 pass): the winter
+  backdrop ocean deep group (deep/sparkle/glint/ripple)
+  was bright flat cyan (glint/ripple sat 0.37, mean ~166
+  against shadow snow 181) tiling the sea as a cyan
+  checkerboard, deep still carried dark post stamps,
+  foam was saturated cyan, and the sand mound tile (0,0)
+  repeated as grey-brown blobs in rows along shores.
+  Sea is frozen blue-grey ice now (means 131-141, cyan
+  frac 0, ice grain, motif kept faint), foam bright
+  desaturated ice lace (mean 187.5), sand a faint drift
+  (mean 173.5, std 20 -> 5.1). Regressions in
+  solid_outline_weapon_test + tool --check; frame
+  2400x1080 checked by eye after reimport
+  (tools/screenshots/rootring-visual-debts15-island-winter.jpg).
+  Not published; morning build carries it. Next: #1/#4
+  wait for the PostHog read key, #2 elites stopped,
+  music 6.2 MB ogg owner decision.
 - Visual debts v14 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v14 pass): the winter
   shore row still carried summer -- saturated teal water

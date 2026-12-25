@@ -179,6 +179,7 @@ MARKER11 = ("rootring_visual_debts_v11", "v11-2026-12-26")
 MARKER12 = ("rootring_visual_debts_v12", "v12-2026-12-26")
 MARKER13 = ("rootring_visual_debts_v13", "v13-2026-12-26")
 MARKER14 = ("rootring_visual_debts_v14", "v14-2026-12-26")
+MARKER15 = ("rootring_visual_debts_v15", "v15-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1597,6 +1598,74 @@ def fix_island_v14():
     print(path, "v14 fixed", len(treated), "shore/pond tiles")
 
 
+# ------------------------------------------------------------ v15 pass
+def _ice_texture(amp):
+    """Seamless (wrap-filtered) two-scale ice grain."""
+    fine = ndimage.gaussian_filter(
+        rng.normal(0, 1, (TILE, TILE)), 1.4, mode="wrap")
+    broad = ndimage.gaussian_filter(
+        rng.normal(0, 1, (TILE, TILE)), 4.0, mode="wrap")
+    v = fine / fine.std() * 0.7 + broad / broad.std() * 0.7
+    return v / v.std() * amp
+
+
+def _frozen_sea(rgb, target, keep):
+    """Open winter sea as frozen blue-grey ice.
+
+    The deep group (deep/sparkle/glint/ripple) was bright
+    flat cyan (glint/ripple sat 0.37, mean ~166 against
+    shadow snow 181) tiling the backdrop ocean as a cyan
+    checkerboard, and the deep tile still carried dark
+    post stamps.  Keep only a faint share of the softened
+    motif, rebuild the surface as ice grain at a mean
+    clearly darker than shore/snow so the island reads,
+    blue-grey tint sat ~0.24 (snow is ~0.19)."""
+    lt = lum(rgb)
+    soft = ndimage.gaussian_filter(
+        ndimage.median_filter(lt, size=5, mode="wrap"),
+        1.6, mode="wrap")
+    new = (target + (soft - soft.mean()) * keep
+           + _ice_texture(4.5)) / 0.90
+    return np.clip(new[..., None]
+                   * np.array([0.82, 0.92, 1.08]), 0, 255)
+
+
+def fix_island_v15():
+    """Winter ocean frozen, sand mound stamp gone -- v15."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER15[0]) == MARKER15[1] \
+            and "--force" not in sys.argv:
+        print(path, "v15 already done")
+        return
+    arr = np.array(im).astype(float)
+    # Deep group: (tile, target mean, motif share kept).
+    for (tx, ty), target, keep in [
+            ((3, 0), 132, 0.08), ((4, 0), 139, 0.35),
+            ((4, 8), 135, 0.5), ((5, 8), 133, 0.5)]:
+        t = tile(arr, tx, ty)
+        t[..., :3] = _frozen_sea(t[..., :3], target, keep)
+    # Foam (3,6): keep the bright ice lace, drop the cyan
+    # saturation toward the snow family.
+    t = tile(arr, 3, 6)
+    rgb = t[..., :3]
+    out = rgb * 0.72 + lum(rgb)[..., None] * 0.28
+    scale = (188 + (lum(out) - lum(out).mean()) * 0.9) \
+        / np.maximum(lum(out), 1.0)
+    t[..., :3] = np.clip(out * scale[..., None], 0, 255)
+    # Sand/mound (0,0): the grey-brown mound blob repeated
+    # in rows along every shore.  Flatten it to a faint
+    # drift shading under ice grain, mean near the snow.
+    t = tile(arr, 0, 0)
+    lt = lum(t[..., :3])
+    soft = ndimage.gaussian_filter(lt, 3.0, mode="wrap")
+    new = (176 + (soft - soft.mean()) * 0.22
+           + _ice_texture(3.5)) / 0.99
+    t[..., :3] = np.clip(new[..., None]
+                         * np.array([0.93, 0.99, 1.06]), 0, 255)
+    _save_marked(arr, path, info, MARKER15)
+    print(path, "v15 fixed deep group, foam, sand mound")
+
 
 def check():
     ok = True
@@ -1959,6 +2028,36 @@ def check():
                    & (lum(cliff) < 170)).mean())
     expect(cgrey > 0.25,
            f"winter cliff grey rock kept {cgrey:.3f}")
+    # v15: the backdrop ocean deep group must read as
+    # frozen blue-grey ice -- darker than shore/snow, no
+    # saturated cyan, alive grain -- foam stays bright
+    # desaturated ice lace, and the sand mound stamp must
+    # not repeat as a dark blob (low std, snow-band mean).
+    for tx, ty in [(3, 0), (4, 0), (4, 8), (5, 8)]:
+        t = tile(wi, tx, ty)[..., :3]
+        mx = t.max(-1)
+        sat = (mx - t.min(-1)) / np.maximum(mx, 1.0)
+        expect(120 < lum(t).mean() < 150,
+               f"winter sea ({tx},{ty}) mean "
+               f"{lum(t).mean():.1f}")
+        expect(float((sat > 0.30).mean()) < 0.02,
+               f"winter sea ({tx},{ty}) cyan frac "
+               f"{float((sat > 0.30).mean()):.3f}")
+        expect(lum(t).std() > 3,
+               f"winter sea ({tx},{ty}) std "
+               f"{lum(t).std():.1f}")
+    foam = tile(wi, 3, 6)[..., :3]
+    fmx = foam.max(-1)
+    fsat = (fmx - foam.min(-1)) / np.maximum(fmx, 1.0)
+    expect(170 < lum(foam).mean() < 195
+           and float((fsat > 0.30).mean()) < 0.02,
+           f"winter foam mean {lum(foam).mean():.1f} "
+           f"cyan {float((fsat > 0.30).mean()):.3f}")
+    sand = tile(wi, 0, 0)[..., :3]
+    expect(165 < lum(sand).mean() < 188
+           and lum(sand).std() < 9,
+           f"winter sand mound mean {lum(sand).mean():.1f} "
+           f"std {lum(sand).std():.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1991,6 +2090,7 @@ def main():
     fix_island_v12()
     fix_island_v13()
     fix_island_v14()
+    fix_island_v15()
     return check()
 
 

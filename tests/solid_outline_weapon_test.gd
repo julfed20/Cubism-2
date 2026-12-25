@@ -718,6 +718,61 @@ func _run() -> void:
 	_check(cliff_grey > 625,
 			"winter cliff grey rock lost (%d px)" % cliff_grey)
 
+	# Visual debts v15 2026-12-26: the backdrop ocean deep
+	# group (deep/sparkle/glint/ripple) was bright flat
+	# cyan tiling the winter sea as a checkerboard, foam
+	# was saturated cyan, and the sand mound (0,0) repeated
+	# as grey-brown blobs in rows.  Sea must stay frozen
+	# blue-grey ice darker than shore/snow with no cyan
+	# px, foam bright desaturated lace, sand a faint drift
+	# (snow-band mean, low spread).
+	for sea_tile: Vector2i in [Vector2i(3, 0), Vector2i(4, 0),
+			Vector2i(4, 8), Vector2i(5, 8)]:
+		var sea_total := 0.0
+		var sea_sq := 0.0
+		var cyan := 0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_island_img.get_pixel(
+						sea_tile.x * 50 + x,
+						sea_tile.y * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				sea_total += v
+				sea_sq += v * v
+				var mx := maxf(c.r, maxf(c.g, c.b))
+				var sat := (mx - minf(c.r, minf(c.g, c.b))) \
+						/ maxf(mx, 0.004)
+				if sat > 0.30:
+					cyan += 1
+		var sea_mean := sea_total / 2500.0
+		var sea_std := sqrt(maxf(
+				sea_sq / 2500.0 - sea_mean * sea_mean, 0.0))
+		_check(sea_mean > 0.47 and sea_mean < 0.59,
+				"winter sea %s mean (%f)"
+				% [sea_tile, sea_mean])
+		_check(cyan < 50,
+				"winter sea %s cyan px %d"
+				% [sea_tile, cyan])
+		_check(sea_std > 0.012,
+				"winter sea %s flat (%f)"
+				% [sea_tile, sea_std])
+	var sand_total := 0.0
+	var sand_sq := 0.0
+	for y in range(50):
+		for x in range(50):
+			var c := winter_island_img.get_pixel(x, y)
+			var v := 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+			sand_total += v
+			sand_sq += v * v
+	var sand_mean := sand_total / 2500.0
+	var sand_std := sqrt(maxf(
+			sand_sq / 2500.0 - sand_mean * sand_mean, 0.0))
+	_check(sand_mean > 0.65 and sand_mean < 0.74,
+			"winter sand mound mean (%f)" % sand_mean)
+	_check(sand_std < 0.035,
+			"winter sand mound stamp back (%f)" % sand_std)
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
