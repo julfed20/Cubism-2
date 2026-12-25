@@ -571,6 +571,44 @@ func _run() -> void:
 			"winter island dense-pine floor glares (%f)"
 			% (dense_total / 2500.0))
 
+	# Visual debts v12 2026-12-26: winter foam/ice (3,6)
+	# was the one tile v11 spared -- flat near-white (mean
+	# lum 239) with green speckles, a glaring strip along
+	# the south shore against the shadow snow.  It must
+	# stay ice lace: mean between snow and the old bleach,
+	# blue-dominant, alive texture, almost no near-white
+	# px, no green-dominant speckles.
+	var wfoam_total := 0.0
+	var wfoam_sq := 0.0
+	var wfoam_white := 0
+	var wfoam_green := 0
+	var wfoam_rgb := Color(0, 0, 0)
+	for y in range(50):
+		for x in range(50):
+			var c := winter_island_img.get_pixel(150 + x, 300 + y)
+			var v := 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+			wfoam_total += v
+			wfoam_sq += v * v
+			wfoam_rgb += c
+			if v > 0.87:
+				wfoam_white += 1
+			if c.g > c.r + 0.098 and c.b < c.g:
+				wfoam_green += 1
+	var wfoam_mean_v := wfoam_total / 2500.0
+	var wfoam_std := sqrt(maxf(
+			wfoam_sq / 2500.0 - wfoam_mean_v * wfoam_mean_v, 0.0))
+	wfoam_rgb /= 2500.0
+	_check(wfoam_mean_v > 0.70 and wfoam_mean_v < 0.81,
+			"winter foam mean glares or sinks (%f)" % wfoam_mean_v)
+	_check(wfoam_std > 0.023,
+			"winter foam flat (%f)" % wfoam_std)
+	_check(wfoam_white < 50,
+			"winter foam white px %d" % wfoam_white)
+	_check(wfoam_rgb.b > wfoam_rgb.r + 0.13,
+			"winter foam not blue ice (%s)" % wfoam_rgb)
+	_check(wfoam_green == 0,
+			"winter foam green speckles %d" % wfoam_green)
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

@@ -115,6 +115,15 @@ grass atlas and winter tileset get the same ground.
 Regenerating winter with tools/generate_winter_tiles.py
 re-bleaches it -- rerun this tool after.
 
+v12 (2026-12-26): the one tile v11 spared, winter foam/ice
+(3,6), was flat near-white (mean lum 239, 95% of px over
+212) with leftover green speckles, so the south shore read
+as a glaring white strip against the new shadow snow
+(177).  It is ice lace now, textured from the summer foam
+donor: blue-aqua mean ~190 (brighter and bluer than the
+snow, so the shoreline still reads), foam arcs as pale
+capped highlights, no green speckles, no near-white.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -144,6 +153,7 @@ MARKER8 = ("rootring_visual_debts_v8", "v8-2026-12-26")
 MARKER9 = ("rootring_visual_debts_v9", "v9-2026-12-26")
 MARKER10 = ("rootring_visual_debts_v10", "v10-2026-12-26")
 MARKER11 = ("rootring_visual_debts_v11", "v11-2026-12-26")
+MARKER12 = ("rootring_visual_debts_v12", "v12-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -1344,6 +1354,46 @@ def fix_island_v11():
     print(tpath, "v11 fixed", fixed, "tiles")
 
 
+# ------------------------------------------------------------ v12 pass
+def fix_island_v12():
+    """Winter foam/ice (3,6) as ice lace, no white strip -- v12."""
+    path = "sprites/winter/island_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER12[0]) == MARKER12[1] \
+            and "--force" not in sys.argv:
+        print(path, "v12 already done")
+        return
+    arr = np.array(im).astype(float)
+    summer, _ = load("sprites/island_tiles.png")
+    sarr = np.array(summer).astype(float)
+    donor = tile(sarr, 3, 6)[..., :3]
+    dlum = lum(donor)
+    # Ice body: brighter and bluer than the shadow snow
+    # (177) so the shoreline reads, far below the bleached
+    # 239.  The summer foam texture, contrast-expanded,
+    # becomes drift/crack shading; its bright arcs become
+    # pale foam lace with capped highlights.
+    base = np.array([152, 190, 212.0])
+    dev = np.clip(dlum - dlum.mean(), -22, 26)
+    rgb = base[None, None] + (dev * 1.9)[..., None] \
+        * np.array([0.78, 0.94, 1.05])
+    shadow = np.clip((noise_field(1.0, 1.0) - 0.18) * 2.0, 0, 1)
+    shadow = ndimage.gaussian_filter(shadow, 1.6, mode="wrap")
+    rgb = rgb * (1 - shadow[..., None] * 0.22) \
+        + np.array([112, 158, 192.0]) * shadow[..., None] * 0.22
+    lace = np.clip((dlum - dlum.mean() - 7) / 14.0, 0, 1)
+    lace = ndimage.gaussian_filter(lace, 0.8, mode="wrap")
+    rgb = rgb * (1 - lace[..., None] * 0.55) \
+        + np.array([204, 227, 236.0]) * lace[..., None] * 0.55
+    rgb += noise_field(1.0, 5.0)[..., None] \
+        * np.array([0.8, 0.94, 1.05])
+    sparkle = rng.random((TILE, TILE)) > 0.994
+    rgb[sparkle] = np.minimum(rgb[sparkle] + 22, 222)
+    put(arr, 3, 6, seamless(edge_blend(rgb, 0.4)))
+    _save_marked(arr, path, info, MARKER12)
+    print(path, "v12 fixed foam/ice (3,6)")
+
+
 def check():
     ok = True
 
@@ -1612,6 +1662,25 @@ def check():
                 flat_white += 1
     expect(flat_white == 0,
            f"winter tileset flat-white tiles {flat_white}")
+    # v12: winter foam/ice (3,6) must be ice lace -- mean
+    # between the shadow snow and the old bleached 239,
+    # bluer than snow, alive texture, no near-white strip,
+    # no leftover green speckles.
+    wfoam = tile(wi, 3, 6)[..., :3]
+    wfoam_lum = lum(wfoam)
+    expect(182 < wfoam_lum.mean() < 205,
+           f"winter foam mean {wfoam_lum.mean():.1f}")
+    expect(wfoam_lum.std() > 6,
+           f"winter foam std {wfoam_lum.std():.1f}")
+    expect(float((wfoam_lum > 222).mean()) < 0.02,
+           "winter foam white frac "
+           f"{float((wfoam_lum > 222).mean()):.3f}")
+    wfoam_mean = wfoam.mean(axis=(0, 1))
+    expect(wfoam_mean[2] > wfoam_mean[0] + 35,
+           f"winter foam not blue ice {wfoam_mean}")
+    green = int(((wfoam[..., 1] > wfoam[..., 0] + 25)
+                 & (wfoam[..., 2] < wfoam[..., 1])).sum())
+    expect(green == 0, f"winter foam green speckles {green}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1641,6 +1710,7 @@ def main():
     fix_city_v9()
     fix_desert_v10()
     fix_island_v11()
+    fix_island_v12()
     return check()
 
 

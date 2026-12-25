@@ -16,6 +16,23 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v12 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v12 pass): winter
+  foam/ice (3,6), the one tile v11 spared, was flat
+  near-white (mean lum 239, 95% of px over 212) with
+  leftover green speckles, so the shore read as a
+  glaring white strip against the shadow snow (177).
+  It is ice lace now, textured from the summer foam
+  donor (mean 182, std 11.5, white frac 0.002, blue
+  ice b-r +60, green speckles 0), brighter and bluer
+  than the snow so the shoreline still reads.
+  Regressions in solid_outline_weapon_test + tool
+  --check; frame 2400x1080 checked by eye before/after
+  (tools/screenshots/rootring-visual-debts12-island-winter.jpg).
+  Not published; morning build carries it.  Next: #1/#4
+  wait for the PostHog read key, #2 elites stopped,
+  music 6.2 MB ogg owner decision; brown dirt-mound
+  shore tiles still checker against the snow in frame.
 - Visual debts v11 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v11 pass): the winter
   island never got the shadowed-snow treatment the winter
