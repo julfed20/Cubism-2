@@ -16,6 +16,25 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v8 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v8 pass): winter city rows
+  7-9 were the last untreated atlas rows -- hard white
+  painted over the shopfront facades (22-62% near-white px
+  per tile), parking-bay lines as white square outlines and
+  the road arrow / helipad H as white stamps in the BR
+  landing frame.  All three rows rebuilt from the summer
+  donor (grey-mixed, cool-tinted, highlights soft-capped,
+  soft snow dusting heaviest on the facade ledge): hard
+  white 36/11/16% -> 0% per row, doors/windows and bay
+  lines readable, arrow contrast 75 lum.  Regressions in
+  solid_outline_weapon_test + tool --check; run_all ALL
+  TESTS PASS; frame 2400x1080 checked by eye before/after
+  (tools/screenshots/rootring-visual-debts8-city-landing.jpg).
+  Not published; morning build carries it.  Next: #1/#4 wait
+  for the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision; snow-lawn plaza tiles still
+  checker against asphalt with brown speckles (map layout
+  + lawn texture, next visual debt if owner wants).
 - Visual debts v7 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v7 pass): city roof rows
   2-4 were retextured by colour family, not by meaning --

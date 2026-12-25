@@ -497,6 +497,35 @@ func _run() -> void:
 						"city roof rows %d/%d merged (%f)"
 						% [i + 2, j + 2, diff])
 
+	# Visual debts v8 2026-12-26: winter city rows 7-9 were
+	# the last untreated atlas rows -- hard white painted over
+	# the shopfronts (22-62% near-white px per tile), parking
+	# bay lines as white square outlines, arrow/helipad as
+	# white stamps.  Rows must carry almost no near-white px
+	# and the road arrow must stay readable.
+	for facade_y: int in [7, 8, 9]:
+		var facade_white := 0
+		for y in range(50):
+			for x in range(450):
+				var c := winter_city_img.get_pixel(
+						x, facade_y * 50 + y)
+				if (c.r + c.g + c.b) / 3.0 > 0.78:
+					facade_white += 1
+		_check(facade_white < 225,
+				"winter city row %d hard-white paint (%d px)"
+				% [facade_y, facade_white])
+	var arrow_max := 0.0
+	var arrow_total := 0.0
+	for y in range(50):
+		for x in range(50):
+			var c := winter_city_img.get_pixel(100 + x, 400 + y)
+			var v := (c.r + c.g + c.b) / 3.0
+			arrow_max = maxf(arrow_max, v)
+			arrow_total += v
+	_check(arrow_max > arrow_total / 2500.0 + 0.18,
+			"winter city road arrow washed out (%f vs %f)"
+			% [arrow_max, arrow_total / 2500.0])
+
 	# Visual debts v4 2026-12-26: island decor patches (1,3)
 	# brown mushrooms and (6,3) small stones sat on dark ground
 	# (mean lum 91 vs grass 141) and read as hard dark squares;

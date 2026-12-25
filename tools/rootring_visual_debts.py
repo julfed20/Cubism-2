@@ -75,6 +75,16 @@ sand.  All three rows are bark/moss roofs now, tinted from
 the row-1 donor per column (parapet layout kept): moss,
 slate and amber variants, winter with soft snow dusting.
 
+v8 (2026-12-26): winter city rows 7-9 were the last untreated
+rows of the atlas -- the winterizer had painted hard white
+over the shopfront facades (22-62% near-white px per tile),
+turned the parking-bay lines into white square outlines and
+the road arrow / helipad H into white stamps (BR landing
+frame).  All three rows are rebuilt from the summer donor:
+grey-mixed, cool-tinted, highlights soft-capped, soft snow
+dusting (heaviest on the facade ledge), so doors/windows,
+bay lines and markings stay readable without hard white.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -100,6 +110,7 @@ MARKER4 = ("rootring_visual_debts_v4", "v4-2026-12-26")
 MARKER5 = ("rootring_visual_debts_v5", "v5c-2026-12-26")
 MARKER6 = ("rootring_visual_debts_v6", "v6b-2026-12-26")
 MARKER7 = ("rootring_visual_debts_v7", "v7-2026-12-26")
+MARKER8 = ("rootring_visual_debts_v8", "v8-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -941,6 +952,70 @@ def fix_city_v7(winter=False):
     print(path, "v7 fixed")
 
 
+# ------------------------------------------------------------- v8 pass
+def winterize_tile(donor, grey_mix, mul, add, knee, cap,
+                   dust_amt, top_snow=0.0):
+    """One winter tile from its summer donor: grey-mixed and
+    cool-tinted so summer greens go spruce-grey, highlights
+    soft-capped so sandy markings stay pale but never hard
+    white, soft snow dusting instead of the winterizer's
+    hard-edged white paint.  Layout (doors, windows, bay
+    lines) is the donor's, untouched."""
+    grey = lum(donor)[..., None]
+    rgb = donor * (1 - grey_mix) + grey * grey_mix
+    rgb = soft_cap(rgb * mul + add, knee, cap)
+    dust = np.clip((noise_field(1.0, 1.0) - 0.18) * 1.5, 0, 1)
+    dust = ndimage.gaussian_filter(dust, 1.4, mode="wrap")
+    if top_snow:
+        # Snow settles on the facade ledge, not over the
+        # windows: dust fades down the tile.
+        grad = np.clip(np.linspace(1.0, -0.6, TILE), 0, 1)[:, None] ** 1.5
+        dust = np.clip(
+            dust * 0.7 + top_snow * grad
+            * np.clip(noise_field(1.0, 1.0) + 0.45, 0, 1), 0, 1)
+    rgb = rgb * (1 - dust[..., None] * dust_amt) \
+        + np.array([176, 190, 208.0]) * dust[..., None] * dust_amt
+    rgb += noise_field(1.0, 3.5)[..., None] \
+        * np.array([0.9, 0.95, 1.0])
+    return edge_blend(rgb, 0.45)
+
+
+def fix_city_v8():
+    """Winter rows 7-9 (shopfronts / parking+markings / props)
+    rebuilt from the summer donor -- see the v8 note above."""
+    path = "sprites/winter/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER8[0]) == MARKER8[1] and "--force" not in sys.argv:
+        print(path, "v8 already done")
+        return
+    arr = np.array(im).astype(float)
+    summer, _ = load("sprites/city_tiles.png")
+    sarr = np.array(summer).astype(float)
+    # row -> (grey mix, tint multiply, tint add, cap knee,
+    #         cap, dust amount, ledge snow)
+    params = {
+        7: (0.22, np.array([0.94, 0.99, 1.07]),
+            np.array([2, 4, 10.0]), 125, 185, 0.34, 0.85),
+        8: (0.30, np.array([0.92, 0.98, 1.09]),
+            np.array([3, 5, 11.0]), 120, 186, 0.30, 0.0),
+        9: (0.26, np.array([0.93, 0.98, 1.08]),
+            np.array([3, 5, 11.0]), 122, 185, 0.32, 0.35),
+    }
+    for row, args in params.items():
+        for x in range(9):
+            donor = tile(sarr, x, row)[..., :3].copy()
+            put(arr, x, row, winterize_tile(donor, *args))
+        normalise_group(arr, [(x, row) for x in range(9)], pull=0.55)
+    meta = PngImagePlugin.PngInfo()
+    for key, value in info.items():
+        if isinstance(value, str):
+            meta.add_text(key, value)
+    meta.add_text(*MARKER8)
+    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8),
+                    "RGBA").save(ROOT / path, pnginfo=meta)
+    print(path, "v8 fixed")
+
+
 def check():
     ok = True
 
@@ -1096,6 +1171,21 @@ def check():
                 expect(diff > 6,
                        f"city {name} roof rows {i + 2}/{j + 2} "
                        f"mean diff {diff:.1f}")
+    # v8: winter rows 7-9 (shopfronts / parking / props) must
+    # carry no hard-white winterizer paint, and the parking
+    # markings must stay readable against the asphalt.
+    for y in (7, 8, 9):
+        row = wc[y * TILE:(y + 1) * TILE]
+        white = float((lum(row[..., :3]) > 200).mean())
+        expect(white < 0.01,
+               f"winter city row {y} hard-white frac {white:.3f}")
+        mean = lum(row[..., :3]).mean()
+        expect(55 < mean < 140,
+               f"winter city row {y} mean lum {mean:.1f}")
+    arrow = tile(wc, 2, 8)[..., :3]
+    expect(lum(arrow).max() > lum(arrow).mean() + 45,
+           f"winter city arrow contrast "
+           f"{lum(arrow).max() - lum(arrow).mean():.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1121,6 +1211,7 @@ def main():
     fix_city_v6()
     fix_city_v7(winter=False)
     fix_city_v7(winter=True)
+    fix_city_v8()
     return check()
 
 
