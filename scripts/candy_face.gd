@@ -5,7 +5,7 @@ extends Control
 ## text (its styleboxes are transparent), so text always stays on top.
 ## Also used in gloss_only mode as a shine overlay for HUD plates.
 
-const INK := Color(0.18, 0.13, 0.09) # bark ink
+const INK := Color(0.45, 0.32, 0.19) # warm bark edge, never black (owner 2026-12-25)
 
 var top_color: Color = Color("c79a5b")
 var bottom_color: Color = Color("8a5f36")
@@ -80,7 +80,7 @@ func _draw() -> void:
 	_draw_gradient_rounded(main_rect, radius, top, bottom)
 	_draw_wood_grain(main_rect, radius, bottom)
 	_draw_gloss(main_rect, radius)
-	_draw_rounded_outline(main_rect, radius, INK, 5.0)
+	# No outline (owner 2026-12-25): volume from face, gloss, rim.
 	# Bright inner rim along the top edge.
 	draw_line(main_rect.position + Vector2(radius * 0.7, 3.5),
 		main_rect.position + Vector2(main_rect.size.x - radius * 0.7, 3.5),
@@ -194,7 +194,7 @@ func _draw_rounded_outline(rect: Rect2, radius: float, color: Color, width: floa
 func _icon_outline(points: PackedVector2Array) -> void:
 	var closed := points.duplicate()
 	closed.append(points[0])
-	draw_polyline(closed, INK, 5.0, true)
+	draw_polyline(closed, Color(1, 0.95, 0.85, 0.65), 3.0, true)
 
 
 func _draw_icon(kind: String, c: Vector2, s: float, disabled: bool) -> void:

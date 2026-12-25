@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
-"""Bake a black silhouette outline into obstacle tiles of the atlases.
+"""DEPRECATED / DISABLED 2026-12-25 -- do NOT run.
+
+Owner order 2026-12-25 reversed the old rule: the black collision
+outline is REMOVED everywhere.  Obstacles now read as raised 3D
+objects (light, side faces, contact shadow) via
+tools/rootring_volume_grade.py, and runtime perimeter shading lives
+in scripts/solid_outline.gd.  Baking the black ring back would undo
+that order, so main() refuses to run.  The code below is kept only
+as history / obstacle-tile inventory reference.
+
+--- historical description ---
+Bake a black silhouette outline into obstacle tiles of the atlases.
 
 Owner rule: a black outline means "this object has collision", and the
 outline must follow the visible texture of the obstacle itself — not
@@ -201,6 +212,10 @@ def bake_tile(tile: Image.Image,
 
 
 def main() -> int:
+    print("DEPRECATED: black obstacle outlines were removed by owner "
+          "order 2026-12-25; use tools/rootring_volume_grade.py "
+          "instead. Refusing to bake the contour back.")
+    return 2
     check_only = "--check" in sys.argv
     missing = 0
     for rel_path, (tiles, reference_path) in ATLASES.items():

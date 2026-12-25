@@ -2807,7 +2807,7 @@ func _spawn_respawn_shield_label() -> void:
 	label.text = tr("Respawn shield!")
 	label.add_theme_font_size_override("font_size", 30)
 	label.add_theme_color_override("font_color", Color("#abe1e9"))
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	label.add_theme_color_override("font_outline_color", Color(0.25, 0.15, 0.07, 0.55))
 	label.add_theme_constant_override("outline_size", 8)
 	label.position = global_position + Vector2(-95, -92)
 	world.add_child(label)

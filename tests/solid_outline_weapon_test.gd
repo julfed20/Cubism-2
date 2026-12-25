@@ -1,9 +1,9 @@
 extends SceneTree
 # godot --headless --path . res://tests/run_all.tscn (autoloads required)
 # Regression: owner play-test 2026-12-23, three readability fixes.
-# 1. Every impassable object (tile collision polygon) wears a black
-#    contour; walk-through decoration does not. The contour is the
-#    outer perimeter of the solid shapes, not a grid over each tile.
+# 1. Every impassable object reads as a raised volume (shadow, warm
+#    side face, light rim) — owner 2026-12-25 removed the black
+#    contour everywhere; walk-through decoration gets no volume.
 # 2. The held weapon draws in front of worn armor (it used to hide
 #    behind the vest/helmet: WeaponPivot z 0 < armor z 1/2).
 # 3. All four weapon sprites are chunky and readable in one style
@@ -103,13 +103,19 @@ func _run() -> void:
 		if atlas_image.is_compressed():
 			atlas_image.decompress()
 		var black := 0
+		var shaded := 0
 		for y in range(100, 150):
 			for x in range(0, 50):
 				var c := atlas_image.get_pixel(x, y)
 				if maxf(c.r, maxf(c.g, c.b)) < 0.08:
 					black += 1
-		_check(black > 60,
-				"%s pine tile has only %d baked outline px" % [atlas_path, black])
+				if maxf(c.r, maxf(c.g, c.b)) < 0.45:
+					shaded += 1
+		# Owner 2026-12-25: no baked black outline; volume shading instead.
+		_check(black == 0,
+				"%s pine tile still has %d black outline px" % [atlas_path, black])
+		_check(shaded > 60,
+				"%s pine tile lost its volume shading (%d px)" % [atlas_path, shaded])
 	var island: Node = load("res://scenes/maps/Island.tscn").instantiate()
 	arena.add_child(island)
 	await process_frame
@@ -143,12 +149,16 @@ func _run() -> void:
 	island.queue_free()
 	await process_frame
 
-	_check(SolidOutline.OUTLINE_COLOR.r < 0.05
-			and SolidOutline.OUTLINE_COLOR.g < 0.05
-			and SolidOutline.OUTLINE_COLOR.b < 0.05,
-			"outline color is not black")
+	# Owner 2026-12-25: black contour removed everywhere; volume
+	# (shadow + warm side face + light rim) shows collision instead.
+	_check(SolidOutline.OUTLINE_COLOR.r > 0.2
+			and SolidOutline.OUTLINE_COLOR.a < 0.8,
+			"side face is black/opaque contour again")
+	_check(SolidOutline.SHADOW_COLOR.a < 0.5
+			and SolidOutline.RIM_COLOR.r > 0.9,
+			"volume shadow/rim missing")
 	_check(SolidOutline.OUTLINE_WIDTH >= 4.0,
-			"outline is too thin to read on a phone")
+			"side face too thin to read on a phone")
 
 	# --- 2. Weapon in front of armor. ---
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \

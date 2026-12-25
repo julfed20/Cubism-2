@@ -1,7 +1,7 @@
 class_name SolidOutline
 extends Node2D
 
-## Black contour around everything the hero cannot walk through.
+## Volume shading around everything the hero cannot walk through.
 ##
 ## Play-test feedback (2026-12-23): it was impossible to tell which
 ## objects have collision and which are walk-through decoration, so
@@ -29,8 +29,14 @@ extends Node2D
 ## chunks with custom canvas rects, so the renderer only submits the
 ## chunks on screen (the City perimeter is thousands of raw edges).
 
-const OUTLINE_COLOR := Color(0.01, 0.01, 0.02, 0.95)
-const OUTLINE_WIDTH := 5.0
+## Owner 2026-12-25: NO black contour anywhere. Collision reads
+## from volume instead: contact shadow, warm side face (height),
+## light top rim. OUTLINE_COLOR kept as the warm side-face colour
+## for API/test compatibility; it is not black and not an outline.
+const OUTLINE_COLOR := Color(0.36, 0.24, 0.14, 0.55)
+const SHADOW_COLOR := Color(0.18, 0.14, 0.09, 0.32)
+const RIM_COLOR := Color(1.0, 0.93, 0.78, 0.55)
+const OUTLINE_WIDTH := 7.0
 const CHUNK_SIZE := 800.0
 
 ## Atlas tiles whose obstacle outline is baked into the texture
@@ -336,10 +342,26 @@ static func _merge_spans(spans: Array) -> Array[Vector2]:
 
 
 func _draw() -> void:
+	# Volume, not contour (owner 2026-12-25): a soft contact shadow
+	# cast down-right, a warm side face below the perimeter (the
+	# wall's height), and a light rim on the top edge. Obstacles
+	# read as raised 3D objects standing on the floor.
 	for segment: Vector4 in segments:
 		var a := Vector2(segment.x, segment.y)
 		var b := Vector2(segment.z, segment.w)
-		draw_line(a, b, OUTLINE_COLOR, OUTLINE_WIDTH, true)
-		# Round joints so corners and diagonal joins have no gaps.
-		draw_circle(a, OUTLINE_WIDTH * 0.5, OUTLINE_COLOR)
-		draw_circle(b, OUTLINE_WIDTH * 0.5, OUTLINE_COLOR)
+		draw_line(a + Vector2(5, 10), b + Vector2(5, 10),
+			SHADOW_COLOR, 10.0, true)
+		draw_circle(a + Vector2(5, 10), 5.0, SHADOW_COLOR)
+		draw_circle(b + Vector2(5, 10), 5.0, SHADOW_COLOR)
+	for segment: Vector4 in segments:
+		var a := Vector2(segment.x, segment.y)
+		var b := Vector2(segment.z, segment.w)
+		draw_line(a + Vector2(2, 6), b + Vector2(2, 6),
+			OUTLINE_COLOR, OUTLINE_WIDTH, true)
+		draw_circle(a + Vector2(2, 6), OUTLINE_WIDTH * 0.5, OUTLINE_COLOR)
+		draw_circle(b + Vector2(2, 6), OUTLINE_WIDTH * 0.5, OUTLINE_COLOR)
+	for segment: Vector4 in segments:
+		var a := Vector2(segment.x, segment.y)
+		var b := Vector2(segment.z, segment.w)
+		draw_line(a + Vector2(-1, -2), b + Vector2(-1, -2),
+			RIM_COLOR, 3.0, true)

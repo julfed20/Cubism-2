@@ -2987,7 +2987,7 @@ func _build_shop_overlay() -> void:
 	# stays 768 while width expands), clipping the close button.
 	panel.custom_minimum_size = Vector2(1060, 620)
 	panel.add_theme_stylebox_override("panel",
-			_make_panel_style(Color(0.059, 0.157, 0.251, 0.98),
+			_make_panel_style(Color(0.23, 0.15, 0.09, 0.98),
 					Color(0.867, 0.655, 0.282), 5))
 	center.add_child(panel)
 	var margin := MarginContainer.new()
@@ -3331,7 +3331,7 @@ func _build_perk_overlay() -> void:
 	_perk_overlay.z_index = 30
 	_perk_overlay.visible = false
 	var dim := ColorRect.new()
-	dim.color = Color(0.016, 0.039, 0.067, 0.82)
+	dim.color = Color(0.10, 0.07, 0.04, 0.78)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_perk_overlay.add_child(dim)
 	var center := CenterContainer.new()
@@ -3342,7 +3342,7 @@ func _build_perk_overlay() -> void:
 	_perk_panel = panel
 	panel.custom_minimum_size = Vector2(1240, 650)
 	panel.add_theme_stylebox_override("panel",
-			_make_panel_style(Color(0.059, 0.157, 0.251, 0.98),
+			_make_panel_style(Color(0.23, 0.15, 0.09, 0.98),
 					Color(0.867, 0.655, 0.282), 5))
 	center.add_child(panel)
 	var margin := MarginContainer.new()
