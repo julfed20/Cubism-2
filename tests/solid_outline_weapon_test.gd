@@ -159,6 +159,58 @@ func _run() -> void:
 			"volume shadow/rim missing")
 	_check(SolidOutline.OUTLINE_WIDTH >= 4.0,
 			"side face too thin to read on a phone")
+	# Owner 2026-12-25 "еще объемнее": full-solid blocks extrude a
+	# real textured face along their south/east perimeter, and
+	# obstacle-object tiles carry the extrusion baked into the
+	# atlas (lifted top, dark frontal face band at the tile base).
+	_check(SolidOutline.FACE_HEIGHT >= 12.0,
+			"extruded face height %f too flat" % SolidOutline.FACE_HEIGHT)
+	_check(SolidOutline.FACE_TEXTURE != null
+			and SolidOutline.FACE_TEXTURE_WINTER != null,
+			"wall face textures missing")
+	for map_path: String in ["res://scenes/maps/Island.tscn",
+			"res://scenes/maps/City.tscn",
+			"res://scenes/maps/Desert.tscn"]:
+		var inst: Node = load(map_path).instantiate()
+		arena.add_child(inst)
+		var face_outline := SolidOutline.build_for_map(inst)
+		_check(face_outline.face_count > 20,
+				"%s extruded only %d wall faces"
+				% [map_path, face_outline.face_count])
+		face_outline.free()
+		inst.queue_free()
+		await process_frame
+	# Baked extrusion: the base band of an obstacle tile (its
+	# frontal face) is markedly darker than its lit top surface,
+	# in summer and winter, with no near-black contour pixels.
+	for tile_spec: Array in [
+			["res://sprites/island_tiles.png", Vector2i(0, 2)],
+			["res://sprites/winter/island_tiles.png", Vector2i(0, 2)],
+			["res://sprites/city_tiles.png", Vector2i(0, 11)],
+			["res://sprites/desert_tiles.png", Vector2i(7, 1)]]:
+		var img: Image = (load(tile_spec[0]) as Texture2D).get_image()
+		if img.is_compressed():
+			img.decompress()
+		var cell: Vector2i = tile_spec[1]
+		var top_lum := 0.0
+		var face_lum := 0.0
+		var black_px := 0
+		for y in range(4, 22):
+			for x in range(6, 44):
+				var c := img.get_pixel(cell.x * 50 + x, cell.y * 50 + y)
+				top_lum += (c.r + c.g + c.b) / 3.0
+		for y in range(38, 50):
+			for x in range(6, 44):
+				var c := img.get_pixel(cell.x * 50 + x, cell.y * 50 + y)
+				face_lum += (c.r + c.g + c.b) / 3.0
+				if maxf(c.r, maxf(c.g, c.b)) < 0.09:
+					black_px += 1
+		_check(face_lum < top_lum * 0.92,
+				"%s tile %s has no dark frontal face band (top %f face %f)"
+				% [tile_spec[0], cell, top_lum, face_lum])
+		_check(black_px == 0,
+				"%s tile %s face band has %d near-black px"
+				% [tile_spec[0], cell, black_px])
 
 	# --- 2. Weapon in front of armor. ---
 	var player: GamePlayer = load("res://scenes/objects/Player.tscn") \
