@@ -16,6 +16,35 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v25 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v25 pass): the city
+  overview frame was ruled by two colour fields --
+  lime park blocks (row 6 summer mean 117/143/61,
+  sat 0.57, hue 79, 4.7% of the frame; the island
+  grass donor is 124/160/87 sat 0.46, so the city
+  lawn was darker yet far more saturated and
+  blue-starved) and mauve slate roofs (row 3 summer
+  84/76/78 hue 342, winter 84/81/90 hue 260, 4.2% of
+  the frame, the only purple field among warm
+  bark/moss/amber roofs).  Both rows blend pointwise
+  toward a warm tone at their own luminance: park to
+  island meadow (mean 110/137/72, sat 0.475, texture
+  std 9.2 kept), slate to warm stone-grey (84/76/71
+  summer, 87/81/75 winter, purpleish frac 0.000,
+  still distinct from moss/amber rows), winter snow
+  park desaturated sat 0.208 -> 0.185.  Overview
+  purple-slate px 4.16% -> 0.00%, avenue 3.10% ->
+  0.32%.  Regressions in solid_outline_weapon_test +
+  tool --check OK; run_all ALL TESTS PASS; frames
+  2400x1080 city_overview/city_avenue before/after +
+  row crops checked by eye (tools/screenshots/
+  rootring-visual-debts25-city.jpg).  Not published;
+  morning build carries it.  Next: #1/#4 wait for
+  the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision; next visual audit --
+  saturated amber/bark roof rows 1/4 (sat 0.63-0.67)
+  and tan plaza blocks in the city overview frame.
+
 - Visual debts v24 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v24 pass): shopfront
   row 7 glass was pond teal -- big saturated teal

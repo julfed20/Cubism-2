@@ -259,6 +259,21 @@ sat on roofs as bright beige stamp squares (mean lum
 background takes a bark-roof tone at scaled luminance,
 the hatch, ring and H paint stay readable.
 
+v25 (2026-12-26): the city overview frame was ruled by
+two colour fields -- lime park blocks (row 6 summer mean
+117/143/61, sat 0.57, hue 79; the island grass it was
+donated from is 124/160/87, sat 0.46, so the city lawn
+was darker yet far more saturated, blue-starved) and
+mauve slate roofs (row 3 summer 84/76/78 hue 342,
+winter 84/81/90 hue 260, the only purple field among
+warm bark/moss/amber roofs; 4.7% and 4.2% of the
+overview frame).  Both rows blend pointwise toward a
+warm tone at their own luminance: park toward island
+meadow (sat ~0.47, texture and mean lum kept), slate
+toward warm stone-grey (still distinct from moss row 2
+and amber row 4), winter snow park desaturated a step
+(sat 0.21 -> 0.18).  No layout or motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -301,6 +316,7 @@ MARKER21 = ("rootring_visual_debts_v21", "v21-2026-12-26")
 MARKER22 = ("rootring_visual_debts_v22", "v22-2026-12-26")
 MARKER23 = ("rootring_visual_debts_v23", "v23-2026-12-26")
 MARKER24 = ("rootring_visual_debts_v24", "v24-2026-12-26")
+MARKER25 = ("rootring_visual_debts_v25", "v25-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2480,6 +2496,39 @@ def fix_city_v24(winter=False):
     print(path, "v24 glass slate, beige stamps barked")
 
 
+# ------------------------------------------------------------ v25 pass
+def fix_city_v25(winter=False):
+    """Lime park blocks and mauve slate roofs -- v25
+    (see module docstring).  Pointwise blend toward a
+    warm tone at the pixel's own luminance, so texture,
+    variants and value steps stay; only the colour
+    fields that ruled the overview frame calm down."""
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER25[0]) == MARKER25[1] \
+            and "--force" not in sys.argv:
+        print(path, "v25 already done")
+        return
+    arr = np.array(im).astype(float)
+    # (row, tiles, warm gain at own luminance, weight);
+    # park (8,6) is an empty black cell, slate row is full.
+    passes = ((3, 9, np.array([1.07, 0.98, 0.86]), 0.75),
+              (6, 8, np.array([0.92, 1.00, 1.08]), 0.40)) \
+        if winter else \
+        ((3, 9, np.array([1.08, 0.97, 0.88]), 0.70),
+         (6, 8, np.array([0.84, 1.06, 0.62]), 0.65))
+    for row, tiles, gain, weight in passes:
+        for tx in range(tiles):
+            t = tile(arr, tx, row)
+            rgb = t[..., :3].copy()
+            target = lum(rgb)[..., None] * gain
+            t[..., :3] = np.clip(
+                rgb * (1 - weight) + target * weight, 0, 255)
+    _save_marked(arr, path, info, MARKER25)
+    print(path, "v25 park meadow, slate warmed")
+
+
 def check():
     ok = True
 
@@ -3114,6 +3163,51 @@ def check():
         expect(lum(heli24).max() > lum(heli24).mean() + 35,
                f"city v24 {name24} helipad H contrast "
                f"{lum(heli24).max() - lum(heli24).mean():.1f}")
+
+    # v25: park row 6 must not be lime (summer sat and
+    # green-blue gap down to island-meadow level, winter
+    # snow park desaturated a step) and slate row 3 must
+    # not be a mauve/purple field; means and texture kept,
+    # both seasons.
+    for name25, arr25 in (("summer", c), ("winter", wc)):
+        park25 = np.concatenate(
+            [tile(arr25, x, 6)[..., :3] for x in range(8)],
+            axis=1)
+        mx25 = park25.max(-1)
+        sat25 = float(((mx25 - park25.min(-1))
+                       / np.maximum(mx25, 1)).mean())
+        mean25 = park25.mean(axis=(0, 1))
+        expect(sat25 < (0.20 if name25 == "winter" else 0.50),
+               f"city v25 {name25} park sat {sat25:.3f}")
+        expect(lum(park25).std() > 7,
+               f"city v25 {name25} park texture std "
+               f"{lum(park25).std():.1f}")
+        if name25 == "summer":
+            expect(mean25[1] - mean25[2] < 72,
+                   f"city v25 summer park g-b gap "
+                   f"{mean25[1] - mean25[2]:.0f}")
+            expect(112 < lum(park25).mean() < 132,
+                   f"city v25 summer park mean lum "
+                   f"{lum(park25).mean():.0f}")
+        slate25 = np.concatenate(
+            [tile(arr25, x, 3)[..., :3] for x in range(9)],
+            axis=1)
+        smean25 = slate25.mean(axis=(0, 1))
+        purple25 = float(((slate25[..., 2]
+                           >= slate25[..., 0] - 2)
+                          & (slate25[..., 0]
+                             > slate25[..., 1] + 2)).mean())
+        expect(purple25 < 0.02,
+               f"city v25 {name25} slate purpleish frac "
+               f"{purple25:.3f}")
+        expect(smean25[2] < smean25[0] - 8,
+               f"city v25 {name25} slate mean {smean25}")
+        expect(lum(slate25).std() > 4.5,
+               f"city v25 {name25} slate texture std "
+               f"{lum(slate25).std():.1f}")
+        expect(72 < lum(slate25).mean() < 90,
+               f"city v25 {name25} slate mean lum "
+               f"{lum(slate25).mean():.0f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -3159,6 +3253,8 @@ def main():
     fix_city_v23(winter=True)
     fix_city_v24(winter=False)
     fix_city_v24(winter=True)
+    fix_city_v25(winter=False)
+    fix_city_v25(winter=True)
     return check()
 
 

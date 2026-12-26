@@ -1255,6 +1255,71 @@ func _run() -> void:
 					% [roof_x_v24, beige_v24, outer_n_v24,
 						total_v24 / 2500.0])
 
+	# Visual debts v25 2026-12-26: the city overview was
+	# ruled by lime park blocks (row 6 summer sat 0.57,
+	# blue-starved vs island grass sat 0.46) and mauve
+	# slate roofs (row 3 hue 342 summer / 260 winter, the
+	# only purple field among warm roofs).  Park must read
+	# as meadow, slate as warm stone-grey, texture kept.
+	for park_img_v25: Image in [city_img, winter_city_img]:
+		var park_sat_v25 := 0.0
+		var park_mean_v25 := Color(0, 0, 0)
+		var park_total_v25 := 0.0
+		var park_sq_v25 := 0.0
+		for y in range(50):
+			for x in range(400):
+				var c := park_img_v25.get_pixel(x, 300 + y)
+				park_mean_v25 += c
+				var mx := maxf(c.r, maxf(c.g, c.b))
+				var mn := minf(c.r, minf(c.g, c.b))
+				park_sat_v25 += (mx - mn) / maxf(mx, 0.004)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				park_total_v25 += v
+				park_sq_v25 += v * v
+		park_mean_v25 /= 20000.0
+		var park_std_v25 := sqrt(maxf(
+			park_sq_v25 / 20000.0
+			- pow(park_total_v25 / 20000.0, 2.0), 0.0))
+		var park_winter_v25 := park_img_v25 == winter_city_img
+		_check(park_sat_v25 / 20000.0
+				< (0.20 if park_winter_v25 else 0.50)
+				and park_std_v25 > 0.027,
+			"city v25 park lime sat %f std %f"
+			% [park_sat_v25 / 20000.0, park_std_v25])
+		if not park_winter_v25:
+			_check(park_mean_v25.g - park_mean_v25.b < 0.29
+					and park_total_v25 / 20000.0 > 0.44
+					and park_total_v25 / 20000.0 < 0.52,
+				"city v25 summer park gap %f mean %f"
+				% [park_mean_v25.g - park_mean_v25.b,
+					park_total_v25 / 20000.0])
+		var slate_purple_v25 := 0
+		var slate_mean_v25 := Color(0, 0, 0)
+		var slate_total_v25 := 0.0
+		var slate_sq_v25 := 0.0
+		for y in range(50):
+			for x in range(450):
+				var c := park_img_v25.get_pixel(x, 150 + y)
+				slate_mean_v25 += c
+				if c.b >= c.r - 0.008 and c.r > c.g + 0.008:
+					slate_purple_v25 += 1
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				slate_total_v25 += v
+				slate_sq_v25 += v * v
+		slate_mean_v25 /= 22500.0
+		var slate_std_v25 := sqrt(maxf(
+			slate_sq_v25 / 22500.0
+			- pow(slate_total_v25 / 22500.0, 2.0), 0.0))
+		_check(slate_purple_v25 < 450
+				and slate_mean_v25.b < slate_mean_v25.r - 0.03
+				and slate_std_v25 > 0.018
+				and slate_total_v25 / 22500.0 > 0.28
+				and slate_total_v25 / 22500.0 < 0.36,
+			"city v25 slate purple %d mean %s std %f"
+			% [slate_purple_v25, slate_mean_v25, slate_std_v25])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
