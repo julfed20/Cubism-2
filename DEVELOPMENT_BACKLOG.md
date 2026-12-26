@@ -16,6 +16,20 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Morning build 1.0.138 published 2026-12-27 (itch.io
+  https://j-u-l-f-e-d.itch.io/cubism-2, devlog
+  https://j-u-l-f-e-d.itch.io/cubism-2/devlog/1916207/rootring-10138-a-full-day-of-visual-polish):
+  carries visual debts v11-v46 since published 1.0.102.
+  Web/APK (release-signed, verified)/Windows replaced,
+  Run game verified into winter arena + tutorial.
+  run_all ALL TESTS PASS, QA bot 42/1 (boss wave5 flake).
+  itch.io analytics: views 52, downloads 16, browser
+  plays 3, ratings/comments 0, 7d impressions 251,
+  CTR 0.40%. Commits c8dc4df (v46) + 1139767 (1.0.138)
+  local only: git push rejected (proxy connection
+  reset), patch in hidden_files/morning-20261227/ --
+  push debt first at a working route.
+
 - Visual debts v46 2026-12-27 (rotation lane cubism2,
   tools/rootring_visual_debts.py v46 pass): the
   winter desert map preview
