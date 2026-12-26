@@ -1359,6 +1359,65 @@ func _run() -> void:
 					% [amber_row_v26, amber_sat_v26 / 22500.0,
 						amber_mean_v26, amber_std_v26])
 
+
+	# Visual debts v27 2026-12-26: moss row 2 was the
+	# most saturated field left (summer sat 0.505 vs
+	# park 0.475, amber 0.467/0.475) and shopfront
+	# row 7 the brightest warm field (mean 128/111/90,
+	# lum 113).  Moss must stay G>R but calmer, tan
+	# facades deeper, slate mall glass untouched.
+	for v27_img: Image in [city_img, winter_city_img]:
+		var v27_winter := v27_img == winter_city_img
+		for v27_row: int in [2, 7]:
+			var v27_sat := 0.0
+			var v27_mean := Color(0, 0, 0)
+			var v27_total := 0.0
+			var v27_sq := 0.0
+			for y in range(50):
+				for x in range(450):
+					var c := v27_img.get_pixel(
+							x, v27_row * 50 + y)
+					v27_mean += c
+					var mx := maxf(c.r, maxf(c.g, c.b))
+					var mn := minf(c.r, minf(c.g, c.b))
+					v27_sat += (mx - mn) / maxf(mx, 0.004)
+					var v := 0.299 * c.r + 0.587 * c.g \
+							+ 0.114 * c.b
+					v27_total += v
+					v27_sq += v * v
+			v27_mean /= 22500.0
+			var v27_std := sqrt(maxf(
+				v27_sq / 22500.0
+				- pow(v27_total / 22500.0, 2.0), 0.0))
+			if v27_row == 2:
+				_check(v27_sat / 22500.0
+							< (0.16 if v27_winter else 0.45)
+							and v27_mean.g >= v27_mean.r - 0.008
+							and v27_mean.g > v27_mean.b + 0.024
+							and v27_std > 0.017
+							and v27_total / 22500.0 > 0.24
+							and v27_total / 22500.0 < 0.33,
+						"city v27 moss sat %f mean %s std %f"
+						% [v27_sat / 22500.0, v27_mean,
+							v27_std])
+			else:
+				var mall_mean_v27 := Color(0, 0, 0)
+				for y in range(50):
+					for x in range(50):
+						mall_mean_v27 += v27_img.get_pixel(
+								400 + x, 350 + y)
+				mall_mean_v27 /= 2500.0
+				_check(v27_total / 22500.0 < 0.44
+							and v27_mean.r > v27_mean.g
+							and v27_mean.g > v27_mean.b
+							and v27_std > 0.09
+							and mall_mean_v27.b
+								> mall_mean_v27.r + 0.024,
+						"city v27 shopfront lum %f mean %s "
+						+ "std %f mall %s"
+						% [v27_total / 22500.0, v27_mean,
+							v27_std, mall_mean_v27])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

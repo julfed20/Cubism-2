@@ -16,6 +16,46 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v27 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v27 pass): audit of
+  the v26 queue confirmed both defects -- shopfront
+  row 7 was the brightest warm field in summer (mean
+  128/111/90, lum 113 vs bark row 0 lum 82, roofs
+  70-77, only green park brighter at 126; brightest
+  tile (2,7) lum 136; winter 114/108/105 lum 109)
+  and moss row 2 the most saturated field left
+  (summer 79/76/39, sat 0.505, hue 56, above park
+  0.475 and amber rows 0.467/0.475; winter sat 0.111
+  but hue 118 teal-green).  Moss blends pointwise
+  toward a meadow tone at its own luminance: summer
+  73/75/44, sat 0.416, hue 63, still G>R and distinct
+  from park/bark; winter 66/70/62, sat 0.110, hue 90.
+  Row 7 only its bright tan pixels (facade frames,
+  not slate glass/doors/signs) blend toward a deeper
+  warm tone at scaled luminance: summer 120/107/92,
+  lum 113 -> 109, tile (2,7) lum 136 -> 129, mall
+  glass (8,7) untouched; winter 112/107/104, lum
+  109 -> 108.  Texture std kept (moss lum std 6.8,
+  shopfront 34.5 summer).  Regressions in
+  solid_outline_weapon_test + tool --check OK;
+  run_all ALL TESTS PASS; frames 2400x1080
+  city_overview/city_avenue before/after + row crops
+  checked by eye (tools/screenshots/
+  rootring-visual-debts27-city.jpg; note the overview
+  shot needs a Godot --import first or it reuses the
+  stale imported atlas).  Push of v26 (and v27, see
+  journal) blocked by connection reset to GitHub;
+  commits local ahead of origin/main, patches in
+  hidden_files/visual-debts27-1039/.  Not published;
+  morning build carries it.  Next: push v26+v27 first
+  when the GitHub route works; #1/#4 wait for the
+  PostHog read key, #2 elites stopped, music 6.2 MB
+  ogg owner decision; next visual audit -- park
+  row 6, now the brightest and most saturated field
+  left (summer lum 126, sat 0.475) against the island
+  meadow donor, and winter road rows hue ~196 in the
+  avenue frame.
+
 - Visual debts v26 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v26 pass): after v25
   the city overview was ruled by the rust-amber roof

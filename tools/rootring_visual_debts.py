@@ -285,6 +285,26 @@ still the warmest roofs and distinct from moss/slate,
 no longer rust-orange slabs.  Texture, parapets and
 mean luminance stay; no layout or motif change.
 
+v27 (2026-12-26): audit of the next queue -- shopfront
+row 7 was the brightest warm field in summer (mean
+128/111/90, lum 113 against bark row 0 lum 82 and
+roofs 70-77; only the green park at lum 126 was
+brighter; brightest tile (2,7) lum 136) and moss
+row 2 was now the most saturated field of all (summer
+79/76/39, sat 0.505, hue 56, blue-starved, above park
+0.475 and the calmed amber rows 0.467/0.475; winter
+moss sat 0.111 but hue 118, a teal-green among warm
+fields).  Moss blends pointwise toward a meadow tone
+at its own luminance (summer sat ~0.41, hue ~63, still
+G>R moss distinct from park and bark; winter warmed
+to hue ~91 at the same sat).  Row 7 only its bright
+tan pixels (warm R-B gap and high luminance -- the
+facade frames, not the slate glass, doors or signs)
+blend toward a deeper warm tone at scaled luminance:
+summer mean lum 113 -> 109, tile (2,7) 136 -> 129,
+mall glass (8,7) essentially untouched.  Texture std
+stays; no layout or motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -329,6 +349,7 @@ MARKER23 = ("rootring_visual_debts_v23", "v23-2026-12-26")
 MARKER24 = ("rootring_visual_debts_v24", "v24-2026-12-26")
 MARKER25 = ("rootring_visual_debts_v25", "v25-2026-12-26")
 MARKER26 = ("rootring_visual_debts_v26", "v26-2026-12-26")
+MARKER27 = ("rootring_visual_debts_v27", "v27-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2569,6 +2590,54 @@ def fix_city_v26(winter=False):
     print(path, "v26 amber roofs barked")
 
 
+# ------------------------------------------------------------ v27 pass
+def fix_city_v27(winter=False):
+    """Tan shopfront row 7 and moss row 2 -- v27 (see
+    module docstring).  Moss blends pointwise toward a
+    meadow tone at its own luminance; row 7 only its
+    bright tan pixels blend toward a deeper warm tone
+    at scaled luminance, so slate glass, doors, signs
+    and texture stay."""
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER27[0]) == MARKER27[1] \
+            and "--force" not in sys.argv:
+        print(path, "v27 already done")
+        return
+    arr = np.array(im).astype(float)
+    # Moss row 2: summer sat 0.505 -> ~0.41, hue 56 -> 63;
+    # winter hue 118 -> ~91 at the same low saturation.
+    gain, weight = (np.array([1.03, 0.99, 0.88]), 0.35) \
+        if winter else (np.array([0.94, 1.02, 0.70]), 0.45)
+    for tx in range(9):
+        t = tile(arr, tx, 2)
+        rgb = t[..., :3].copy()
+        target = lum(rgb)[..., None] * gain
+        t[..., :3] = np.clip(
+            rgb * (1 - weight) + target * weight, 0, 255)
+    # Shopfront row 7: feathered mask of bright tan px
+    # (warm R-B gap + high luminance); glass (B >= R),
+    # dark doors and signs keep weight ~0.
+    tan_gain, tan_scale, tan_w = \
+        (np.array([1.08, 0.99, 0.86]), 0.90, 0.50) \
+        if winter else \
+        (np.array([1.10, 0.98, 0.82]), 0.88, 0.55)
+    for tx in range(9):
+        t = tile(arr, tx, 7)
+        rgb = t[..., :3].copy()
+        lt = lum(rgb)
+        w = np.clip((rgb[..., 0] - rgb[..., 2] - 18) / 28.0,
+                    0, 1) \
+            * np.clip((lt - 80) / 45.0, 0, 1) * tan_w
+        target = lt[..., None] * tan_scale * tan_gain
+        t[..., :3] = np.clip(
+            rgb * (1 - w[..., None]) + target * w[..., None],
+            0, 255)
+    _save_marked(arr, path, info, MARKER27)
+    print(path, "v27 tan shopfronts deepened, moss meadowed")
+
+
 def check():
     ok = True
 
@@ -3276,6 +3345,49 @@ def check():
             expect(62 < lum(amber26).mean() < 88,
                    f"city v26 {name26} row {row26} "
                    f"mean lum {lum(amber26).mean():.0f}")
+
+    # v27: moss row 2 must not be the most saturated
+    # field (summer sat down to ~0.41, still G>R moss;
+    # winter warmed out of teal-green hue) and shopfront
+    # row 7 must not be the brightest warm field, while
+    # its slate glass and texture stay.
+    for name27, arr27 in (("summer", c), ("winter", wc)):
+        moss27 = np.concatenate(
+            [tile(arr27, x, 2)[..., :3] for x in range(9)],
+            axis=1)
+        mx27 = moss27.max(-1)
+        sat27 = float(((mx27 - moss27.min(-1))
+                       / np.maximum(mx27, 1)).mean())
+        mean27 = moss27.mean(axis=(0, 1))
+        expect(sat27 < (0.16 if name27 == "winter" else 0.45),
+               f"city v27 {name27} moss sat {sat27:.3f}")
+        expect(mean27[1] >= mean27[0] - 2
+               and mean27[1] > mean27[2] + 6,
+               f"city v27 {name27} moss mean {mean27}")
+        expect(lum(moss27).std() > 4.5,
+               f"city v27 {name27} moss texture std "
+               f"{lum(moss27).std():.1f}")
+        expect(62 < lum(moss27).mean() < 84,
+               f"city v27 {name27} moss mean lum "
+               f"{lum(moss27).mean():.0f}")
+        shop27 = np.concatenate(
+            [tile(arr27, x, 7)[..., :3] for x in range(9)],
+            axis=1)
+        smean27 = shop27.mean(axis=(0, 1))
+        expect(lum(shop27).mean()
+               < (112 if name27 == "winter" else 112),
+               f"city v27 {name27} shopfront mean lum "
+               f"{lum(shop27).mean():.0f}")
+        expect(smean27[0] > smean27[1] > smean27[2],
+               f"city v27 {name27} shopfront warm mean "
+               f"{smean27}")
+        expect(lum(shop27).std() > 24,
+               f"city v27 {name27} shopfront texture std "
+               f"{lum(shop27).std():.1f}")
+        mall27 = tile(arr27, 8, 7)[..., :3].mean(axis=(0, 1))
+        expect(mall27[2] > mall27[0] + 6,
+               f"city v27 {name27} mall glass slate mean "
+               f"{mall27}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -3325,6 +3437,8 @@ def main():
     fix_city_v25(winter=True)
     fix_city_v26(winter=False)
     fix_city_v26(winter=True)
+    fix_city_v27(winter=False)
+    fix_city_v27(winter=True)
     return check()
 
 
