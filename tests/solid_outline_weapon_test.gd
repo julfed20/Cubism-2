@@ -2247,6 +2247,34 @@ func _run() -> void:
 				"matte v41 %s blue-grey %d px"
 				% [v41_path, v41_matte])
 
+	# Visual debts v42 2026-12-26: winter plane_top
+	# was a byte-identical copy of the summer sprite
+	# while winter plane_side is snow/garland/Santa
+	# art, so the BR drop top view lost winter.  The
+	# winter top view must carry real snow mass the
+	# summer one does not.
+	var v42_snow: Array = []
+	for v42_path: String in [
+			"res://sprites/plane_top.png",
+			"res://sprites/winter/plane_top.png"]:
+		var v42_img: Image = (load(v42_path)
+				as Texture2D).get_image()
+		if v42_img.is_compressed():
+			v42_img.decompress()
+		var v42_white := 0
+		for y in range(v42_img.get_height()):
+			for x in range(v42_img.get_width()):
+				var c := v42_img.get_pixel(x, y)
+				if c.a > 0.78 \
+						and minf(c.r, minf(c.g, c.b)) > 0.78 \
+						and maxf(c.r, maxf(c.g, c.b)) \
+							- minf(c.r, minf(c.g, c.b)) < 0.16:
+					v42_white += 1
+		v42_snow.append(v42_white)
+	_check(v42_snow[1] > 1000 and v42_snow[1] > v42_snow[0] * 5,
+			"plane v42 winter snow %d px vs summer %d px"
+			% [v42_snow[1], v42_snow[0]])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

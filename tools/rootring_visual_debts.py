@@ -567,6 +567,24 @@ white-matte unmultiplied.  Winter opaque whites
 winter koryagi sheets carry the same blue-grey
 gap fills and lose those too.
 
+v42 (2026-12-26): winter plane top view.  The
+winter plane_side is rich generated art (snow,
+garland, Santa hat on the mushroom nose) but
+sprites/winter/plane_top.png was a byte-identical
+copy of the summer sprite, so the BR drop top
+view lost winter entirely.  New generated art
+(tools/plane_top_winter_source.webp, edited from
+the summer top view with the winter side view as
+style reference: same composition/silhouette,
+snow on both leaf wings and the log, snow caps
+on mushrooms, glowing garland along fuselage and
+struts, Santa hat on the nose) is keyed from its
+white ground here: border-connected near-white
+and enclosed pure-white gap components (between
+struts, wing and fuselage) are erased, the edge
+fringe is white-matte unmultiplied, and the
+result is fitted to the summer canvas 730x817.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -626,6 +644,7 @@ MARKER38 = ("rootring_visual_debts_v38", "v38-2026-12-26")
 MARKER39 = ("rootring_visual_debts_v39", "v39-2026-12-26")
 MARKER40 = ("rootring_visual_debts_v40", "v40-2026-12-26")
 MARKER41 = ("rootring_visual_debts_v41", "v41-2026-12-26")
+MARKER42 = ("rootring_visual_debts_v42", "v42-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3848,6 +3867,54 @@ def fix_matte_v41():
     print("matte v41 character sheets cleaned")
 
 
+def fix_plane_winter_v42():
+    """Winter plane top view from generated art
+    (see module docstring v42)."""
+    rel = "sprites/winter/plane_top.png"
+    _, info = load(rel)
+    if info.get(MARKER42[0]) == MARKER42[1] \
+            and "--force" not in sys.argv:
+        print("plane winter v42 already done")
+        return
+    src = Image.open(
+        ROOT / "tools/plane_top_winter_source.webp")
+    arr = np.array(src.convert("RGB")).astype(np.int16)
+    mn = arr.min(axis=2)
+    mx = arr.max(axis=2)
+    cand = (mn > 235) & ((mx - mn) < 18)
+    lab, n = ndimage.label(cand)
+    border = set(np.unique(np.concatenate(
+        [lab[0], lab[-1], lab[:, 0], lab[:, -1]])))
+    erase = np.zeros(cand.shape, bool)
+    for i in range(1, n + 1):
+        comp = lab == i
+        size = int(comp.sum())
+        if i in border:
+            erase |= comp
+        elif size >= 40 \
+                and float(arr[comp].mean()) > 248:
+            # enclosed pure-white gap between struts,
+            # wing and fuselage (snow is bluer/darker)
+            erase |= comp
+    alpha = np.where(erase, 0, 255).astype(np.uint8)
+    edge = ndimage.binary_dilation(erase) & ~erase
+    fringe = edge & (mn > 200) & ((mx - mn) < 30)
+    out = np.dstack([arr.astype(np.uint8), alpha])
+    cov = np.clip((255 - mn) / 55.0, 0.15, 1.0)
+    for c in range(3):
+        ch = out[:, :, c].astype(float)
+        ch[fringe] = np.clip(
+            (ch[fringe] - 255 * (1 - cov[fringe]))
+            / cov[fringe], 0, 255)
+        out[:, :, c] = ch.astype(np.uint8)
+    out[fringe, 3] = (cov[fringe] * 255).astype(np.uint8)
+    im = Image.fromarray(out, "RGBA").resize(
+        (730, 817), Image.LANCZOS)
+    info[MARKER42[0]] = MARKER42[1]
+    save(im, rel, info)
+    print("plane winter v42 keyed and fitted")
+
+
 def check():
     ok = True
 
@@ -5097,6 +5164,33 @@ def check():
                       ).sum())
         expect(halo41 < 400,
                f"matte v41 {rel41} halo {halo41}px")
+    # v42: winter plane top is real winter art, not
+    # the summer copy; snow mass present, no enclosed
+    # pure-white gap patches, corners transparent.
+    summer42 = (ROOT / "sprites/plane_top.png").read_bytes()
+    winter42 = (ROOT / "sprites/winter/plane_top.png"
+                ).read_bytes()
+    expect(summer42 != winter42,
+           "plane v42 winter differs from summer")
+    a42 = _icon_arr(
+        "sprites/winter/plane_top.png").astype(float)
+    snow42 = int(((a42[..., 3] > 200)
+                  & (a42[..., :3].min(-1) > 200)
+                  & ((a42[..., :3].max(-1)
+                      - a42[..., :3].min(-1)) < 40)).sum())
+    expect(snow42 > 3000,
+           f"plane v42 snow mass {snow42}px")
+    gap42 = (a42[..., 3] > 200) \
+        & (a42[..., :3].min(-1) > 245) \
+        & ((a42[..., :3].max(-1)
+            - a42[..., :3].min(-1)) < 12)
+    lab42, n42 = ndimage.label(gap42)
+    patch42 = max((int((lab42 == i).sum())
+                   for i in range(1, n42 + 1)), default=0)
+    expect(patch42 < 40,
+           f"plane v42 white gap patch {patch42}px")
+    expect(a42[0, 0, 3] == 0 and a42[-1, -1, 3] == 0,
+           "plane v42 corners transparent")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -5167,6 +5261,7 @@ def main():
     fix_icons_v39()
     fix_entities_v40()
     fix_matte_v41()
+    fix_plane_winter_v42()
     return check()
 
 

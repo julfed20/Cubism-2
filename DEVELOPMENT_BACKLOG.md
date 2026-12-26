@@ -16,6 +16,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v42 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v42 pass): winter
+  plane_top was a byte-identical copy of the summer
+  sprite while winter plane_side is snow/garland/
+  Santa art, so the BR drop top view lost winter.
+  Generated art (tools/plane_top_winter_source.webp,
+  edited from the summer top view with the winter
+  side view as style reference: same composition,
+  snow on both leaf wings and the log, mushroom
+  snow caps, glowing garland, Santa hat on the
+  nose) keyed from its white ground -- border and
+  enclosed pure-white gaps erased, fringe
+  unmultiplied, fitted to the 730x817 summer
+  canvas.  Tool --check OK, regression in
+  solid_outline_weapon_test, before/after sheet
+  checked by eye (tools/screenshots/
+  rootring-visual-debts42-plane.jpg).  Not
+  published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision;
+  boss_throw/menu-hero generated art when the
+  studio route is available.
+
 - Visual debts v41 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v41 pass): character
   sheets were keyed from a white ground and kept
