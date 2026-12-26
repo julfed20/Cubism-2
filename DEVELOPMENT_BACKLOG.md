@@ -16,6 +16,29 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v45 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v45 pass): the
+  winter menu logo (sprites/ui/menu_logo.png)
+  still carried its painted backdrop -- saturated
+  blue sky disc inside the root ring, cloud blobs
+  and white sparkles, 21.5% transparent with
+  opaque corners -- while the warm logo is a clean
+  transparent cutout, so over the painted winter
+  clearing it read as a pasted rectangle of summer
+  sky. Sky/cloud components keyed out, sparkles
+  inpainted, enclosed sky-shadow pockets removed,
+  snow ground/caps kept, canvas 660x490 unchanged.
+  Tool --check OK (sky blue 10 px, letters
+  65350 px), regression in
+  solid_outline_weapon_test, before/after sheet
+  checked by eye (tools/screenshots/
+  rootring-visual-debts45-menu-logo.jpg). Push
+  debt v44 still open at lane start (remote main
+  1.0.136, push connection reset via proxy). Not
+  published; morning build carries it. Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision.
+
 - Visual debts v44 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v44 pass): the
   summer menu hero wore a backwards blue cap,

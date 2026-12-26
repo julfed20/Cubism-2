@@ -621,6 +621,20 @@ khaki jacket, brown trousers) is keyed from its
 white ground and fitted into the old 638x990
 canvas, so the menu layout does not move.
 
+v45 (2026-12-26): winter menu logo sky box.  The
+warm logo (sprites/ui/rootring_logo.png) is a clean
+transparent cutout, but the winter logo
+(sprites/ui/menu_logo.png) still carried its
+painted backdrop: a saturated blue sky disc inside
+the root ring, cloud blobs around the ring and
+white sparkles, only 21.5% transparent with opaque
+corners.  Over the painted winter clearing it read
+as a pasted rectangle of summer sky.  Sky/cloud
+components (blue-dominant or pale low-saturation,
+border-touching or large) are keyed out, sparkles
+are inpainted from their surroundings, the snow
+ground strip and snow caps stay, canvas unchanged.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -683,6 +697,7 @@ MARKER41 = ("rootring_visual_debts_v41", "v41-2026-12-26")
 MARKER42 = ("rootring_visual_debts_v42", "v42-2026-12-26")
 MARKER43 = ("rootring_visual_debts_v43", "v43-2026-12-26")
 MARKER44 = ("rootring_visual_debts_v44", "v44-2026-12-26")
+MARKER45 = ("rootring_visual_debts_v45", "v45-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -4086,6 +4101,82 @@ def fix_menu_hero_v44():
     print("menu hero v44 keyed and fitted")
 
 
+def fix_menu_logo_v45():
+    """Winter menu logo without its sky box
+    (see module docstring v45)."""
+    rel = "sprites/ui/menu_logo.png"
+    im, info = load(rel)
+    if info.get(MARKER45[0]) == MARKER45[1] \
+            and "--force" not in sys.argv:
+        print("menu logo v45 already done")
+        return
+    arr = np.array(im).astype(int)
+    r, g, b, a = (arr[:, :, i] for i in range(4))
+    mx = arr[:, :, :3].max(2)
+    mn = arr[:, :, :3].min(2)
+    sky = (b > r + 30) & (b >= g - 5)
+    pale = (mx > 135) & ((mx - mn) < 80) & (b >= r - 55)
+    cand = (sky | pale) & (a > 10)
+    lab, n = ndimage.label(cand)
+    sizes = ndimage.sum(np.ones_like(lab), lab,
+                        range(1, n + 1))
+    border = set(np.unique(np.concatenate(
+        [lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+    remove = np.zeros_like(cand)
+    for i, s in enumerate(sizes, 1):
+        ys, xs = np.where(lab == i)
+        if ys.min() > 425:
+            # Snow ground strip: keep only the
+            # component spanning the centre.
+            if not (xs.min() < 200 and xs.max() > 460):
+                remove[lab == i] = True
+            continue
+        if i in border or s > 250:
+            remove[lab == i] = True
+    # Sparkles: inpaint from surroundings, no holes
+    # in the letters.
+    white = (r > 200) & (g > 200) & (b > 195) & (a > 10)
+    lab2, n2 = ndimage.label(white)
+    spark = np.zeros_like(white)
+    for i in range(1, n2 + 1):
+        ys, _ = np.where(lab2 == i)
+        if len(ys) <= 90 and ys.min() < 425:
+            spark[lab2 == i] = True
+    spark = ndimage.binary_dilation(spark, iterations=2) \
+        & ~remove
+    out = arr.copy()
+    src = ~spark & (a > 10) & ~remove
+    _, inds = ndimage.distance_transform_edt(
+        ~src, return_indices=True)
+    yy, xx = np.where(spark)
+    out[yy, xx, :3] = arr[inds[0][yy, xx],
+                          inds[1][yy, xx], :3]
+    # Blue/pale fringe next to keyed area.
+    for _ in range(2):
+        adj = ndimage.binary_dilation(remove) \
+            & ~remove & (a > 10)
+        fringe = adj & ((b > r + 8)
+                        | ((mx > 150) & ((mx - mn) < 70)
+                           & (b >= r - 40)))
+        fringe[430:, :] &= sky[430:, :]
+        if not fringe.any():
+            break
+        remove |= fringe
+    # Enclosed sky-shadow pockets between ring and
+    # letters (dark blue, small): not snow, not hero.
+    pocket = (b > r + 35) & (b >= g) & (a > 10) & ~remove
+    lab3, n3 = ndimage.label(pocket)
+    for i in range(1, n3 + 1):
+        ys, _ = np.where(lab3 == i)
+        if len(ys) <= 150:
+            remove[lab3 == i] = True
+    out[remove, 3] = 0
+    info[MARKER45[0]] = MARKER45[1]
+    save(Image.fromarray(out.astype("uint8"), "RGBA"),
+         rel, info)
+    print("menu logo v45 sky keyed out")
+
+
 def check():
     ok = True
 
@@ -5430,6 +5521,30 @@ def check():
            f"menu hero v44 red scarf {red44}px")
     expect(a44[0, 0, 3] == 0 and a44[0, -1, 3] == 0,
            "menu hero v44 corners transparent")
+    # v45: winter menu logo is a transparent cutout
+    # like the warm logo -- no blue sky disc, no
+    # cloud blobs, corners transparent, orange
+    # letters intact, canvas unchanged.
+    a45 = _icon_arr(
+        "sprites/ui/menu_logo.png").astype(float)
+    expect(a45.shape == (490, 660, 4),
+           "menu logo v45 canvas shape")
+    opaque45 = a45[:, :, 3] > 200
+    sky45 = int((opaque45
+                 & (a45[:, :, 2] > a45[:, :, 0] + 40)
+                 & (a45[:, :, 2] >= a45[:, :, 1])
+                 ).sum())
+    expect(sky45 < 300,
+           f"menu logo v45 sky blue {sky45}px")
+    orange45 = int((opaque45
+                    & (a45[:, :, 0] > 150)
+                    & (a45[:, :, 0] > a45[:, :, 2] + 80)
+                    ).sum())
+    expect(orange45 > 20000,
+           f"menu logo v45 letters {orange45}px")
+    expect(a45[0, 0, 3] == 0 and a45[0, -1, 3] == 0
+           and a45[-1, 0, 3] == 0 and a45[-1, -1, 3] == 0,
+           "menu logo v45 corners transparent")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -5503,6 +5618,7 @@ def main():
     fix_plane_winter_v42()
     fix_boss_throw_v43()
     fix_menu_hero_v44()
+    fix_menu_logo_v45()
     return check()
 
 

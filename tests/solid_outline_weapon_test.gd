@@ -2352,6 +2352,35 @@ func _run() -> void:
 	_check(v44_red > 8000,
 			"menu hero v44 red scarf %d px" % v44_red)
 
+	# Visual debts v45 2026-12-26: the winter menu
+	# logo carried its painted backdrop (blue sky
+	# disc inside the ring, cloud blobs, sparkles)
+	# while the warm logo is a transparent cutout;
+	# over the winter clearing it read as a pasted
+	# rectangle of summer sky. Sky blue must be
+	# gone, orange letters intact, canvas unchanged.
+	var v45_img: Image = (load(
+			"res://sprites/ui/menu_logo.png")
+			as Texture2D).get_image()
+	if v45_img.is_compressed():
+		v45_img.decompress()
+	_check(v45_img.get_size() == Vector2i(660, 490),
+			"menu logo v45 canvas size")
+	var v45_sky := 0
+	var v45_orange := 0
+	for y in range(v45_img.get_height()):
+		for x in range(v45_img.get_width()):
+			var c := v45_img.get_pixel(x, y)
+			if c.a > 0.78:
+				if c.b > c.r + 0.16 and c.b >= c.g:
+					v45_sky += 1
+				if c.r > 0.59 and c.r > c.b + 0.31:
+					v45_orange += 1
+	_check(v45_sky < 300,
+			"menu logo v45 sky blue %d px" % v45_sky)
+	_check(v45_orange > 20000,
+			"menu logo v45 letters %d px" % v45_orange)
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
