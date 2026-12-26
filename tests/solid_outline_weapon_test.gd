@@ -1757,6 +1757,77 @@ func _run() -> void:
 						"iso v31 %s taxi mean %s"
 						% [v31_spec[0], v31_mean])
 
+	# Visual debts v32 2026-12-26: roadworks row 12 iso
+	# frames -- striped barrier 29 (summer lum 130, 28.9%
+	# bright px; winter lum 152, 44.3% bright) and
+	# concrete blocks 32 (summer lum 126; winter lum 159,
+	# brightest frame of the sheet) glared against the
+	# calmed family; statue 30 and pipes 35 at its bright
+	# edge.  Glare calmed, identity kept: barrier stripes
+	# still red, blocks/pipes still pale concrete.
+	for v32_spec: Array in [
+			["res://sprites/iso/city.png", false],
+			["res://sprites/winter/iso/city.png", true]]:
+		var v32_img: Image = (load(v32_spec[0])
+				as Texture2D).get_image()
+		if v32_img.is_compressed():
+			v32_img.decompress()
+		var v32_winter: bool = v32_spec[1]
+		for v32_frame: int in [29, 30, 32, 35]:
+			var v32_fx := v32_frame % 6
+			var v32_fy := v32_frame / 6
+			var v32_total := 0.0
+			var v32_bright := 0
+			var v32_red := 0
+			var v32_opaque := 0
+			for y in range(128):
+				for x in range(128):
+					var c := v32_img.get_pixel(
+							v32_fx * 128 + x,
+							v32_fy * 128 + y)
+					if c.a <= 0.5:
+						continue
+					v32_opaque += 1
+					var v := 0.299 * c.r + 0.587 * c.g \
+							+ 0.114 * c.b
+					v32_total += v
+					if v > 0.667:
+						v32_bright += 1
+					if c.r > c.g + 0.235:
+						v32_red += 1
+			var v32_lum_cap := 0.467
+			var v32_bright_cap := 0.07
+			if v32_frame == 30:
+				v32_lum_cap = 0.478 if v32_winter else 0.392
+				v32_bright_cap = 0.21 if v32_winter else 0.07
+			elif v32_frame == 32:
+				v32_lum_cap = 0.580 if v32_winter else 0.459
+				v32_bright_cap = 0.37 if v32_winter else 0.04
+			elif v32_frame == 35:
+				v32_lum_cap = 0.490 if v32_winter else 0.416
+				v32_bright_cap = 0.24 if v32_winter else 0.14
+			elif v32_winter:
+				v32_lum_cap = 0.557
+				v32_bright_cap = 0.26
+			_check(v32_opaque > 1000
+					and v32_total / float(v32_opaque)
+						< v32_lum_cap
+					and float(v32_bright)
+						/ float(v32_opaque)
+						< v32_bright_cap,
+					"iso v32 %s frame %d lum %f bright %f"
+					% [v32_spec[0], v32_frame,
+						v32_total / float(v32_opaque),
+						float(v32_bright)
+							/ float(v32_opaque)])
+			if v32_frame == 29:
+				_check(float(v32_red) / float(v32_opaque)
+						> (0.15 if v32_winter else 0.20),
+						"iso v32 %s barrier red %f"
+						% [v32_spec[0],
+							float(v32_red)
+								/ float(v32_opaque)])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

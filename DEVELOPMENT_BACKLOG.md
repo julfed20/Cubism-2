@@ -16,6 +16,40 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v32 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v32 pass): audit of
+  the v31 queue -- roadworks row 12 iso frames 29-35:
+  striped barrier frame 29 (summer lum 130, 28.9% of
+  opaque px over lum 170; winter lum 152, 44.3%
+  bright) and concrete blocks frame 32 (summer lum
+  126; winter lum 159, 41.4% bright, brightest frame
+  of the sheet) glared against the calmed family
+  (next summer frame lum 110); statue frame 30 and
+  concrete pipes frame 35 sat at its bright edge;
+  crates/barrels 33 and excavator 34 already in
+  family.  Feathered bright-pixel masks toward warm
+  stone at scaled own luminance (alpha kept): summer
+  barrier lum 117 bright 3.9% stripes still red
+  (24.5% red px), blocks lum 114, statue lum 98,
+  pipes lum 103; winter barrier lum 139, blocks lum
+  145, statue lum 118, pipes lum 122.  Regressions in
+  solid_outline_weapon_test + tool --check OK,
+  run_all ALL TESTS PASS after texture reimport
+  (first run read the stale import; heavy.lock taken
+  and released), frame 2400x1080 city_overview + iso
+  frame crops 29-35 before/after checked by eye
+  (tools/screenshots/
+  rootring-visual-debts32-city.jpg).  Push debt found
+  closed at lane start: v31 8b8a8a7 already in
+  remote main via HTTPS ls-remote (CI bump 1.0.123).
+  Not published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision; next
+  visual audit -- remaining bright iso frames of the
+  city sheet against the calmed family (summer frame
+  5 lum 108 / 12.4% bright, frame 8 lum 103) and the
+  island/desert iso sheets.
+
 - Visual debts v31 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v31 pass): audit of
   the v30 queue -- park-extras row 10 / cars row 11

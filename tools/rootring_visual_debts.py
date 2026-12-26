@@ -384,6 +384,22 @@ yellowest, brightest car, pond stays bright water/
 ice, goal net stays pink.  No layout or motif
 change.
 
+v32 (2026-12-26): roadworks row 12 iso frames 29-35
+audit -- the striped barrier frame 29 (summer lum
+130, 28.9% of opaque px over lum 170; winter lum
+152, 44.3% bright) and the concrete blocks frame
+32 (summer lum 126; winter lum 159, 41.4% bright,
+the brightest frame of the sheet) glared against
+the calmed family (next summer frame lum 110);
+statue frame 30 and concrete pipes frame 35 sat
+at its bright edge.  Feathered bright-pixel masks
+blend only the glare toward warm stone at scaled
+own luminance (alpha kept): barrier stripes stay
+red (24.6% red px summer), blocks and pipes stay
+pale concrete, statue stays stone.  Crates/barrels
+33 and excavator 34 were already in family.  No
+layout or motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -433,6 +449,7 @@ MARKER28 = ("rootring_visual_debts_v28", "v28-2026-12-26")
 MARKER29 = ("rootring_visual_debts_v29", "v29-2026-12-26")
 MARKER30 = ("rootring_visual_debts_v30", "v30-2026-12-26")
 MARKER31 = ("rootring_visual_debts_v31", "v31-2026-12-26")
+MARKER32 = ("rootring_visual_debts_v32", "v32-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2968,6 +2985,62 @@ def fix_iso_city_v31(winter=False):
     print(path, "v31 pond/goal/taxi glare calmed")
 
 
+# ------------------------------------------------------------ v32 pass
+def fix_iso_city_v32(winter=False):
+    """Roadworks row 12 iso frames 29/30/32/35 -- v32
+    (see module docstring).  Only the glare pixels of
+    the striped barrier, statue, concrete blocks and
+    pipes blend toward warm stone at scaled own
+    luminance, alpha-weighted so silhouettes and the
+    decontaminated fringe stay; red stripes keep
+    their saturation because the target carries the
+    warm gain."""
+    path = "sprites/winter/iso/city.png" if winter \
+        else "sprites/iso/city.png"
+    im, info = load(path)
+    if info.get(MARKER32[0]) == MARKER32[1] \
+            and "--force" not in sys.argv:
+        print(path, "v32 already done")
+        return
+    arr = np.array(im).astype(float)
+    # frame -> (thresh, span, weight, scale, gain):
+    # barrier, statue, concrete blocks, pipes.
+    frames = {
+        29: (125, 45, 0.65, 0.80,
+             np.array([1.04, 1.00, 0.94])),
+        30: (125, 45, 0.40, 0.90,
+             np.array([1.03, 1.00, 0.96])),
+        32: (125, 45, 0.65, 0.80,
+             np.array([1.04, 1.00, 0.94])),
+        35: (120, 45, 0.50, 0.88,
+             np.array([1.03, 1.00, 0.95])),
+    } if winter else {
+        29: (105, 45, 0.70, 0.78,
+             np.array([1.05, 0.99, 0.90])),
+        30: (105, 45, 0.45, 0.88,
+             np.array([1.04, 1.00, 0.94])),
+        32: (100, 45, 0.65, 0.80,
+             np.array([1.04, 1.00, 0.94])),
+        35: (110, 45, 0.55, 0.86,
+             np.array([1.04, 1.00, 0.94])),
+    }
+    for frame, (thresh, span, weight, scale, gain) \
+            in frames.items():
+        fx, fy = frame % 6, frame // 6
+        t = arr[fy * 128:(fy + 1) * 128,
+                fx * 128:(fx + 1) * 128]
+        rgb = t[..., :3].copy()
+        lt = lum(rgb)
+        w = np.clip((lt - thresh) / span, 0, 1) \
+            * weight * (t[..., 3] / 255.0)
+        target = lt[..., None] * scale * gain
+        t[..., :3] = np.clip(
+            rgb * (1 - w[..., None])
+            + target * w[..., None], 0, 255)
+    _save_marked(arr, path, info, MARKER32)
+    print(path, "v32 roadworks glare calmed")
+
+
 def check():
     ok = True
 
@@ -3910,6 +3983,41 @@ def check():
                        and mean31[1] > mean31[2] + 35,
                        f"iso v31 {name31} taxi yellow "
                        f"mean {mean31}")
+
+    # v32: roadworks row 12 iso frames must not glare
+    # against the calmed family; barrier stripes stay
+    # red, blocks/pipes stay pale warm concrete.
+    for name32, path32 in (
+            ("summer", "sprites/iso/city.png"),
+            ("winter", "sprites/winter/iso/city.png")):
+        iso32, _ = load(path32)
+        a32 = np.array(iso32).astype(float)
+        for frame32, lum32, bright32 in (
+                (29, 119 if name32 == "summer" else 142,
+                 0.07 if name32 == "summer" else 0.26),
+                (30, 100 if name32 == "summer" else 122,
+                 0.07 if name32 == "summer" else 0.21),
+                (32, 117 if name32 == "summer" else 148,
+                 0.04 if name32 == "summer" else 0.37),
+                (35, 106 if name32 == "summer" else 125,
+                 0.14 if name32 == "summer" else 0.24)):
+            fx32, fy32 = frame32 % 6, frame32 // 6
+            t32 = a32[fy32 * 128:(fy32 + 1) * 128,
+                      fx32 * 128:(fx32 + 1) * 128]
+            rgb32 = t32[..., :3][t32[..., 3] > 128]
+            expect(lum(rgb32).mean() < lum32
+                   and float((lum(rgb32) > 170).mean())
+                   < bright32,
+                   f"iso v32 {name32} frame {frame32} "
+                   f"lum {lum(rgb32).mean():.0f} bright "
+                   f"{float((lum(rgb32) > 170).mean()):.3f}")
+            if frame32 == 29:
+                red32 = float((rgb32[:, 0]
+                               > rgb32[:, 1] + 60).mean())
+                expect(red32 > (0.20 if name32 == "summer"
+                                else 0.15),
+                       f"iso v32 {name32} barrier red "
+                       f"{red32:.3f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -3969,6 +4077,8 @@ def main():
     fix_city_v30(winter=True)
     fix_iso_city_v31(winter=False)
     fix_iso_city_v31(winter=True)
+    fix_iso_city_v32(winter=False)
+    fix_iso_city_v32(winter=True)
     return check()
 
 
