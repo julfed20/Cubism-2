@@ -1118,6 +1118,67 @@ func _run() -> void:
 			"winter desert v21 pit lost dark (%f)"
 			% (pit_total_v21 / 2500.0))
 
+	# Visual debts v22 2026-12-26: city roof rows 1-4
+	# tiled as a quilt -- one dark bark blob with a light
+	# arc per tile, fill column repeating hundreds of
+	# times per building.  Roofs keep fine bark texture
+	# over their mean colour; edge seam and low-frequency
+	# block std must stay low, texture std alive.
+	for roof_img_v22: Image in [city_img, winter_city_img]:
+		for roof_y_v22: int in [1, 2, 3, 4]:
+			var seam_v22 := 0.0
+			var block_sq_v22 := 0.0
+			var block_n_v22 := 0
+			var total_v22 := 0.0
+			var sq_v22 := 0.0
+			for tile_x_v22 in range(9):
+				for y in range(50):
+					var cl := roof_img_v22.get_pixel(
+							tile_x_v22 * 50, roof_y_v22 * 50 + y)
+					var cr := roof_img_v22.get_pixel(
+							tile_x_v22 * 50 + 49,
+							roof_y_v22 * 50 + y)
+					seam_v22 += absf(
+							(0.299 * cl.r + 0.587 * cl.g
+								+ 0.114 * cl.b)
+							- (0.299 * cr.r + 0.587 * cr.g
+								+ 0.114 * cr.b))
+				for by in range(5):
+					for bx in range(5):
+						var block_total_v22 := 0.0
+						for y in range(10):
+							for x in range(10):
+								var c := roof_img_v22.get_pixel(
+										tile_x_v22 * 50 + bx * 10 + x,
+										roof_y_v22 * 50 + by * 10 + y)
+								var v := 0.299 * c.r \
+										+ 0.587 * c.g + 0.114 * c.b
+								block_total_v22 += v
+								total_v22 += v
+								sq_v22 += v * v
+						var block_mean_v22 := \
+								block_total_v22 / 100.0
+						block_sq_v22 += block_mean_v22 \
+								* block_mean_v22
+						block_n_v22 += 1
+			var mean_v22 := total_v22 / 22500.0
+			var block_std_v22 := sqrt(maxf(
+					block_sq_v22 / float(block_n_v22)
+					- mean_v22 * mean_v22, 0.0))
+			var std_v22 := sqrt(maxf(
+					sq_v22 / 22500.0
+					- mean_v22 * mean_v22, 0.0))
+			_check(seam_v22 / 450.0 < 0.014,
+					"city roof v22 row %d seam (%f)"
+					% [roof_y_v22, seam_v22 / 450.0])
+			_check(block_std_v22 < 0.014,
+					"city roof v22 row %d quilt block std (%f)"
+					% [roof_y_v22, block_std_v22])
+			_check(std_v22 > 0.018,
+					"city roof v22 row %d flat (%f)"
+					% [roof_y_v22, std_v22])
+
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

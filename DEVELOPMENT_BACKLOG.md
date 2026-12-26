@@ -16,6 +16,32 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v22 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v22 pass): city roof
+  rows 1-4 tiled as a quilt -- every tile carried one
+  dark bark blob with a light arc (block-mean std 7-9,
+  edge seam 2.6-2.8x the interior step) and the fill
+  column repeats hundreds of times per building, so
+  whole roofs read as stamped cushions in the city
+  avenue frame.  Roof tiles keep only their fine bark
+  texture (high-pass) over their own mean colour, plus
+  toroidal noise and grain; opposite edges wrap-blended
+  so neighbours meet without a grid line.  Means
+  unchanged, texture std ~6-7, block std ~2.5, seam
+  ~1.  Summer and winter atlases.  The winter tileset
+  flat near-white tiles (mean 246) were audited the
+  same run: not in frame -- playable maps use island/
+  city/desert sources only; legacy Map1's 17 tileset
+  cells are the dark (5,6) tile.  Regressions in
+  solid_outline_weapon_test + tool --check; frame
+  2400x1080 before/after checked by eye
+  (tools/screenshots/rootring-visual-debts22-city-roofs.jpg).
+  Not published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision; a teal
+  stamp tile still sits on the slate roof in the city
+  frame, parking-bay blue outlines under cars.
+
 - Visual debts v21 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v21 pass): audit of the
   next atlas/map in frame found the desert was the one

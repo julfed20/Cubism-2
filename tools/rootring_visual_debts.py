@@ -191,6 +191,21 @@ sprites/winter/iso/desert.png gets snow on bright warm
 tops/bases, frosted cactus/palm, wood and campfire
 kept.  Swaps wired in winter_theme.gd / iso_obstacles.gd.
 
+v22 (2026-12-26): city roof rows 1-4 tiled as a quilt --
+every tile carried one dark bark blob with a light arc
+(block-mean std 7-9, edge seam 2.6-2.8x the interior
+step), and the fill column repeats hundreds of times per
+building, so whole roofs read as stamped cushions in the
+city avenue frame.  Roof tiles keep only their fine bark
+texture (high-pass) over their own mean colour, plus
+toroidal noise and grain; opposite edges are wrap-blended
+so neighbours meet without a grid line.  Means unchanged,
+texture std stays ~6-7, block std drops to ~2.5.
+The winter tileset flat near-white tiles (mean 246) were
+audited the same run: not in frame -- playable maps use
+island/city/desert sources only, legacy Map1's 17 tileset
+cells are the dark (5,6) tile.
+
 v19 (2026-12-26): the winter snow-ground tiles still
 carried small hard white dots -- row 14 (the summer
 flower clusters, up to 119 px >200 per tile) and (5,0)
@@ -251,6 +266,7 @@ MARKER18 = ("rootring_visual_debts_v18", "v18-2026-12-26")
 MARKER19 = ("rootring_visual_debts_v19", "v19b-2026-12-26")
 MARKER20 = ("rootring_visual_debts_v20", "v20-2026-12-26")
 MARKER21 = ("rootring_visual_debts_v21", "v21-2026-12-26")
+MARKER22 = ("rootring_visual_debts_v22", "v22-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2243,6 +2259,74 @@ def fix_desert_v21():
         print(prev_path, "v21 winter desert preview built")
 
 
+# ------------------------------------------------------------ v22 pass
+def _fft_noise(seed, amp, alpha=1.1):
+    """Toroidal 1/f noise, TILE x TILE, std == amp."""
+    local = np.random.default_rng(seed)
+    fy = np.fft.fftfreq(TILE)[:, None]
+    fx = np.fft.fftfreq(TILE)[None, :]
+    freq = np.sqrt(fx ** 2 + fy ** 2)
+    freq[0, 0] = 1.0
+    spec = (local.normal(size=(TILE, TILE))
+            + 1j * local.normal(size=(TILE, TILE))) \
+        / freq ** alpha
+    spec[0, 0] = 0
+    out = np.real(np.fft.ifft2(spec))
+    return out / out.std() * amp
+
+
+def _edge_wrap(rgb, band=7):
+    """Blend opposite edges toward each other so the tile
+    meets itself without a seam line; interior untouched."""
+    out = rgb.copy()
+    for i in range(band):
+        w = 0.5 * (1 - i / band)
+        left = rgb[:, i].copy()
+        right = rgb[:, -1 - i].copy()
+        out[:, i] = left * (1 - w) + right * w
+        out[:, -1 - i] = right * (1 - w) + left * w
+        top = out[i, :].copy()
+        bot = out[-1 - i, :].copy()
+        out[i, :] = top * (1 - w) + bot * w
+        out[-1 - i, :] = bot * (1 - w) + top * w
+    return out
+
+
+def fix_city_v22(winter=False):
+    """City roofs de-quilted -- v22 (see module docstring)."""
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER22[0]) == MARKER22[1] \
+            and "--force" not in sys.argv:
+        print(path, "v22 already done")
+        return
+    arr = np.array(im).astype(float)
+    for row in (1, 2, 3, 4):
+        for x in range(9):
+            t = tile(arr, x, row)
+            rgb = t[..., :3].copy()
+            mean = rgb.mean(axis=(0, 1))
+            lt = lum(rgb)
+            high = lt - ndimage.gaussian_filter(
+                lt, 3, mode="wrap")
+            colour_high = rgb - ndimage.gaussian_filter(
+                rgb, (3, 3, 0), mode="wrap")
+            out = mean + colour_high * 0.85 \
+                + high[..., None] * 0.25
+            seed = 2200 + row * 100 + x \
+                + (5000 if winter else 0)
+            out = out + _fft_noise(seed, 3.4)[..., None] \
+                * np.array([1.0, 0.96, 0.9])
+            grain_rng = np.random.default_rng(seed + 999)
+            out = out + ndimage.gaussian_filter(
+                grain_rng.normal(0, 2.4, (TILE, TILE)),
+                0.7, mode="wrap")[..., None]
+            t[..., :3] = np.clip(_edge_wrap(out), 0, 255)
+    _save_marked(arr, path, info, MARKER22)
+    print(path, "v22 roofs de-quilted")
+
+
 def check():
     ok = True
 
@@ -2783,6 +2867,32 @@ def check():
            < len(wprgb) * 0.02,
            "winter desert preview v21 warm px "
            f"{int((wprgb[:, 0] > wprgb[:, 2] + 40).sum())}")
+
+    # v22: city roof rows must not quilt -- low-frequency
+    # block std and edge seam down, texture and means kept,
+    # both seasons.
+    for name22, arr22 in (("summer", c), ("winter", wc)):
+        for row22 in (1, 2, 3, 4):
+            tiles22 = [tile(arr22, x, row22)[..., :3]
+                       for x in range(9)]
+            seam22 = float(np.mean([
+                (np.abs(t[:, 0] - t[:, -1]).mean()
+                 + np.abs(t[0, :] - t[-1, :]).mean()) / 2
+                for t in tiles22]))
+            block22 = float(np.mean([
+                lum(t).reshape(5, 10, 5, 10)
+                .mean(axis=(1, 3)).std() for t in tiles22]))
+            std22 = float(np.mean(
+                [lum(t).std() for t in tiles22]))
+            expect(seam22 < 3.5,
+                   f"city roof v22 {name22} row {row22} "
+                   f"seam {seam22:.1f}")
+            expect(block22 < 3.6,
+                   f"city roof v22 {name22} row {row22} "
+                   f"block std {block22:.1f}")
+            expect(std22 > 4.5,
+                   f"city roof v22 {name22} row {row22} "
+                   f"texture std {std22:.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -2822,6 +2932,8 @@ def main():
     fix_island_v19()
     fix_island_v20()
     fix_desert_v21()
+    fix_city_v22(winter=False)
+    fix_city_v22(winter=True)
     return check()
 
 
