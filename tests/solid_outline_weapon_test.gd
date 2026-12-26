@@ -2036,6 +2036,37 @@ func _run() -> void:
 				% [v36_tile, v36_mean * 255.0,
 					float(v36_bright) / 2500.0])
 
+	# Visual debts v37 2026-12-26: summer city cream
+	# shopfront (2,7) sat at lum 130 / 20% bright
+	# against sibling facades 98-115, lawn 114 and
+	# asphalt 64; (4,7) was next at 115.  Both must
+	# stay in the facade family: lum 100-118, bright
+	# < 8%.  Island structure audit was clean.
+	var v37_img: Image = (load(
+			"res://sprites/city_tiles.png")
+			as Texture2D).get_image()
+	if v37_img.is_compressed():
+		v37_img.decompress()
+	for v37_tile: Array in [[2, 7], [4, 7]]:
+		var v37_lum_sum := 0.0
+		var v37_bright := 0
+		for y in range(50):
+			for x in range(50):
+				var c := v37_img.get_pixel(
+						int(v37_tile[0]) * 50 + x,
+						int(v37_tile[1]) * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				v37_lum_sum += v
+				if v > 0.667:
+					v37_bright += 1
+		var v37_mean := v37_lum_sum / 2500.0
+		_check(v37_mean > 0.392 and v37_mean < 0.463
+				and float(v37_bright) / 2500.0 < 0.08,
+				"atlas v37 summer city tile %s lum %f bright %f"
+				% [v37_tile, v37_mean * 255.0,
+					float(v37_bright) / 2500.0])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

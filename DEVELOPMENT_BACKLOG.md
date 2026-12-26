@@ -16,6 +16,31 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v37 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v37 pass): audit of
+  summer island/city structure tiles against floors
+  and iso sheets.  Island clean: bark obstacle row 4
+  dark (lum 59-81), sand (0,0)/(2,6) lum 167-168
+  consistent with the shore row, grass 139-144, iso
+  island lum 70.  City shopfront row 7 had one glare:
+  cream facade (2,7) lum 130 / 20% bright against
+  sibling facades 98-115, lawn 114, asphalt 64
+  (winter row 7 already even 106-113).  (2,7) and
+  (4,7) lum 115 toned into the facade family (lum
+  113/109, bright 2-3%): warm scale, door/window
+  contrast kept.  Regressions in
+  solid_outline_weapon_test + tool --check OK,
+  before/after sheet checked by eye
+  (tools/screenshots/
+  rootring-visual-debts37-city.jpg).  Push debt v36
+  still open at lane start: 4ea18fa local, push
+  rejected (proxy connection reset), remote main
+  46c7e16 / 1.0.128.  Not published; morning build
+  carries it.  Next: #1/#4 wait for the PostHog read
+  key, #2 elites stopped, music 6.2 MB ogg owner
+  decision; next visual audit -- winter island/city
+  structure tiles against shadow snow, same method.
+
 - Visual debts v36 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v36 pass): the v35
   audit on the summer desert atlas -- temple top

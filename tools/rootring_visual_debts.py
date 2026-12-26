@@ -464,6 +464,20 @@ toned into the wall family (lum 146-148, bright
 Top faces stay a step above the walls, as sunlit
 stone should.  No layout/motif change.
 
+v37 (2026-12-26): audit of the summer island/city
+structure tiles against their floors and iso sheets.
+Island is clean: bark obstacle row 4 dark (lum 59-81,
+dark still means obstacle), sand (0,0)/(2,6) lum
+167-168 consistent with the shore row, grass floor
+139-144, iso island lum 70.  City shopfront row 7
+had one glare: the cream facade (2,7) lum 130 / 20%
+bright against sibling facades 98-115, lawn 114 and
+asphalt 64 (winter row 7 already even at 106-113).
+(2,7) and the next-brightest (4,7) lum 115 are toned
+into the facade family (lum ~110-114, bright < 8%):
+warm scale, window/door contrast kept.  No layout/
+motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -518,6 +532,7 @@ MARKER33 = ("rootring_visual_debts_v33", "v33-2026-12-26")
 MARKER34 = ("rootring_visual_debts_v34", "v34-2026-12-26")
 MARKER35 = ("rootring_visual_debts_v35", "v35-2026-12-26")
 MARKER36 = ("rootring_visual_debts_v36", "v36-2026-12-26")
+MARKER37 = ("rootring_visual_debts_v37", "v37-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3341,6 +3356,32 @@ def fix_desert_v36():
     print(path, "v36 summer desert temple top/slabs toned")
 
 
+def fix_city_v37():
+    """Summer city shopfront glare -- v37 (see module
+    docstring).  Cream facade (2,7) lum 130/20% bright
+    and (4,7) lum 115 toned into the sibling facade
+    family (98-115): warm scale, dark door/window
+    joints deepened."""
+    path = "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER37[0]) == MARKER37[1] \
+            and "--force" not in sys.argv:
+        print(path, "v37 already done")
+        return
+    arr = np.array(im).astype(float)
+    for (tx, ty), factor in {(2, 7): 0.875,
+                             (4, 7): 0.96}.items():
+        rgb = tile(arr, tx, ty)[..., :3]
+        lt = lum(rgb)
+        out = rgb * factor \
+            * np.array([1.015, 1.0, 0.95])
+        m_dark = np.clip((90 - lt) / 50, 0, 1)[..., None]
+        out = out * (1 - 0.08 * m_dark)
+        tile(arr, tx, ty)[..., :3] = np.clip(out, 0, 255)
+    _save_marked(arr, path, info, MARKER37)
+    print(path, "v37 summer city shopfronts toned")
+
+
 def check():
     ok = True
 
@@ -4419,6 +4460,22 @@ def check():
                f"({tx36},{ty36}) lum {lt36.mean():.0f} "
                f"bright {bright36:.3f} "
                f"std {lt36.std():.0f}")
+    # v37: summer city shopfronts (2,7)/(4,7) must sit
+    # in the sibling facade family, no cream glare.
+    catlas37, _ = load("sprites/city_tiles.png")
+    ca37 = np.array(catlas37).astype(float)
+    for tx37, ty37 in ((2, 7), (4, 7)):
+        rgb37 = tile(ca37, tx37, ty37)[..., :3] \
+            .reshape(-1, 3)
+        lt37 = lum(rgb37)
+        bright37 = float((lt37 > 170).mean())
+        expect(100 < lt37.mean() < 118
+               and bright37 < 0.08
+               and lt37.std() > 12,
+               f"atlas v37 summer city tile "
+               f"({tx37},{ty37}) lum {lt37.mean():.0f} "
+               f"bright {bright37:.3f} "
+               f"std {lt37.std():.0f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -4484,6 +4541,7 @@ def main():
     fix_iso_desert_v34()
     fix_desert_v35()
     fix_desert_v36()
+    fix_city_v37()
     return check()
 
 
