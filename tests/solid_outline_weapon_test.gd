@@ -2005,6 +2005,37 @@ func _run() -> void:
 				% [v35_tile, v35_mean * 255.0,
 					float(v35_bright) / 2500.0])
 
+	# Visual debts v36 2026-12-26: summer desert temple
+	# top (2,1) and path slabs (4,0)/(5,0) sat at lum
+	# 155-158, above the temple walls (139-142) and
+	# nearly at the sand floor (164-165), so the stone
+	# path read as pale sand.  They must stay in the
+	# wall family: mean lum 138-152, bright < 20%.
+	var v36_img: Image = (load(
+			"res://sprites/desert_tiles.png")
+			as Texture2D).get_image()
+	if v36_img.is_compressed():
+		v36_img.decompress()
+	for v36_tile: Array in [[2, 1], [4, 0], [5, 0]]:
+		var v36_lum_sum := 0.0
+		var v36_bright := 0
+		for y in range(50):
+			for x in range(50):
+				var c := v36_img.get_pixel(
+						int(v36_tile[0]) * 50 + x,
+						int(v36_tile[1]) * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				v36_lum_sum += v
+				if v > 0.667:
+					v36_bright += 1
+		var v36_mean := v36_lum_sum / 2500.0
+		_check(v36_mean > 0.541 and v36_mean < 0.596
+				and float(v36_bright) / 2500.0 < 0.20,
+				"atlas v36 summer desert tile %s lum %f bright %f"
+				% [v36_tile, v36_mean * 255.0,
+					float(v36_bright) / 2500.0])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

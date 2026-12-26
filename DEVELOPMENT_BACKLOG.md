@@ -16,6 +16,32 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v36 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v36 pass): the v35
+  audit on the summer desert atlas -- temple top
+  (2,1) lum 155 / 31% bright and path slabs
+  (4,0)/(5,0) lum 157-158 / 26-27% bright sat above
+  the temple walls (0,1)/(1,1) lum 139-142 and
+  nearly at the sand floor lum 164-165, so the stone
+  path read as pale sand and the temple top glared
+  over its own walls.  The three tiles toned into
+  the wall family (lum 146-147, bright 3-16%): warm
+  scale, dark joints deepened, texture kept; top
+  faces stay a step above the walls.  Regressions
+  in solid_outline_weapon_test + tool --check OK,
+  import + run_all ALL TESTS PASS on rerun (first
+  run 1 flaky failure, heavy.lock taken/released),
+  before/after sheet checked by eye
+  (tools/screenshots/
+  rootring-visual-debts36-desert.jpg).  Push debt
+  found closed at lane start: v35 515da7e already
+  in remote main (CI bump 1.0.128).  Not published;
+  morning build carries it.  Next: #1/#4 wait for
+  the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision; next visual audit --
+  summer island/city structure tiles against their
+  floors and iso sheets, same method.
+
 - Visual debts v35 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v35 pass): audit of
   the v34 queue -- winter desert atlas temple tiles

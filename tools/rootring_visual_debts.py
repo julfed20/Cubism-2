@@ -452,6 +452,18 @@ The other structure tiles (lum 139-142) and the snow
 floor family (lum 177-180, same as winter island)
 already match and stay.  No layout/motif change.
 
+v36 (2026-12-26): the same audit on the summer desert
+atlas -- temple top (2,1) lum 155 / 31% bright and
+path slabs (4,0)/(5,0) lum 157-158 / 26-27% bright
+sat above the temple walls (0,1)/(1,1) lum 139-142
+and nearly at the sand floor lum 164-165, so the
+stone path read as pale sand and the temple top
+glared over its own walls.  The three tiles are
+toned into the wall family (lum 146-148, bright
+4-17%): warm scale, joints deepened, texture kept.
+Top faces stay a step above the walls, as sunlit
+stone should.  No layout/motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -505,6 +517,7 @@ MARKER32 = ("rootring_visual_debts_v32", "v32-2026-12-26")
 MARKER33 = ("rootring_visual_debts_v33", "v33-2026-12-26")
 MARKER34 = ("rootring_visual_debts_v34", "v34-2026-12-26")
 MARKER35 = ("rootring_visual_debts_v35", "v35-2026-12-26")
+MARKER36 = ("rootring_visual_debts_v36", "v36-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3301,6 +3314,32 @@ def fix_desert_v35():
     _save_marked(arr, path, info, MARKER35)
     print(path, "v35 winter desert temple/slabs frosted")
 
+def fix_desert_v36():
+    """Summer desert temple top/slabs vs walls -- v36
+    (see module docstring).  Temple top (2,1) and path
+    slabs (4,0)/(5,0) toned from lum 155-158 into the
+    temple-wall family (139-142, top faces a step
+    above): warm scale, dark joints deepened."""
+    path = "sprites/desert_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER36[0]) == MARKER36[1] \
+            and "--force" not in sys.argv:
+        print(path, "v36 already done")
+        return
+    arr = np.array(im).astype(float)
+    for (tx, ty), factor in {(2, 1): 0.94,
+                             (4, 0): 0.935,
+                             (5, 0): 0.935}.items():
+        rgb = tile(arr, tx, ty)[..., :3]
+        lt = lum(rgb)
+        out = rgb * factor \
+            * np.array([1.015, 1.0, 0.95])
+        m_dark = np.clip((115 - lt) / 50, 0, 1)[..., None]
+        out = out * (1 - 0.10 * m_dark)
+        tile(arr, tx, ty)[..., :3] = np.clip(out, 0, 255)
+    _save_marked(arr, path, info, MARKER36)
+    print(path, "v36 summer desert temple top/slabs toned")
+
 
 def check():
     ok = True
@@ -4364,6 +4403,22 @@ def check():
                f"atlas v35 winter desert tile "
                f"({tx35},{ty35}) lum {lt35.mean():.0f} "
                f"bright {bright35:.3f}")
+    # v36: summer desert temple top/slabs must sit in
+    # the temple-wall family, below the sand floor.
+    satlas36, _ = load("sprites/desert_tiles.png")
+    sa36 = np.array(satlas36).astype(float)
+    for tx36, ty36 in ((2, 1), (4, 0), (5, 0)):
+        rgb36 = tile(sa36, tx36, ty36)[..., :3] \
+            .reshape(-1, 3)
+        lt36 = lum(rgb36)
+        bright36 = float((lt36 > 170).mean())
+        expect(138 < lt36.mean() < 152
+               and bright36 < 0.20
+               and lt36.std() > 12,
+               f"atlas v36 summer desert tile "
+               f"({tx36},{ty36}) lum {lt36.mean():.0f} "
+               f"bright {bright36:.3f} "
+               f"std {lt36.std():.0f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -4428,6 +4483,7 @@ def main():
     fix_iso_v33()
     fix_iso_desert_v34()
     fix_desert_v35()
+    fix_desert_v36()
     return check()
 
 
