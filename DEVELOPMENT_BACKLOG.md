@@ -16,6 +16,45 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v29 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v29 pass): audit of
+  the v28 queue confirmed both defects -- slate roof
+  row 3 was the washed-out roof of the family (summer
+  mean 84.0/75.7/71.4, sat 0.150 against bark 0.377,
+  moss 0.414, amber 0.467/0.475, brightest roof lum
+  77.7; winter lum 82.0, also the brightest roof) and
+  parking row 8 had missed the v28 winter warming
+  (bays (0..2,8) neutral grey sat 0.009-0.013 with
+  B >= R, plain tiles hue ~144, against warmed
+  asphalt sat ~0.05 hue ~47; summer hazard tile
+  (5,8) lum 95.0 sat 0.453, 9.9% of pixels over
+  lum 150).  Slate blends pointwise toward a warm
+  stone tone at scaled luminance: summer
+  83.1/73.7/62.0, sat 0.254, lum 75, still the
+  greyest roof and distinct from amber row 4 (a
+  stronger first blend merged the means, caught by
+  the v7 roof-distinctness check and redone); winter
+  84.0/77.7/70.0, sat 0.167, lum 79.  Winter parking
+  row 8 blends toward the v28 warm neutral at own
+  luminance (bays R > G > B, paint kept); summer
+  row 8 only its bright tan paint pixels deepen
+  (hazard lum 95 -> 92, bright px 9.9% -> 2.9%,
+  frames/arrow/disabled icon still readable).
+  Regressions in solid_outline_weapon_test + tool
+  --check OK, run_all ALL TESTS PASS (heavy.lock
+  taken and released), frames 2400x1080
+  city_overview/city_avenue + row crops checked by
+  eye (tools/screenshots/
+  rootring-visual-debts29-city.jpg).  Push debt
+  found closed at lane start: v28 already in main
+  (CI bump 1.0.120) via HTTPS; SSH route still
+  connection-reset.  Not published; morning build
+  carries it.  Next: #1/#4 wait for the PostHog read
+  key, #2 elites stopped, music 6.2 MB ogg owner
+  decision; next visual audit -- bark row 0 (summer
+  lum 82.6, winter lum 93.2 sat 0.082) and props
+  row 9 (summer lum 82.7) against the calmed family.
+
 - Visual debts v28 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v28 pass): audit of
   the v27 queue confirmed both defects -- park row 6

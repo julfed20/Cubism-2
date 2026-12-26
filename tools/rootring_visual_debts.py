@@ -322,6 +322,29 @@ luminance (R >= G >= B, lum kept, markings in row 12
 stay readable).  Summer asphalt is already warm and
 untouched.  No layout or motif change.
 
+v29 (2026-12-26): audit of the v28 queue -- slate roof
+row 3, warmed in v25, is now the washed-out roof of
+the family (summer sat 0.150 against bark 0.377, moss
+0.414, amber 0.467/0.475, and the brightest roof lum
+77.7; winter lum 82.0, also the brightest roof), and
+parking row 8 was left out of the v28 winter warming
+(bays (0..2,8) neutral grey sat 0.009-0.013 with
+B >= R, plain tiles (4,8)/(7,8)/(8,8) hue ~144,
+against the warmed asphalt rows at sat ~0.05 hue ~47;
+summer hazard tile (5,8) lum 95.0 sat 0.453 with
+9.9% of pixels over lum 150).  Slate blends pointwise
+toward a warm stone tone at scaled luminance (summer
+sat ~0.25, lum ~75, still the greyest roof but no
+longer washed out, and still distinct from amber
+row 4; winter lum ~78, sat ~0.17).
+Winter parking row 8 blends toward the same warm
+neutral as the v28 asphalt rows at its own luminance
+(bays R > G > B, paint kept); summer row 8 only its
+bright tan paint pixels blend toward a deeper worn
+tone at scaled luminance, so bay frames, the arrow,
+the disabled icon and hazard stripes stay readable
+but stop glaring.  No layout or motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -368,6 +391,7 @@ MARKER25 = ("rootring_visual_debts_v25", "v25-2026-12-26")
 MARKER26 = ("rootring_visual_debts_v26", "v26-2026-12-26")
 MARKER27 = ("rootring_visual_debts_v27", "v27-2026-12-26")
 MARKER28 = ("rootring_visual_debts_v28", "v28-2026-12-26")
+MARKER29 = ("rootring_visual_debts_v29", "v29-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2706,6 +2730,69 @@ def fix_city_v28(winter=False):
           + (", winter asphalt warmed" if winter else ""))
 
 
+# ------------------------------------------------------------ v29 pass
+def fix_city_v29(winter=False):
+    """Slate roof row 3 and parking row 8 -- v29 (see
+    module docstring).  Pointwise blends at (scaled) own
+    luminance, so texture, motifs and value steps stay;
+    slate joins the warm roof family, winter parking
+    joins the v28 warmed asphalt, summer parking paint
+    stops glaring."""
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER29[0]) == MARKER29[1] \
+            and "--force" not in sys.argv:
+        print(path, "v29 already done")
+        return
+    arr = np.array(im).astype(float)
+    # Slate row 3: summer sat 0.150 -> ~0.25, lum
+    # 77.7 -> ~75 (a stronger blend would merge the
+    # mean into amber row 4); winter lum 82.0 -> ~78,
+    # sat ~0.17.
+    gain, weight, scale = \
+        (np.array([1.08, 0.99, 0.86]), 0.50, 0.93) \
+        if winter else \
+        (np.array([1.12, 0.98, 0.74]), 0.55, 0.96)
+    for tx in range(9):
+        t = tile(arr, tx, 3)
+        rgb = t[..., :3].copy()
+        target = lum(rgb)[..., None] * scale * gain
+        t[..., :3] = np.clip(
+            rgb * (1 - weight) + target * weight, 0, 255)
+    if winter:
+        # Parking row 8: the v28 asphalt warming this
+        # row was left out of -- warm neutral at own
+        # luminance, paint and motifs kept.
+        road_gain, road_w = np.array([1.07, 1.00, 0.90]), 0.55
+        for tx in range(9):
+            t = tile(arr, tx, 8)
+            rgb = t[..., :3].copy()
+            target = lum(rgb)[..., None] * road_gain
+            t[..., :3] = np.clip(
+                rgb * (1 - road_w) + target * road_w,
+                0, 255)
+    else:
+        # Parking row 8: feathered mask of bright tan
+        # paint px (warm R-B gap + high luminance);
+        # asphalt ground keeps weight ~0.
+        tan_gain = np.array([1.10, 0.98, 0.82])
+        for tx in range(9):
+            t = tile(arr, tx, 8)
+            rgb = t[..., :3].copy()
+            lt = lum(rgb)
+            w = np.clip((rgb[..., 0] - rgb[..., 2] - 18)
+                        / 28.0, 0, 1) \
+                * np.clip((lt - 80) / 45.0, 0, 1) * 0.55
+            target = lt[..., None] * 0.88 * tan_gain
+            t[..., :3] = np.clip(
+                rgb * (1 - w[..., None])
+                + target * w[..., None], 0, 255)
+    _save_marked(arr, path, info, MARKER29)
+    print(path, "v29 slate stoned, parking "
+          + ("warmed" if winter else "paint worn"))
+
+
 def check():
     ok = True
 
@@ -3500,6 +3587,55 @@ def check():
                 expect(lum(road28).std() > 4,
                        f"city v28 winter road row {row28} "
                        f"texture std {lum(road28).std():.1f}")
+
+    # v29: slate row 3 must join the warm roof family
+    # (summer sat up from 0.150, lum down from 77.7;
+    # winter lum down from 82.0) and parking row 8 must
+    # not stay cold grey in winter or glare in summer.
+    for name29, arr29 in (("summer", c), ("winter", wc)):
+        slate29 = np.concatenate(
+            [tile(arr29, x, 3)[..., :3] for x in range(9)],
+            axis=1)
+        mx29 = slate29.max(-1)
+        sat29 = float(((mx29 - slate29.min(-1))
+                       / np.maximum(mx29, 1)).mean())
+        mean29 = slate29.mean(axis=(0, 1))
+        expect(sat29 > (0.15 if name29 == "winter" else 0.23),
+               f"city v29 {name29} slate sat {sat29:.3f}")
+        expect(lum(slate29).mean()
+               < (81 if name29 == "winter" else 77),
+               f"city v29 {name29} slate mean lum "
+               f"{lum(slate29).mean():.0f}")
+        expect(mean29[0] > mean29[1] > mean29[2],
+               f"city v29 {name29} slate warm mean {mean29}")
+        expect(lum(slate29).std() > 4,
+               f"city v29 {name29} slate texture std "
+               f"{lum(slate29).std():.1f}")
+        park29 = np.concatenate(
+            [tile(arr29, x, 8)[..., :3] for x in range(9)],
+            axis=1)
+        pmean29 = park29.mean(axis=(0, 1))
+        expect(pmean29[0] > pmean29[1] > pmean29[2],
+               f"city v29 {name29} parking warm mean "
+               f"{pmean29}")
+        expect(lum(park29).std() > 15,
+               f"city v29 {name29} parking texture std "
+               f"{lum(park29).std():.1f}")
+        if name29 == "winter":
+            for tx29 in (0, 1, 2, 4, 7, 8):
+                bay29 = tile(arr29, tx29, 8)[..., :3] \
+                    .mean(axis=(0, 1))
+                expect(bay29[0] > bay29[1] > bay29[2],
+                       f"city v29 winter parking tile "
+                       f"({tx29},8) warm mean {bay29}")
+        else:
+            hazard29 = tile(arr29, 5, 8)[..., :3]
+            bright29 = float((lum(hazard29) > 150).mean())
+            expect(bright29 < 0.06
+                   and lum(hazard29).mean() < 94,
+                   f"city v29 summer hazard bright "
+                   f"{bright29:.3f} lum "
+                   f"{lum(hazard29).mean():.0f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -3553,6 +3689,8 @@ def main():
     fix_city_v27(winter=True)
     fix_city_v28(winter=False)
     fix_city_v28(winter=True)
+    fix_city_v29(winter=False)
+    fix_city_v29(winter=True)
     return check()
 
 

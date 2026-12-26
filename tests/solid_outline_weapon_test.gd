@@ -1476,6 +1476,88 @@ func _run() -> void:
 						"city v28 winter road row %d mean %s"
 						% [v28_row, road_mean])
 
+	# Visual debts v29 2026-12-26: slate roof row 3 was
+	# the washed-out roof (summer sat 0.150 vs bark
+	# 0.377, moss 0.414, amber 0.467/0.475, brightest
+	# roof lum 77.7; winter lum 82.0) and parking row 8
+	# missed the v28 winter warming (bays neutral grey
+	# sat 0.009-0.013, B >= R; summer hazard tile (5,8)
+	# lum 95.0, 9.9% of pixels over lum 150).  Slate
+	# must read warm stone, parking warm with readable
+	# paint that no longer glares.
+	for v29_img: Image in [city_img, winter_city_img]:
+		var v29_winter := v29_img == winter_city_img
+		for v29_row: int in [3, 8]:
+			var v29_sat := 0.0
+			var v29_mean := Color(0, 0, 0)
+			var v29_total := 0.0
+			var v29_sq := 0.0
+			for y in range(50):
+				for x in range(450):
+					var c := v29_img.get_pixel(
+							x, v29_row * 50 + y)
+					v29_mean += c
+					var mx := maxf(c.r, maxf(c.g, c.b))
+					var mn := minf(c.r, minf(c.g, c.b))
+					v29_sat += (mx - mn) / maxf(mx, 0.004)
+					var v := 0.299 * c.r + 0.587 * c.g \
+							+ 0.114 * c.b
+					v29_total += v
+					v29_sq += v * v
+			v29_mean /= 22500.0
+			var v29_std := sqrt(maxf(
+				v29_sq / 22500.0
+				- pow(v29_total / 22500.0, 2.0), 0.0))
+			if v29_row == 3:
+				_check(v29_sat / 22500.0
+							> (0.15 if v29_winter else 0.23)
+						and v29_total / 22500.0
+							< (0.318 if v29_winter else 0.302)
+						and v29_mean.r > v29_mean.g
+						and v29_mean.g > v29_mean.b
+						and v29_std > 0.016,
+						"city v29 slate sat %f mean %s std %f"
+						% [v29_sat / 22500.0, v29_mean,
+							v29_std])
+			else:
+				_check(v29_mean.r > v29_mean.g
+						and v29_mean.g > v29_mean.b
+						and v29_std > 0.059,
+						"city v29 parking mean %s std %f"
+						% [v29_mean, v29_std])
+				if v29_winter:
+					for v29_tx: int in [0, 1, 2, 4, 7, 8]:
+						var bay_mean := Color(0, 0, 0)
+						for y in range(50):
+							for x in range(50):
+								bay_mean += v29_img.get_pixel(
+										v29_tx * 50 + x,
+										400 + y)
+						bay_mean /= 2500.0
+						_check(bay_mean.r > bay_mean.g
+								and bay_mean.g > bay_mean.b,
+								"city v29 winter parking "
+								+ "(%d,8) mean %s"
+								% [v29_tx, bay_mean])
+				else:
+					var hazard_bright := 0
+					var hazard_total := 0.0
+					for y in range(50):
+						for x in range(50):
+							var c := v29_img.get_pixel(
+									250 + x, 400 + y)
+							var v := 0.299 * c.r \
+									+ 0.587 * c.g \
+									+ 0.114 * c.b
+							hazard_total += v
+							if v > 0.588:
+								hazard_bright += 1
+					_check(float(hazard_bright) / 2500.0 < 0.06
+							and hazard_total / 2500.0 < 0.369,
+							"city v29 hazard bright %d lum %f"
+							% [hazard_bright,
+								hazard_total / 2500.0])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
