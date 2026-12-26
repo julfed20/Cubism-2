@@ -2275,6 +2275,52 @@ func _run() -> void:
 			"plane v42 winter snow %d px vs summer %d px"
 			% [v42_snow[1], v42_snow[0]])
 
+	# Visual debts v43 2026-12-26: boss_throw was a
+	# byte-identical copy of boss_bat (summer and
+	# winter), so the stone-throw windup read as a bat
+	# swing.  The throw sheet must differ from the bat
+	# sheet pixel-wise and carry grey stone mass in
+	# the windup frames 1-2.
+	for v43_pair: Array in [
+			["res://sprites/zombie/boss_throw.png",
+				"res://sprites/zombie/boss_bat.png"],
+			["res://sprites/winter/characters/boss_throw.png",
+				"res://sprites/winter/characters/boss_bat.png"]]:
+		var v43_throw: Image = (load(v43_pair[0])
+				as Texture2D).get_image()
+		var v43_bat: Image = (load(v43_pair[1])
+				as Texture2D).get_image()
+		if v43_throw.is_compressed():
+			v43_throw.decompress()
+		if v43_bat.is_compressed():
+			v43_bat.decompress()
+		_check(v43_throw.get_size() == Vector2i(960, 192),
+				"boss throw v43 %s sheet size" % v43_pair[0])
+		var v43_diff := 0
+		var v43_stone := [0, 0]
+		for y in range(192):
+			for x in range(960):
+				var c := v43_throw.get_pixel(x, y)
+				var d := v43_bat.get_pixel(x, y)
+				if absf(c.r - d.r) + absf(c.g - d.g) \
+						+ absf(c.b - d.b) \
+						+ absf(c.a - d.a) > 0.2:
+					v43_diff += 1
+				var frame43 := x / 192
+				if frame43 == 1 or frame43 == 2:
+					var mn43 := minf(c.r, minf(c.g, c.b))
+					var mx43 := maxf(c.r, maxf(c.g, c.b))
+					if c.a > 0.78 and mn43 > 0.27 \
+							and mn43 < 0.69 \
+							and mx43 - mn43 < 0.11:
+						v43_stone[frame43 - 1] += 1
+		_check(v43_diff > 20000,
+				"boss throw v43 %s differs from bat (%d px)"
+				% [v43_pair[0], v43_diff])
+		_check(v43_stone[0] > 200 and v43_stone[1] > 200,
+				"boss throw v43 %s stone %d/%d px"
+				% [v43_pair[0], v43_stone[0], v43_stone[1]])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

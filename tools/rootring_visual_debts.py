@@ -585,6 +585,25 @@ struts, wing and fuselage) are erased, the edge
 fringe is white-matte unmultiplied, and the
 result is fitted to the summer canvas 730x817.
 
+v43 (2026-12-26): boss throw sheet.  boss_throw.png
+(summer and winter) was a byte-identical copy of
+boss_bat.png, so the stone-throw windup read as a
+bat swing -- the player dodged the wrong telegraph.
+New generated art (tools/boss_throw_source.webp,
+edited from the boss idle/bat sheets as style
+reference: reach back to the stones on his back,
+stone beside the head, stone overhead, release,
+recovery; winter edit with torn Santa hat and snow
+in tools/boss_throw_winter_source.webp) is keyed
+from its white ground, split into the five figure
+components (motion leaves ride with the release
+frame), and fitted into the 192 px cells at the
+idle body scale, bottom-anchored like every boss
+sheet; the overhead-stone frame squashes vertically
+~9% (reads as the crouch) and the wide release
+frame horizontally ~10% (0.15 s squash-and-stretch)
+instead of shrinking the whole body.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -645,6 +664,7 @@ MARKER39 = ("rootring_visual_debts_v39", "v39-2026-12-26")
 MARKER40 = ("rootring_visual_debts_v40", "v40-2026-12-26")
 MARKER41 = ("rootring_visual_debts_v41", "v41-2026-12-26")
 MARKER42 = ("rootring_visual_debts_v42", "v42-2026-12-26")
+MARKER43 = ("rootring_visual_debts_v43", "v43-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3915,6 +3935,109 @@ def fix_plane_winter_v42():
     print("plane winter v42 keyed and fitted")
 
 
+def _key_white_ground(src_rel):
+    """Key generated art off its pure-white ground:
+    border-connected near-white and enclosed pure-white
+    gap components erased, edge fringe unmultiplied.
+    Pale beard/fur/snow (mean well under 248) survives."""
+    src = Image.open(ROOT / src_rel)
+    arr = np.array(src.convert("RGB")).astype(np.int16)
+    mn = arr.min(axis=2)
+    mx = arr.max(axis=2)
+    cand = (mn > 235) & ((mx - mn) < 18)
+    lab, n = ndimage.label(cand)
+    border = set(np.unique(np.concatenate(
+        [lab[0], lab[-1], lab[:, 0], lab[:, -1]])))
+    erase = np.zeros(cand.shape, bool)
+    for i in range(1, n + 1):
+        comp = lab == i
+        if i in border:
+            erase |= comp
+        elif int(comp.sum()) >= 30 \
+                and float(arr[comp].mean()) > 248.5:
+            erase |= comp
+    alpha = np.where(erase, 0, 255).astype(np.uint8)
+    edge = ndimage.binary_dilation(erase) & ~erase
+    fringe = edge & (mn > 200) & ((mx - mn) < 30)
+    out = np.dstack([arr.astype(np.uint8), alpha])
+    cov = np.clip((255 - mn) / 55.0, 0.15, 1.0)
+    for c in range(3):
+        ch = out[:, :, c].astype(float)
+        ch[fringe] = np.clip(
+            (ch[fringe] - 255 * (1 - cov[fringe]))
+            / cov[fringe], 0, 255)
+        out[:, :, c] = ch.astype(np.uint8)
+    out[fringe, 3] = (cov[fringe] * 255).astype(np.uint8)
+    return out
+
+
+def fix_boss_throw_v43():
+    """Boss stone-throw sheets from generated art
+    (see module docstring v43)."""
+    for src_rel, rel in (
+            ("tools/boss_throw_source.webp",
+             "sprites/zombie/boss_throw.png"),
+            ("tools/boss_throw_winter_source.webp",
+             "sprites/winter/characters/boss_throw.png")):
+        _, info = load(rel)
+        if info.get(MARKER43[0]) == MARKER43[1] \
+                and "--force" not in sys.argv:
+            print("boss throw v43 already done", rel)
+            continue
+        out = _key_white_ground(src_rel)
+        fg = out[:, :, 3] > 10
+        lab, _ = ndimage.label(fg)
+        objs = ndimage.find_objects(lab)
+        mains = []
+        for i, o in enumerate(objs, 1):
+            if int((lab[o] == i).sum()) > 5000:
+                mains.append((i, o))
+        mains.sort(key=lambda t: t[1][1].start)
+        assert len(mains) == 5, (rel, len(mains))
+        centres = [(o[1].start + o[1].stop) / 2
+                   for _, o in mains]
+        sheet = Image.new("RGBA", (960, 192), (0, 0, 0, 0))
+        for idx, (main_id, o) in enumerate(mains):
+            keep = lab == main_id
+            for i, oo in enumerate(objs, 1):
+                if i == main_id:
+                    continue
+                cx = (oo[1].start + oo[1].stop) / 2
+                nearest = min(
+                    range(5),
+                    key=lambda k: abs(centres[k] - cx))
+                if nearest == idx:
+                    keep |= lab == i
+            ys, xs = np.where(keep)
+            y0, y1 = int(ys.min()), int(ys.max()) + 1
+            x0, x1 = int(xs.min()), int(xs.max()) + 1
+            crop = out[y0:y1, x0:x1].copy()
+            crop[~keep[y0:y1, x0:x1], 3] = 0
+            w, h = x1 - x0, y1 - y0
+            # Idle body scale; only the frame that would
+            # overflow the cell squashes, on that axis.
+            tw = max(1, round(min(0.562 * w, 190)))
+            th = max(1, round(min(0.562 * h, 188)))
+            frame = Image.fromarray(crop, "RGBA").resize(
+                (tw, th), Image.LANCZOS)
+            sheet.alpha_composite(
+                frame,
+                (idx * 192 + (192 - tw) // 2, 190 - th))
+        # Same matte pass v41 gave every character
+        # sheet: enclosed white gap fills (arm/moss
+        # pocket in frame 0) and semi fringe; winter
+        # opaque whites (hat fur, snow) stay.
+        winter = "winter" in rel
+        sheet = Image.fromarray(
+            _matte_clean(np.array(sheet),
+                         erase_patches=not winter,
+                         erase_blue_grey=not winter),
+            "RGBA")
+        info[MARKER43[0]] = MARKER43[1]
+        save(sheet, rel, info)
+        print("boss throw v43 keyed and fitted", rel)
+
+
 def check():
     ok = True
 
@@ -5191,6 +5314,48 @@ def check():
            f"plane v42 white gap patch {patch42}px")
     expect(a42[0, 0, 3] == 0 and a42[-1, -1, 3] == 0,
            "plane v42 corners transparent")
+    # v43: boss throw is its own stone-throw art, not
+    # the bat copy, summer and winter; every frame
+    # filled, bottom-anchored, grey stone mass present
+    # in the windup frames, winter hat red present.
+    for rel43, bat43 in (
+            ("sprites/zombie/boss_throw.png",
+             "sprites/zombie/boss_bat.png"),
+            ("sprites/winter/characters/boss_throw.png",
+             "sprites/winter/characters/boss_bat.png")):
+        expect((ROOT / rel43).read_bytes()
+               != (ROOT / bat43).read_bytes(),
+               f"boss throw v43 {rel43} differs from bat")
+        a43 = _icon_arr(rel43).astype(float)
+        expect(a43.shape == (192, 960, 4),
+               f"boss throw v43 {rel43} sheet shape")
+        for f43 in range(5):
+            cell43 = a43[:, f43 * 192:(f43 + 1) * 192]
+            ys43 = np.where(cell43[:, :, 3] > 10)[0]
+            expect(len(ys43) > 5000
+                   and int(ys43.max()) >= 186,
+                   f"boss throw v43 {rel43} frame {f43} "
+                   f"filled+anchored")
+        for f43 in (1, 2):
+            cell43 = a43[:, f43 * 192:(f43 + 1) * 192]
+            stone43 = int(((cell43[:, :, 3] > 200)
+                           & (cell43[:, :, :3].min(-1) > 70)
+                           & (cell43[:, :, :3].min(-1) < 175)
+                           & ((cell43[:, :, :3].max(-1)
+                               - cell43[:, :, :3].min(-1))
+                              < 28)).sum())
+            expect(stone43 > 200,
+                   f"boss throw v43 {rel43} frame {f43} "
+                   f"stone {stone43}px")
+    w43 = _icon_arr(
+        "sprites/winter/characters/boss_throw.png"
+    ).astype(float)
+    hat43 = int(((w43[:, :, 3] > 200)
+                 & (w43[:, :, 0] > 150)
+                 & (w43[:, :, 0] > w43[:, :, 1] + 60)
+                 & (w43[:, :, 0] > w43[:, :, 2] + 60)).sum())
+    expect(hat43 > 800,
+           f"boss throw v43 winter hat {hat43}px")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -5262,6 +5427,7 @@ def main():
     fix_entities_v40()
     fix_matte_v41()
     fix_plane_winter_v42()
+    fix_boss_throw_v43()
     return check()
 
 
