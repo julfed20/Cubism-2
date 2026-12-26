@@ -16,6 +16,37 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v35 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v35 pass): audit of
+  the v34 queue -- winter desert atlas temple tiles
+  glared over the new winter iso stone family: walls
+  (0,1)/(1,1) lum 152/154 with 35/42% bright px,
+  temple top (2,1) lum 167 / 55% bright, path slabs
+  (4,0)/(5,0) neutral white tile lum 176 / 70% bright
+  near the snow floor's lum 179 without its blue,
+  against winter iso stone lum 134-147.  The five
+  tiles rebuilt from the summer donor like the v34
+  frames: stronger desaturation toward cool stone,
+  patchy shadow-snow caps, dark joints kept, slabs
+  blue-grey (lum 138-149, bright 1-13%; one donor
+  highlight px over lum 210 soft-capped).  Other
+  structure tiles (lum 139-142), snow floor family
+  (lum 177-180, same as winter island) and winter
+  preview (lum 149) audit in family, untouched.
+  Regressions in solid_outline_weapon_test + tool
+  --check OK, import + run_all ALL TESTS PASS
+  (heavy.lock taken and released), before/after
+  sheet checked by eye (tools/screenshots/
+  rootring-visual-debts35-desert.jpg).  Push debt
+  found closed at lane start: v34 fc56c63 already
+  in remote main (CI bump 1.0.127).  Not published;
+  morning build carries it.  Next: #1/#4 wait for
+  the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision; next visual audit --
+  summer desert temple top (2,1) lum 155 / slabs
+  lum 157-158 against summer iso stone lum 129-146
+  and the sand floor lum 157-165.
+
 - Visual debts v34 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v34 pass): audit of
   the v33 queue -- the winter desert iso sheet was

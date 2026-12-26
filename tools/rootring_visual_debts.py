@@ -435,6 +435,23 @@ their warm reading like the island wood frames with a
 light frost, and the campfire flame stays fire (fire
 mask only on its own frame).  No layout/motif change.
 
+v35 (2026-12-26): audit of the winter desert atlas
+against the v34 iso sheet -- the temple wall tiles
+(0,1)/(1,1) sat at lum 152/154 with 35/42% bright px
+and the temple top (2,1) at lum 167 / 55% bright,
+brighter than every winter iso stone frame (lum
+134-147), and the path slabs (4,0)/(5,0) were neutral
+white tile at lum 176 / 70% bright, near the snow
+floor's lum 179 but without its blue, reading as
+bathroom-tile glare.  Those five tiles are rebuilt
+from the summer donor like the v34 frames: stronger
+desaturation toward cool stone, patchy shadow-snow
+caps, dark joints/motifs kept, slabs blue-grey with
+readable joints (lum 139-151, bright under 15%).
+The other structure tiles (lum 139-142) and the snow
+floor family (lum 177-180, same as winter island)
+already match and stay.  No layout/motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -487,6 +504,7 @@ MARKER31 = ("rootring_visual_debts_v31", "v31-2026-12-26")
 MARKER32 = ("rootring_visual_debts_v32", "v32-2026-12-26")
 MARKER33 = ("rootring_visual_debts_v33", "v33-2026-12-26")
 MARKER34 = ("rootring_visual_debts_v34", "v34-2026-12-26")
+MARKER35 = ("rootring_visual_debts_v35", "v35-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3218,6 +3236,72 @@ def fix_iso_desert_v34():
     print(path, "v34 winter desert iso snow caps")
 
 
+def fix_desert_v35():
+    """Winter desert temple/slab tiles vs iso -- v35
+    (see module docstring).  Wall tiles (0,1)/(1,1),
+    temple top (2,1) and path slabs (4,0)/(5,0) rebuilt
+    from the summer donor (desat, lift, snow thresh/
+    span/weight, snow cap, tint): cool stone with
+    patchy shadow-snow caps, dark joints kept."""
+    path = "sprites/winter/desert_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER35[0]) == MARKER35[1] \
+            and "--force" not in sys.argv:
+        print(path, "v35 already done")
+        return
+    params = {
+        (0, 1): (0.62, 4, 130, 38, 0.80, 166,
+                 np.array([0.96, 1.0, 1.07])),
+        (1, 1): (0.62, 4, 130, 38, 0.80, 166,
+                 np.array([0.96, 1.0, 1.07])),
+        (2, 1): (0.66, 2, 128, 38, 0.85, 164,
+                 np.array([0.96, 1.0, 1.07])),
+        (4, 0): (0.82, -8, 134, 36, 0.45, 162,
+                 np.array([0.93, 1.0, 1.10])),
+        (5, 0): (0.82, -8, 134, 36, 0.45, 162,
+                 np.array([0.93, 1.0, 1.10])),
+    }
+    summer, _ = load("sprites/desert_tiles.png")
+    sarr = np.array(summer).astype(float)
+    arr = np.array(im).astype(float)
+    for (tx, ty), (desat, lift, thresh, span, weight,
+                   snowcap, tint) in params.items():
+        rgb = tile(sarr, tx, ty)[..., :3]
+        lt = lum(rgb)
+        soft = ndimage.gaussian_filter(lt, 1.2,
+                                       mode="wrap")
+        grey = lt[..., None] * np.ones(3)
+        out = (rgb * (1 - desat) + grey * desat) \
+            * tint + lift
+        local = np.random.default_rng(
+            20261226 + tx * 10 + ty)
+        patch = ndimage.gaussian_filter(
+            local.normal(0, 1, lt.shape), 4, mode="wrap")
+        patch = patch / patch.std()
+        m_snow = np.clip((soft - thresh) / span, 0, 1) \
+            * np.clip(0.8 + patch * 0.4, 0, 1)
+        m_snow = ndimage.gaussian_filter(
+            m_snow, 1.0, mode="wrap")[..., None] * weight
+        snow_lum = np.clip(148 + (soft - 135) * 0.20,
+                           140, snowcap)
+        out = out * (1 - m_snow) \
+            + snow_lum[..., None] * _SNOW_TINT * m_snow
+        dark = (rgb * 0.45 + grey * 0.55) \
+            * np.array([0.94, 0.99, 1.07]) + 8
+        m_dark = np.clip((100 - soft) / 42, 0, 1)[..., None]
+        out = out * (1 - m_dark) + dark * m_dark
+        # No white glare: soft-cap luminance (one donor
+        # highlight px crossed lum 210 in the first run).
+        lo = lum(out)
+        cap = np.where(lo > 200,
+                       (200 + (lo - 200) * 0.25)
+                       / np.maximum(lo, 1), 1.0)
+        out = out * cap[..., None]
+        tile(arr, tx, ty)[..., :3] = np.clip(out, 0, 255)
+    _save_marked(arr, path, info, MARKER35)
+    print(path, "v35 winter desert temple/slabs frosted")
+
+
 def check():
     ok = True
 
@@ -4265,6 +4349,21 @@ def check():
                      & (lum(rgb34) > 110)).mean())
     expect(flame34 > 0.03,
            f"iso v34 campfire flame {flame34:.3f}")
+    # v35: winter desert temple/slab tiles must sit in
+    # the v34 iso stone family, not glare over it.
+    watlas35, _ = load("sprites/winter/desert_tiles.png")
+    wa35 = np.array(watlas35).astype(float)
+    for tx35, ty35 in ((0, 1), (1, 1), (2, 1),
+                       (4, 0), (5, 0)):
+        rgb35 = tile(wa35, tx35, ty35)[..., :3] \
+            .reshape(-1, 3)
+        lt35 = lum(rgb35)
+        bright35 = float((lt35 > 170).mean())
+        expect(130 < lt35.mean() < 156
+               and bright35 < 0.16,
+               f"atlas v35 winter desert tile "
+               f"({tx35},{ty35}) lum {lt35.mean():.0f} "
+               f"bright {bright35:.3f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -4328,6 +4427,7 @@ def main():
     fix_iso_city_v32(winter=True)
     fix_iso_v33()
     fix_iso_desert_v34()
+    fix_desert_v35()
     return check()
 
 
