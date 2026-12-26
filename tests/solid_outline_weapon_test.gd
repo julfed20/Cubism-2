@@ -2321,6 +2321,37 @@ func _run() -> void:
 				"boss throw v43 %s stone %d/%d px"
 				% [v43_pair[0], v43_stone[0], v43_stone[1]])
 
+
+	# Visual debts v44 2026-12-26: the summer menu
+	# hero wore a backwards blue cap, orange hoodie
+	# and blue jeans while the in-game hero (and the
+	# winter menu hero) wears a brown wide-brim hat,
+	# red scarf, khaki jacket and brown trousers.
+	# Blue cap/jeans mass must be gone, red scarf
+	# mass present, canvas unchanged.
+	var v44_img: Image = (load(
+			"res://sprites/ui/menu_hero.png")
+			as Texture2D).get_image()
+	if v44_img.is_compressed():
+		v44_img.decompress()
+	_check(v44_img.get_size() == Vector2i(638, 990),
+			"menu hero v44 canvas size")
+	var v44_blue := 0
+	var v44_red := 0
+	for y in range(v44_img.get_height()):
+		for x in range(v44_img.get_width()):
+			var c := v44_img.get_pixel(x, y)
+			if c.a > 0.78:
+				if c.b > c.r + 0.16 and c.b > c.g + 0.08:
+					v44_blue += 1
+				if c.r > 0.47 and c.r > c.g + 0.24 \
+						and c.r > c.b + 0.24:
+					v44_red += 1
+	_check(v44_blue < 300,
+			"menu hero v44 blue cap/jeans %d px" % v44_blue)
+	_check(v44_red > 8000,
+			"menu hero v44 red scarf %d px" % v44_red)
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

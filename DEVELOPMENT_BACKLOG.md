@@ -16,6 +16,43 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v44 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v44 pass): the
+  summer menu hero wore a backwards blue cap,
+  orange hoodie and blue jeans while the in-game
+  hero (sprites/hero_sheet.png) and the winter
+  menu hero wear a brown wide-brim hat, red scarf,
+  khaki field jacket and brown trousers -- a
+  different character greeting the player than the
+  one he then controls.  Generated art
+  (tools/menu_hero_summer_source.webp, edited from
+  the winter menu hero with the in-game hero frame
+  as outfit reference: same pose/proportions/
+  shotgun, Santa hat and snow removed) keyed from
+  its white ground and fitted into the old 638x990
+  canvas, so the menu layout does not move.  Tool
+  --check OK (blue cap/jeans 0 px, red scarf
+  present), regression in
+  solid_outline_weapon_test, before/after sheet
+  checked by eye (tools/screenshots/
+  rootring-visual-debts44-menu-hero.jpg).  Push
+  debt v43 found closed at lane start (1e79853 in
+  remote main, CI bump 1.0.136).  Not published;
+  morning build carries it.  Next: #1/#4 wait for
+  the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision.
+
+- Visual debts v43 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v43 pass):
+  boss_throw.png (summer and winter) was
+  byte-identical to boss_bat.png, so the
+  stone-throw windup read as a bat swing.
+  Generated art keyed, split into five frames and
+  fitted into the 192 px cells (commit 1e79853,
+  CI bump 1.0.136); backlog entry recorded with
+  v44, the v43 commit itself skipped it.
+
+
 - Visual debts v42 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v42 pass): winter
   plane_top was a byte-identical copy of the summer

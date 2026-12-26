@@ -604,6 +604,23 @@ sheet; the overhead-stone frame squashes vertically
 frame horizontally ~10% (0.15 s squash-and-stretch)
 instead of shrinking the whole body.
 
+v44 (2026-12-26): summer menu hero outfit.  The
+in-game hero wears a brown wide-brim hat, a red
+scarf, an olive-khaki field jacket and brown
+trousers (sprites/hero_sheet.png), and the winter
+menu hero matches him (Santa hat over the brim,
+same scarf), but sprites/ui/menu_hero.png wore a
+backwards blue cap, an orange hoodie and blue
+jeans -- a different character greeting the player
+than the one he then controls.  New generated art
+(tools/menu_hero_summer_source.webp, edited from
+the winter menu hero with the in-game hero frame
+as outfit reference: same pose/proportions/shotgun,
+Santa hat and snow removed, brown hat, red scarf,
+khaki jacket, brown trousers) is keyed from its
+white ground and fitted into the old 638x990
+canvas, so the menu layout does not move.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -665,6 +682,7 @@ MARKER40 = ("rootring_visual_debts_v40", "v40-2026-12-26")
 MARKER41 = ("rootring_visual_debts_v41", "v41-2026-12-26")
 MARKER42 = ("rootring_visual_debts_v42", "v42-2026-12-26")
 MARKER43 = ("rootring_visual_debts_v43", "v43-2026-12-26")
+MARKER44 = ("rootring_visual_debts_v44", "v44-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -4038,6 +4056,36 @@ def fix_boss_throw_v43():
         print("boss throw v43 keyed and fitted", rel)
 
 
+def fix_menu_hero_v44():
+    """Summer menu hero in the in-game outfit
+    (see module docstring v44)."""
+    rel = "sprites/ui/menu_hero.png"
+    _, info = load(rel)
+    if info.get(MARKER44[0]) == MARKER44[1] \
+            and "--force" not in sys.argv:
+        print("menu hero v44 already done")
+        return
+    out = _key_white_ground(
+        "tools/menu_hero_summer_source.webp")
+    ys, xs = np.where(out[:, :, 3] > 10)
+    crop = out[int(ys.min()):int(ys.max()) + 1,
+               int(xs.min()):int(xs.max()) + 1]
+    fig = Image.fromarray(crop, "RGBA")
+    # Fit inside the old canvas, bottom-anchored and
+    # centred, so _draw_hero layout does not move.
+    scale = min(638 / fig.width, 990 / fig.height)
+    fig = fig.resize(
+        (max(1, round(fig.width * scale)),
+         max(1, round(fig.height * scale))),
+        Image.LANCZOS)
+    canvas = Image.new("RGBA", (638, 990), (0, 0, 0, 0))
+    canvas.alpha_composite(
+        fig, ((638 - fig.width) // 2, 990 - fig.height))
+    info[MARKER44[0]] = MARKER44[1]
+    save(canvas, rel, info)
+    print("menu hero v44 keyed and fitted")
+
+
 def check():
     ok = True
 
@@ -5356,6 +5404,32 @@ def check():
                  & (w43[:, :, 0] > w43[:, :, 2] + 60)).sum())
     expect(hat43 > 800,
            f"boss throw v43 winter hat {hat43}px")
+    # v44: summer menu hero wears the in-game outfit
+    # (brown hat, red scarf, khaki jacket, brown
+    # trousers), not the blue cap / orange hoodie /
+    # blue jeans.  Blue mass (cap+jeans) must be
+    # gone, red scarf mass present, canvas unchanged,
+    # corners transparent.
+    a44 = _icon_arr(
+        "sprites/ui/menu_hero.png").astype(float)
+    expect(a44.shape == (990, 638, 4),
+           "menu hero v44 canvas shape")
+    opaque44 = a44[:, :, 3] > 200
+    blue44 = int((opaque44
+                  & (a44[:, :, 2] > a44[:, :, 0] + 40)
+                  & (a44[:, :, 2] > a44[:, :, 1] + 20)
+                  ).sum())
+    expect(blue44 < 300,
+           f"menu hero v44 blue cap/jeans {blue44}px")
+    red44 = int((opaque44
+                 & (a44[:, :, 0] > 120)
+                 & (a44[:, :, 0] > a44[:, :, 1] + 60)
+                 & (a44[:, :, 0] > a44[:, :, 2] + 60)
+                 ).sum())
+    expect(red44 > 8000,
+           f"menu hero v44 red scarf {red44}px")
+    expect(a44[0, 0, 3] == 0 and a44[0, -1, 3] == 0,
+           "menu hero v44 corners transparent")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -5428,6 +5502,7 @@ def main():
     fix_matte_v41()
     fix_plane_winter_v42()
     fix_boss_throw_v43()
+    fix_menu_hero_v44()
     return check()
 
 
