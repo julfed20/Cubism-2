@@ -305,6 +305,23 @@ summer mean lum 113 -> 109, tile (2,7) 136 -> 129,
 mall glass (8,7) essentially untouched.  Texture std
 stays; no layout or motif change.
 
+v28 (2026-12-26): audit of the v27 queue -- park row 6
+is now the brightest and most saturated summer field
+(mean 110/137/72, lum 121, sat 0.475 against amber
+0.467/0.475 at lum 70-74 and shopfront lum 109) and
+its winter snow version the bluest bright field
+(130/145/160, lum 142, sat 0.185, hue 210); the winter
+asphalt stamp rows 5/10/11/12 sit at hue ~196
+(70/73/74) among otherwise warm fields.  Summer park
+blends pointwise toward a deeper meadow at scaled
+luminance (sat ~0.40, lum ~115, still the brightest
+green, texture kept); winter snow park blends toward
+a less blue shadow-snow (sat ~0.09, lum ~139); winter
+asphalt rows blend toward a warm neutral at their own
+luminance (R >= G >= B, lum kept, markings in row 12
+stay readable).  Summer asphalt is already warm and
+untouched.  No layout or motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -350,6 +367,7 @@ MARKER24 = ("rootring_visual_debts_v24", "v24-2026-12-26")
 MARKER25 = ("rootring_visual_debts_v25", "v25-2026-12-26")
 MARKER26 = ("rootring_visual_debts_v26", "v26-2026-12-26")
 MARKER27 = ("rootring_visual_debts_v27", "v27-2026-12-26")
+MARKER28 = ("rootring_visual_debts_v28", "v28-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2637,6 +2655,56 @@ def fix_city_v27(winter=False):
     _save_marked(arr, path, info, MARKER27)
     print(path, "v27 tan shopfronts deepened, moss meadowed")
 
+# ------------------------------------------------------------ v28 pass
+def fix_city_v28(winter=False):
+    """Park row 6 and winter asphalt rows -- v28 (see
+    module docstring).  Pointwise blends at (scaled) own
+    luminance, so texture, variants and value steps
+    stay; only the ruling colour fields calm down."""
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER28[0]) == MARKER28[1] \
+            and "--force" not in sys.argv:
+        print(path, "v28 already done")
+        return
+    arr = np.array(im).astype(float)
+    # Park row 6, tiles 0-7 ((8,6) is an empty cell):
+    # summer sat 0.475 -> ~0.40, lum 121 -> ~115, still
+    # the brightest green; winter snow sat 0.185 -> ~0.09.
+    gain, weight, scale = \
+        (np.array([1.00, 0.99, 0.92]), 0.40, 0.96) \
+        if winter else \
+        (np.array([0.88, 1.00, 0.68]), 0.50, 0.96)
+    for tx in range(8):
+        t = tile(arr, tx, 6)
+        rgb = t[..., :3].copy()
+        target = lum(rgb)[..., None] * scale * gain
+        blended = rgb * (1 - weight) + target * weight
+        if not winter:
+            # The scaled blend compresses tile (3,6)
+            # texture variance under the lawn-flatness
+            # regression floor; expand deviation from
+            # the tile mean (mean itself unchanged).
+            mean = blended.mean(axis=(0, 1), keepdims=True)
+            blended = mean + (blended - mean) * 1.15
+        t[..., :3] = np.clip(blended, 0, 255)
+    if winter:
+        # Asphalt stamp rows 5/10/11/12: hue ~196 ->
+        # warm neutral at own luminance.
+        road_gain, road_w = np.array([1.07, 1.00, 0.90]), 0.45
+        for row in (5, 10, 11, 12):
+            for tx in range(9):
+                t = tile(arr, tx, row)
+                rgb = t[..., :3].copy()
+                target = lum(rgb)[..., None] * road_gain
+                t[..., :3] = np.clip(
+                    rgb * (1 - road_w) + target * road_w,
+                    0, 255)
+    _save_marked(arr, path, info, MARKER28)
+    print(path, "v28 park calmed"
+          + (", winter asphalt warmed" if winter else ""))
+
 
 def check():
     ok = True
@@ -3388,6 +3456,50 @@ def check():
         expect(mall27[2] > mall27[0] + 6,
                f"city v27 {name27} mall glass slate mean "
                f"{mall27}")
+
+    # v28: park row 6 must not rule the frame (summer
+    # sat/lum down, still brightest green; winter snow
+    # less blue) and winter asphalt rows must be warm
+    # neutral, not hue ~196, at kept luminance.
+    for name28, arr28 in (("summer", c), ("winter", wc)):
+        park28 = np.concatenate(
+            [tile(arr28, x, 6)[..., :3] for x in range(8)],
+            axis=1)
+        mx28 = park28.max(-1)
+        sat28 = float(((mx28 - park28.min(-1))
+                       / np.maximum(mx28, 1)).mean())
+        mean28 = park28.mean(axis=(0, 1))
+        expect(sat28 < (0.12 if name28 == "winter" else 0.44),
+               f"city v28 {name28} park sat {sat28:.3f}")
+        expect(lum(park28).mean()
+               < (142 if name28 == "winter" else 118),
+               f"city v28 {name28} park mean lum "
+               f"{lum(park28).mean():.0f}")
+        expect(lum(park28).std() > 7,
+               f"city v28 {name28} park texture std "
+               f"{lum(park28).std():.1f}")
+        if name28 == "summer":
+            expect(mean28[1] > mean28[0] + 12
+                   and mean28[1] > mean28[2] + 35,
+                   f"city v28 summer park green {mean28}")
+        else:
+            expect(mean28[2] - mean28[0] < 18,
+                   f"city v28 winter park blue gap {mean28}")
+            for row28 in (5, 10, 11, 12):
+                road28 = np.concatenate(
+                    [tile(arr28, x, row28)[..., :3]
+                     for x in range(9)], axis=1)
+                rmean28 = road28.mean(axis=(0, 1))
+                expect(rmean28[0] >= rmean28[1] - 1
+                       and rmean28[1] >= rmean28[2],
+                       f"city v28 winter road row {row28} "
+                       f"warm mean {rmean28}")
+                expect(64 < lum(road28).mean() < 84,
+                       f"city v28 winter road row {row28} "
+                       f"mean lum {lum(road28).mean():.0f}")
+                expect(lum(road28).std() > 4,
+                       f"city v28 winter road row {row28} "
+                       f"texture std {lum(road28).std():.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -3439,6 +3551,8 @@ def main():
     fix_city_v26(winter=True)
     fix_city_v27(winter=False)
     fix_city_v27(winter=True)
+    fix_city_v28(winter=False)
+    fix_city_v28(winter=True)
     return check()
 
 

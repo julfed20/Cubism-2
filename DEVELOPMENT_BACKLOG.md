@@ -16,6 +16,40 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v28 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v28 pass): audit of
+  the v27 queue confirmed both defects -- park row 6
+  was the brightest, most saturated summer field
+  (mean 110/137/72, lum 121, sat 0.475; winter snow
+  version 130/145/160, lum 142, sat 0.185, hue 210)
+  and winter asphalt stamp rows 5/10/11/12 sat at
+  hue ~196 (70/73/74) among warm fields.  Summer park
+  blends pointwise toward a deeper meadow at scaled
+  luminance: 105/126/75, sat 0.40, lum 114, still the
+  brightest green, texture std 8.7 kept.  Winter snow
+  park: 132/141/146, sat 0.092, lum 139.  Winter
+  asphalt rows blend toward a warm neutral at own
+  luminance (72/72/69, lum kept, row-12 markings
+  readable in the avenue frame); summer asphalt was
+  already warm, untouched.  Regressions in
+  solid_outline_weapon_test + tool --check OK,
+  run_all ALL TESTS PASS (first run caught lawn
+  tile (3,6) texture variance under its floor --
+  contrast restored in the pass, zone_respawn
+  random-spawn flake green on rerun); frames
+  2400x1080 city_overview/city_avenue + row crops
+  checked by eye (tools/screenshots/
+  rootring-visual-debts28-city.jpg).  Push of v26+v27
+  (and v28) blocked by connection reset to GitHub;
+  commits local ahead of origin/main, patches in
+  hidden_files/visual-debts28-1100/.  Not published;
+  morning build carries it.  Next: push v26+v27+v28
+  first when the GitHub route works; #1/#4 wait for
+  the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision; next visual audit --
+  slate-grey roof row 3 / parking row 8 fields in the
+  overview against the warmed family.
+
 - Visual debts v27 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v27 pass): audit of
   the v26 queue confirmed both defects -- shopfront

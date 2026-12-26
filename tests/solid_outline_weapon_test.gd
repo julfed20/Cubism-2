@@ -1418,6 +1418,64 @@ func _run() -> void:
 						% [v27_total / 22500.0, v27_mean,
 							v27_std, mall_mean_v27])
 
+	# Visual debts v28 2026-12-26: park row 6 was the
+	# brightest, most saturated summer field (lum 121,
+	# sat 0.475) and its winter snow version the bluest
+	# bright field (hue 210); winter asphalt stamp rows
+	# 5/10/11/12 sat at hue ~196 among warm fields.  Park
+	# must stay the brightest green / shadow snow but
+	# calmer, winter asphalt warm neutral at kept lum.
+	for v28_img: Image in [city_img, winter_city_img]:
+		var v28_winter := v28_img == winter_city_img
+		var v28_sat := 0.0
+		var v28_mean := Color(0, 0, 0)
+		var v28_total := 0.0
+		var v28_sq := 0.0
+		for y in range(50):
+			for x in range(400):
+				var c := v28_img.get_pixel(x, 300 + y)
+				v28_mean += c
+				var mx := maxf(c.r, maxf(c.g, c.b))
+				var mn := minf(c.r, minf(c.g, c.b))
+				v28_sat += (mx - mn) / maxf(mx, 0.004)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				v28_total += v
+				v28_sq += v * v
+		v28_mean /= 20000.0
+		var v28_std := sqrt(maxf(
+				v28_sq / 20000.0
+				- pow(v28_total / 20000.0, 2.0), 0.0))
+		_check(v28_sat / 20000.0
+					< (0.12 if v28_winter else 0.44)
+				and v28_total / 20000.0
+					< (0.557 if v28_winter else 0.463)
+				and v28_std > 0.027
+				and (v28_mean.b - v28_mean.r < 0.071
+					if v28_winter else
+					v28_mean.g > v28_mean.r + 0.047
+					and v28_mean.g > v28_mean.b + 0.137),
+				"city v28 park sat %f mean %s std %f"
+				% [v28_sat / 20000.0, v28_mean, v28_std])
+		if v28_winter:
+			for v28_row: int in [5, 10, 11, 12]:
+				var road_mean := Color(0, 0, 0)
+				var road_total := 0.0
+				for y in range(50):
+					for x in range(450):
+						var c := v28_img.get_pixel(
+								x, v28_row * 50 + y)
+						road_mean += c
+						road_total += 0.299 * c.r \
+								+ 0.587 * c.g + 0.114 * c.b
+				road_mean /= 22500.0
+				_check(road_mean.r >= road_mean.g - 0.004
+						and road_mean.g >= road_mean.b
+						and road_total / 22500.0 > 0.251
+						and road_total / 22500.0 < 0.329,
+						"city v28 winter road row %d mean %s"
+						% [v28_row, road_mean])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
