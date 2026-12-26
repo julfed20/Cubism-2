@@ -1828,6 +1828,72 @@ func _run() -> void:
 							float(v32_red)
 								/ float(v32_opaque)])
 
+	# Visual debts v33 2026-12-26: remaining bright iso
+	# frames -- city fountain 5 / rubble 8 and island
+	# tent 21 (summer lum 139, 46.1% bright, lone outlier
+	# of its sheet; winter tent 155 and snow boulder 19
+	# at lum 158) glared against the calmed family.
+	# Desert sandstone frames audit in family against
+	# the sand floor and stay.  Glare calmed, identity
+	# kept: tent still cream canvas.
+	for v33_spec: Array in [
+			["res://sprites/iso/city.png", 5, 0.416, 0.09],
+			["res://sprites/iso/city.png", 8, 0.396, 0.08],
+			["res://sprites/winter/iso/city.png", 5,
+				0.518, 0.29],
+			["res://sprites/winter/iso/city.png", 8,
+				0.494, 0.29],
+			["res://sprites/iso/island.png", 21,
+				0.475, 0.07],
+			["res://sprites/winter/iso/island.png", 19,
+				0.514, 0.30],
+			["res://sprites/winter/iso/island.png", 21,
+				0.518, 0.30]]:
+		var v33_img: Image = (load(v33_spec[0])
+				as Texture2D).get_image()
+		if v33_img.is_compressed():
+			v33_img.decompress()
+		var v33_frame: int = v33_spec[1]
+		var v33_fx := v33_frame % 6
+		var v33_fy := v33_frame / 6
+		var v33_total := 0.0
+		var v33_bright := 0
+		var v33_opaque := 0
+		var v33_mean := Color(0, 0, 0)
+		for y in range(128):
+			for x in range(128):
+				var c := v33_img.get_pixel(
+						v33_fx * 128 + x,
+						v33_fy * 128 + y)
+				if c.a <= 0.5:
+					continue
+				v33_opaque += 1
+				v33_mean += c
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				v33_total += v
+				if v > 0.667:
+					v33_bright += 1
+		v33_mean /= float(maxi(v33_opaque, 1))
+		_check(v33_opaque > 1000
+				and v33_total / float(v33_opaque)
+					< float(v33_spec[2])
+				and float(v33_bright)
+					/ float(v33_opaque)
+					< float(v33_spec[3]),
+				"iso v33 %s frame %d lum %f bright %f"
+				% [v33_spec[0], v33_frame,
+					v33_total / float(v33_opaque),
+					float(v33_bright)
+						/ float(v33_opaque)])
+		if v33_frame == 21 \
+				and "island" in String(v33_spec[0]):
+			_check(v33_mean.r > v33_mean.g + 0.059
+					and v33_mean.g
+						> v33_mean.b + 0.059,
+					"iso v33 %s tent mean %s"
+					% [v33_spec[0], v33_mean])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

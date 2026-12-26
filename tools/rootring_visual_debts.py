@@ -400,6 +400,25 @@ pale concrete, statue stays stone.  Crates/barrels
 33 and excavator 34 were already in family.  No
 layout or motif change.
 
+v33 (2026-12-26): remaining bright iso frames audit --
+city fountain frame 5 (summer lum 108, 12.4% bright;
+winter lum 137, 32.1% bright) and rubble frame 8
+(summer lum 103, 12.1% bright; winter lum 129,
+31.5% bright) were the last city frames over the
+calmed family; island tent frame 21 was the island
+sheet's lone outlier (summer lum 139, 46.1% bright
+against lum 100 for the next frame; winter tent
+lum 155 and snow-capped boulder frame 19 lum 158,
+~50% bright, against lum 129 next).  Desert iso
+frames audit in family: sandstone frames lum
+130-146 sit darker than the sand floor (lum
+157-165), so they stay.  Feathered bright-pixel
+masks blend only the glare toward warm stone/canvas
+at scaled own luminance (alpha kept): fountain
+stays pale stone and water, rubble stays brick and
+concrete, tent stays cream canvas, boulder keeps
+its snow cap in shadow.  No layout or motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -450,6 +469,7 @@ MARKER29 = ("rootring_visual_debts_v29", "v29-2026-12-26")
 MARKER30 = ("rootring_visual_debts_v30", "v30-2026-12-26")
 MARKER31 = ("rootring_visual_debts_v31", "v31-2026-12-26")
 MARKER32 = ("rootring_visual_debts_v32", "v32-2026-12-26")
+MARKER33 = ("rootring_visual_debts_v33", "v33-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3041,6 +3061,64 @@ def fix_iso_city_v32(winter=False):
     print(path, "v32 roadworks glare calmed")
 
 
+# ------------------------------------------------------------ v33 pass
+def fix_iso_v33():
+    """Remaining bright iso frames -- v33 (see module
+    docstring).  City fountain 5 / rubble 8 and island
+    tent 21 (plus winter boulder 19): only the glare
+    pixels blend toward warm stone/canvas at scaled
+    own luminance, alpha-weighted so silhouettes and
+    the decontaminated fringe stay.  Desert frames
+    audit in family against the sand floor and are
+    not touched."""
+    sheets = {
+        "sprites/iso/city.png": {
+            5: (105, 45, 0.55, 0.84,
+                np.array([1.04, 1.00, 0.94])),
+            8: (100, 45, 0.55, 0.84,
+                np.array([1.04, 1.00, 0.94])),
+        },
+        "sprites/winter/iso/city.png": {
+            5: (125, 45, 0.55, 0.84,
+                np.array([1.04, 1.00, 0.94])),
+            8: (120, 45, 0.55, 0.84,
+                np.array([1.04, 1.00, 0.94])),
+        },
+        "sprites/iso/island.png": {
+            21: (95, 50, 0.75, 0.70,
+                 np.array([1.14, 1.00, 0.80])),
+        },
+        "sprites/winter/iso/island.png": {
+            19: (100, 45, 0.80, 0.70,
+                 np.array([1.02, 1.00, 0.97])),
+            21: (100, 45, 0.75, 0.72,
+                 np.array([1.10, 1.00, 0.86])),
+        },
+    }
+    for path, frames in sheets.items():
+        im, info = load(path)
+        if info.get(MARKER33[0]) == MARKER33[1] \
+                and "--force" not in sys.argv:
+            print(path, "v33 already done")
+            continue
+        arr = np.array(im).astype(float)
+        for frame, (thresh, span, weight, scale,
+                    gain) in frames.items():
+            fx, fy = frame % 6, frame // 6
+            t = arr[fy * 128:(fy + 1) * 128,
+                    fx * 128:(fx + 1) * 128]
+            rgb = t[..., :3].copy()
+            lt = lum(rgb)
+            w = np.clip((lt - thresh) / span, 0, 1) \
+                * weight * (t[..., 3] / 255.0)
+            target = lt[..., None] * scale * gain
+            t[..., :3] = np.clip(
+                rgb * (1 - w[..., None])
+                + target * w[..., None], 0, 255)
+        _save_marked(arr, path, info, MARKER33)
+        print(path, "v33 iso glare calmed")
+
+
 def check():
     ok = True
 
@@ -4018,6 +4096,36 @@ def check():
                                 else 0.15),
                        f"iso v32 {name32} barrier red "
                        f"{red32:.3f}")
+    # v33: remaining bright iso frames must not glare
+    # against the calmed family; tent stays cream.
+    for path33, frames33 in (
+            ("sprites/iso/city.png",
+             ((5, 106, 0.09), (8, 101, 0.08))),
+            ("sprites/winter/iso/city.png",
+             ((5, 132, 0.29), (8, 126, 0.29))),
+            ("sprites/iso/island.png",
+             ((21, 121, 0.07),)),
+            ("sprites/winter/iso/island.png",
+             ((19, 131, 0.30), (21, 132, 0.30)))):
+        iso33, _ = load(path33)
+        a33 = np.array(iso33).astype(float)
+        for frame33, lum33, bright33 in frames33:
+            fx33, fy33 = frame33 % 6, frame33 // 6
+            t33 = a33[fy33 * 128:(fy33 + 1) * 128,
+                      fx33 * 128:(fx33 + 1) * 128]
+            rgb33 = t33[..., :3][t33[..., 3] > 128]
+            expect(lum(rgb33).mean() < lum33
+                   and float((lum(rgb33) > 170).mean())
+                   < bright33,
+                   f"iso v33 {path33} frame {frame33} "
+                   f"lum {lum(rgb33).mean():.0f} bright "
+                   f"{float((lum(rgb33) > 170).mean()):.3f}")
+            if frame33 == 21 and "island" in path33:
+                mean33 = rgb33.mean(axis=0)
+                expect(mean33[0] > mean33[1] + 15
+                       and mean33[1] > mean33[2] + 15,
+                       f"iso v33 {path33} tent cream "
+                       f"mean {mean33}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -4079,6 +4187,7 @@ def main():
     fix_iso_city_v31(winter=True)
     fix_iso_city_v32(winter=False)
     fix_iso_city_v32(winter=True)
+    fix_iso_v33()
     return check()
 
 

@@ -16,6 +16,44 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v33 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v33 pass): audit of
+  the v32 queue -- remaining bright iso frames.
+  City fountain frame 5 (summer lum 108, 12.4% of
+  opaque px over lum 170; winter lum 137, 32.1%
+  bright) and rubble frame 8 (summer lum 103,
+  12.1% bright; winter lum 129, 31.5% bright) were
+  the last city frames over the calmed family;
+  island tent frame 21 was its sheet's lone outlier
+  (summer lum 139, 46.1% bright against lum 100
+  next; winter tent lum 155 and snow-capped boulder
+  frame 19 lum 158, ~50% bright, against lum 129
+  next).  Desert iso frames audit in family:
+  sandstone lum 130-146 sits darker than the sand
+  floor (lum 157-165), untouched.  Feathered
+  bright-pixel masks toward warm stone/canvas at
+  scaled own luminance (alpha kept): city summer
+  fountain lum 103 bright 5.8%, rubble lum 98
+  bright 5.0%; winter fountain lum 129, rubble
+  lum 122; island tent lum 115 bright 0.2% still
+  cream (mean 142/109/74); winter boulder lum 127
+  and tent lum 129, snow caps in shadow.
+  Regressions in solid_outline_weapon_test + tool
+  --check OK, run_all ALL TESTS PASS after texture
+  reimport (first run read the stale import;
+  heavy.lock taken and released), before/after
+  frame sheet checked by eye
+  (tools/screenshots/
+  rootring-visual-debts33-iso.jpg).  Push debt
+  found closed at lane start: IP analytics cf2acd6
+  already in remote main (CI bump 1.0.125).
+  Not published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision; next
+  visual audit -- winter desert iso sheet carries
+  almost no snow caps (summer sandstone frames on
+  the snow floor) against island/city winter iso.
+
 - Visual debts v32 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v32 pass): audit of
   the v31 queue -- roadworks row 12 iso frames 29-35:
