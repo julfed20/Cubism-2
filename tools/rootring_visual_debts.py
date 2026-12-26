@@ -206,6 +206,23 @@ audited the same run: not in frame -- playable maps use
 island/city/desert sources only, legacy Map1's 17 tileset
 cells are the dark (5,6) tile.
 
+v23 (2026-12-26): the roof-detail row 9 sat on roofs as
+teal stamp squares -- tank/solar/planter/AC tiles
+(1,9)/(2,9)/(5,9)/(6,9) carried 18-59% tealish px in
+summer and 49-88% in winter (the stamp on the slate roof
+in the city avenue frame was (6,9)), and the disabled
+parking bay (3,8) was a teal frame with a teal icon
+(25% summer / 58% winter tealish) repeating as blue
+outlines under the cars, while the plain bays (0,8)/(1,8)
+already paint warm cream.  Teal pixels take their own
+luminance in a warm bark-grey (tank/planter/AC) or a
+desaturated slate (solar panels, skylight glass), so the
+motifs and texture stay and only the stamp colour goes;
+detail-tile borders feather toward a mid roof tone where
+the background was teal.  The bay frame/icon becomes
+worn warm parking paint like the plain bays.  Means and
+luminance are kept, summer and winter.
+
 v19 (2026-12-26): the winter snow-ground tiles still
 carried small hard white dots -- row 14 (the summer
 flower clusters, up to 119 px >200 per tile) and (5,0)
@@ -267,6 +284,7 @@ MARKER19 = ("rootring_visual_debts_v19", "v19b-2026-12-26")
 MARKER20 = ("rootring_visual_debts_v20", "v20-2026-12-26")
 MARKER21 = ("rootring_visual_debts_v21", "v21-2026-12-26")
 MARKER22 = ("rootring_visual_debts_v22", "v22-2026-12-26")
+MARKER23 = ("rootring_visual_debts_v23", "v23-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2327,6 +2345,61 @@ def fix_city_v22(winter=False):
     print(path, "v22 roofs de-quilted")
 
 
+# ------------------------------------------------------------ v23 pass
+def _teal_weight(rgb):
+    """Feathered mask of teal pixels (green and blue both
+    clearly over red); moss green (blue under red) stays."""
+    return np.clip(np.minimum(rgb[..., 1] - rgb[..., 0],
+                              rgb[..., 2] - rgb[..., 0] + 4)
+                   / 10.0, 0, 1)
+
+
+def fix_city_v23(winter=False):
+    """Teal roof-detail stamps and parking outline -- v23
+    (see module docstring).  Pointwise re-hue at the pixel's
+    own luminance, so texture, motifs and means stay; the
+    detail-tile border feathers toward a mid roof tone only
+    where the background was teal, softening the square."""
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER23[0]) == MARKER23[1] \
+            and "--force" not in sys.argv:
+        print(path, "v23 already done")
+        return
+    arr = np.array(im).astype(float)
+    warm = np.array([1.04, 0.99, 0.90]) if winter \
+        else np.array([1.10, 0.94, 0.70])
+    slate = np.array([0.97, 0.99, 1.06])
+    mid_roof = np.array([90, 80, 72.0]) if winter \
+        else np.array([94, 76, 54.0])
+    yy, xx = np.mgrid[0:TILE, 0:TILE]
+    edge = np.minimum(np.minimum(xx, TILE - 1 - xx),
+                      np.minimum(yy, TILE - 1 - yy))
+    feather = np.clip(1.0 - edge / 5.0, 0, 1) * 0.45
+    for tx, mult in ((1, warm), (2, slate), (3, slate),
+                     (5, warm), (6, warm)):
+        t = tile(arr, tx, 9)
+        rgb = t[..., :3].copy()
+        w = _teal_weight(rgb)[..., None]
+        target = lum(rgb)[..., None] * mult
+        out = rgb * (1 - w) + target * w
+        blend = (feather * w[..., 0])[..., None]
+        out = out * (1 - blend) + mid_roof * blend
+        t[..., :3] = np.clip(out, 0, 255)
+    # Disabled bay (3,8): teal frame/icon -> worn warm
+    # parking paint, the same family as the plain bays.
+    t = tile(arr, 3, 8)
+    rgb = t[..., :3].copy()
+    w = _teal_weight(rgb)[..., None]
+    paint = np.array([158, 148, 134.0]) if winter \
+        else np.array([186, 158, 110.0])
+    target = paint * (0.52 + lum(rgb)[..., None] / 320.0)
+    t[..., :3] = np.clip(rgb * (1 - w) + target * w, 0, 255)
+    _save_marked(arr, path, info, MARKER23)
+    print(path, "v23 teal stamps de-tealed")
+
+
 def check():
     ok = True
 
@@ -2893,6 +2966,34 @@ def check():
             expect(std22 > 4.5,
                    f"city roof v22 {name22} row {row22} "
                    f"texture std {std22:.1f}")
+
+    # v23: roof-detail row 9 and the disabled bay must
+    # carry no teal stamp colour (both seasons); the bay
+    # paint must read warm and brighter than the asphalt,
+    # detail motifs keep their texture.
+    for name23, arr23 in (("summer", c), ("winter", wc)):
+        for tx23, ty23 in ((3, 8), (1, 9), (2, 9), (3, 9),
+                           (5, 9), (6, 9)):
+            t23 = tile(arr23, tx23, ty23)[..., :3]
+            teal23 = float(((t23[..., 1] - t23[..., 0] > 6)
+                            & (t23[..., 2] - t23[..., 0] > 3)
+                            ).mean())
+            expect(teal23 < 0.03,
+                   f"city v23 {name23} ({tx23},{ty23}) "
+                   f"tealish frac {teal23:.3f}")
+            expect(lum(t23).std() > 8,
+                   f"city v23 {name23} ({tx23},{ty23}) "
+                   f"texture std {lum(t23).std():.1f}")
+        bay23 = tile(arr23, 3, 8)[..., :3]
+        bright23 = bay23.reshape(-1, 3)[
+            np.argsort(lum(bay23).ravel())[-100:]]
+        paint23 = bright23.mean(axis=0)
+        expect(paint23[0] > paint23[2] + 8,
+               f"city v23 {name23} bay paint not warm "
+               f"{paint23}")
+        expect(lum(bay23).max() > lum(bay23).mean() + 28,
+               f"city v23 {name23} bay paint contrast "
+               f"{lum(bay23).max() - lum(bay23).mean():.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -2934,6 +3035,8 @@ def main():
     fix_desert_v21()
     fix_city_v22(winter=False)
     fix_city_v22(winter=True)
+    fix_city_v23(winter=False)
+    fix_city_v23(winter=True)
     return check()
 
 

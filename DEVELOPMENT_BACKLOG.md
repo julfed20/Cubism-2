@@ -16,6 +16,34 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v23 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v23 pass): the roof
+  detail row 9 sat on roofs as teal stamp squares --
+  tank/solar/planter/AC tiles (1,9)/(2,9)/(5,9)/(6,9)
+  carried 18-59% tealish px in summer, 49-88% in
+  winter (the stamp on the slate roof in the city
+  avenue frame was (6,9)) -- and the disabled parking
+  bay (3,8) was a teal frame/icon (25% summer / 58%
+  winter tealish) repeating as blue outlines under the
+  cars, while plain bays (0,8)/(1,8) already paint
+  warm cream.  Teal px take their own luminance in
+  warm bark-grey (tank/planter/AC) or desaturated
+  slate (solar, skylight glass); detail borders
+  feather toward a mid roof tone; the bay becomes
+  worn warm parking paint.  Tealish frac 0.000-0.024
+  after, luminance/means kept, motifs and texture
+  alive (std 13-26).  Summer and winter atlases.
+  Regressions in solid_outline_weapon_test + tool
+  --check; run_all ALL TESTS PASS; frame 2400x1080
+  before/after checked by eye
+  (tools/screenshots/rootring-visual-debts23-city-teal.jpg).
+  Not published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision; shopfront
+  row 7 teal glass ((8,7) 42% summer / 74% winter
+  tealish) and bright tan roof tiles (3,9)/(7,9) are
+  the next visual candidates.
+
 - Visual debts v22 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v22 pass): city roof
   rows 1-4 tiled as a quilt -- every tile carried one

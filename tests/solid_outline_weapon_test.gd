@@ -1179,6 +1179,37 @@ func _run() -> void:
 					% [roof_y_v22, std_v22])
 
 
+	# Visual debts v23 2026-12-26: roof-detail row 9 sat
+	# on roofs as teal stamp squares and the disabled
+	# parking bay (3,8) repeated as blue outlines under
+	# the cars.  No tealish pixels left on those tiles in
+	# either season; bay paint stays warm and readable.
+	for detail_img_v23: Image in [city_img, winter_city_img]:
+		for detail_tile_v23: Vector2i in [Vector2i(3, 8),
+				Vector2i(1, 9), Vector2i(2, 9),
+				Vector2i(3, 9), Vector2i(5, 9),
+				Vector2i(6, 9)]:
+			var teal_v23 := 0
+			var total_v23 := 0.0
+			var sq_v23 := 0.0
+			for y in range(50):
+				for x in range(50):
+					var c := detail_img_v23.get_pixel(
+							detail_tile_v23.x * 50 + x,
+							detail_tile_v23.y * 50 + y)
+					if c.g - c.r > 0.024 \
+							and c.b - c.r > 0.012:
+						teal_v23 += 1
+					var v := 0.299 * c.r + 0.587 * c.g \
+							+ 0.114 * c.b
+					total_v23 += v
+					sq_v23 += v * v
+			var std_v23 := sqrt(maxf(sq_v23 / 2500.0
+					- pow(total_v23 / 2500.0, 2.0), 0.0))
+			_check(teal_v23 < 75 and std_v23 > 0.03,
+					"city v23 %s teal px %d std %f"
+					% [detail_tile_v23, teal_v23, std_v23])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
