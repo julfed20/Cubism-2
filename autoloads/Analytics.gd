@@ -1,5 +1,6 @@
 extends Node
-## Lightweight anonymous in-game analytics (owner request 2026-12-23).
+## Lightweight in-game analytics (owner request 2026-12-23;
+## IP/geo enabled by owner decision 2026-12-26, see below).
 ##
 ## Purpose: see where players get stuck, get bored and quit, where they
 ## die (wave/mode/map), how long sessions last, whether the first-launch
@@ -22,10 +23,17 @@ extends Node
 ##   operated by Muse, who reads retention/death-wave findings and
 ##   reports them. The project token below is write-only by design and
 ##   safe to ship in the client. Events carry
-##   "$process_person_profile": false, "$geoip_disable": true and
-##   "$ip": null, and the project discards client IPs, so no person
-##   profile, location or IP is stored. The Settings screen shows the
-##   player-facing privacy text with an opt-out toggle.
+##   "$process_person_profile": false (no person profiles), but since
+##   the owner decision of 2026-12-26 they no longer suppress the
+##   network address: PostHog stores the client IP ("$ip") and its
+##   GeoIP enrichment adds approximate country/city
+##   ("$geoip_country_name"/"$geoip_city_name" and friends), so while
+##   players are few the owner can tell who played, when and from
+##   where (e.g. a publisher session vs our own). This requires the
+##   PostHog project setting "Discard client IP data" to stay OFF.
+##   The Settings screen shows the player-facing privacy text (IP and
+##   approximate location disclosed) with an opt-out toggle; opting
+##   out stops recording and uploading entirely.
 ## - Events queue locally in user://analytics_events.jsonl (capped,
 ##   oldest dropped) and flush() uploads the batch asynchronously;
 ##   the queue is cleared only for events the server accepted, so an
@@ -40,10 +48,11 @@ extends Node
 ##   key events flush immediately instead of waiting for match end,
 ##   and a 30 s heartbeat with the current mode/map/wave proves the
 ##   session is still alive -- a tab closed mid-match no longer
-##   looks like a match that never happened. Still no IP, no geo,
-##   no names: the source tag, not the network, says who was sent
-##   the link. One flag (EARLY_ATTRIBUTION) turns the extra fields
-##   and heartbeat off when the audience grows.
+##   looks like a match that never happened. No names ever; the
+##   source tag says who was sent the link, and since 2026-12-26
+##   the stored IP/geo (above) says where the session came from.
+##   One flag (EARLY_ATTRIBUTION) turns the extra fields and
+##   heartbeat off when the audience grows.
 ## - Disabled in the editor/headless test runs and with --no-analytics;
 ##   set_opt_out(true) stops recording, deletes the unsent queue and
 ##   cancels any upload in flight.
@@ -435,8 +444,8 @@ func queued_events() -> Array:
 
 
 ## The PostHog batch payload for the given queued records. Kept pure
-## so the exact wire shape (personless, no IP, no geo) is testable
-## without any network.
+## so the exact wire shape (personless, IP/geo NOT suppressed --
+## owner decision 2026-12-26) is testable without any network.
 func build_batch_payload(records: Array) -> Dictionary:
 	var batch: Array = []
 	for record: Variant in records:
@@ -444,8 +453,9 @@ func build_batch_payload(records: Array) -> Dictionary:
 			continue
 		var props: Dictionary = (record.get("props", {}) as Dictionary).duplicate()
 		props["$process_person_profile"] = false
-		props["$geoip_disable"] = true
-		props["$ip"] = null
+		# Deliberately no "$geoip_disable" and no "$ip" override:
+		# PostHog records the request IP and GeoIP-enriches the
+		# event with approximate country/city (owner 2026-12-26).
 		batch.append({
 			"event": str(record.get("event", "")),
 			"distinct_id": str(record.get("install", _install_id)),

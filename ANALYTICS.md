@@ -3,11 +3,20 @@
 One agreed set of events and formulas (owner decision 2026-12-24).
 Implementation: `autoloads/Analytics.gd` (whitelist enforced in code —
 event names and property keys not listed there are dropped, string
-values must be short enum slugs). Transport: anonymous batches to the
-owner's PostHog EU Cloud project, operated by Muse. No person
-profiles, no IP, no geo, no names; the only id is a random on-device
-install token. Players can opt out in Settings (stops recording,
-deletes the unsent queue). Keep this file and the whitelist in sync.
+values must be short enum slugs). Transport: batches to the
+owner's PostHog EU Cloud project (ID 414838), operated by Muse. No
+person profiles and no names; the only id is a random on-device
+install token. Since the owner decision of 2026-12-26 ("know who
+played" while players are few) events also carry the client IP
+(PostHog `$ip`, project "Discard client IP data" must stay OFF) and
+GeoIP approximate location (`$geoip_country_name`,
+`$geoip_city_name`, region/lat-long when available) -- the client
+no longer sends `$geoip_disable`/`$ip: null`. Players can opt out
+in Settings (stops recording and uploading, deletes the unsent
+queue); the Settings privacy text discloses IP + approximate
+location in RU/EN/SAH. Store privacy declarations (Google Play Data
+safety / App Store privacy / Yandex) must list IP + approximate
+location before those stores ship this build. Keep this file and the whitelist in sync.
 
 ## Events (16)
 
@@ -41,7 +50,8 @@ Key funnel events (`match_start`, `ftue_step`, `boss_reached`,
 immediately, so a tab closed mid-match still leaves `match_start`
 plus heartbeats up to the last 30 s: absence of `match_end` with
 heartbeats present means "left mid-match at wave N", not "never
-played". Still no IP/geo/names; `EARLY_ATTRIBUTION` in
+played". IP/geo on since 2026-12-26 (see header), names never;
+`EARLY_ATTRIBUTION` in
 Analytics.gd turns session/source/device/heartbeat off when the
 audience grows. Give each recipient their own `?src=` link.
 

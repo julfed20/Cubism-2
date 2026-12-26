@@ -134,12 +134,12 @@ custom_minimum_size = Vector2(0, 88)
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
 button_pressed = true
-text = "Anonymous gameplay statistics"
+text = "Gameplay statistics"
 
 [node name="AnalyticsPrivacy" type="Label" parent="Scroll/Center/Form"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 26
-text = "Anonymous gameplay statistics help us fix the game: game events, device type and screen size, and which link you came from. No names, no IP address. You can turn this off here anytime."
+text = "Gameplay statistics help us fix the game: game events, device type and screen size, which link you came from, and your IP address with approximate location (country and city). No names. You can turn this off here anytime."
 autowrap_mode = 2
 
 [node name="SpacerBottom" type="Control" parent="Scroll/Center/Form"]

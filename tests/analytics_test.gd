@@ -3,7 +3,8 @@ extends SceneTree
 ## the owner's PostHog EU project approved 2026-12-24). Only whitelisted
 ## game events with slug/number props may be recorded; names and free
 ## text are dropped, the queue is capped, opt-out stops recording and
-## deletes the unsent queue, the batch payload is personless with no
+## deletes the unsent queue, the batch payload is personless with IP/geo
+## NOT suppressed (owner decision 2026-12-26: know who played),
 ## IP/geo, and the queue is cleared only for server-accepted events.
 ## No real network here: upload is pointed at an unreachable local
 ## endpoint and completion is simulated.
@@ -132,7 +133,7 @@ func _run() -> void:
 			and not props.has("player_name") and not props.has("mode"),
 		"analytics: props must be whitelisted/slugged: %s" % str(props))
 
-	# Batch payload: personless, no IP/geo, whitelisted props only.
+	# Batch payload: personless, IP/geo not suppressed, whitelisted props.
 	var payload: Dictionary = node.build_batch_payload(node.queued_events())
 	var batch: Array = payload.get("batch", [])
 	_check(str(payload.get("api_key", "")) == script.PROJECT_TOKEN
@@ -140,10 +141,10 @@ func _run() -> void:
 		"analytics: batch must carry api_key and the queued events")
 	var sent_props: Dictionary = (batch[1] as Dictionary).get("properties", {})
 	_check(sent_props.get("$process_person_profile") == false
-			and sent_props.get("$geoip_disable") == true
-			and sent_props.has("$ip") and sent_props["$ip"] == null
+			and not sent_props.has("$geoip_disable")
+			and not sent_props.has("$ip")
 			and not sent_props.has("player_name"),
-		"analytics: batch must be personless, no IP/geo: %s" % str(sent_props))
+		"analytics: batch must be personless, IP/geo unsuppressed: %s" % str(sent_props))
 	_check(str((batch[1] as Dictionary).get("distinct_id", "")).length() == 16
 			and str((batch[1] as Dictionary).get("timestamp", "")).ends_with("Z"),
 		"analytics: batch event needs install id + UTC timestamp")
