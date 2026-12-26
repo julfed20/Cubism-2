@@ -1210,6 +1210,51 @@ func _run() -> void:
 					"city v23 %s teal px %d std %f"
 					% [detail_tile_v23, teal_v23, std_v23])
 
+	# Visual debts v24 2026-12-26: shopfront row 7 glass
+	# was pond teal (mall glass wall (8,7) 74% tealish
+	# summer / 86% winter) and the skylight (3,9) /
+	# helipad (7,9)/(8,9) tiles sat on roofs as bright
+	# beige stamp squares.  Window band must carry no
+	# pond-teal (green not clearly below blue), beige
+	# background must be bark-dark, helipad paint stays.
+	for shop_img_v24: Image in [city_img, winter_city_img]:
+		for shop_x_v24 in range(9):
+			var pond_v24 := 0
+			var win_n_v24 := 0
+			for y in range(50):
+				if shop_x_v24 < 8 and y < 14:
+					continue
+				for x in range(50):
+					var c := shop_img_v24.get_pixel(
+							shop_x_v24 * 50 + x, 7 * 50 + y)
+					win_n_v24 += 1
+					if c.g - c.r > 0.024 and c.g > c.b - 0.04:
+						pond_v24 += 1
+			_check(float(pond_v24) / float(win_n_v24) < 0.03,
+					"city v24 (%d,7) pond glass %d/%d"
+					% [shop_x_v24, pond_v24, win_n_v24])
+		for roof_x_v24: int in [3, 7, 8]:
+			var beige_v24 := 0
+			var outer_n_v24 := 0
+			var total_v24 := 0.0
+			for y in range(50):
+				for x in range(50):
+					var c := shop_img_v24.get_pixel(
+							roof_x_v24 * 50 + x, 9 * 50 + y)
+					var v := 0.299 * c.r + 0.587 * c.g \
+							+ 0.114 * c.b
+					total_v24 += v
+					var d := Vector2(x - 24.5, y - 24.5).length()
+					if roof_x_v24 == 3 or d > 21.0:
+						outer_n_v24 += 1
+						if c.r - c.b > 0.118 and v > 0.45:
+							beige_v24 += 1
+			_check(float(beige_v24) / float(outer_n_v24) < 0.16
+						and total_v24 / 2500.0 < 0.44,
+					"city v24 (%d,9) beige stamp %d/%d mean %f"
+					% [roof_x_v24, beige_v24, outer_n_v24,
+						total_v24 / 2500.0])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

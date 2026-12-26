@@ -244,6 +244,21 @@ drifts (earth/decor) or a dim warm glow (bark window and
 dots stay readable, no longer white); the red mushroom
 and dark bark obstacle reading stay.
 
+v24 (2026-12-26): the shopfront row 7 glass was pond
+teal -- big saturated teal windows with green blobs on
+every facade and the mall glass wall (8,7) 74% tealish
+in summer, 86% in winter, reading as water against the
+warm bark city.  Glass pixels (teal, plus the green
+reflection blobs in the window band) take their own
+luminance in a blue-grey slate, so reflections and
+facade variety stay and only the pond colour goes;
+doors, signs and the green facade band stay.  The
+skylight hatch (3,9) and helipad tiles (7,9)/(8,9)
+sat on roofs as bright beige stamp squares (mean lum
+134/106/103 against bark roofs ~80): the beige
+background takes a bark-roof tone at scaled luminance,
+the hatch, ring and H paint stay readable.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -285,6 +300,7 @@ MARKER20 = ("rootring_visual_debts_v20", "v20-2026-12-26")
 MARKER21 = ("rootring_visual_debts_v21", "v21-2026-12-26")
 MARKER22 = ("rootring_visual_debts_v22", "v22-2026-12-26")
 MARKER23 = ("rootring_visual_debts_v23", "v23-2026-12-26")
+MARKER24 = ("rootring_visual_debts_v24", "v24-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2400,6 +2416,70 @@ def fix_city_v23(winter=False):
     print(path, "v23 teal stamps de-tealed")
 
 
+# ------------------------------------------------------------ v24 pass
+def fix_city_v24(winter=False):
+    """Shopfront glass and beige roof stamps -- v24
+    (see module docstring).  Pointwise re-hue at the
+    pixel's own luminance, so reflections, motifs and
+    texture stay."""
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER24[0]) == MARKER24[1] \
+            and "--force" not in sys.argv:
+        print(path, "v24 already done")
+        return
+    arr = np.array(im).astype(float)
+    glass = np.array([0.93, 0.97, 1.11]) if winter \
+        else np.array([0.92, 0.97, 1.14])
+    # Shopfront row 7: teal glass -> blue-grey slate.
+    # The green reflection blobs inside the window band
+    # (lower part of the tile, whole tile for the mall
+    # glass wall (8,7)) go with it; the green facade
+    # band on top of (5,7) is building colour and stays.
+    for tx in range(9):
+        t = tile(arr, tx, 7)
+        rgb = t[..., :3].copy()
+        w = _teal_weight(rgb)
+        green = np.clip(np.minimum(rgb[..., 1] - rgb[..., 0] - 4,
+                                   rgb[..., 1] - rgb[..., 2] + 6)
+                        / 6.0, 0, 1)
+        band = np.zeros((TILE, TILE))
+        band[14 if tx < 8 else 0:, :] = 1.0
+        w = np.clip(np.maximum(w, green * band) * 1.6,
+                    0, 1)[..., None]
+        target = lum(rgb)[..., None] * glass
+        t[..., :3] = np.clip(rgb * (1 - w) + target * w, 0, 255)
+    # Beige roof stamps: skylight (3,9) background and
+    # helipad (7,9)/(8,9) corners -> bark-roof tone.
+    # Ring/H paint (centre of the tile) stays bright.
+    bark = np.array([1.06, 0.97, 0.86]) if winter \
+        else np.array([1.12, 0.92, 0.68])
+    yy, xx = np.mgrid[0:TILE, 0:TILE]
+    dist = np.sqrt((xx - 24.5) ** 2 + (yy - 24.5) ** 2)
+    for tx in (3, 7, 8):
+        t = tile(arr, tx, 9)
+        rgb = t[..., :3].copy()
+        if tx == 3:
+            gw = np.clip(np.maximum(
+                _teal_weight(rgb),
+                np.clip(np.minimum(rgb[..., 1] - rgb[..., 0] - 8,
+                                   rgb[..., 1] - rgb[..., 2] + 2)
+                        / 10.0, 0, 1)) * 1.6, 0, 1)[..., None]
+            rgb = rgb * (1 - gw) \
+                + lum(rgb)[..., None] * glass * gw
+        lt = lum(rgb)
+        beige = np.clip(np.minimum(rgb[..., 0] - rgb[..., 2] - 18,
+                                   lt - 100) / 16.0, 0, 1)
+        if tx > 3:
+            beige = beige * np.clip((dist - 19) / 5.0, 0, 1)
+        w = beige[..., None]
+        target = lt[..., None] * 0.62 * bark
+        t[..., :3] = np.clip(rgb * (1 - w) + target * w, 0, 255)
+    _save_marked(arr, path, info, MARKER24)
+    print(path, "v24 glass slate, beige stamps barked")
+
+
 def check():
     ok = True
 
@@ -2994,6 +3074,46 @@ def check():
         expect(lum(bay23).max() > lum(bay23).mean() + 28,
                f"city v23 {name23} bay paint contrast "
                f"{lum(bay23).max() - lum(bay23).mean():.1f}")
+
+    # v24: shopfront glass must not read as pond teal
+    # and the skylight/helipad tiles must not sit on
+    # roofs as bright beige squares (both seasons);
+    # helipad paint stays readable.
+    for name24, arr24 in (("summer", c), ("winter", wc)):
+        for tx24 in range(9):
+            t24 = tile(arr24, tx24, 7)[..., :3]
+            win24 = t24[14:] if tx24 < 8 else t24
+            teal24 = float(((win24[..., 1] - win24[..., 0] > 6)
+                            & (win24[..., 1] > win24[..., 2] - 10)
+                            ).mean())
+            expect(teal24 < 0.03,
+                   f"city v24 {name24} ({tx24},7) "
+                   f"tealish frac {teal24:.3f}")
+            expect(lum(t24).std() > 12,
+                   f"city v24 {name24} ({tx24},7) "
+                   f"texture std {lum(t24).std():.1f}")
+        for tx24 in (3, 7, 8):
+            t24 = tile(arr24, tx24, 9)[..., :3]
+            lt24 = lum(t24)
+            yy24, xx24 = np.mgrid[0:TILE, 0:TILE]
+            outer24 = (np.sqrt((xx24 - 24.5) ** 2
+                               + (yy24 - 24.5) ** 2) > 21) \
+                if tx24 > 3 else np.ones_like(lt24, bool)
+            beige24 = float((((t24[..., 0] - t24[..., 2] > 30)
+                              & (lt24 > 115))[outer24]).mean())
+            expect(beige24 < 0.16,
+                   f"city v24 {name24} ({tx24},9) "
+                   f"bright beige frac {beige24:.3f}")
+            expect(lt24.mean() < 112,
+                   f"city v24 {name24} ({tx24},9) "
+                   f"mean lum {lt24.mean():.0f}")
+            expect(lt24.std() > 10,
+                   f"city v24 {name24} ({tx24},9) "
+                   f"texture std {lt24.std():.1f}")
+        heli24 = tile(arr24, 8, 9)[..., :3]
+        expect(lum(heli24).max() > lum(heli24).mean() + 35,
+               f"city v24 {name24} helipad H contrast "
+               f"{lum(heli24).max() - lum(heli24).mean():.1f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -3037,6 +3157,8 @@ def main():
     fix_city_v22(winter=True)
     fix_city_v23(winter=False)
     fix_city_v23(winter=True)
+    fix_city_v24(winter=False)
+    fix_city_v24(winter=True)
     return check()
 
 

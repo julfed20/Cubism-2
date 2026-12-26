@@ -16,6 +16,33 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v24 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v24 pass): shopfront
+  row 7 glass was pond teal -- big saturated teal
+  windows with green blobs on every facade, mall glass
+  wall (8,7) 74% tealish summer / 86% winter -- and
+  the skylight hatch (3,9) plus helipad tiles
+  (7,9)/(8,9) sat on roofs as bright beige stamp
+  squares (mean lum 134/106/103 vs bark roofs ~80).
+  Glass px (teal + green reflection blobs in the
+  window band) take their own luminance in blue-grey
+  slate; doors, signs and the green facade band stay.
+  Beige backgrounds take a bark-roof tone at scaled
+  luminance; hatch, ring and H paint stay readable
+  (H contrast ~99 summer / 57 winter).  Pond-teal
+  frac in window band <0.03, bright beige <0.16,
+  summer and winter.  Regressions in
+  solid_outline_weapon_test + tool --check OK;
+  run_all ALL TESTS PASS; frames 2400x1080
+  city_avenue/city_overview + row crops checked by
+  eye (tools/screenshots/
+  rootring-visual-debts24-city.jpg).  Not published;
+  morning build carries it.  Next: #1/#4 wait for
+  the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision; next visual audit --
+  bright green park/plaza blocks and purple-slate
+  roof fields in the city overview frame.
+
 - Visual debts v23 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v23 pass): the roof
   detail row 9 sat on roofs as teal stamp squares --
