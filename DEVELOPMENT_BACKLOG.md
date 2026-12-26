@@ -16,6 +16,41 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v30 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v30 pass): audit of
+  the v29 queue -- street row 0 (asphalt/dash/zebra/
+  sidewalk/plaza, not bark) and roof-detail row 9
+  were outside the calmed family: winter avenue
+  asphalt (0,0)/(1,0) stayed blue-grey (hue 188/201)
+  after the v28/v29 warming, winter zebra (4,0)/(5,0)
+  carried hard white snow stamps (21-24% of px over
+  lum 150, mean lum 108-109), summer sidewalk/plaza
+  lum 96-97 with plaza sat 0.552, summer roof details
+  (0,9)/(4,9)/(7,9)/(8,9) sat 0.53-0.58 with the
+  helipad at lum 98 / 18% bright paint px.  Winter
+  asphalt blends toward the v28 warm neutral at own
+  luminance (R > G > B, lum ~72 kept); zebra/
+  sidewalk/plaza bright snow px blend toward warm
+  shadow snow (zebra bright px 0%, lum 103-104,
+  markings still readable over asphalt); summer
+  sidewalk lum ~94, plaza lum 92 sat ~0.44; details
+  sat ~0.42-0.49, helipad lum 90 bright px 5.2%,
+  H/ring readable.  Solar/skylight glass (2,9)/(3,9)
+  stays slate blue like shopfront glass.  Regressions
+  in solid_outline_weapon_test + tool --check OK,
+  run_all ALL TESTS PASS (heavy.lock taken and
+  released), frames 2400x1080 city_overview/
+  city_avenue + row crops checked by eye
+  (tools/screenshots/
+  rootring-visual-debts30-city.jpg).  Push debt found
+  closed at lane start: v29 91e84d6 already in
+  remote main via HTTPS ls-remote; SSH route still
+  connection-reset.  Not published; morning build
+  carries it.  Next: #1/#4 wait for the PostHog read
+  key, #2 elites stopped, music 6.2 MB ogg owner
+  decision; next visual audit -- park-extras row 10 /
+  cars row 11 fields against the calmed family.
+
 - Visual debts v29 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v29 pass): audit of
   the v28 queue confirmed both defects -- slate roof

@@ -1558,6 +1558,114 @@ func _run() -> void:
 							% [hazard_bright,
 								hazard_total / 2500.0])
 
+	# Visual debts v30 2026-12-26: street row 0 and
+	# roof-detail row 9 were outside the calmed family
+	# -- winter avenue asphalt (0,0)/(1,0) blue-grey
+	# (hue 188/201) after the v28/v29 warming, winter
+	# zebra (4,0)/(5,0) hard white snow stamps (21-24%
+	# of px over lum 150), summer sidewalk/plaza lum
+	# 96-97 with plaza sat 0.552, summer roof details
+	# (0,9)/(4,9)/(7,9)/(8,9) sat 0.53-0.58 with the
+	# helipad at lum 98 / 18% bright paint.  Asphalt
+	# must read warm, zebra shadowed but readable,
+	# plaza/details in family, helipad paint kept.
+	for v30_tx: int in [0, 1]:
+		var v30_mean := Color(0, 0, 0)
+		for y in range(50):
+			for x in range(50):
+				v30_mean += winter_city_img.get_pixel(
+						v30_tx * 50 + x, y)
+		v30_mean /= 2500.0
+		_check(v30_mean.r > v30_mean.g
+				and v30_mean.g > v30_mean.b,
+				"city v30 winter asphalt (%d,0) mean %s"
+				% [v30_tx, v30_mean])
+	for v30_tx: int in [4, 5]:
+		var v30_bright := 0
+		var v30_total := 0.0
+		var v30_sq := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := winter_city_img.get_pixel(
+						v30_tx * 50 + x, y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				v30_total += v
+				v30_sq += v * v
+				if v > 0.588:
+					v30_bright += 1
+		var v30_std := sqrt(maxf(
+			v30_sq / 2500.0
+			- pow(v30_total / 2500.0, 2.0), 0.0))
+		_check(float(v30_bright) / 2500.0 < 0.02
+				and v30_total / 2500.0 > 0.361
+				and v30_total / 2500.0 < 0.439
+				and v30_std > 0.070,
+				"city v30 winter zebra (%d,0) bright %d "
+				% [v30_tx, v30_bright]
+				+ "lum %f std %f"
+				% [v30_total / 2500.0, v30_std])
+	for v30_tx: int in [6, 7, 8]:
+		var v30_total := 0.0
+		var v30_sq := 0.0
+		var v30_sat := 0.0
+		for y in range(50):
+			for x in range(50):
+				var c := city_img.get_pixel(
+						v30_tx * 50 + x, y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				v30_total += v
+				v30_sq += v * v
+				var mx := maxf(c.r, maxf(c.g, c.b))
+				var mn := minf(c.r, minf(c.g, c.b))
+				v30_sat += (mx - mn) / maxf(mx, 0.004)
+		var v30_std := sqrt(maxf(
+			v30_sq / 2500.0
+			- pow(v30_total / 2500.0, 2.0), 0.0))
+		_check(v30_total / 2500.0 < 0.376
+				and v30_sat / 2500.0 < 0.50
+				and v30_std > 0.020,
+				"city v30 summer street (%d,0) lum %f "
+				% [v30_tx, v30_total / 2500.0]
+				+ "sat %f std %f"
+				% [v30_sat / 2500.0, v30_std])
+	for v30_tx: int in [0, 4, 7, 8]:
+		var v30_mean := Color(0, 0, 0)
+		var v30_total := 0.0
+		var v30_sq := 0.0
+		var v30_bright := 0
+		for y in range(50):
+			for x in range(50):
+				var c := city_img.get_pixel(
+						v30_tx * 50 + x, 450 + y)
+				v30_mean += c
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				v30_total += v
+				v30_sq += v * v
+				if v > 0.588:
+					v30_bright += 1
+		v30_mean /= 2500.0
+		var v30_mx := maxf(v30_mean.r,
+				maxf(v30_mean.g, v30_mean.b))
+		var v30_mn := minf(v30_mean.r,
+				minf(v30_mean.g, v30_mean.b))
+		var v30_std := sqrt(maxf(
+			v30_sq / 2500.0
+			- pow(v30_total / 2500.0, 2.0), 0.0))
+		_check((v30_mx - v30_mn) / maxf(v30_mx, 0.004)
+					< 0.51
+				and v30_std > 0.039,
+				"city v30 summer detail (%d,9) mean %s "
+				% [v30_tx, v30_mean]
+				+ "std %f" % v30_std)
+		if v30_tx == 8:
+			_check(float(v30_bright) / 2500.0 < 0.09
+					and v30_total / 2500.0 < 0.369,
+					"city v30 helipad bright %d lum %f"
+					% [v30_bright, v30_total / 2500.0])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

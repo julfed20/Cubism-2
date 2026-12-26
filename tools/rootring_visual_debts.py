@@ -345,6 +345,27 @@ tone at scaled luminance, so bay frames, the arrow,
 the disabled icon and hazard stripes stay readable
 but stop glaring.  No layout or motif change.
 
+v30 (2026-12-26): street row 0 and roof-detail row 9
+were the last rows outside the calmed family -- winter
+avenue asphalt (0,0)/(1,0) stayed blue-grey (hue
+188/201) after the v28/v29 warming of the stamp and
+parking rows, winter zebra (4,0)/(5,0) carried hard
+white snow stamps (21-24% of px over lum 150, mean
+lum 108-109), summer sidewalk/plaza sat at lum 96-97
+with plaza sat 0.552, and summer roof details
+(0,9)/(4,9)/(7,9)/(8,9) were the most saturated
+tiles left (sat 0.53-0.58, helipad lum 98 with 18%
+bright paint px).  Winter asphalt blends toward the
+v28 warm neutral at own luminance, zebra/sidewalk/
+plaza bright snow pixels blend toward warm shadow
+snow (markings stay readable against the asphalt),
+summer sidewalk/plaza and the saturated details
+blend pointwise toward warm stone/bark at scaled
+luminance, helipad paint deepens by a bright-pixel
+mask.  Solar/skylight glass (2,9)/(3,9) stays slate
+blue, like the shopfront glass in v24/v27.  No
+layout or motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -392,6 +413,7 @@ MARKER26 = ("rootring_visual_debts_v26", "v26-2026-12-26")
 MARKER27 = ("rootring_visual_debts_v27", "v27-2026-12-26")
 MARKER28 = ("rootring_visual_debts_v28", "v28-2026-12-26")
 MARKER29 = ("rootring_visual_debts_v29", "v29-2026-12-26")
+MARKER30 = ("rootring_visual_debts_v30", "v30-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2793,6 +2815,89 @@ def fix_city_v29(winter=False):
           + ("warmed" if winter else "paint worn"))
 
 
+
+# ------------------------------------------------------------ v30 pass
+def fix_city_v30(winter=False):
+    """Street row 0 and roof-detail row 9 -- v30 (see
+    module docstring).  Pointwise blends at (scaled) own
+    luminance, so texture, markings and motifs stay;
+    the street joins the warmed family and the
+    saturated roof details calm to bark."""
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER30[0]) == MARKER30[1] \
+            and "--force" not in sys.argv:
+        print(path, "v30 already done")
+        return
+    arr = np.array(im).astype(float)
+    if winter:
+        # Avenue asphalt (0,0)/(1,0): the v28 warm
+        # neutral this row was left out of (hue 188/201
+        # -> warm, luminance kept).
+        road_gain, road_w = np.array([1.07, 1.00, 0.90]), 0.55
+        for tx in (0, 1):
+            t = tile(arr, tx, 0)
+            rgb = t[..., :3].copy()
+            target = lum(rgb)[..., None] * road_gain
+            t[..., :3] = np.clip(
+                rgb * (1 - road_w) + target * road_w,
+                0, 255)
+        # Zebra/sidewalk/plaza (4..8,0): feathered mask
+        # of bright snow px toward warm shadow snow;
+        # ground and markings keep weight ~0 / readable
+        # value step over the asphalt.
+        snow_gain = np.array([1.04, 1.00, 0.94])
+        for tx in range(4, 9):
+            t = tile(arr, tx, 0)
+            rgb = t[..., :3].copy()
+            lt = lum(rgb)
+            w = np.clip((lt - 105) / 45.0, 0, 1) * 0.60
+            target = lt[..., None] * 0.84 * snow_gain
+            t[..., :3] = np.clip(
+                rgb * (1 - w[..., None])
+                + target * w[..., None], 0, 255)
+    else:
+        # Sidewalk (6,0)/(7,0) and plaza (8,0): lum
+        # 96-97 -> ~92-95, plaza sat 0.552 -> ~0.44,
+        # still the lightest street surface.
+        for tx, gain, weight, scale in (
+                (6, np.array([1.05, 0.99, 0.88]), 0.35, 0.94),
+                (7, np.array([1.05, 0.99, 0.88]), 0.35, 0.94),
+                (8, np.array([1.08, 0.98, 0.80]), 0.45, 0.92)):
+            t = tile(arr, tx, 0)
+            rgb = t[..., :3].copy()
+            target = lum(rgb)[..., None] * scale * gain
+            t[..., :3] = np.clip(
+                rgb * (1 - weight) + target * weight,
+                0, 255)
+        # Saturated roof details (0,9)/(4,9)/(7,9)/
+        # (8,9): sat 0.53-0.58 -> ~0.44-0.48 at scaled
+        # luminance; solar/skylight glass untouched.
+        gain = np.array([1.06, 0.98, 0.82])
+        for tx in (0, 4, 7, 8):
+            t = tile(arr, tx, 9)
+            rgb = t[..., :3].copy()
+            target = lum(rgb)[..., None] * 0.94 * gain
+            rgb = np.clip(
+                rgb * 0.65 + target * 0.35, 0, 255)
+            if tx == 8:
+                # Helipad paint: bright-px mask deepens
+                # the H/ring (bright px 18% -> ~6%).
+                lt = lum(rgb)
+                w = np.clip((lt - 105) / 40.0, 0, 1) * 0.65
+                target = lt[..., None] * 0.80 * np.array(
+                    [1.08, 0.98, 0.82])
+                rgb = np.clip(
+                    rgb * (1 - w[..., None])
+                    + target * w[..., None], 0, 255)
+            t[..., :3] = rgb
+    _save_marked(arr, path, info, MARKER30)
+    print(path, "v30 street "
+          + ("warmed, zebra snow shadowed" if winter
+             else "calmed, roof details barked"))
+
+
 def check():
     ok = True
 
@@ -3636,6 +3741,61 @@ def check():
                    f"city v29 summer hazard bright "
                    f"{bright29:.3f} lum "
                    f"{lum(hazard29).mean():.0f}")
+
+    # v30: winter avenue asphalt must be warm like the
+    # v28/v29 rows, winter zebra must not carry hard
+    # white snow stamps, summer plaza/sidewalk and the
+    # saturated roof details must sit in the calmed
+    # family (helipad paint readable, not glaring).
+    for name30, arr30 in (("summer", c), ("winter", wc)):
+        if name30 == "winter":
+            for tx30 in (0, 1):
+                mean30 = tile(arr30, tx30, 0)[..., :3] \
+                    .mean(axis=(0, 1))
+                expect(mean30[0] > mean30[1] > mean30[2],
+                       f"city v30 winter asphalt "
+                       f"({tx30},0) warm mean {mean30}")
+            for tx30 in (4, 5):
+                zebra30 = tile(arr30, tx30, 0)[..., :3]
+                bright30 = float(
+                    (lum(zebra30) > 150).mean())
+                expect(bright30 < 0.02
+                       and 92 < lum(zebra30).mean() < 112
+                       and lum(zebra30).std() > 18,
+                       f"city v30 winter zebra ({tx30},0) "
+                       f"bright {bright30:.3f} lum "
+                       f"{lum(zebra30).mean():.0f} std "
+                       f"{lum(zebra30).std():.1f}")
+        else:
+            for tx30 in (6, 7, 8):
+                walk30 = tile(arr30, tx30, 0)[..., :3]
+                mx30 = walk30.max(-1)
+                sat30 = float(((mx30 - walk30.min(-1))
+                               / np.maximum(mx30, 1)).mean())
+                expect(lum(walk30).mean() < 96
+                       and sat30 < 0.50
+                       and lum(walk30).std() > 5,
+                       f"city v30 summer street ({tx30},0) "
+                       f"lum {lum(walk30).mean():.0f} sat "
+                       f"{sat30:.3f} std "
+                       f"{lum(walk30).std():.1f}")
+            for tx30 in (0, 4, 7, 8):
+                det30 = tile(arr30, tx30, 9)[..., :3]
+                mean30 = det30.mean(axis=(0, 1))
+                mx30 = mean30.max()
+                sat30 = float((mx30 - mean30.min()) / mx30)
+                expect(sat30 < 0.51
+                       and lum(det30).std() > 10,
+                       f"city v30 summer detail ({tx30},9) "
+                       f"sat {sat30:.3f} std "
+                       f"{lum(det30).std():.1f}")
+            heli30 = tile(arr30, 8, 9)[..., :3]
+            bright30 = float((lum(heli30) > 150).mean())
+            expect(bright30 < 0.09
+                   and lum(heli30).mean() < 94,
+                   f"city v30 summer helipad bright "
+                   f"{bright30:.3f} lum "
+                   f"{lum(heli30).mean():.0f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -3691,6 +3851,8 @@ def main():
     fix_city_v28(winter=True)
     fix_city_v29(winter=False)
     fix_city_v29(winter=True)
+    fix_city_v30(winter=False)
+    fix_city_v30(winter=True)
     return check()
 
 
