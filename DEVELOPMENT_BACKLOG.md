@@ -16,6 +16,31 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v41 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v41 pass): character
+  sheets were keyed from a white ground and kept
+  enclosed matte fills in the silhouette gaps --
+  blue-grey sky matte (mean ~212,221,229) beside the
+  boss beard and between arm and leg (700+ px per
+  boss frame), a white sliver at the spitter flank,
+  small near-white patches, plus a pale semi fringe
+  ring on every koryagi/hero sheet.  Summer sheets:
+  blue-grey components erased at any size (the beard
+  is warm, b-r negative, and stays), near-white
+  patches 8..80 px erased; winter koryagi sheets
+  lose the same blue-grey fills, Santa trim stays;
+  all character sheets: semi white matte away from
+  light art erased, fringe unmultiplied.  Tool
+  --check OK, regressions in
+  solid_outline_weapon_test, before/after sheet
+  checked by eye (tools/screenshots/
+  rootring-visual-debts41-matte.jpg).  Not
+  published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision;
+  boss_throw/menu-hero generated art when the
+  studio route is available.
+
 - Visual debts v40 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v40 pass): entity/
   hero/effect sprites and menu/mode cards audit.

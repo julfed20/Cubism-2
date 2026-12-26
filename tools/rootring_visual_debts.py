@@ -544,6 +544,29 @@ menu hero outfit (blue cap/orange hoodie) differs
 from the in-game hero -- both need generated art,
 not a recolour.
 
+v41 (2026-12-26): character-sheet white matte.
+The koryagi sheets were keyed from a white ground
+and the keying left enclosed near-white patches
+in the silhouette gaps (boss: beside the beard,
+between the legs, inside the claw; spitter: a
+white sliver at the flank) plus a pale semi-
+transparent fringe ring around every silhouette
+-- on the dark arena floor they read as white
+blobs and a light halo, the contour the owner
+removed.  Summer sheets: enclosed near-white
+opaque components of 8..80 px are erased (the
+boss beard mass is 200+ px and stays), and the
+large blue-grey sky-matte gap fills (mean
+~212,221,229; the beard is warm, b-r negative)
+are erased at any size.  All
+character sheets (summer, winter, hero): semi-
+transparent near-white matte away from opaque
+light art is erased, the remaining fringe is
+white-matte unmultiplied.  Winter opaque whites
+(Santa trim) are legitimate and untouched; the
+winter koryagi sheets carry the same blue-grey
+gap fills and lose those too.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -602,6 +625,7 @@ MARKER37 = ("rootring_visual_debts_v37", "v37-2026-12-26")
 MARKER38 = ("rootring_visual_debts_v38", "v38-2026-12-26")
 MARKER39 = ("rootring_visual_debts_v39", "v39-2026-12-26")
 MARKER40 = ("rootring_visual_debts_v40", "v40-2026-12-26")
+MARKER41 = ("rootring_visual_debts_v41", "v41-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3745,6 +3769,85 @@ def fix_entities_v40():
     print("entities v40 hats/portal/logo/card fixed")
 
 
+def _matte_clean(arr, erase_patches,
+                 erase_blue_grey=False):
+    """Erase enclosed white-matte patches (summer
+    only) and decontaminate the semi fringe."""
+    a = arr.astype(float)
+    rgb, alpha = a[..., :3], a[..., 3]
+    if erase_blue_grey:
+        # The big gap fills are blue-grey sky matte
+        # (mean ~212,221,229); the beard is warm
+        # (b-r strongly negative), so blue-grey
+        # components of any size are matte, not art.
+        blue_grey = (alpha > 200) & (rgb.min(-1) > 160) \
+            & ((rgb[..., 2] - rgb[..., 0]) > 8) \
+            & ((rgb.max(-1) - rgb.min(-1)) < 45)
+        lab, n = ndimage.label(blue_grey)
+        for i in range(1, n + 1):
+            cells = lab == i
+            if int(cells.sum()) >= 8:
+                alpha[cells] = 0
+    if erase_patches:
+        white = (alpha > 200) & (rgb.min(-1) > 195) \
+            & ((rgb.max(-1) - rgb.min(-1)) < 30)
+        lab, n = ndimage.label(white)
+        for i in range(1, n + 1):
+            cells = lab == i
+            if 8 <= int(cells.sum()) <= 80:
+                alpha[cells] = 0
+    semi = (alpha > 0) & (alpha <= 240)
+    matte = semi & (rgb.min(-1) > 190) \
+        & ((rgb.max(-1) - rgb.min(-1)) < 35)
+    light_art = (alpha > 200) & (rgb.min(-1) > 150)
+    near_light = ndimage.binary_dilation(
+        light_art, iterations=2)
+    alpha[matte & ~near_light] = 0
+    semi = (alpha > 0) & (alpha <= 240)
+    af = np.maximum(alpha / 255.0, 1e-6)[..., None]
+    unmul = np.clip((rgb - (1 - af) * 255) / af, 0, 255)
+    rgb[semi] = unmul[semi]
+    a[..., :3], a[..., 3] = rgb, alpha
+    return a.astype(np.uint8)
+
+
+def fix_matte_v41():
+    """White-matte patches/fringe on character
+    sheets (see module docstring v41)."""
+    import glob as glob_mod
+    summer = sorted(glob_mod.glob(
+        str(ROOT / "sprites/zombie/*.png")))
+    winter = sorted(glob_mod.glob(
+        str(ROOT / "sprites/winter/characters/*.png")))
+    hero = [str(ROOT / "sprites/hero_sheet.png")]
+    _, info = load("sprites/zombie/boss_idle.png")
+    if info.get(MARKER41[0]) == MARKER41[1] \
+            and "--force" not in sys.argv:
+        print("matte v41 already done")
+        return
+    # Winter koryagi sheets carry the same blue-grey
+    # gap fills (winterized matte); their opaque
+    # whites (Santa trim) stay.  Hero sheets keep
+    # their blue-grey clothing shadows.
+    winter_koryagi = [f for f in winter
+                      if "hero" not in f
+                      and "player" not in f]
+    winter_rest = [f for f in winter
+                   if f not in winter_koryagi]
+    for paths, erase, blue in ((summer, True, True),
+                               (winter_koryagi,
+                                False, True),
+                               (winter_rest + hero,
+                                False, False)):
+        for full in paths:
+            rel = str(Path(full).relative_to(ROOT))
+            im, info = load(rel)
+            out = _matte_clean(np.array(im), erase, blue)
+            info[MARKER41[0]] = MARKER41[1]
+            save(Image.fromarray(out, "RGBA"), rel, info)
+    print("matte v41 character sheets cleaned")
+
+
 def check():
     ok = True
 
@@ -4943,6 +5046,57 @@ def check():
         expect(red40 < 0.05,
                f"classic card v40 hat at {bx40},{by40} "
                f"santa-red {red40:.3f}")
+    # v41: no enclosed white-matte patches left on
+    # summer character sheets, beard mass preserved,
+    # semi white matte gone from character sheets.
+    import glob as glob_mod
+    for full41 in sorted(glob_mod.glob(
+            str(ROOT / "sprites/zombie/*.png"))):
+        rel41 = str(Path(full41).relative_to(ROOT))
+        a41 = _icon_arr(rel41).astype(float)
+        white41 = (a41[..., 3] > 200) \
+            & (a41[..., :3].min(-1) > 195) \
+            & ((a41[..., :3].max(-1)
+                - a41[..., :3].min(-1)) < 30)
+        lab41, n41 = ndimage.label(white41)
+        patch41 = max(
+            (int((lab41 == i).sum())
+             for i in range(1, n41 + 1)
+             if 8 <= int((lab41 == i).sum()) <= 80),
+            default=0)
+        expect(patch41 == 0,
+               f"matte v41 {rel41} patch {patch41}px")
+        blue41 = (a41[..., 3] > 200) \
+            & (a41[..., :3].min(-1) > 160) \
+            & ((a41[..., 2] - a41[..., 0]) > 8) \
+            & ((a41[..., :3].max(-1)
+                - a41[..., :3].min(-1)) < 45)
+        lab41, n41 = ndimage.label(blue41)
+        patch41 = max(
+            (int((lab41 == i).sum())
+             for i in range(1, n41 + 1)), default=0)
+        expect(patch41 < 8,
+               f"matte v41 {rel41} blue-grey {patch41}px")
+    boss41 = _icon_arr(
+        "sprites/zombie/boss_idle.png").astype(float)
+    beard41 = int(((boss41[..., 3] > 200)
+                   & (boss41[..., :3].min(-1) > 195)
+                   ).sum())
+    expect(beard41 > 150,
+           f"matte v41 boss beard kept {beard41}px")
+    for rel41 in ("sprites/zombie/boss_idle.png",
+                  "sprites/zombie/spitter_idle.png",
+                  "sprites/winter/characters/boss_idle.png",
+                  "sprites/hero_sheet.png"):
+        a41 = _icon_arr(rel41).astype(float)
+        halo41 = int(((a41[..., 3] > 0)
+                      & (a41[..., 3] <= 240)
+                      & (a41[..., :3].min(-1) > 190)
+                      & ((a41[..., :3].max(-1)
+                          - a41[..., :3].min(-1)) < 35)
+                      ).sum())
+        expect(halo41 < 400,
+               f"matte v41 {rel41} halo {halo41}px")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -5012,6 +5166,7 @@ def main():
     fix_city_winter_v38()
     fix_icons_v39()
     fix_entities_v40()
+    fix_matte_v41()
     return check()
 
 

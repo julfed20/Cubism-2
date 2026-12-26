@@ -2216,6 +2216,37 @@ func _run() -> void:
 	_check(v40_logo_edge < 1.0,
 			"logo v40 stray edge alpha %f" % v40_logo_edge)
 
+	# Visual debts v41 2026-12-26: character sheets
+	# were keyed from a white ground and kept
+	# enclosed blue-grey sky-matte fills in the
+	# silhouette gaps (boss beside the beard and
+	# between arm and leg, spitter flank sliver)
+	# plus a pale semi-transparent fringe.  Almost
+	# no opaque blue-grey matte may remain (the
+	# beard is warm, b-r strongly negative).
+	for v41_path: String in [
+			"res://sprites/zombie/boss_idle.png",
+			"res://sprites/zombie/spitter_idle.png",
+			"res://sprites/winter/characters/"
+				+ "boss_idle.png"]:
+		var v41_img: Image = (load(v41_path)
+				as Texture2D).get_image()
+		if v41_img.is_compressed():
+			v41_img.decompress()
+		var v41_matte := 0
+		for y in range(v41_img.get_height()):
+			for x in range(v41_img.get_width()):
+				var c := v41_img.get_pixel(x, y)
+				if c.a > 0.78 \
+						and minf(c.r, minf(c.g, c.b)) > 0.63 \
+						and c.b - c.r > 0.03 \
+						and maxf(c.r, maxf(c.g, c.b)) \
+							- minf(c.r, minf(c.g, c.b)) < 0.18:
+					v41_matte += 1
+		_check(v41_matte < 150,
+				"matte v41 %s blue-grey %d px"
+				% [v41_path, v41_matte])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
