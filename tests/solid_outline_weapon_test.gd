@@ -2067,6 +2067,40 @@ func _run() -> void:
 				% [v37_tile, v37_mean * 255.0,
 					float(v37_bright) / 2500.0])
 
+	# Visual debts v38 2026-12-26: winter city mesh
+	# tile (6,12) carried a hard pale splat (16% px
+	# over lum 170 vs <= 3% on every other winter
+	# city structure tile); disabled bay (3,8) lum
+	# 98 over parking siblings 71-83.  Both must
+	# stay toned: bright < 2%, lum in family.
+	# Winter island structure audit was clean.
+	var v38_img: Image = (load(
+			"res://sprites/winter/city_tiles.png")
+			as Texture2D).get_image()
+	if v38_img.is_compressed():
+		v38_img.decompress()
+	for v38_tile: Array in [[6, 12, 0.282, 0.353],
+			[3, 8, 0.314, 0.369]]:
+		var v38_lum_sum := 0.0
+		var v38_bright := 0
+		for y in range(50):
+			for x in range(50):
+				var c := v38_img.get_pixel(
+						int(v38_tile[0]) * 50 + x,
+						int(v38_tile[1]) * 50 + y)
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				v38_lum_sum += v
+				if v > 0.667:
+					v38_bright += 1
+		var v38_mean := v38_lum_sum / 2500.0
+		_check(v38_mean > float(v38_tile[2])
+				and v38_mean < float(v38_tile[3])
+				and float(v38_bright) / 2500.0 < 0.02,
+				"atlas v38 winter city tile %s lum %f bright %f"
+				% [v38_tile, v38_mean * 255.0,
+					float(v38_bright) / 2500.0])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

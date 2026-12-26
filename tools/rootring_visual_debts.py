@@ -478,6 +478,25 @@ into the facade family (lum ~110-114, bright < 8%):
 warm scale, window/door contrast kept.  No layout/
 motif change.
 
+v38 (2026-12-26): audit of the winter island/city
+structure tiles against shadow snow.  Island is
+clean: snow floor lum 177, shore row 152-166, pond
+ice 135-147, dirt/structure 131-146, bark obstacle
+row 4 dark 63-96 (warm px only there, dark still
+means obstacle), nothing above the snow floor.
+Winter city facades row 7 even 106-113 and snow
+lawn row 6 shadow snow 137-142 / bright <= 5%, but
+the mesh tile (6,12) carried a hard pale splat:
+lum 92 with 16% of px over lum 170 against <= 3%
+bright on every other winter city structure tile
+and summer (6,12) lum 72 / 0% bright -- a white
+blob on asphalt 71-72, not shadow snow.  The
+disabled bay (3,8) lum 98 also sat over its parking
+siblings 71-83.  (6,12) bright px are soft-capped
+and tinted to shadow snow (shape kept, bright
+< 2%), (3,8) toned to lum ~88, still the marked
+bay.  No layout/motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -533,6 +552,7 @@ MARKER34 = ("rootring_visual_debts_v34", "v34-2026-12-26")
 MARKER35 = ("rootring_visual_debts_v35", "v35-2026-12-26")
 MARKER36 = ("rootring_visual_debts_v36", "v36-2026-12-26")
 MARKER37 = ("rootring_visual_debts_v37", "v37-2026-12-26")
+MARKER38 = ("rootring_visual_debts_v38", "v38-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3382,6 +3402,33 @@ def fix_city_v37():
     print(path, "v37 summer city shopfronts toned")
 
 
+def fix_city_winter_v38():
+    """Winter city structure glare -- v38 (see module
+    docstring).  Mesh tile (6,12) hard pale splat
+    (16% px over lum 170) soft-capped and tinted to
+    shadow snow; disabled bay (3,8) lum 98 toned
+    toward its parking siblings 71-83."""
+    path = "sprites/winter/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER38[0]) == MARKER38[1] \
+            and "--force" not in sys.argv:
+        print(path, "v38 already done")
+        return
+    arr = np.array(im).astype(float)
+    rgb = tile(arr, 6, 12)[..., :3]
+    lt = lum(rgb)
+    out = soft_cap(rgb, 110, 158)
+    m_bright = np.clip((lt - 110) / 60, 0, 1)[..., None]
+    out = out * (1 - m_bright) + out \
+        * np.array([0.94, 0.99, 1.08]) * m_bright
+    tile(arr, 6, 12)[..., :3] = np.clip(out, 0, 255)
+    rgb = tile(arr, 3, 8)[..., :3]
+    tile(arr, 3, 8)[..., :3] = np.clip(
+        rgb * 0.90 * np.array([0.99, 1.0, 1.02]), 0, 255)
+    _save_marked(arr, path, info, MARKER38)
+    print(path, "v38 winter city mesh/bay toned")
+
+
 def check():
     ok = True
 
@@ -4476,6 +4523,23 @@ def check():
                f"({tx37},{ty37}) lum {lt37.mean():.0f} "
                f"bright {bright37:.3f} "
                f"std {lt37.std():.0f}")
+    # v38: winter city mesh (6,12) must not carry the
+    # hard pale splat; disabled bay (3,8) in family.
+    watlas38, _ = load("sprites/winter/city_tiles.png")
+    wa38 = np.array(watlas38).astype(float)
+    for tx38, ty38, lo38, hi38 in ((6, 12, 72, 90),
+                                   (3, 8, 80, 94)):
+        rgb38 = tile(wa38, tx38, ty38)[..., :3] \
+            .reshape(-1, 3)
+        lt38 = lum(rgb38)
+        bright38 = float((lt38 > 170).mean())
+        expect(lo38 < lt38.mean() < hi38
+               and bright38 < 0.02
+               and lt38.std() > 10,
+               f"atlas v38 winter city tile "
+               f"({tx38},{ty38}) lum {lt38.mean():.0f} "
+               f"bright {bright38:.3f} "
+               f"std {lt38.std():.0f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -4542,6 +4606,7 @@ def main():
     fix_desert_v35()
     fix_desert_v36()
     fix_city_v37()
+    fix_city_winter_v38()
     return check()
 
 

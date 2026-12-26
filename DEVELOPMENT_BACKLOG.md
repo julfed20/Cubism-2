@@ -16,6 +16,35 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v38 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v38 pass): audit of
+  winter island/city structure tiles against shadow
+  snow.  Island clean: snow floor lum 177, shore
+  152-166, pond ice 135-147, dirt/structure 131-146,
+  bark obstacle row 4 dark 63-96, nothing above the
+  snow floor.  Winter city facades row 7 even
+  106-113, snow lawn row 6 shadow snow 137-142, but
+  mesh tile (6,12) carried a hard pale splat (lum
+  92, 16% px over lum 170 vs <= 3% bright on every
+  other winter city structure tile, summer tile
+  lum 72 / 0%) and disabled bay (3,8) lum 98 sat
+  over parking siblings 71-83.  (6,12) bright px
+  soft-capped/tinted to shadow snow (lum 83, bright
+  0%, shape kept), (3,8) toned to lum 88.
+  Regressions in solid_outline_weapon_test + tool
+  --check OK, before/after sheet checked by eye
+  (tools/screenshots/
+  rootring-visual-debts38-city.jpg).  Push debt v37
+  closed before lane start (15437ad in remote main,
+  CI bump 1.0.130 ccb2774, HTTPS ls-remote).  Not
+  published; morning build carries it.  Next: #1/#4
+  wait for the PostHog read key, #2 elites stopped,
+  music 6.2 MB ogg owner decision; winter grass
+  atlas even 177-178 and winter tileset flat-white
+  tiles already audited not-in-frame (legacy), so
+  next visual audit -- winter iso island/city
+  frames against shadow snow, same method.
+
 - Visual debts v37 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v37 pass): audit of
   summer island/city structure tiles against floors
