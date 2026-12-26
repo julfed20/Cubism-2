@@ -419,6 +419,22 @@ stays pale stone and water, rubble stays brick and
 concrete, tent stays cream canvas, boulder keeps
 its snow cap in shadow.  No layout or motif change.
 
+v34 (2026-12-26): the winter desert iso sheet was barely
+winter at all -- warm pixels (r > b+40) were 55-99% of
+every frame and snow pixels 0-6%, against ~45% warm and
+8-25% snow on the winter island/city iso sheets, so
+summer sandstone stood on the snow floor (the v21 fire
+mask, r-g > 55, also matched orange sandstone and
+restored its summer colour).  The sheet is rebuilt from
+the summer donor per frame: stone frames (blocks,
+column, mound, pillar, arch) and the tent frost toward
+cool stone with patchy shadow-snow caps on the bright
+top faces, cactus/palm green frosts to spruce with snow
+on the sandy bases, wood crates/barrels/sacks keep
+their warm reading like the island wood frames with a
+light frost, and the campfire flame stays fire (fire
+mask only on its own frame).  No layout/motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -470,6 +486,7 @@ MARKER30 = ("rootring_visual_debts_v30", "v30-2026-12-26")
 MARKER31 = ("rootring_visual_debts_v31", "v31-2026-12-26")
 MARKER32 = ("rootring_visual_debts_v32", "v32-2026-12-26")
 MARKER33 = ("rootring_visual_debts_v33", "v33-2026-12-26")
+MARKER34 = ("rootring_visual_debts_v34", "v34-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3119,6 +3136,88 @@ def fix_iso_v33():
         print(path, "v33 iso glare calmed")
 
 
+def fix_iso_desert_v34():
+    """Winter desert iso sheet snow caps -- v34 (see
+    module docstring).  Rebuilt from the summer donor
+    per frame (desat, lift, snow threshold/span/weight):
+    stone and tent get patchy shadow-snow caps on the
+    bright top faces, cactus/palm frost to spruce, wood
+    keeps its warm reading with a light frost, the
+    campfire flame stays fire.  Alpha kept, fringe
+    untouched."""
+    path = "sprites/winter/iso/desert.png"
+    _, info = load(path)
+    if info.get(MARKER34[0]) == MARKER34[1] \
+            and "--force" not in sys.argv:
+        print(path, "v34 already done")
+        return
+    params = {
+        0: (0.30, 8, 108, 34, 0.55),    # crates (wood)
+        1: (0.46, 10, 126, 40, 0.90),   # sandstone blocks
+        2: (0.46, 10, 126, 40, 0.90),   # fallen column
+        3: (0.45, 10, 120, 40, 0.90),   # rock mound
+        4: (0.35, 10, 106, 36, 0.80),   # cactus
+        5: (0.35, 10, 106, 36, 0.80),   # palm
+        6: (0.45, 10, 124, 40, 0.90),   # totem pillar
+        7: (0.30, 8, 108, 34, 0.55),    # barrels (wood)
+        8: (0.34, 9, 112, 38, 0.65),    # crate + sacks
+        9: (0.40, 10, 128, 40, 0.88),   # tent
+        10: (0.40, 10, 104, 38, 0.80),  # campfire
+        11: (0.45, 10, 122, 40, 0.90),  # arch
+    }
+    summer, _ = load("sprites/iso/desert.png")
+    a = np.array(summer).astype(float)
+    res = a.copy()
+    for frame, (desat, lift, thresh, span,
+                weight) in params.items():
+        local = np.random.default_rng(20261226 + frame)
+        fx, fy = frame % 6, frame // 6
+        t = a[fy * 128:(fy + 1) * 128,
+              fx * 128:(fx + 1) * 128]
+        rgb, alpha = t[..., :3], t[..., 3]
+        lt = lum(rgb)
+        soft = ndimage.gaussian_filter(
+            lt, 1.5, mode="nearest")
+        r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+        grey = lt[..., None] * np.ones(3)
+        out = (rgb * (1 - desat) + grey * desat) \
+            * np.array([0.96, 1.0, 1.07]) + lift
+        m_green = np.clip(((g - r) - 4) / 26, 0, 1) \
+            * np.clip((g - b + 10) / 26, 0, 1)
+        m_green = ndimage.gaussian_filter(
+            m_green, 1.0, mode="nearest")[..., None]
+        spruce = (rgb * 0.5 + grey * 0.5) \
+            * np.array([0.70, 0.90, 0.88]) \
+            + np.array([14, 26, 32.0])
+        out = out * (1 - m_green * 0.9) \
+            + spruce * (m_green * 0.9)
+        patch = ndimage.gaussian_filter(
+            local.normal(0, 1, lt.shape), 5, mode="nearest")
+        patch = patch / patch.std()
+        m_snow = np.clip((soft - thresh) / span, 0, 1) \
+            * np.clip(0.8 + patch * 0.4, 0, 1)
+        m_snow = ndimage.gaussian_filter(
+            m_snow, 1.1, mode="nearest")[..., None] * weight
+        snow_lum = np.clip(156 + (soft - 140) * 0.26,
+                           144, 184)
+        snow = snow_lum[..., None] * _SNOW_TINT
+        out = out * (1 - m_snow) + snow * m_snow
+        if frame == 10:
+            # Fire mask only here: r-g > 55 also matches
+            # orange sandstone (the v21 bug).
+            m_fire = np.clip(((r - g) - 55) / 40, 0, 1) \
+                * np.clip((lt - 95) / 40, 0, 1)
+            m_fire = ndimage.gaussian_filter(
+                m_fire, 0.8, mode="nearest")[..., None]
+            out = out * (1 - m_fire) + rgb * m_fire
+        o = res[fy * 128:(fy + 1) * 128,
+                fx * 128:(fx + 1) * 128]
+        o[..., :3] = np.clip(out, 0, 255)
+        o[alpha < 8, :3] = t[alpha < 8, :3]
+    _save_marked(res, path, info, MARKER34)
+    print(path, "v34 winter desert iso snow caps")
+
+
 def check():
     ok = True
 
@@ -4126,6 +4225,46 @@ def check():
                        and mean33[1] > mean33[2] + 15,
                        f"iso v33 {path33} tent cream "
                        f"mean {mean33}")
+    # v34: winter desert iso must read winter -- stone
+    # and tent frames carry snow caps and are no longer
+    # summer-warm, wood stays warm, campfire flame stays.
+    iso34, _ = load("sprites/winter/iso/desert.png")
+    a34 = np.array(iso34).astype(float)
+    for frame34, warm34, snow34 in (
+            (1, 0.45, 0.12), (2, 0.32, 0.25),
+            (3, 0.65, 0.15), (6, 0.40, 0.17),
+            (9, 0.54, 0.18), (11, 0.62, 0.14)):
+        fx34, fy34 = frame34 % 6, frame34 // 6
+        t34 = a34[fy34 * 128:(fy34 + 1) * 128,
+                  fx34 * 128:(fx34 + 1) * 128]
+        rgb34 = t34[..., :3][t34[..., 3] > 128]
+        lt34 = lum(rgb34)
+        warm_px34 = float(
+            ((rgb34[:, 0] - rgb34[:, 2]) > 40).mean())
+        snow_px34 = float(((lt34 > 150)
+                           & (rgb34[:, 2]
+                              >= rgb34[:, 0] - 15)).mean())
+        expect(warm_px34 < warm34 and snow_px34 > snow34
+               and lt34.mean() < 152,
+               f"iso v34 winter desert frame {frame34} "
+               f"warm {warm_px34:.3f} snow {snow_px34:.3f} "
+               f"lum {lt34.mean():.0f}")
+    for frame34 in (0, 7):
+        fx34, fy34 = frame34 % 6, frame34 // 6
+        t34 = a34[fy34 * 128:(fy34 + 1) * 128,
+                  fx34 * 128:(fx34 + 1) * 128]
+        rgb34 = t34[..., :3][t34[..., 3] > 128]
+        warm_px34 = float(
+            ((rgb34[:, 0] - rgb34[:, 2]) > 40).mean())
+        expect(warm_px34 > 0.65,
+               f"iso v34 winter desert wood frame "
+               f"{frame34} warm {warm_px34:.3f}")
+    t34 = a34[128:256, 4 * 128:5 * 128]
+    rgb34 = t34[..., :3][t34[..., 3] > 128]
+    flame34 = float(((rgb34[:, 0] - rgb34[:, 1] > 80)
+                     & (lum(rgb34) > 110)).mean())
+    expect(flame34 > 0.03,
+           f"iso v34 campfire flame {flame34:.3f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -4188,6 +4327,7 @@ def main():
     fix_iso_city_v32(winter=False)
     fix_iso_city_v32(winter=True)
     fix_iso_v33()
+    fix_iso_desert_v34()
     return check()
 
 

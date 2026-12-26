@@ -1894,6 +1894,86 @@ func _run() -> void:
 					"iso v33 %s tent mean %s"
 					% [v33_spec[0], v33_mean])
 
+	# Visual debts v34 2026-12-26: the winter desert iso
+	# sheet was barely winter -- warm px 55-99% of every
+	# frame, snow px 0-6%, against ~45% warm and 8-25%
+	# snow on the winter island/city sheets, so summer
+	# sandstone stood on the snow floor.  Stone/tent
+	# frames must carry snow caps and stop reading
+	# summer-warm; wood stays warm, campfire flame stays.
+	var v34_img: Image = (load(
+			"res://sprites/winter/iso/desert.png")
+			as Texture2D).get_image()
+	if v34_img.is_compressed():
+		v34_img.decompress()
+	for v34_spec: Array in [
+			[1, 0.45, 0.12], [2, 0.32, 0.25],
+			[3, 0.65, 0.15], [6, 0.40, 0.17],
+			[9, 0.54, 0.18], [11, 0.62, 0.14]]:
+		var v34_frame: int = v34_spec[0]
+		var v34_warm := 0
+		var v34_snow := 0
+		var v34_opaque := 0
+		for y in range(128):
+			for x in range(128):
+				var c := v34_img.get_pixel(
+						(v34_frame % 6) * 128 + x,
+						(v34_frame / 6) * 128 + y)
+				if c.a <= 0.5:
+					continue
+				v34_opaque += 1
+				var v := 0.299 * c.r + 0.587 * c.g \
+						+ 0.114 * c.b
+				if c.r - c.b > 0.157:
+					v34_warm += 1
+				if v > 0.588 and c.b >= c.r - 0.059:
+					v34_snow += 1
+		_check(v34_opaque > 1000
+				and float(v34_warm) / float(v34_opaque)
+					< float(v34_spec[1])
+				and float(v34_snow) / float(v34_opaque)
+					> float(v34_spec[2]),
+				"iso v34 winter desert frame %d warm %f snow %f"
+				% [v34_frame,
+					float(v34_warm) / float(v34_opaque),
+					float(v34_snow) / float(v34_opaque)])
+	for v34_frame: int in [0, 7]:
+		var v34_warm := 0
+		var v34_opaque := 0
+		for y in range(128):
+			for x in range(128):
+				var c := v34_img.get_pixel(
+						(v34_frame % 6) * 128 + x,
+						(v34_frame / 6) * 128 + y)
+				if c.a <= 0.5:
+					continue
+				v34_opaque += 1
+				if c.r - c.b > 0.157:
+					v34_warm += 1
+		_check(float(v34_warm) / float(maxi(v34_opaque, 1))
+				> 0.65,
+				"iso v34 winter desert wood frame %d warm %f"
+				% [v34_frame,
+					float(v34_warm)
+						/ float(maxi(v34_opaque, 1))])
+	var v34_flame := 0
+	var v34_fire_opaque := 0
+	for y in range(128):
+		for x in range(128):
+			var c := v34_img.get_pixel(4 * 128 + x, 128 + y)
+			if c.a <= 0.5:
+				continue
+			v34_fire_opaque += 1
+			var v := 0.299 * c.r + 0.587 * c.g \
+					+ 0.114 * c.b
+			if c.r - c.g > 0.314 and v > 0.431:
+				v34_flame += 1
+	_check(float(v34_flame)
+			/ float(maxi(v34_fire_opaque, 1)) > 0.03,
+			"iso v34 campfire flame %f"
+			% (float(v34_flame)
+				/ float(maxi(v34_fire_opaque, 1))))
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

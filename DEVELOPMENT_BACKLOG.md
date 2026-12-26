@@ -16,6 +16,38 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v34 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v34 pass): audit of
+  the v33 queue -- the winter desert iso sheet was
+  barely winter: warm px (r > b+40) 55-99% of every
+  frame and snow px 0-6%, against ~45% warm and
+  8-25% snow on the winter island/city iso sheets,
+  so summer sandstone stood on the snow floor (the
+  v21 fire mask r-g > 55 also matched orange
+  sandstone and restored its summer colour).  Sheet
+  rebuilt from the summer donor per frame: stone
+  frames (blocks/column/mound/pillar/arch) and the
+  tent frost toward cool stone with patchy
+  shadow-snow caps on the bright top faces (warm
+  0.22-0.55, snow 0.18-0.37, lum 134-148), cactus/
+  palm frost to spruce with snow on the sandy
+  bases, wood crates/barrels/sacks keep the warm
+  reading of the island wood frames (warm
+  0.76-0.88), campfire flame kept (fire mask only
+  on its frame).  Regressions in
+  solid_outline_weapon_test + tool --check OK,
+  before/after sheet checked by eye
+  (tools/screenshots/
+  rootring-visual-debts34-iso.jpg).  Push debt
+  found closed at lane start: v33 613d747 already
+  in remote main.  Not published; morning build
+  carries it.  Next: #1/#4 wait for the PostHog
+  read key, #2 elites stopped, music 6.2 MB ogg
+  owner decision; next visual audit -- winter
+  desert atlas tiles vs the new iso sheet (temple
+  walls/slabs snow reading), then summer desert
+  iso frames against the sand floor family.
+
 - Visual debts v33 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v33 pass): audit of
   the v32 queue -- remaining bright iso frames.
