@@ -1666,6 +1666,97 @@ func _run() -> void:
 					"city v30 helipad bright %d lum %f"
 					% [v30_bright, v30_total / 2500.0])
 
+	# Visual debts v31 2026-12-26: park-extras row 10 /
+	# cars row 11 floor fields are the calmed row-5 stamp
+	# (summer row 11 pixel-identical, winter warm); the
+	# outliers were the iso frames on them -- taxi frame
+	# 22 (summer lum 115, 25% bright px), soccer goal
+	# frame 16 (lum 114), pond frame 11 (lum 113; winter
+	# ice lum 151, 49% bright).  Glare calmed, identity
+	# kept: taxi still yellow, pond/goal still readable.
+	for v31_x: int in [0, 8]:
+		var v31_same := true
+		for y in range(50):
+			for x in range(50):
+				if city_img.get_pixel(v31_x * 50 + x,
+						550 + y) != city_img.get_pixel(
+						v31_x * 50 + x, 250 + y):
+					v31_same = false
+		_check(v31_same,
+				"city v31 summer cars tile (%d,11) "
+				% v31_x + "is not the row-5 stamp")
+	for v31_row: int in [10, 11]:
+		var v31_mean := Color(0, 0, 0)
+		for v31_tx: int in range(9):
+			for y in range(50):
+				for x in range(50):
+					v31_mean += winter_city_img.get_pixel(
+							v31_tx * 50 + x,
+							v31_row * 50 + y)
+		v31_mean /= 22500.0
+		_check(v31_mean.r >= v31_mean.g - 0.004
+				and v31_mean.g >= v31_mean.b,
+				"city v31 winter row %d mean %s"
+				% [v31_row, v31_mean])
+	for v31_spec: Array in [
+			["res://sprites/iso/city.png", false],
+			["res://sprites/winter/iso/city.png", true]]:
+		var v31_img: Image = (load(v31_spec[0])
+				as Texture2D).get_image()
+		if v31_img.is_compressed():
+			v31_img.decompress()
+		var v31_winter: bool = v31_spec[1]
+		for v31_frame: int in [11, 16, 22]:
+			var v31_fx := v31_frame % 6
+			var v31_fy := v31_frame / 6
+			var v31_total := 0.0
+			var v31_bright := 0
+			var v31_opaque := 0
+			var v31_mean := Color(0, 0, 0)
+			for y in range(128):
+				for x in range(128):
+					var c := v31_img.get_pixel(
+							v31_fx * 128 + x,
+							v31_fy * 128 + y)
+					if c.a <= 0.5:
+						continue
+					v31_opaque += 1
+					v31_mean += c
+					var v := 0.299 * c.r + 0.587 * c.g \
+							+ 0.114 * c.b
+					v31_total += v
+					if v > 0.667:
+						v31_bright += 1
+			v31_mean /= float(maxi(v31_opaque, 1))
+			var v31_lum_cap := 0.439
+			var v31_bright_cap := 0.06
+			if v31_frame == 16:
+				v31_lum_cap = 0.518 if v31_winter else 0.443
+				v31_bright_cap = 0.19 if v31_winter else 0.09
+			elif v31_frame == 22:
+				v31_lum_cap = 0.518 if v31_winter else 0.431
+				v31_bright_cap = 0.32 if v31_winter else 0.08
+			elif v31_winter:
+				v31_lum_cap = 0.569
+				v31_bright_cap = 0.40
+			_check(v31_opaque > 1000
+					and v31_total / float(v31_opaque)
+						< v31_lum_cap
+					and float(v31_bright)
+						/ float(v31_opaque)
+						< v31_bright_cap,
+					"iso v31 %s frame %d lum %f bright %f"
+					% [v31_spec[0], v31_frame,
+						v31_total / float(v31_opaque),
+						float(v31_bright)
+							/ float(v31_opaque)])
+			if v31_frame == 22:
+				_check(v31_mean.r > v31_mean.g + 0.098
+						and v31_mean.g
+							> v31_mean.b + 0.137,
+						"iso v31 %s taxi mean %s"
+						% [v31_spec[0], v31_mean])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

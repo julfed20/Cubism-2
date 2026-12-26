@@ -16,6 +16,39 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v31 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v31 pass): audit of
+  the v30 queue -- park-extras row 10 / cars row 11
+  floor fields are the same stamp as row 5 (summer
+  row 11 pixel-identical, winter rows warmed in v28),
+  already in the calmed family; the outliers were the
+  iso object frames standing on them: summer taxi
+  frame 22 lum 115 with 25% of opaque px over lum 170
+  (other cars lum 68-86), soccer goal frame 16 lum
+  114 pink-net glare, pond frame 11 lum 113; winter
+  pond ice frame 11 lum 151 / 49% bright, taxi frame
+  22 lum 135 / 34% bright, goal frame 16 lum 133.
+  Feathered bright-pixel masks toward warm tones at
+  scaled own luminance (alpha kept): summer taxi lum
+  106 bright 2.9% still the yellowest car, goal lum
+  110 net still pink, pond lum 110; winter pond lum
+  141 bright 33.5%, taxi lum 128, goal lum 128.
+  Regressions in solid_outline_weapon_test + tool
+  --check OK, run_all ALL TESTS PASS (heavy.lock taken
+  and released), frames 2400x1080 city_overview/
+  city_avenue + iso frame crops checked by eye
+  (tools/screenshots/
+  rootring-visual-debts31-city.jpg).  Push debt found
+  closed at lane start: v30 911cd59 already in
+  remote main via HTTPS ls-remote (CI bump 1.0.122);
+  SSH route still connection-reset.  Not published;
+  morning build carries it.  Next: #1/#4 wait for the
+  PostHog read key, #2 elites stopped, music 6.2 MB
+  ogg owner decision; next visual audit -- roadworks
+  row 12 iso frames 29-35 (barrier frame 29 summer
+  lum 130 / 28.9% bright, winter frame 32 lum 159)
+  against the calmed family.
+
 - Visual debts v30 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v30 pass): audit of
   the v29 queue -- street row 0 (asphalt/dash/zebra/

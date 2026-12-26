@@ -366,6 +366,24 @@ mask.  Solar/skylight glass (2,9)/(3,9) stays slate
 blue, like the shopfront glass in v24/v27.  No
 layout or motif change.
 
+v31 (2026-12-26): park-extras row 10 / cars row 11
+audit -- their floor fields are the same stamp as
+row 5 (summer row 11 pixel-identical, winter rows
+warmed in v28), already in the calmed family; the
+outliers are the iso object frames standing on them:
+summer taxi frame 22 (lum 115, 25% of opaque px over
+lum 170, against lum 68-86 for the other cars),
+soccer goal frame 16 (lum 114, pink net glare) and
+pond frame 11 (lum 113, bright rim); winter pond ice
+frame 11 (lum 151, 49% bright), taxi frame 22 (lum
+135, 34% bright) and goal frame 16 (lum 133).
+Feathered bright-pixel masks blend only the glare
+pixels toward warm tones at scaled own luminance
+(alpha kept, fringe untouched): taxi stays the
+yellowest, brightest car, pond stays bright water/
+ice, goal net stays pink.  No layout or motif
+change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -414,6 +432,7 @@ MARKER27 = ("rootring_visual_debts_v27", "v27-2026-12-26")
 MARKER28 = ("rootring_visual_debts_v28", "v28-2026-12-26")
 MARKER29 = ("rootring_visual_debts_v29", "v29-2026-12-26")
 MARKER30 = ("rootring_visual_debts_v30", "v30-2026-12-26")
+MARKER31 = ("rootring_visual_debts_v31", "v31-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2898,6 +2917,57 @@ def fix_city_v30(winter=False):
              else "calmed, roof details barked"))
 
 
+# ------------------------------------------------------------ v31 pass
+def fix_iso_city_v31(winter=False):
+    """Park-extras/cars iso frames 11/16/22 -- v31 (see
+    module docstring).  The row 10/11 floor fields are
+    already the calmed row-5 stamp; only the glare
+    pixels of the pond, soccer goal and taxi frames
+    blend toward warm tones at scaled own luminance,
+    alpha-weighted so the decontaminated fringe and
+    the object silhouettes stay."""
+    path = "sprites/winter/iso/city.png" if winter \
+        else "sprites/iso/city.png"
+    im, info = load(path)
+    if info.get(MARKER31[0]) == MARKER31[1] \
+            and "--force" not in sys.argv:
+        print(path, "v31 already done")
+        return
+    arr = np.array(im).astype(float)
+    # frame -> (thresh, span, weight, scale, gain):
+    # taxi paint, goal net, pond rim/ice.
+    frames = {
+        11: (130, 45, 0.60, 0.84,
+             np.array([1.03, 1.00, 0.96])),
+        16: (120, 45, 0.50, 0.88,
+             np.array([1.03, 0.99, 0.95])),
+        22: (120, 45, 0.55, 0.86,
+             np.array([1.04, 0.99, 0.92])),
+    } if winter else {
+        11: (120, 45, 0.55, 0.86,
+             np.array([1.03, 0.99, 0.95])),
+        16: (110, 40, 0.55, 0.86,
+             np.array([1.04, 0.98, 0.92])),
+        22: (105, 45, 0.65, 0.82,
+             np.array([1.06, 0.99, 0.84])),
+    }
+    for frame, (thresh, span, weight, scale, gain) \
+            in frames.items():
+        fx, fy = frame % 6, frame // 6
+        t = arr[fy * 128:(fy + 1) * 128,
+                fx * 128:(fx + 1) * 128]
+        rgb = t[..., :3].copy()
+        lt = lum(rgb)
+        w = np.clip((lt - thresh) / span, 0, 1) \
+            * weight * (t[..., 3] / 255.0)
+        target = lt[..., None] * scale * gain
+        t[..., :3] = np.clip(
+            rgb * (1 - w[..., None])
+            + target * w[..., None], 0, 255)
+    _save_marked(arr, path, info, MARKER31)
+    print(path, "v31 pond/goal/taxi glare calmed")
+
+
 def check():
     ok = True
 
@@ -3796,6 +3866,50 @@ def check():
                    f"city v30 summer helipad bright "
                    f"{bright30:.3f} lum "
                    f"{lum(heli30).mean():.0f}")
+    # v31: row 10/11 floor fields are the calmed row-5
+    # stamp (summer row 11 identical, winter warm), and
+    # the pond/goal/taxi iso frames must not glare
+    # against their family while keeping identity.
+    expect(np.array_equal(tile(c, 0, 11), tile(c, 0, 5))
+           and np.array_equal(tile(c, 8, 11),
+                              tile(c, 8, 5)),
+           "city v31 summer cars row is row-5 stamp")
+    for row31 in (10, 11):
+        mean31 = np.concatenate(
+            [tile(wc, x, row31)[..., :3]
+             for x in range(9)], axis=1).mean(axis=(0, 1))
+        expect(mean31[0] >= mean31[1] - 1
+               and mean31[1] >= mean31[2],
+               f"city v31 winter row {row31} warm "
+               f"mean {mean31}")
+    for name31, path31 in (
+            ("summer", "sprites/iso/city.png"),
+            ("winter", "sprites/winter/iso/city.png")):
+        iso31, _ = load(path31)
+        a31 = np.array(iso31).astype(float)
+        for frame31, lum31, bright31 in (
+                (11, 112 if name31 == "summer" else 145,
+                 0.06 if name31 == "summer" else 0.40),
+                (16, 113 if name31 == "summer" else 132,
+                 0.09 if name31 == "summer" else 0.19),
+                (22, 110 if name31 == "summer" else 132,
+                 0.08 if name31 == "summer" else 0.32)):
+            fx31, fy31 = frame31 % 6, frame31 // 6
+            t31 = a31[fy31 * 128:(fy31 + 1) * 128,
+                      fx31 * 128:(fx31 + 1) * 128]
+            rgb31 = t31[..., :3][t31[..., 3] > 128]
+            mean31 = rgb31.mean(axis=0)
+            expect(lum(rgb31).mean() < lum31
+                   and float((lum(rgb31) > 170).mean())
+                   < bright31,
+                   f"iso v31 {name31} frame {frame31} "
+                   f"lum {lum(rgb31).mean():.0f} bright "
+                   f"{float((lum(rgb31) > 170).mean()):.3f}")
+            if frame31 == 22:
+                expect(mean31[0] > mean31[1] + 25
+                       and mean31[1] > mean31[2] + 35,
+                       f"iso v31 {name31} taxi yellow "
+                       f"mean {mean31}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -3853,6 +3967,8 @@ def main():
     fix_city_v29(winter=True)
     fix_city_v30(winter=False)
     fix_city_v30(winter=True)
+    fix_iso_city_v31(winter=False)
+    fix_iso_city_v31(winter=True)
     return check()
 
 
