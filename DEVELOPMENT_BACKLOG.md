@@ -16,6 +16,33 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v26 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v26 pass): after v25
+  the city overview was ruled by the rust-amber roof
+  rows 1 and 4 (summer mean 104/64/38 and 108/68/37,
+  sat 0.633/0.662 -- far above moss row 2 sat 0.51,
+  park 0.47, bark row 0 0.37, slate 0.15; winter
+  0.452/0.532 against 0.06-0.20 elsewhere).  Both rows
+  blend pointwise toward a warm bark tone at their own
+  luminance: summer 89/67/47 and 93/71/49, sat
+  0.468/0.476; winter 85/69/58 and 92/75/60, sat
+  0.316/0.348 -- still the warmest roofs, distinct
+  from moss/slate, texture std and mean lum kept.
+  Regressions in solid_outline_weapon_test + tool
+  --check OK; run_all ALL TESTS PASS; frames
+  2400x1080 city_overview/city_avenue before/after +
+  row crops checked by eye (tools/screenshots/
+  rootring-visual-debts26-city.jpg).  Push of v25 and
+  v26 blocked by connection reset to GitHub; commits
+  local ahead of origin/main, patches in
+  hidden_files/visual-debts26-1029/.  Not published;
+  morning build carries it.  Next: push v25+v26 first
+  when the GitHub route works; #1/#4 wait for the
+  PostHog read key, #2 elites stopped, music 6.2 MB
+  ogg owner decision; next visual audit -- tan plaza /
+  shopfront row 7 (brightest warm field, mean
+  128/111/90) and moss row 2 sat 0.51 in the overview.
+
 - Visual debts v25 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v25 pass): the city
   overview frame was ruled by two colour fields --

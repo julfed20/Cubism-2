@@ -274,6 +274,17 @@ toward warm stone-grey (still distinct from moss row 2
 and amber row 4), winter snow park desaturated a step
 (sat 0.21 -> 0.18).  No layout or motif change.
 
+v26 (2026-12-26): after v25 the overview was ruled by
+the rust-amber roof rows 1 and 4 (summer mean 104/64/38
+and 108/68/37, sat 0.63/0.66 -- far above every other
+field: moss row 2 sat 0.51, park 0.47, bark row 0 0.37,
+slate 0.15; winter 0.45/0.53 against 0.06-0.20 elsewhere).
+Both rows blend pointwise toward a warm bark tone at
+their own luminance (summer sat ~0.47, winter ~0.33):
+still the warmest roofs and distinct from moss/slate,
+no longer rust-orange slabs.  Texture, parapets and
+mean luminance stay; no layout or motif change.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -317,6 +328,7 @@ MARKER22 = ("rootring_visual_debts_v22", "v22-2026-12-26")
 MARKER23 = ("rootring_visual_debts_v23", "v23-2026-12-26")
 MARKER24 = ("rootring_visual_debts_v24", "v24-2026-12-26")
 MARKER25 = ("rootring_visual_debts_v25", "v25-2026-12-26")
+MARKER26 = ("rootring_visual_debts_v26", "v26-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -2529,6 +2541,34 @@ def fix_city_v25(winter=False):
     print(path, "v25 park meadow, slate warmed")
 
 
+# ------------------------------------------------------------ v26 pass
+def fix_city_v26(winter=False):
+    """Rust-amber roof rows 1 and 4 -- v26 (see module
+    docstring).  Pointwise blend toward a warm bark tone
+    at the pixel's own luminance, so texture, parapets
+    and value steps stay; only the rust saturation that
+    ruled the overview frame calms down."""
+    path = "sprites/winter/city_tiles.png" if winter \
+        else "sprites/city_tiles.png"
+    im, info = load(path)
+    if info.get(MARKER26[0]) == MARKER26[1] \
+            and "--force" not in sys.argv:
+        print(path, "v26 already done")
+        return
+    arr = np.array(im).astype(float)
+    gain, weight = (np.array([1.10, 0.98, 0.85]), 0.65) \
+        if winter else (np.array([1.16, 0.95, 0.70]), 0.75)
+    for row in (1, 4):
+        for tx in range(9):
+            t = tile(arr, tx, row)
+            rgb = t[..., :3].copy()
+            target = lum(rgb)[..., None] * gain
+            t[..., :3] = np.clip(
+                rgb * (1 - weight) + target * weight, 0, 255)
+    _save_marked(arr, path, info, MARKER26)
+    print(path, "v26 amber roofs barked")
+
+
 def check():
     ok = True
 
@@ -3208,6 +3248,34 @@ def check():
         expect(72 < lum(slate25).mean() < 90,
                f"city v25 {name25} slate mean lum "
                f"{lum(slate25).mean():.0f}")
+
+    # v26: amber roof rows 1/4 must not be rust slabs
+    # (sat down to the family of the other fields, still
+    # warm R>G>B and distinct from moss row 2 / slate
+    # row 3); texture and mean luminance kept.
+    for name26, arr26 in (("summer", c), ("winter", wc)):
+        for row26 in (1, 4):
+            amber26 = np.concatenate(
+                [tile(arr26, x, row26)[..., :3]
+                 for x in range(9)], axis=1)
+            mx26 = amber26.max(-1)
+            sat26 = float(((mx26 - amber26.min(-1))
+                           / np.maximum(mx26, 1)).mean())
+            mean26 = amber26.mean(axis=(0, 1))
+            expect(sat26 < (0.38 if name26 == "winter"
+                            else 0.50),
+                   f"city v26 {name26} row {row26} "
+                   f"amber sat {sat26:.3f}")
+            expect(mean26[0] > mean26[1] + 12
+                   and mean26[1] > mean26[2] + 8,
+                   f"city v26 {name26} row {row26} "
+                   f"warm mean {mean26}")
+            expect(lum(amber26).std() > 5,
+                   f"city v26 {name26} row {row26} "
+                   f"texture std {lum(amber26).std():.1f}")
+            expect(62 < lum(amber26).mean() < 88,
+                   f"city v26 {name26} row {row26} "
+                   f"mean lum {lum(amber26).mean():.0f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -3255,6 +3323,8 @@ def main():
     fix_city_v24(winter=True)
     fix_city_v25(winter=False)
     fix_city_v25(winter=True)
+    fix_city_v26(winter=False)
+    fix_city_v26(winter=True)
     return check()
 
 

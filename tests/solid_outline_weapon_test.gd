@@ -1320,6 +1320,45 @@ func _run() -> void:
 			"city v25 slate purple %d mean %s std %f"
 			% [slate_purple_v25, slate_mean_v25, slate_std_v25])
 
+	# Visual debts v26 2026-12-26: rust-amber roof rows
+	# 1 and 4 ruled the city overview (summer sat
+	# 0.63/0.66 vs moss 0.51, park 0.47, bark 0.37;
+	# winter 0.45/0.53 vs 0.06-0.20 elsewhere).  They
+	# must stay the warmest roofs, not rust slabs.
+	for amber_img_v26: Image in [city_img, winter_city_img]:
+		var amber_winter_v26 := amber_img_v26 == winter_city_img
+		for amber_row_v26: int in [1, 4]:
+			var amber_sat_v26 := 0.0
+			var amber_mean_v26 := Color(0, 0, 0)
+			var amber_total_v26 := 0.0
+			var amber_sq_v26 := 0.0
+			for y in range(50):
+				for x in range(450):
+					var c := amber_img_v26.get_pixel(
+							x, amber_row_v26 * 50 + y)
+					amber_mean_v26 += c
+					var mx := maxf(c.r, maxf(c.g, c.b))
+					var mn := minf(c.r, minf(c.g, c.b))
+					amber_sat_v26 += (mx - mn) / maxf(mx, 0.004)
+					var v := 0.299 * c.r + 0.587 * c.g \
+							+ 0.114 * c.b
+					amber_total_v26 += v
+					amber_sq_v26 += v * v
+			amber_mean_v26 /= 22500.0
+			var amber_std_v26 := sqrt(maxf(
+				amber_sq_v26 / 22500.0
+				- pow(amber_total_v26 / 22500.0, 2.0), 0.0))
+			_check(amber_sat_v26 / 22500.0
+						< (0.38 if amber_winter_v26 else 0.50)
+						and amber_mean_v26.r > amber_mean_v26.g + 0.047
+						and amber_mean_v26.g > amber_mean_v26.b + 0.031
+						and amber_std_v26 > 0.019
+						and amber_total_v26 / 22500.0 > 0.24
+						and amber_total_v26 / 22500.0 < 0.35,
+					"city v26 row %d amber sat %f mean %s std %f"
+					% [amber_row_v26, amber_sat_v26 / 22500.0,
+						amber_mean_v26, amber_std_v26])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as
