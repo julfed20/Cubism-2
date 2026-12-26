@@ -497,6 +497,27 @@ and tinted to shadow snow (shape kept, bright
 < 2%), (3,8) toned to lum ~88, still the marked
 bay.  No layout/motif change.
 
+v39 (2026-12-26): icon audit -- perk/item/weapon
+sprites against each other.  Byte-identical
+duplicates: tar_trail == armor_nova (acorn burst),
+portal_blast == portal_dash (green swirl),
+combat_helmet == miner_helmet (warm stump);
+field_bargain was a flat vector price tag, the
+only non-medallion perk card; noise_lure copied
+the red magnet and pulse_beacon the green portal.
+Stray sheet fragments floated beside pistol
+(286 px), shotgun (338), smg, sentry_tower
+(1220, crystals off-centre), tar_bomb (coin
+slice + sliver) and the ammo icons (top slivers).
+Fixes composite/recolour only from in-style
+donors: field_bargain = wooden ring + amber
+coins + green bargain arc, tar_trail = ring +
+tar bomb over a glossy tar smear, portal_blast
+swirl hue-shifted violet (its card colour),
+pulse_beacon teal, noise_lure magnet amber,
+combat_helmet steel blue-grey; fragments erased
+(sentry/tar_bomb recentred, weapons keep grip).
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -553,6 +574,7 @@ MARKER35 = ("rootring_visual_debts_v35", "v35-2026-12-26")
 MARKER36 = ("rootring_visual_debts_v36", "v36-2026-12-26")
 MARKER37 = ("rootring_visual_debts_v37", "v37-2026-12-26")
 MARKER38 = ("rootring_visual_debts_v38", "v38-2026-12-26")
+MARKER39 = ("rootring_visual_debts_v39", "v39-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3428,6 +3450,158 @@ def fix_city_winter_v38():
     _save_marked(arr, path, info, MARKER38)
     print(path, "v38 winter city mesh/bay toned")
 
+def _icon_clean(im, recenter=False):
+    """Keep the largest alpha component (erase stray
+    sheet fragments); optionally recentre it."""
+    arr = np.array(im).copy()
+    lab, n = ndimage.label(arr[..., 3] > 16)
+    if n > 1:
+        sizes = [(lab == i).sum() for i in range(1, n + 1)]
+        arr[lab != 1 + int(np.argmax(sizes))] = 0
+    out = Image.fromarray(arr, "RGBA")
+    if recenter:
+        crop = out.crop(out.getchannel("A").getbbox())
+        canvas = Image.new("RGBA", out.size, (0, 0, 0, 0))
+        canvas.paste(crop, ((out.width - crop.width) // 2,
+                            (out.height - crop.height) // 2), crop)
+        out = canvas
+    return out
+
+
+def _ring_base():
+    """Empty wooden medallion: filler_coins ring
+    annulus over a dark radial-gradient disc."""
+    src, _ = load("sprites/ui/perks/filler_coins.png")
+    arr = np.array(src).astype(float)
+    yy, xx = np.mgrid[0:128, 0:128]
+    r = np.hypot(xx - 63.5, yy - 63.5)
+    noise = ndimage.gaussian_filter(
+        np.random.default_rng(7).normal(0, 1, (128, 128)), 2)
+    t = np.clip(r / 52, 0, 1)[..., None]
+    col = np.array([52, 32, 19])[None, None, :] * (1 - t * 0.45) \
+        + np.array([30, 18, 11])[None, None, :] * (t * 0.45)
+    base = np.zeros((128, 128, 4))
+    base[..., :3] = col + noise[..., None] * 5
+    base[..., 3] = 255
+    m = np.clip((r - 43) / 5, 0, 1)[..., None]
+    out = base * (1 - m) + arr * m
+    out[r > 63] = 0
+    return Image.fromarray(
+        np.clip(out, 0, 255).astype(np.uint8), "RGBA")
+
+
+def _paste_center(base, motif, size, cy=64, cx=64):
+    m = motif.copy()
+    m.thumbnail((size, size), Image.LANCZOS)
+    base.paste(m, (cx - m.width // 2, cy - m.height // 2), m)
+    return base
+
+
+def _hue_rotate(im, degrees, sat_min, r_max, center):
+    """Rotate hue of saturated px inside a disc
+    (HSV via the _hue_sat convention, degrees)."""
+    import colorsys
+    arr = np.array(im).astype(float) / 255.0
+    yy, xx = np.mgrid[0:arr.shape[0], 0:arr.shape[1]]
+    r = np.hypot(xx - center[0], yy - center[1])
+    out = arr.copy()
+    ys, xs = np.where((arr[..., 3] > 0.05) & (r <= r_max))
+    for y, x in zip(ys, xs):
+        h, sat, v = colorsys.rgb_to_hsv(*arr[y, x, :3])
+        if sat < sat_min:
+            continue
+        out[y, x, :3] = colorsys.hsv_to_rgb(
+            (h + degrees / 360.0) % 1.0, sat, v)
+    return Image.fromarray(
+        (np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA")
+
+
+def fix_icons_v39():
+    """Perk/item/weapon icon duplicates, flat-vector
+    outlier and stray sheet fragments (see module
+    docstring v39).  Donors are untouched siblings,
+    so --force rebuilds deterministically."""
+    from PIL import ImageDraw, ImageFilter
+    targets = ["sprites/ui/perks/field_bargain.png",
+               "sprites/ui/perks/tar_trail.png",
+               "sprites/ui/perks/portal_blast.png",
+               "sprites/items/pulse_beacon.png",
+               "sprites/items/noise_lure.png",
+               "sprites/items/combat_helmet.png"]
+    _, info = load(targets[0])
+    if info.get(MARKER39[0]) == MARKER39[1] \
+            and "--force" not in sys.argv:
+        print("icons v39 already done")
+        return
+    coin_im, _ = load("sprites/items/coin.png")
+    coin = _icon_clean(coin_im)
+    fb = _ring_base()
+    _paste_center(fb, coin, 58, cy=42, cx=44)
+    _paste_center(fb, coin, 104, cy=70, cx=62)
+    _paste_center(fb, coin, 60, cy=94, cx=98)
+    ov = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    ImageDraw.Draw(ov).arc([14, 14, 114, 114], start=95,
+                           end=205, fill=(120, 220, 90, 200),
+                           width=6)
+    fb = Image.alpha_composite(
+        fb, ov.filter(ImageFilter.GaussianBlur(2)))
+    bomb_im, _ = load("sprites/items/tar_bomb.png")
+    bomb = _icon_clean(bomb_im, recenter=True)
+    tt = _ring_base()
+    d = ImageDraw.Draw(tt)
+    for box, c in (((16, 90, 112, 118), (24, 14, 9, 255)),
+                   ((24, 84, 58, 104), (24, 14, 9, 255)),
+                   ((72, 86, 108, 106), (24, 14, 9, 255)),
+                   ((28, 94, 98, 112), (48, 29, 15, 255)),
+                   ((42, 97, 76, 107), (92, 58, 28, 255))):
+        d.ellipse(list(box), fill=c)
+    d.ellipse([54, 100, 68, 105], fill=(150, 104, 54, 255))
+    _paste_center(tt, bomb, 100, cy=54)
+    dash, _ = load("sprites/ui/perks/portal_dash.png")
+    blast = _hue_rotate(dash, 169, 0.18, 47, (63.5, 63.5))
+    pulse = _hue_rotate(dash.resize((96, 96), Image.LANCZOS),
+                        83, 0.12, 36, (47.5, 47.5))
+    magnet, _ = load("sprites/ui/perks/magnet_greed.png")
+    lure = magnet.resize((96, 96), Image.LANCZOS)
+    # red magnet -> amber: rotate red hues only
+    import colorsys
+    arr = np.array(lure).astype(float) / 255.0
+    out = arr.copy()
+    ys, xs = np.where(arr[..., 3] > 0.05)
+    for y, x in zip(ys, xs):
+        h, sat, v = colorsys.rgb_to_hsv(*arr[y, x, :3])
+        if sat > 0.35 and (h < 0.04 or h > 0.96):
+            out[y, x, :3] = colorsys.hsv_to_rgb(
+                (h + 0.09) % 1.0, sat, v)
+    lure = Image.fromarray(
+        (np.clip(out, 0, 1) * 255).astype(np.uint8), "RGBA")
+    miner, _ = load("sprites/items/miner_helmet.png")
+    ch = np.array(miner).astype(float)
+    lt = lum(ch[..., :3])[..., None]
+    steel = lt * np.array([0.82, 0.92, 1.05])[None, None, :]
+    ch[..., :3] = ch[..., :3] * 0.35 + steel * 0.65
+    combat = Image.fromarray(
+        np.clip(ch, 0, 255).astype(np.uint8), "RGBA")
+    for im, path in ((fb, targets[0]), (tt, targets[1]),
+                     (blast, targets[2]), (pulse, targets[3]),
+                     (lure, targets[4]), (combat, targets[5])):
+        _, old = load(path)
+        _save_marked(np.array(im).astype(float), path, old,
+                     MARKER39)
+    for path, rec in (("sprites/weapons/pistol.png", False),
+                      ("sprites/weapons/shotgun.png", False),
+                      ("sprites/weapons/smg.png", False),
+                      ("sprites/items/sentry_tower.png", True),
+                      ("sprites/items/tar_bomb.png", True),
+                      ("sprites/items/ammo_rifle.png", False),
+                      ("sprites/items/ammo_shotgun.png", False),
+                      ("sprites/items/ammo_smg.png", False)):
+        im, old = load(path)
+        _save_marked(
+            np.array(_icon_clean(im, rec)).astype(float),
+            path, old, MARKER39)
+    print("icons v39 duplicates/fragments fixed")
+
 
 def check():
     ok = True
@@ -4540,6 +4714,61 @@ def check():
                f"({tx38},{ty38}) lum {lt38.mean():.0f} "
                f"bright {bright38:.3f} "
                f"std {lt38.std():.0f}")
+    # v39: perk/item/weapon icons must not duplicate
+    # each other, field_bargain must be a medallion,
+    # no stray sheet fragments beside weapons/items.
+    def _icon_arr(path):
+        im, _ = load(path)
+        return np.array(im).astype(float)
+    pairs39 = (("sprites/ui/perks/tar_trail.png",
+                "sprites/ui/perks/armor_nova.png"),
+               ("sprites/ui/perks/portal_blast.png",
+                "sprites/ui/perks/portal_dash.png"),
+               ("sprites/items/combat_helmet.png",
+                "sprites/items/miner_helmet.png"),
+               ("sprites/items/noise_lure.png",
+                "sprites/ui/perks/magnet_greed.png"),
+               ("sprites/items/pulse_beacon.png",
+                "sprites/ui/perks/portal_dash.png"),
+               ("sprites/ui/perks/field_bargain.png",
+                "sprites/ui/perks/filler_coins.png"))
+    for a39, b39 in pairs39:
+        aa, bb = _icon_arr(a39), _icon_arr(b39)
+        if aa.shape != bb.shape:
+            bb = np.array(Image.fromarray(
+                bb.astype(np.uint8), "RGBA").resize(
+                (aa.shape[1], aa.shape[0]),
+                Image.LANCZOS)).astype(float)
+        both39 = (aa[..., 3] > 128) & (bb[..., 3] > 128)
+        changed39 = float((np.abs(
+            aa[..., :3] - bb[..., :3]).max(-1)[both39]
+            > 40).mean())
+        expect(changed39 > 0.04,
+               f"icon v39 {a39} vs {b39} "
+               f"changed {changed39:.3f}")
+    fb39 = _icon_arr("sprites/ui/perks/field_bargain.png")
+    yy39, xx39 = np.mgrid[0:128, 0:128]
+    ring39 = (np.hypot(xx39 - 63.5, yy39 - 63.5) > 50) \
+        & (fb39[..., 3] > 128)
+    expect(float(fb39[..., 3][ring39].mean()) > 200
+           and lum(fb39[..., :3][ring39]).std() > 12,
+           "icon v39 field_bargain medallion ring textured")
+    for path39 in ("sprites/weapons/pistol.png",
+                   "sprites/weapons/shotgun.png",
+                   "sprites/weapons/smg.png",
+                   "sprites/items/sentry_tower.png",
+                   "sprites/items/tar_bomb.png",
+                   "sprites/items/ammo_rifle.png",
+                   "sprites/items/ammo_shotgun.png",
+                   "sprites/items/ammo_smg.png"):
+        a39 = _icon_arr(path39)
+        lab39, n39 = ndimage.label(a39[..., 3] > 16)
+        sizes39 = sorted(((lab39 == i).sum()
+                           for i in range(1, n39 + 1)),
+                          reverse=True)
+        stray39 = sizes39[1] if len(sizes39) > 1 else 0
+        expect(stray39 < 20,
+               f"icon v39 {path39} stray fragment {stray39}px")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -4607,6 +4836,7 @@ def main():
     fix_desert_v36()
     fix_city_v37()
     fix_city_winter_v38()
+    fix_icons_v39()
     return check()
 
 

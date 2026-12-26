@@ -31,16 +31,17 @@ var throw_velocity: Vector2 = Vector2.ZERO
 # nearest living player so kills pay out without pixel-hunting pickups.
 const COIN_MAGNET_RADIUS: float = 175.0
 const COIN_MAGNET_MAX_SPEED: float = 560.0
-# Ground-loot scale per weapon. The art canvases differ (pistol 32x16,
-# SMG 50x25, shotgun/rifle 40x16) and the hero is ~50x63 px on screen,
-# so one shared scale made the SMG ~96 px wide on the ground — bigger
-# than the hero — and the rifle/shotgun ~76 px sticks. These scales
-# keep every dropped gun shorter than the hero is tall, in logical
-# order pistol < SMG < shotgun < rifle, close to the in-hand size
-# (scale 1.0) but still readable on grass.
+# Ground-loot scale per weapon. The art canvases differ and the hero
+# is ~50x63 px on screen, so one shared scale made the SMG ~96 px
+# wide on the ground — bigger than the hero. These scales keep every
+# dropped gun shorter than the hero is tall, in logical order
+# pistol < SMG < shotgun < rifle, readable on grass. Retuned
+# 2026-12-26 (visual debts v39): stray sheet fragments beside the
+# pistol/shotgun/SMG art inflated their used rects (76/92/92 px);
+# clean art is 55/82/68 px wide, so scales follow the real bodies.
 const WEAPON_GROUND_SCALES: Dictionary = {
-	"pistol": 0.5,
-	"smg": 0.5,
+	"pistol": 0.6,
+	"smg": 0.44,
 	"shotgun": 0.58,
 	"rifle": 0.58,
 }

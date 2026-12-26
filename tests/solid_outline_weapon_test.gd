@@ -2101,6 +2101,60 @@ func _run() -> void:
 				% [v38_tile, v38_mean * 255.0,
 					float(v38_bright) / 2500.0])
 
+	# Visual debts v39 2026-12-26: perk/item icons
+	# duplicated each other byte-for-byte (tar_trail
+	# == armor_nova, portal_blast == portal_dash,
+	# combat_helmet == miner_helmet), field_bargain
+	# was a flat vector tag among wooden medallions,
+	# and stray sheet fragments floated beside the
+	# pistol/shotgun/smg/sentry/tar_bomb/ammo sprites.
+	# Pairs must differ on >4% of opaque px and the
+	# old fragment zones must stay transparent.
+	for v39_pair: Array in [
+			["tar_trail", "armor_nova"],
+			["portal_blast", "portal_dash"]]:
+		var v39_a: Image = (load("res://sprites/ui/perks/"
+				+ v39_pair[0] + ".png") as Texture2D).get_image()
+		var v39_b: Image = (load("res://sprites/ui/perks/"
+				+ v39_pair[1] + ".png") as Texture2D).get_image()
+		if v39_a.is_compressed():
+			v39_a.decompress()
+		if v39_b.is_compressed():
+			v39_b.decompress()
+		var v39_both := 0
+		var v39_changed := 0
+		for y in range(128):
+			for x in range(128):
+				var ca := v39_a.get_pixel(x, y)
+				var cb := v39_b.get_pixel(x, y)
+				if ca.a > 0.5 and cb.a > 0.5:
+					v39_both += 1
+					if maxf(absf(ca.r - cb.r),
+							maxf(absf(ca.g - cb.g),
+							absf(ca.b - cb.b))) > 0.157:
+						v39_changed += 1
+		_check(v39_both > 0
+				and float(v39_changed) / float(v39_both) > 0.04,
+				"icon v39 %s vs %s changed %f"
+				% [v39_pair[0], v39_pair[1],
+				float(v39_changed) / maxf(float(v39_both), 1.0)])
+	for v39_zone: Array in [
+			["res://sprites/weapons/pistol.png", 62, 0, 80, 48],
+			["res://sprites/weapons/shotgun.png", 76, 0, 96, 56],
+			["res://sprites/items/tar_bomb.png", 0, 40, 14, 96],
+			["res://sprites/items/sentry_tower.png", 0, 0, 12, 96]]:
+		var v39_img: Image = (load(v39_zone[0])
+				as Texture2D).get_image()
+		if v39_img.is_compressed():
+			v39_img.decompress()
+		var v39_alpha := 0.0
+		for y in range(int(v39_zone[2]), int(v39_zone[4])):
+			for x in range(int(v39_zone[1]), int(v39_zone[3])):
+				v39_alpha += v39_img.get_pixel(x, y).a
+		_check(v39_alpha < 4.0,
+				"icon v39 %s fragment zone alpha %f"
+				% [v39_zone[0], v39_alpha])
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

@@ -16,6 +16,36 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v39 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v39 pass): icon audit
+  of perk/item/weapon sprites.  Byte-identical
+  duplicates: tar_trail == armor_nova (acorn burst),
+  portal_blast == portal_dash (green swirl),
+  combat_helmet == miner_helmet; field_bargain was a
+  flat vector price tag, the only non-medallion perk
+  card; noise_lure copied the red magnet, pulse_beacon
+  the green portal.  Stray sheet fragments floated
+  beside pistol/shotgun/smg/sentry_tower/tar_bomb and
+  the ammo icons.  Fixed from in-style donors only:
+  field_bargain = wooden ring + amber coins + green
+  bargain arc, tar_trail = ring + tar bomb over a
+  glossy tar smear, portal_blast swirl violet (card
+  colour), pulse_beacon teal, noise_lure magnet amber,
+  combat_helmet steel blue-grey; fragments erased,
+  sentry/tar_bomb recentred, weapon ground-loot scales
+  retuned to the clean art rects (pickup.gd).
+  Regressions in solid_outline_weapon_test + tool
+  --check OK (558 checks), import + run_all ALL TESTS
+  PASS (heavy.lock taken/released), before/after sheet
+  checked by eye (tools/screenshots/
+  rootring-visual-debts39-icons.jpg).  Push debt v38
+  found closed at lane start (7688750 in remote main,
+  CI bump 1.0.131).  Not published; morning build
+  carries it.  Next: #1/#4 wait for the PostHog read
+  key, #2 elites stopped, music 6.2 MB ogg owner
+  decision; next visual audit -- entity/hero/effect
+  sprites and menu/mode cards, same method.
+
 - Visual debts v38 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v38 pass): audit of
   winter island/city structure tiles against shadow
