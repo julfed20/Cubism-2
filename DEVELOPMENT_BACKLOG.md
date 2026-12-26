@@ -16,6 +16,39 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v40 2026-12-26 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v40 pass): entity/
+  hero/effect sprites and menu/mode cards audit.
+  Winter runner/spitter sheets were byte-identical
+  summer copies (no Santa hats, unlike winter
+  zombie/hero/boss; the winter generator derives
+  them from the normal zombie with a tint, losing
+  their silhouettes) -- hats painted onto the real
+  frames, face-cavity anchor, generator draw_hat
+  styles, death squash.  Portal sheet held five
+  poses in a 4-column grid (neighbour slivers in
+  every frame, explosion clipped by the sheet
+  edge); four poses recentred in their 256 cells.
+  rootring_logo stray right-edge line erased; the
+  snow menu_logo was shown all year -- menu logo
+  is seasonal now (clean logo summer, snow logo
+  winter, menu_background.gd).  Summer Classic
+  card front koryagi wore Santa hats -- moss caps
+  now, red mushrooms untouched.  Known remaining,
+  needs generated art not a recolour: boss_throw
+  == boss_bat byte-identical (throw plays the bat
+  swing), menu hero outfit (blue cap/orange
+  hoodie) differs from the in-game hero.
+  Regressions in solid_outline_weapon_test + tool
+  --check OK, before/after sheet checked by eye
+  (tools/screenshots/
+  rootring-visual-debts40-entities.jpg).  Not
+  published; morning build carries it.  Next:
+  #1/#4 wait for the PostHog read key, #2 elites
+  stopped, music 6.2 MB ogg owner decision;
+  boss_throw/menu-hero generated art when the
+  studio route is available.
+
 - Visual debts v39 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v39 pass): icon audit
   of perk/item/weapon sprites.  Byte-identical

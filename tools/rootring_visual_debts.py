@@ -518,6 +518,32 @@ pulse_beacon teal, noise_lure magnet amber,
 combat_helmet steel blue-grey; fragments erased
 (sentry/tar_bomb recentred, weapons keep grip).
 
+v40 (2026-12-26): entity/hero/effect sprites and
+menu/mode cards audit, same method.  Winter
+runner/spitter sheets were byte-identical copies
+of the summer sheets (no Santa hats, unlike the
+winter zombie/hero/boss) -- the winter generator
+derives them from the normal zombie with a tint,
+losing their distinct silhouettes, so hats are
+painted onto the real runner/spitter frames here
+(face-cavity anchor, generator draw_hat styles).
+The portal sheet held five poses in a 4-column
+grid: every frame showed a sliver of its neighbour
+and the fifth pose (explosion) was clipped by the
+sheet edge; the four portal poses are recentred
+in their 256 cells.  rootring_logo carried a stray
+vertical line at its right edge; the snow-covered
+menu_logo was shown all year -- menu now uses the
+clean logo in summer, snow logo in winter.  The
+summer Classic mode card had Santa hats on the
+front koryagi; they are moss caps now (red
+mushrooms elsewhere on the card untouched).
+Known remaining: boss_throw == boss_bat byte-
+identical (throw plays the bat swing) and the
+menu hero outfit (blue cap/orange hoodie) differs
+from the in-game hero -- both need generated art,
+not a recolour.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -575,6 +601,7 @@ MARKER36 = ("rootring_visual_debts_v36", "v36-2026-12-26")
 MARKER37 = ("rootring_visual_debts_v37", "v37-2026-12-26")
 MARKER38 = ("rootring_visual_debts_v38", "v38-2026-12-26")
 MARKER39 = ("rootring_visual_debts_v39", "v39-2026-12-26")
+MARKER40 = ("rootring_visual_debts_v40", "v40-2026-12-26")
 rng = np.random.default_rng(20261225)
 
 
@@ -3603,6 +3630,121 @@ def fix_icons_v39():
     print("icons v39 duplicates/fragments fixed")
 
 
+def _face_cavity(frame):
+    """Dark face cavity of a koryaga frame (upper half):
+    (cx, top) or None.  Anchor for the winter hat."""
+    a = np.array(frame).astype(float)
+    lumv = 0.299 * a[..., 0] + 0.587 * a[..., 1] \
+        + 0.114 * a[..., 2]
+    mask = (lumv < 35) & (a[..., 3] > 10)
+    mask[frame.height // 2:, :] = False
+    lab, n = ndimage.label(mask)
+    if n == 0:
+        return None
+    sizes = [(lab == i).sum() for i in range(1, n + 1)]
+    i = int(np.argmax(sizes)) + 1
+    if sizes[i - 1] < 25:
+        return None
+    ys, xs = np.where(lab == i)
+    return (xs.min() + xs.max()) / 2.0, float(ys.min())
+
+
+def fix_entities_v40():
+    """Winter runner/spitter hats, portal sheet
+    alignment, logo stray line, summer Classic card
+    Santa hats (see module docstring v40)."""
+    portal_path = "sprites/effects/portal_animation.png"
+    _, info = load(portal_path)
+    if info.get(MARKER40[0]) == MARKER40[1] \
+            and "--force" not in sys.argv:
+        print("entities v40 already done")
+        return
+    # 1. Winter runner/spitter: paint Santa hats onto
+    # the real frames (summer art is the donor; the
+    # winter files were byte-identical summer copies).
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "winter_chars",
+        ROOT / "tools" / "generate_winter_character_sprites.py")
+    winter_chars = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(winter_chars)
+    for style in ("runner", "spitter"):
+        for anim in ("idle", "walk", "attack", "death"):
+            src, _ = load(f"sprites/zombie/{style}_{anim}.png")
+            out = Image.new("RGBA", src.size, (0, 0, 0, 0))
+            frames = src.width // 96
+            for i in range(frames):
+                frame = src.crop((i * 96, 0, (i + 1) * 96, 96))
+                anchor = _face_cavity(frame)
+                if anchor is not None:
+                    cx, top = anchor
+                    squash = 1.0
+                    if anim == "death":
+                        squash = [1.0, 0.8, 0.55, 0.35, 0.2][i]
+                    winter_chars.draw_hat(
+                        frame, cx, brim_y=top - 1, half=12,
+                        crown_h=15 * squash + 1, tip_side=1,
+                        tip_drop=0.72 if style == "runner"
+                        else 0.55,
+                        sway=[0.0, 0.6, 1.0, 0.6, 0.0, 0.6][i % 6],
+                        squash=squash, seed=40 + i, style=style)
+                out.alpha_composite(frame, (i * 96, 0))
+            dst = f"sprites/winter/characters/{style}_{anim}.png"
+            _, dinfo = load(dst)
+            dinfo[MARKER40[0]] = MARKER40[1]
+            save(out, dst, dinfo)
+    # 2. Portal sheet: four poses recentred in the
+    # 256 grid the game slices (5th pose was clipped
+    # by the sheet edge and is dropped).
+    sheet, sinfo = load(portal_path)
+    ranges = [(20, 164), (253, 406), (439, 648), (683, 903)]
+    out = Image.new("RGBA", sheet.size, (0, 0, 0, 0))
+    for row in range(2):
+        for col, (x0, x1) in enumerate(ranges):
+            pose = sheet.crop((x0, row * 256, x1, (row + 1) * 256))
+            pose = pose.crop(pose.getchannel("A").getbbox())
+            out.alpha_composite(
+                pose,
+                (col * 256 + (256 - pose.width) // 2,
+                 row * 256 + (256 - pose.height) // 2))
+    sinfo[MARKER40[0]] = MARKER40[1]
+    save(out, portal_path, sinfo)
+    # 3. rootring_logo stray vertical line at the
+    # right edge (x >= 760, detached from the art).
+    logo, linfo = load("sprites/ui/rootring_logo.png")
+    arr = np.array(logo)
+    arr[:, 760:, 3] = 0
+    linfo[MARKER40[0]] = MARKER40[1]
+    save(Image.fromarray(arr, "RGBA"),
+         "sprites/ui/rootring_logo.png", linfo)
+    # 4. Summer Classic card: Santa hats on the front
+    # koryagi become moss caps (luminance kept, hue
+    # moved to moss; mushrooms outside the hat boxes
+    # are untouched).
+    card, cinfo = load("sprites/modes/classic.png")
+    a = np.array(card.convert("RGB")).astype(float)
+    for x0, y0, x1, y1 in ((146, 158, 190, 196),
+                           (330, 166, 376, 204),
+                           (366, 104, 402, 134)):
+        sub = a[y0:y1, x0:x1]
+        r, g, b = sub[..., 0], sub[..., 1], sub[..., 2]
+        lumv = 0.299 * r + 0.587 * g + 0.114 * b
+        red = (r > 100) & (r > g + 32) & (r > b + 22)
+        white = (lumv > 180) & (np.abs(r - g) < 30) \
+            & (np.abs(g - b) < 30)
+        sub[red] = np.stack([lumv[red] * 0.55,
+                             lumv[red] * 0.95,
+                             lumv[red] * 0.38], axis=1)
+        sub[white] = np.stack([lumv[white] * 0.62,
+                               lumv[white] * 0.78,
+                               lumv[white] * 0.45], axis=1)
+        a[y0:y1, x0:x1] = sub
+    cinfo[MARKER40[0]] = MARKER40[1]
+    save(Image.fromarray(a.astype(np.uint8), "RGB")
+         .convert("RGBA"), "sprites/modes/classic.png", cinfo)
+    print("entities v40 hats/portal/logo/card fixed")
+
+
 def check():
     ok = True
 
@@ -4769,6 +4911,38 @@ def check():
         stray39 = sizes39[1] if len(sizes39) > 1 else 0
         expect(stray39 < 20,
                f"icon v39 {path39} stray fragment {stray39}px")
+    # v40: winter runner/spitter differ from summer
+    # (hats), portal poses stay inside their cells,
+    # logo has no stray edge line, summer Classic
+    # card front hats are moss not Santa red.
+    for style40 in ("runner", "spitter"):
+        for anim40 in ("idle", "walk", "attack", "death"):
+            w40 = _icon_arr(
+                f"sprites/winter/characters/{style40}_{anim40}.png")
+            s40 = _icon_arr(f"sprites/zombie/{style40}_{anim40}.png")
+            diff40 = float((np.abs(w40 - s40).max(-1) > 40).mean())
+            expect(diff40 > 0.005,
+                   f"winter v40 {style40}_{anim40} "
+                   f"differs from summer {diff40:.3f}")
+    portal40 = _icon_arr("sprites/effects/portal_animation.png")
+    for col40 in range(4):
+        cell40 = portal40[:256, col40 * 256:(col40 + 1) * 256, 3]
+        edge40 = float((cell40[:, :2] > 16).sum()
+                       + (cell40[:, -2:] > 16).sum())
+        expect(edge40 < 40,
+               f"portal v40 cell {col40} edge px {edge40:.0f}")
+    logo40 = _icon_arr("sprites/ui/rootring_logo.png")
+    expect(float((logo40[:, 760:, 3] > 16).sum()) == 0,
+           "logo v40 no stray right-edge line")
+    card40 = _icon_arr("sprites/modes/classic.png")
+    for bx40, by40 in ((167, 175), (352, 183)):
+        patch40 = card40[by40 - 8:by40 + 8, bx40 - 12:bx40 + 12, :3]
+        red40 = float(((patch40[..., 0] > 140)
+                       & (patch40[..., 0] > patch40[..., 1] + 50)
+                       ).mean())
+        expect(red40 < 0.05,
+               f"classic card v40 hat at {bx40},{by40} "
+               f"santa-red {red40:.3f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -4837,6 +5011,7 @@ def main():
     fix_city_v37()
     fix_city_winter_v38()
     fix_icons_v39()
+    fix_entities_v40()
     return check()
 
 

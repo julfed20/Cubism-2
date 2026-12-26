@@ -2155,6 +2155,67 @@ func _run() -> void:
 				"icon v39 %s fragment zone alpha %f"
 				% [v39_zone[0], v39_alpha])
 
+	# Visual debts v40 2026-12-26: winter runner/
+	# spitter sheets were byte-identical summer copies
+	# (no Santa hats), the portal sheet held five
+	# poses in a 4-column grid (neighbour slivers in
+	# every frame, explosion clipped), rootring_logo
+	# had a stray right-edge line and the summer
+	# Classic card wore Santa hats.  Winter sheets
+	# must differ from summer, portal cells must keep
+	# clear edges, logo edge must stay transparent.
+	for v40_style: String in ["runner", "spitter"]:
+		var v40_w: Image = (load(
+				"res://sprites/winter/characters/"
+				+ v40_style + "_idle.png")
+				as Texture2D).get_image()
+		var v40_s: Image = (load("res://sprites/zombie/"
+				+ v40_style + "_idle.png")
+				as Texture2D).get_image()
+		if v40_w.is_compressed():
+			v40_w.decompress()
+		if v40_s.is_compressed():
+			v40_s.decompress()
+		var v40_changed := 0
+		for y in range(96):
+			for x in range(384):
+				var cw := v40_w.get_pixel(x, y)
+				var cs := v40_s.get_pixel(x, y)
+				if maxf(absf(cw.r - cs.r),
+						maxf(absf(cw.g - cs.g),
+							absf(cw.b - cs.b))) > 0.157:
+					v40_changed += 1
+		_check(float(v40_changed) / (384.0 * 96.0) > 0.01,
+				"winter v40 %s idle differs %f"
+				% [v40_style,
+				float(v40_changed) / (384.0 * 96.0)])
+	var v40_portal: Image = (load(
+			"res://sprites/effects/portal_animation.png")
+			as Texture2D).get_image()
+	if v40_portal.is_compressed():
+		v40_portal.decompress()
+	for v40_col in range(4):
+		var v40_edge := 0.0
+		for y in range(256):
+			v40_edge += v40_portal.get_pixel(
+					v40_col * 256, y).a
+			v40_edge += v40_portal.get_pixel(
+					v40_col * 256 + 255, y).a
+		_check(v40_edge < 2.0,
+				"portal v40 cell %d edge alpha %f"
+				% [v40_col, v40_edge])
+	var v40_logo: Image = (load(
+			"res://sprites/ui/rootring_logo.png")
+			as Texture2D).get_image()
+	if v40_logo.is_compressed():
+		v40_logo.decompress()
+	var v40_logo_edge := 0.0
+	for y in range(v40_logo.get_height()):
+		for x in range(760, v40_logo.get_width()):
+			v40_logo_edge += v40_logo.get_pixel(x, y).a
+	_check(v40_logo_edge < 1.0,
+			"logo v40 stray edge alpha %f" % v40_logo_edge)
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

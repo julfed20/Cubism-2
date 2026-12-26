@@ -22,7 +22,8 @@ const BEAT_HZ := 2.0 # 120 BPM pulse for glow/garland/eyes
 
 const BG_WINTER := preload("res://sprites/ui/menu_bg_winter.jpg")
 const BG_WARM := preload("res://sprites/ui/menu_bg_warm.jpg")
-const LOGO := preload("res://sprites/ui/menu_logo.png")
+const LOGO_WINTER := preload("res://sprites/ui/menu_logo.png")
+const LOGO_WARM := preload("res://sprites/ui/rootring_logo.png")
 const HERO_WINTER := preload("res://sprites/ui/menu_hero_winter.png")
 const HERO_WARM := preload("res://sprites/ui/menu_hero.png")
 const BOSS_WINTER := preload("res://sprites/ui/menu_boss_winter.png")
@@ -45,6 +46,7 @@ var _sky_texture: Texture2D # painted clearing (cached, one quad)
 var _vignette_texture: GradientTexture2D
 var _hero_texture: Texture2D
 var _boss_texture: Texture2D
+var _logo_texture: Texture2D
 # Falling snow / pollen: x, y fractions, speed, size, phase.
 var _flakes: Array[Array] = []
 
@@ -54,6 +56,7 @@ func _ready() -> void:
 	_sky_texture = BG_WINTER if _winter else BG_WARM
 	_hero_texture = HERO_WINTER if _winter else HERO_WARM
 	_boss_texture = BOSS_WINTER if _winter else BOSS_WARM
+	_logo_texture = LOGO_WINTER if _winter else LOGO_WARM
 	_vignette_texture = _make_vignette_texture()
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -145,7 +148,7 @@ func _draw_logo(vp: Vector2, beat: float) -> void:
 	# slid under the pill (worse in the web layout, where the
 	# online note pushes the column up).
 	var h := vp.y * 0.29
-	var w := h * float(LOGO.get_width()) / float(LOGO.get_height())
+	var w := h * float(_logo_texture.get_width()) / float(_logo_texture.get_height())
 	var centre := Vector2(vp.x * 0.5,
 		vp.y * 0.158 + sin(_time * 0.9) * vp.y * 0.006)
 	var pulse := 1.0 + beat * 0.012
@@ -154,7 +157,7 @@ func _draw_logo(vp: Vector2, beat: float) -> void:
 	# Warm halo behind the ring, breathing with the beat.
 	draw_circle(centre, h * 0.52,
 		Color(1.0, 0.72, 0.25, 0.05 + 0.06 * beat))
-	draw_texture_rect(LOGO, r, false)
+	draw_texture_rect(_logo_texture, r, false)
 
 
 func _draw_garland(vp: Vector2, beat: float) -> void:
