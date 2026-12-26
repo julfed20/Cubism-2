@@ -635,6 +635,21 @@ border-touching or large) are keyed out, sparkles
 are inpainted from their surroundings, the snow
 ground strip and snow caps stay, canvas unchanged.
 
+v46 (2026-12-27): winter desert map preview identity.
+The winter previews of island/city keep their reading
+(frozen pond, snow roofs, paths), but the winter desert
+preview (sprites/winter/desert_preview.png) was a generic
+snow field: the amber crystal clusters that name the map
+were buried pale (warm px 0.0% against 82% in summer),
+ruins grey, so on the map-choice card winter desert read
+as any snow map.  The four crystal clusters are back from
+the summer donor (saturation seeds, grown a few px into
+the crystal facets only, cooled and snow-dusted on the
+bright facets, snow mound at the base), dry-grass tufts
+warm again where winter already showed brown, and the
+snow ground sits a step darker/cooler so the crystals
+carry the card.  Canvas 800x360 unchanged.
+
 Layout, tile size, collision and navigation never change.
 Idempotent via a PNG text marker (other markers are preserved).
 Winter counterparts are painted here too; regenerating winter
@@ -698,6 +713,7 @@ MARKER42 = ("rootring_visual_debts_v42", "v42-2026-12-26")
 MARKER43 = ("rootring_visual_debts_v43", "v43-2026-12-26")
 MARKER44 = ("rootring_visual_debts_v44", "v44-2026-12-26")
 MARKER45 = ("rootring_visual_debts_v45", "v45-2026-12-26")
+MARKER46 = ("rootring_visual_debts_v46", "v46-2026-12-27")
 rng = np.random.default_rng(20261225)
 
 
@@ -4177,6 +4193,64 @@ def fix_menu_logo_v45():
     print("menu logo v45 sky keyed out")
 
 
+def fix_winter_desert_preview_v46():
+    """Winter desert preview keeps its crystals
+    (see module docstring v46)."""
+    rel = "sprites/winter/desert_preview.png"
+    im, info = load(rel)
+    if info.get(MARKER46[0]) == MARKER46[1] \
+            and "--force" not in sys.argv:
+        print("winter desert preview v46 already done")
+        return
+    summer, _ = load("sprites/maps/desert_preview.png")
+    s = np.array(summer.convert("RGB")).astype(float)
+    w = np.array(im.convert("RGB")).astype(float)
+    mx = s.max(2)
+    mn = s.min(2)
+    sat = (mx - mn) / np.maximum(mx, 1)
+    seed = (sat > 0.7) & (s[:, :, 0] > 130) \
+        & (s[:, :, 2] < 90)
+    lab, n = ndimage.label(seed)
+    keep = np.zeros_like(seed)
+    for i in range(1, n + 1):
+        if (lab == i).sum() > 800:
+            keep[lab == i] = True
+    cand = (sat > 0.35) & (s[:, :, 0] > 90) \
+        & (s[:, :, 2] < 140)
+    dist = ndimage.distance_transform_edt(~keep)
+    grow = cand & (dist <= 9)
+    snow = w * np.array([0.90, 0.94, 1.0])
+    out = snow.copy()
+    grey = s.mean(2, keepdims=True)
+    crystal = (s * 0.82 + grey * 0.18) \
+        * np.array([0.96, 0.95, 1.02])
+    mask = ndimage.gaussian_filter(
+        grow.astype(float), 1.4)[..., None]
+    out = out * (1 - mask) + crystal * mask
+    bright = np.clip((s.mean(2) - 150) / 90, 0, 1) * grow
+    dust = ndimage.gaussian_filter(
+        bright, 1.0)[..., None] * 0.38
+    out = out * (1 - dust) + snow * dust
+    rim = ndimage.binary_dilation(grow, iterations=4) \
+        & ~grow
+    rimf = ndimage.gaussian_filter(
+        rim.astype(float), 2.0)[..., None] * 0.45
+    out = out * (1 - rimf) + snow * rimf
+    tuft = ((w[:, :, 0] > w[:, :, 2] + 18)
+            & (sat > 0.45) & ~grow)
+    tuft = ndimage.binary_opening(tuft, iterations=1)
+    tf = ndimage.gaussian_filter(
+        tuft.astype(float), 0.7)[..., None] * 0.5
+    out = out * (1 - tf) \
+        + (s * np.array([0.88, 0.83, 0.74])) * tf
+    info[MARKER46[0]] = MARKER46[1]
+    save(Image.fromarray(
+        np.clip(out, 0, 255).astype("uint8"), "RGB"),
+        rel, info)
+    print("winter desert preview v46 crystals back")
+
+
+
 def check():
     ok = True
 
@@ -4713,9 +4787,12 @@ def check():
     wprev, _ = load("sprites/winter/desert_preview.png")
     wprgb = np.array(wprev).astype(float)[..., :3] \
         .reshape(-1, 3)
+    # v46 supersedes the v21 bound here: the amber
+    # crystals are back on purpose (~7% warm px,
+    # still nowhere near the 82% summer card).
     expect(int((wprgb[:, 0] > wprgb[:, 2] + 40).sum())
-           < len(wprgb) * 0.02,
-           "winter desert preview v21 warm px "
+           < len(wprgb) * 0.10,
+           "winter desert preview v21/v46 warm px "
            f"{int((wprgb[:, 0] > wprgb[:, 2] + 40).sum())}")
 
     # v22: city roof rows must not quilt -- low-frequency
@@ -5545,6 +5622,21 @@ def check():
     expect(a45[0, 0, 3] == 0 and a45[0, -1, 3] == 0
            and a45[-1, 0, 3] == 0 and a45[-1, -1, 3] == 0,
            "menu logo v45 corners transparent")
+
+    # v46: winter desert preview keeps the amber
+    # crystal clusters that name the map; snow
+    # ground stays, canvas unchanged.
+    a46 = _icon_arr(
+        "sprites/winter/desert_preview.png").astype(float)
+    expect(a46.shape[:2] == (360, 800),
+           "winter desert preview v46 canvas shape")
+    amber46 = int(((a46[:, :, 0] > a46[:, :, 2] + 50)
+                   & (a46[:, :, 0] > 120)).sum())
+    expect(amber46 > 8000,
+           f"winter desert preview v46 amber {amber46}px")
+    lum46 = a46[:, :, :3].mean()
+    expect(120 < lum46 < 165,
+           f"winter desert preview v46 snow lum {lum46:.0f}")
     print("VISUAL DEBTS CHECK", "OK" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -5619,6 +5711,7 @@ def main():
     fix_boss_throw_v43()
     fix_menu_hero_v44()
     fix_menu_logo_v45()
+    fix_winter_desert_preview_v46()
     return check()
 
 

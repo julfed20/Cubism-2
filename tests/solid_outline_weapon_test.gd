@@ -2381,6 +2381,36 @@ func _run() -> void:
 	_check(v45_orange > 20000,
 			"menu logo v45 letters %d px" % v45_orange)
 
+	# Visual debts v46 2026-12-27: the winter desert
+	# map preview was a generic snow field -- the
+	# amber crystal clusters that name the map were
+	# buried pale (warm px 0%), unlike winter island
+	# /city which keep their reading. Crystals must
+	# be back, snow ground stays, canvas unchanged.
+	var v46_img: Image = (load(
+			"res://sprites/winter/desert_preview.png")
+			as Texture2D).get_image()
+	if v46_img.is_compressed():
+		v46_img.decompress()
+	_check(v46_img.get_size() == Vector2i(800, 360),
+			"winter desert preview v46 canvas size")
+	var v46_amber := 0
+	var v46_lum := 0.0
+	for y in range(v46_img.get_height()):
+		for x in range(v46_img.get_width()):
+			var c := v46_img.get_pixel(x, y)
+			v46_lum += (c.r + c.g + c.b) / 3.0
+			if c.r > c.b + 0.20 and c.r > 0.47:
+				v46_amber += 1
+	v46_lum /= float(v46_img.get_width()
+			* v46_img.get_height())
+	_check(v46_amber > 8000,
+			"winter desert preview v46 amber %d px"
+			% v46_amber)
+	_check(v46_lum > 0.47 and v46_lum < 0.65,
+			"winter desert preview v46 snow lum %f"
+			% v46_lum)
+
 	# Visual debts v7 2026-12-26: city roof rows 2-4 were
 	# retextured by colour family -- grass, pond water with
 	# lotus flowers, sand -- so a slate-roof building read as

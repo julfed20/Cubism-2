@@ -16,6 +16,31 @@ Rules agreed with the owner (2026-12-22):
 
 ## Completed
 
+- Visual debts v46 2026-12-27 (rotation lane cubism2,
+  tools/rootring_visual_debts.py v46 pass): the
+  winter desert map preview
+  (sprites/winter/desert_preview.png) was a generic
+  snow field -- the amber crystal clusters that name
+  the map were buried pale (warm px 0.0% against 82%
+  in summer), ruins grey, while winter island/city
+  previews keep their reading (frozen pond, snow
+  roofs). The four crystal clusters are back from
+  the summer donor (saturation seeds grown into the
+  facets only, cooled, snow-dusted on bright facets,
+  snow mound at the base), dry-grass tufts warm
+  again, snow ground a step darker/cooler, canvas
+  800x360 unchanged. Tool --check OK (amber
+  17147 px, snow lum 141; v21 warm bound raised to
+  the v46 crystal share), regression in
+  solid_outline_weapon_test, before/after sheet
+  checked by eye (tools/screenshots/
+  rootring-visual-debts46-winter-desert.jpg). Push
+  debt v44+v45 found closed at lane start (in
+  remote main, CI bump 1.0.137). Not published;
+  morning build carries it. Next: #1/#4 wait for
+  the PostHog read key, #2 elites stopped, music
+  6.2 MB ogg owner decision.
+
 - Visual debts v45 2026-12-26 (rotation lane cubism2,
   tools/rootring_visual_debts.py v45 pass): the
   winter menu logo (sprites/ui/menu_logo.png)
